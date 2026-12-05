@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import os
 import shutil
 import time
@@ -67,6 +68,123 @@ def cli_error(code: int) -> str:
     return CLI_ERRORS.get(neg, f"Orca-CLI fehlgeschlagen (Code {code} / {neg}).")
 
 
+# Arbeitsschritte, die die Orca-CLI über --pipe meldet (englisch) -> deutsche Anzeige
+STEP_DE = [
+    ("slicing begins", "Slicen startet"), ("slicing mesh", "Modell in Schichten schneiden"),
+    ("perimeter", "Wände erzeugen"), ("overhang", "Überhänge erkennen"), ("ironing", "Glätten berechnen"),
+    ("infill", "Füllung erzeugen"), ("support", "Stützen erzeugen"), ("skirt", "Skirt & Rand erzeugen"),
+    ("brim", "Skirt & Rand erzeugen"), ("wipe tower", "Reinigungsturm"), ("prime tower", "Reinigungsturm"),
+    ("seam", "Naht berechnen"), ("optimiz", "Wege optimieren"), ("g-code", "G-Code schreiben"),
+    ("gcode", "G-Code schreiben"), ("export", "G-Code schreiben"), ("slicing", "Modell in Schichten schneiden"),
+    ("done", "Fertig"), ("finish", "Fertig"),
+]
+
+
+_MSG: dict | None = None
+_MSG_RX: list | None = None
+_PH = re.compile(r"%(\d+)%|%[sd]|%\.\d+f|%%")
+
+
+def _messages():
+    """Deutsche Texte aus OrcaSlicer_de.po (tools/extract_messages.py), Vorlagen mit Platzhaltern als Regex."""
+    global _MSG, _MSG_RX
+    if _MSG is None:
+        try:
+            _MSG = json.loads((Path(__file__).parent / "data" / "orca_messages_de.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _MSG = {}
+        _MSG_RX = []
+        for en, de in _MSG.items():
+            if not _PH.search(en):
+                continue
+            order, pat, pos, seq = [], "", 0, 0
+            for m in _PH.finditer(en):
+                pat += re.escape(en[pos:m.start()])
+                if m.group(0) == "%%":
+                    pat += "%"
+                else:
+                    pat += "(.+?)"
+                    seq += 1
+                    order.append(int(m.group(1)) if m.group(1) else seq)
+                pos = m.end()
+            pat += re.escape(en[pos:])
+            try:
+                _MSG_RX.append((re.compile("^" + pat + "$", re.S), de, order))
+            except re.error:
+                pass
+    return _MSG, _MSG_RX
+
+
+def orca_de(text: str) -> str:
+    """Übersetzt eine englische Orca-Meldung ins Deutsche (wie in der Orca-Oberfläche); sonst unverändert."""
+    t = (text or "").strip()
+    if not t:
+        return t
+    msg, rx = _messages()
+    if t in msg:
+        return msg[t]
+    for r, de, order in rx:
+        m = r.match(t)
+        if not m:
+            continue
+        vals = dict(zip(order, m.groups()))
+        seq = iter(m.groups())
+
+        def sub(mm):
+            if mm.group(0) == "%%":
+                return "%"
+            if mm.group(1):
+                return vals.get(int(mm.group(1)), "")
+            return next(seq, "")
+        return _PH.sub(sub, de)
+    return t
+
+
+def step_de(text: str) -> str:
+    de = orca_de(text)
+    if de != (text or "").strip():
+        return de
+    t = (text or "").lower()
+    for k, v in STEP_DE:
+        if k in t:
+            return v
+    return text or "Slice läuft"
+
+
+async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
+    """Liest die JSON-Zeilen der Orca-CLI (--pipe) und aktualisiert job.progress."""
+    buf = b""
+    while True:
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            data = b""
+        except OSError:
+            return
+        if data:
+            buf += data
+            *lines, buf = buf.split(b"\n")
+            for ln in lines:
+                try:
+                    m = json.loads(ln.decode("utf-8", errors="replace"))
+                except ValueError:
+                    continue
+                if "warning" in m:
+                    w = orca_de(str(m["warning"]))
+                    if w and w not in job.warnings:
+                        job.warnings.append(w)
+                    continue
+                pct = m.get("total_percent", m.get("plate_percent"))
+                if isinstance(pct, (int, float)) and pct >= 0:
+                    # 0–95 % für Orca, der Rest für G-Code-Auswertung und Vorschau
+                    job.progress = {"percent": max(job.progress["percent"], min(95, int(pct * 0.95))),
+                                    "text": step_de(m.get("message", ""))}
+        elif stop.is_set():
+            return
+        else:
+            await asyncio.sleep(0.25)
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -75,9 +193,11 @@ class Job:
         self.error = ""
         self.created = time.time()
         self.result: dict = {}
+        self.progress = {"percent": 0, "text": "Wartet"}
+        self.warnings: list[str] = []
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "status": self.status, "error": self.error,
+        return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
                 "created": self.created, "result": self.result, "log": self.log[-6000:]}
 
     def save(self):
@@ -128,9 +248,13 @@ class Slicer:
             try:
                 await self._slice(job, req, models)
                 job.status = "fertig"
+                from .housekeeping import slim_job
+                slim_job(job.folder)
             except Exception as ex:  # noqa: BLE001
                 job.status, job.error = "fehler", str(ex)
             job.save()
+            from .housekeeping import release_memory
+            release_memory()
 
     async def _slice(self, job: Job, req: dict, models: dict):
         f = job.folder
@@ -175,30 +299,71 @@ class Slicer:
 
         out = f / "out"
         out.mkdir(exist_ok=True)
-        cmd = [ORCA_BIN, "--load-settings", f"{f / 'machine.json'};{f / 'process.json'}",
+        # Niedrige CPU-/IO-Priorität: Home Assistant bleibt beim Slicen flüssig
+        nice = (["nice", "-n", "10"] if shutil.which("nice") else []) + (["ionice", "-c", "2", "-n", "7"] if shutil.which("ionice") else [])
+        cmd = nice + [ORCA_BIN, "--load-settings", f"{f / 'machine.json'};{f / 'process.json'}",
                "--load-filaments", ";".join(fil_files),
                "--orient", "1" if req.get("orient") else "0",
                "--arrange", "1" if req.get("arrange") else "0",
-               "--slice", "0", "--outputdir", str(out), str(f / "plate.3mf")]
+               "--slice", "0", "--outputdir", str(out)]
+        # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
+        fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
+        try:
+            fifo.unlink(missing_ok=True)
+            os.mkfifo(fifo)
+            pfd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+            cmd += ["--pipe", str(fifo)]
+            watcher = asyncio.create_task(watch_pipe(pfd, job, stop))
+        except (OSError, AttributeError):
+            pass
+        cmd.append(str(f / "plate.3mf"))
+        job.progress = {"percent": 1, "text": "Orca startet"}
         env = dict(os.environ)
-        proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env,
-                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=1800)
+        try:
+            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env,
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=1800)
+        finally:
+            stop.set()
+            if watcher:
+                try:
+                    await asyncio.wait_for(watcher, 2)
+                except asyncio.TimeoutError:
+                    watcher.cancel()
+            if pfd is not None:
+                os.close(pfd)
+            fifo.unlink(missing_ok=True)
         job.log = stdout.decode("utf-8", errors="ignore")
+        res = {}
+        try:
+            res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        for w in [x.get("text") for x in res.get("warnings", []) if isinstance(x, dict)] + \
+                 [p_.get("warning_message") for p_ in res.get("sliced_plates", [])]:
+            w = orca_de(str(w or ""))
+            if w and w not in job.warnings:
+                job.warnings.append(w)
         gfiles = sorted(out.glob("*.gcode"))
         if proc.returncode != 0 or not gfiles:
-            raise RuntimeError(cli_error(proc.returncode or 0))
+            msg = cli_error(proc.returncode or 0)
+            detail = orca_de(str(res.get("error_string") or ""))
+            if detail and detail not in msg:
+                msg += f"\nOrca: {detail}"
+            raise RuntimeError(msg)
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)
         if req.get("calib"):
             from . import calib
             await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
+        job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
         info["size"] = gpath.stat().st_size
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
         info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
         info["plate"] = req.get("plate")
         info["quick"] = req.get("quick") or ""
+        info["warnings"] = job.warnings[:20]
         info["calib"] = req.get("calib")
         # Kosten aus den Filamentprofilen (€/kg)
         try:

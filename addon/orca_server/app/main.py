@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 import numpy as np
 
+from .housekeeping import ModelStore, cleanup, storage_info
 from . import calib, meshes, sdcp
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -33,7 +34,7 @@ MODELS.mkdir(parents=True, exist_ok=True)
 store = ProfileStore(PROFILES, DATA / "profiles")
 slicer = Slicer(store, DATA / "jobs")
 printer = sdcp.Printer()
-models: dict[str, meshes.Mesh] = {}
+models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
 
@@ -57,29 +58,35 @@ def save_state(st: dict):
     STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def load_models():
-    for f in MODELS.glob("*.json"):
+def keep_days() -> float:
+    try:
+        return float(json.loads(OPTIONS_FILE.read_text()).get("keep_days", 14)) if OPTIONS_FILE.exists() else 14.0
+    except (ValueError, TypeError):
+        return 14.0
+
+
+async def housekeeping_loop():
+    """Beim Start und dann alle 6 Stunden: alte Aufträge und unbenutzte Modelle löschen."""
+    await asyncio.sleep(60)
+    while True:
         try:
-            meta = json.loads(f.read_text(encoding="utf-8"))
-            m = meshes.load_stl((MODELS / f"{f.stem}.stl").read_bytes(), meta["name"])[0]
-            pf = MODELS / f"{f.stem}.paint"
-            if pf.exists():
-                # STL-Laden fasst Punkte zusammen, Dreiecks-Reihenfolge bleibt -> Bemalung passt
-                m.paint = json.loads(pf.read_text())
-            m.extruder = int(meta.get("extruder", 1))
-            models[f.stem] = m
-        except Exception:
-            pass
+            r = cleanup(slicer, queue, models, load_state(), keep_days())
+            if r["jobs"] or r["models"]:
+                print(f"Aufgeräumt: {r['jobs']} Aufträge, {r['models']} Modelle (älter als {keep_days():g} Tage)", flush=True)
+        except Exception as ex:  # noqa: BLE001
+            print("Aufräumen fehlgeschlagen:", ex, flush=True)
+        await asyncio.sleep(6 * 3600)
 
 
 @asynccontextmanager
 async def lifespan(_app):
-    load_models()
     st = load_state()
     printer.set_ip(st.get("printer_ip"))
     task = asyncio.create_task(queue.run())
+    hk = asyncio.create_task(housekeeping_loop())
     yield
     task.cancel()
+    hk.cancel()
 
 
 app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
@@ -299,6 +306,18 @@ def delete_model(mid: str):
     for ext in ("stl", "json", "paint"):
         (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- Speicher
+@app.get("/api/storage")
+def storage():
+    return storage_info(DATA, slicer, MODELS) | {"keep_days": keep_days()}
+
+
+@app.post("/api/storage/cleanup")
+def storage_cleanup(body: dict = Body(default={})):
+    r = cleanup(slicer, queue, models, load_state(), keep_days(), everything=bool(body.get("all")))
+    return r | {"storage": storage_info(DATA, slicer, MODELS)}
 
 
 # ---------------------------------------------------------------- Slicen

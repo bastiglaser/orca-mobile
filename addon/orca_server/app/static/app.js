@@ -67,7 +67,7 @@ function bindUi() {
     else if (a === 'slot-add') addSlot();
     else if (a === 'calib') jobs.openCalib();
     else if (a.startsWith('cal-')) jobs.calibAction(a);
-    else if (a.startsWith('mc-') || a.startsWith('q-')) jobs.jobsAction(a);
+    else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-')) jobs.jobsAction(a);
     else if (a === 'to-queue') preview.queueCurrent();
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
@@ -323,6 +323,8 @@ function bindQuick() {
   $('#quick-ironing').addEventListener('change', e => setQuick({ ironing: e.target.checked }));
 }
 
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
 // ---------------------------------------------------------------- Slicen
 async function slice(plateIdx = plate.plates.active, quiet = false) {
   const objs = plate.plateForSlicing(plateIdx);
@@ -331,6 +333,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
   if (outside) toast(`${outside} Teil(e) neben der Platte werden nicht gesliced`);
   const btn = $('#btn-slice'), st = $('#slice-status');
   btn.disabled = true;
+  const btnLabel = btn.innerHTML;
   st.className = 'note';
   st.textContent = 'Slice läuft auf dem Server …';
   try {
@@ -345,14 +348,27 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     } });
     const t0 = Date.now();
     let j = job;
+    const pre = plate.plates.count > 1 ? `Platte ${plateIdx + 1}/${plate.plates.count}: ` : '';
     while (!['fertig', 'fehler'].includes(j.status)) {
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise(r => setTimeout(r, 700));
       j = await api('jobs/' + job.id);
-      st.textContent = `Slice läuft … ${Math.round((Date.now() - t0) / 1000)} s`;
+      const pr = j.progress || { percent: 0, text: 'Slice läuft' };
+      st.innerHTML = `<div class="row space" style="margin:0"><span>${pre}${esc(pr.text)}</span><b>${pr.percent} %</b></div>` +
+        `<div class="progress"><div style="width:${pr.percent}%"></div></div>` +
+        `<div class="small muted">${Math.round((Date.now() - t0) / 1000)} s</div>`;
+      btn.innerHTML = `<span class="bar" style="width:${pr.percent}%"></span>Slicen … ${pr.percent} %`;
     }
     if (j.status === 'fehler') throw new Error(j.error);
-    st.className = 'note ok';
-    st.textContent = 'Fertig ✔';
+    const warns = (j.result && j.result.warnings) || [];
+    if (warns.length) {
+      st.className = 'note warn';
+      st.innerHTML = `<b>⚠ Fertig, mit ${warns.length === 1 ? 'einer Warnung' : warns.length + ' Warnungen'}:</b>` +
+        warns.map(w => `<div>• ${esc(w)}</div>`).join('');
+      toast(`⚠ ${warns.length === 1 ? '1 Warnung' : warns.length + ' Warnungen'} beim Slicen – siehe Vorschau`, true);
+    } else {
+      st.className = 'note ok';
+      st.textContent = 'Fertig ✔';
+    }
     if (quiet) return job.id;
     await preview.refreshJobs(job.id);
     showView('preview');
@@ -361,7 +377,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     st.className = 'note err';
     st.textContent = 'Fehler beim Slicen: ' + e.message;
     if (quiet) throw e;
-  } finally { btn.disabled = false; }
+  } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
 }
 
 async function sliceAll() {

@@ -187,3 +187,9 @@ body.painting .paint-bar { right: 8px; }
 .seg-sm { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-sm button { border: 0; border-radius: 0; min-height: 36px; padding: 0 12px; background: transparent; }
 .seg-sm button.on { background: var(--accent); }
+
+.pv-warn { text-align: left !important; background: rgba(240,160,32,.12) !important; border: 1px solid rgba(240,160,32,.45); color: var(--warn); }
+.pv-warn div { color: var(--text); font-size: 13px; margin-top: 4px; background: none !important; padding: 0 !important; text-align: left; border: 0 !important; }
+#btn-slice .bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.18); transition: width .5s; }
+#btn-slice { position: relative; overflow: hidden; }
+.stats small { display: block; font-size: 11px; color: var(--muted); }

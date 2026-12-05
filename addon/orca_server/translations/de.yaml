@@ -8,3 +8,6 @@ configuration:
   notify_service:
     name: Benachrichtigung
     description: HA-Dienst für Meldungen (Druck fertig, Platte abräumen), z. B. notify.mobile_app_pixel_9_pro
+  keep_days:
+    name: Aufträge aufbewahren (Tage)
+    description: Ältere Slice-Ergebnisse werden automatisch gelöscht (außer sie stehen in der Warteschlange). Unbenutzte Modelle, die auf keiner Platte liegen, ebenso – frühestens nach 7 Tagen.

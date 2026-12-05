@@ -23,4 +23,26 @@ for i in range(20):
 lines += ["; estimated printing time (normal mode) = 12m 3s", "; total filament used [g] = 3.21",
           "; filament used [mm] = 1077.2", "; total layers count = 20"]
 (out / "plate_1.gcode").write_text("\n".join(lines) + "\n")
+
+# Wie die echte CLI: Fortschritt über --pipe, Warnungen in result.json
+import time, zipfile
+warn = []
+try:
+    with zipfile.ZipFile(args[-1]) as z:
+        if b"float" in z.read("3D/3dmodel.model"):
+            warn = ["It seems object float has floating regions. Please re-orient the object or enable support generation."]
+except Exception:
+    pass
+if "--pipe" in args:
+    import os
+    fd = os.open(args[args.index("--pipe") + 1], os.O_WRONLY | os.O_NONBLOCK)
+    for pct, msg in ((5, "Slicing begins"), (20, "Slicing mesh"), (40, "Generating walls"), (60, "Generating infill toolpath"),
+                     (75, "Generating support"), (90, "Generating G-code")):
+        os.write(fd, (json.dumps({"plate_index": 1, "plate_count": 1, "plate_percent": pct, "total_percent": pct, "message": msg}) + "\n").encode())
+        time.sleep(0.15)
+    for w in warn:
+        os.write(fd, (json.dumps({"plate_index": 1, "plate_count": 1, "plate_percent": 90, "total_percent": 90, "warning": w}) + "\n").encode())
+    os.close(fd)
+(out / "result.json").write_text(json.dumps({"return_code": 0, "error_string": "Success.", "sliced_plates": [{"id": 1, "warning_message": warn[0] if warn else ""}],
+                                             "warnings": [{"class": "slicing_warning_non_critical", "plate_id": 1, "text": w} for w in warn]}))
 print("fake orca ok", " ".join(args))

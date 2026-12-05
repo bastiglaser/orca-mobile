@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.2.5
+- Slice-Fortschritt: Balken mit Prozent und aktuellem Arbeitsschritt (deutsch, wie in Orca), auch im Slice-Knopf
+- Slice-Warnungen (z. B. schwebende Bereiche / fehlende Stützen) werden angezeigt: nach dem Slicen, in der Vorschau und in der Warteschlange
+- Genauere Fehlermeldungen aus der Orca-Ergebnisdatei
+- Ressourcen schonen: Modelle nur bei Bedarf im Arbeitsspeicher, Zwischendateien werden nach dem Slicen gelöscht,
+  alte Aufträge/unbenutzte Modelle automatisch aufgeräumt (Option „Aufträge aufbewahren“, Standard 14 Tage),
+  Orca läuft mit niedriger CPU-/IO-Priorität, Speicheranzeige + „Aufräumen“ unter *Aufträge*
+
 ## 0.2.4
 - Schnellwahl sichtbar: Prozessfeld zeigt „⚡ Max. Qualität (…)“, Vorschau, Auftragsliste und Warteschlange zeigen den Modus
 - Einstellungen › Prozess: Hinweis, wenn eine Schnellwahl aktiv ist (Profiländerungen gelten dann nicht)

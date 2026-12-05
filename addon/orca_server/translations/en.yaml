@@ -8,3 +8,6 @@ configuration:
   notify_service:
     name: Notification
     description: HA service for messages (print done, clear the plate), e.g. notify.mobile_app_phone
+  keep_days:
+    name: Keep jobs (days)
+    description: Older slice results are deleted automatically (unless queued). Unused models not on a plate as well – after 7 days at the earliest.

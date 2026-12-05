@@ -1,5 +1,5 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { $, $$, api, enc, S, toast, emit } from './core.js';
+import { $, $$, api, enc, S, toast, emit, dialog } from './core.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
@@ -70,7 +70,7 @@ export async function refreshQueue() {
   for (const i of q.items) {
     const el = document.createElement('div');
     el.className = 'item';
-    el.innerHTML = `<span class="grow">${i.name}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${i.quick}</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+    el.innerHTML = `<span class="grow">${i.name}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${i.quick}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
       (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
         (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
     const btns = el.querySelectorAll('button');
@@ -100,7 +100,25 @@ export async function startNext() {
   refreshQueue();
 }
 
+export async function loadStorage() {
+  try {
+    const s = await api('storage');
+    $('#sto-total').textContent = `${s.total_mb} MB gesamt`;
+    $('#sto-boxes').innerHTML = `<div><span>Aufträge</span><b>${s.jobs}</b><small>${s.jobs_mb} MB</small></div>` +
+      `<div><span>Modelle</span><b>${s.models}</b><small>${s.models_mb} MB</small></div>`;
+    $('#sto-note').textContent = `Automatisch gelöscht werden Aufträge nach ${s.keep_days} Tagen (einstellbar in der Add-on-Konfiguration) und Modelle, die auf keiner Platte liegen und ${Math.max(7, s.keep_days)} Tage nicht benutzt wurden. Aufträge in der Warteschlange und die letzten drei bleiben immer erhalten.`;
+  } catch (_) { /* ignore */ }
+}
+
+async function cleanStorage(all) {
+  if (all && !(await dialog('Alle Aufträge und Modelle löschen, die nicht in der Warteschlange stehen bzw. auf keiner Platte liegen? Die letzten drei Aufträge bleiben erhalten.', { okText: 'Löschen' }))) return;
+  const r = await api('storage/cleanup', { method: 'POST', json: { all } });
+  toast(`Gelöscht: ${r.jobs} Aufträge, ${r.models} Modelle`);
+  loadStorage();
+}
+
 export async function loadStats() {
+  loadStorage();
   try {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
@@ -178,6 +196,8 @@ export async function jobsAction(act) {
   else if (act === 'mc-reload') loadSnapshot();
   else if (act === 'q-next') startNext();
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
+  else if (act === 'sto-clean') cleanStorage(false);
+  else if (act === 'sto-clean-all') cleanStorage(true);
   else if (act === 'q-reference') {
     try { await api('printer/reference', { method: 'POST', json: {} }); toast('Bild der leeren Platte gespeichert'); } catch (e) { toast(e.message, true); }
   }

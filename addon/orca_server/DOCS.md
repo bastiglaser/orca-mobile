@@ -16,6 +16,7 @@ Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/do
 |---|---|
 | **Drucker-IP** | IP des Centauri Carbon. Lässt sich auch in der App unter *Gerät* setzen, dort gibt es auch eine Suche. |
 | **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8765 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
+| **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
 | **Benachrichtigung** | HA-Dienst für „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_mein_handy`. Standard: `persistent_notification.create` |
 
 Nach einer Änderung das Add-on neu starten.
@@ -23,6 +24,13 @@ Nach einer Änderung das Add-on neu starten.
 ## Sicherheit
 
 Orca Mobile startet **niemals automatisch** einen Druck. Jeder Start, auch aus der Warteschlange, braucht deine Bestätigung, dass die Platte laut Kamerabild leer ist. Der Server erzwingt das.
+
+## Ressourcen
+
+- OrcaSlicer läuft **nur während des Slicens** (mit niedriger CPU-/IO-Priorität) und beendet sich danach; immer nur ein Slice gleichzeitig.
+- Im Leerlauf braucht der Server etwa 100 MB RAM. Modelle werden nur bei Bedarf geladen (höchstens 6 gleichzeitig im Speicher).
+- Nach dem Slicen bleiben nur G-Code, Vorschau und Auftragsdaten; Zwischendateien werden gelöscht.
+- Speicherbelegung und „Aufräumen“: in der App unter *Aufträge → Speicher*.
 
 ## Daten
 

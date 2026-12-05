@@ -93,7 +93,10 @@ export async function showJob(id) {
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
   const mm = parseFloat(st['filament used [mm]']);
+  const warns = j.result.warnings || [];
+  const escW = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   $('#pv-stats').innerHTML =
+    (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${escW(w)}</div>`).join('')}</div>` : '') +
     `<div><span>Druckzeit</span><b>${time}</b></div>` +
     `<div><span>Filament</span><b>${grams} g</b></div>` +
     `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2) + ' m'}</b></div>` +
