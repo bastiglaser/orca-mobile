@@ -15,6 +15,33 @@ from . import gcode, meshes
 
 ORCA_BIN = os.environ.get("ORCA_BIN", "/opt/orca/AppRun")
 
+# Rückgabecodes der Orca-CLI (src/libslic3r/Utils.hpp) -> verständliche Meldung
+CLI_ERRORS = {
+    -2: "Ungültige Parameter für den Slicer.",
+    -3: "Eingabedatei nicht gefunden.",
+    -5: "Ein Profil ist ungültig und konnte nicht gelesen werden.",
+    -6: "Das Modell konnte nicht gelesen werden.",
+    -14: "Zu wenig Arbeitsspeicher beim Slicen – Modell vereinfachen.",
+    -21: "Fehler beim automatischen Anordnen.",
+    -22: "Fehler bei der Auto-Ausrichtung.",
+    -50: "Nichts zu slicen: Kein Objekt liegt vollständig auf der Druckplatte.",
+    -51: "Einige Slice-Einstellungen sind ungültig bzw. passen nicht zusammen.",
+    -52: "Ein Objekt ragt über den Rand der Druckplatte.",
+    -61: "Das Filament passt nicht zur gewählten Druckplatte (Betttemperatur für diese Platte ist 0).",
+    -62: "Die Temperaturen der Filamente liegen zu weit auseinander.",
+    -63: "Objektkollision bei „Objekt für Objekt“: Die Teile stehen zu nah beieinander oder sind höher als der "
+         "Freiraum des Extruders. Objekte weiter auseinanderschieben oder unter Prozess › Sonstiges › "
+         "Druckreihenfolge wieder „Nach Ebene“ wählen.",
+    -64: "Objekte überschneiden sich – bitte auseinanderschieben.",
+    -65: "Einige Einstellungen sind im Vasenmodus nicht erlaubt.",
+    -100: "Das Slicen ist fehlgeschlagen (Modell oder Einstellungen prüfen).",
+}
+
+
+def cli_error(code: int) -> str:
+    neg = code - 256 if code > 127 else code
+    return CLI_ERRORS.get(neg, f"Orca-CLI fehlgeschlagen (Code {code} / {neg}).")
+
 
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
@@ -112,8 +139,7 @@ class Slicer:
         job.log = stdout.decode("utf-8", errors="ignore")
         gfiles = sorted(out.glob("*.gcode"))
         if proc.returncode != 0 or not gfiles:
-            tail = "\n".join(job.log.strip().splitlines()[-8:])
-            raise RuntimeError(f"Orca-CLI fehlgeschlagen (Code {proc.returncode}).\n{tail}")
+            raise RuntimeError(cli_error(proc.returncode or 0))
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
