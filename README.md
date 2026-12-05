@@ -15,6 +15,14 @@ OrcaSlicer fürs Handy, gedacht für den **Elegoo Centauri Carbon**. Es besteht 
 - **Drucken**: Hochladen per IP (wie ElegooLink in Orca: `http://IP:3030/uploadFile/upload`) und Start (SDCP-Befehl 128). Optional mit Bett-Nivellierung und Zeitraffer.
 - **Gerät**: Status, Fortschritt, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht, Dateien auf dem Drucker, Drucker im Netzwerk suchen.
 - **Android**: Dateien aus anderen Apps mit „Teilen an Orca Mobile“ übergeben, G-Code herunterladen.
+- **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
+- **Mehrere Platten**: „Anordnen“ verteilt automatisch auf Platte 1, 2, …; „Alle Platten“ slict alles.
+- **Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild. Gestartet wird erst, wenn du „Platte ist leer“ bestätigst. Optional vergleicht die App mit einem Bild der leeren Platte (nur als Hinweis). Bei Druckende kommt eine HA-Benachrichtigung.
+- **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots mit Farben, Filament je Objekt, bemalte 3MF-Modelle bleiben farbig, Spülmengen aus den Farben, Vorschau nach Filament, Verbrauch je Filament.
+- **Objekt-Einstellungen**: Wände, Füllung, Stützen, Rand … nur für ein Teil.
+- **Schneiden**: Modell auf einer Höhe teilen, die Schnittflächen werden geschlossen.
+- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug. Den Wert übernimmst du per Tipp ins Filamentprofil.
+- **Verbrauch & Kosten**: je Druck und gesamt, nach Filament.
 
 ## Installation
 
