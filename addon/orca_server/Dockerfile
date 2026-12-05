@@ -14,18 +14,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       locales fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
-# OrcaSlicer holen – passend zur Architektur (Asset-Name wird über die GitHub-API ermittelt)
+# OrcaSlicer holen – passend zur Architektur. Zuerst die bekannte Release-Adresse (ohne GitHub-API, deren
+# Abfragelimit sonst den Build abbrechen kann), nur wenn die nicht klappt die API nach dem Dateinamen fragen.
 RUN set -eux; \
-    api="https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/tags/${ORCA_VERSION}"; \
-    curl -fsSL "$api" -o /tmp/rel.json; \
-    arch="$(uname -m)"; \
-    if [ "$BUILD_ARCH" = "aarch64" ] || [ "$arch" = "aarch64" ]; then sel='test("aarch64|arm64")'; else sel='test("aarch64|arm64") | not'; fi; \
-    jq -r '.assets[].name' /tmp/rel.json; \
-    url=$(jq -r "[.assets[] | select((.name | test(\"Linux.*Ubuntu2404.*AppImage\$\")) and (.name | $sel))][0].browser_download_url // empty" /tmp/rel.json); \
-    if [ -z "$url" ]; then url=$(jq -r "[.assets[] | select((.name | test(\"Linux.*AppImage\$\")) and (.name | $sel))][0].browser_download_url // empty" /tmp/rel.json); fi; \
-    test -n "$url"; \
-    echo "Lade $url"; \
-    curl -fsSL "$url" -o /tmp/orca.AppImage; \
+    ver="${ORCA_VERSION#v}"; \
+    if [ "$BUILD_ARCH" = "aarch64" ] || [ "$(uname -m)" = "aarch64" ]; then suf="_aarch64"; sel='test("aarch64|arm64")'; else suf=""; sel='test("aarch64|arm64") | not'; fi; \
+    url="https://github.com/OrcaSlicer/OrcaSlicer/releases/download/${ORCA_VERSION}/OrcaSlicer_Linux_AppImage_Ubuntu2404${suf}_V${ver}.AppImage"; \
+    if ! curl -fsSL --retry 3 "$url" -o /tmp/orca.AppImage; then \
+      curl -fsSL --retry 3 "https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/tags/${ORCA_VERSION}" -o /tmp/rel.json; \
+      url=$(jq -r "[.assets[] | select((.name | test(\"Linux.*AppImage\$\")) and (.name | $sel))][0].browser_download_url // empty" /tmp/rel.json); \
+      test -n "$url"; \
+      curl -fsSL --retry 3 "$url" -o /tmp/orca.AppImage; \
+    fi; \
+    echo "Geladen: $url"; \
     chmod +x /tmp/orca.AppImage; \
     cd /opt && /tmp/orca.AppImage --appimage-extract >/dev/null; \
     mv /opt/squashfs-root /opt/orca; \
