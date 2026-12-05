@@ -24,7 +24,11 @@ RUN set -eux; \
     cd /opt && /tmp/orca.AppImage --appimage-extract >/dev/null; \
     mv /opt/squashfs-root /opt/orca; \
     rm -f /tmp/orca.AppImage /tmp/rel.json; \
-    test -f /opt/orca/resources/profiles/Elegoo.json
+    ls -la /opt/orca; \
+    prof=$(find /opt/orca -path '*profiles/Elegoo.json' | head -n1); \
+    echo "Profile: $prof"; test -n "$prof"; \
+    ln -s "$(dirname "$prof")" /opt/orca-profiles; \
+    ls /opt/orca-profiles | head
 
 COPY orca-cli /usr/local/bin/orca-cli
 RUN chmod +x /usr/local/bin/orca-cli
@@ -33,7 +37,7 @@ RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir \
       "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart httpx websockets numpy
 
 COPY app /srv/app
-ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca/resources/profiles DATA_DIR=/data PYTHONUNBUFFERED=1
+ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca-profiles DATA_DIR=/data PYTHONUNBUFFERED=1
 
 WORKDIR /srv
 EXPOSE 8765

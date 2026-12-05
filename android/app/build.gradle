@@ -10,8 +10,9 @@ android {
         applicationId 'de.bastiglaser.orcamobile'
         minSdk 26
         targetSdk 36
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName "0.1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+        def run = System.getenv('GITHUB_RUN_NUMBER') ?: '1'
+        versionCode = Integer.parseInt(run)
+        versionName = "0.1." + run
     }
 
     signingConfigs {
