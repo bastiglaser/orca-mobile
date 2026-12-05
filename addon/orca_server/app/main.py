@@ -196,7 +196,10 @@ async def errors(request, call_next):
     try:
         return await call_next(request)
     except Exception as ex:  # noqa: BLE001
-        log.exception("Fehler bei %s %s", request.method, request.url.path)
+        if isinstance(ex, (KeyError, ValueError, TypeError)):
+            log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
+        else:
+            log.exception("Fehler bei %s %s", request.method, request.url.path)
         return _error_response(ex)
 
 
