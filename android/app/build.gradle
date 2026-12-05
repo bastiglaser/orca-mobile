@@ -18,10 +18,12 @@ android {
     signingConfigs {
         // Fester Schlüssel im Repo, damit Updates über die alte Version installiert werden können (privates Projekt)
         orca {
-            storeFile file('orca-mobile.jks')
-            storePassword 'orcamobile'
-            keyAlias 'orca'
-            keyPassword 'orcamobile'
+            // Eigener Schlüssel aus GitHub-Secrets (empfohlen), sonst der Projekt-Schlüssel im Repo
+            def ks = System.getenv('ORCA_KEYSTORE_FILE')
+            storeFile ks ? file(ks) : file('orca-mobile.jks')
+            storePassword System.getenv('ORCA_KEYSTORE_PASSWORD') ?: 'orcamobile'
+            keyAlias System.getenv('ORCA_KEY_ALIAS') ?: 'orca'
+            keyPassword System.getenv('ORCA_KEY_PASSWORD') ?: (System.getenv('ORCA_KEYSTORE_PASSWORD') ?: 'orcamobile')
         }
     }
 

@@ -1,5 +1,5 @@
 name: Orca Server
-version: "0.2.1"
+version: "0.2.2"
 slug: orca_server
 description: OrcaSlicer als Server – slicen und drucken auf dem Elegoo Centauri Carbon per Handy
 url: https://github.com/bastiglaser/orca-mobile

@@ -1,0 +1,36 @@
+# Änderungen
+
+## 0.2.2
+- Ausführliche Dokumentation, Links zu Quellcode und Anleitung unter *Gerät*
+
+## 0.2.1
+- Bemalen in der App: Pinsel, Fläche füllen, Radierer, feiner unterteilen
+- Schneiden-Knopf repariert
+
+## 0.2.0
+- Warteschlange mit Freigabe: kein automatischer Start, Kamera-Prüfung, Bildvergleich, HA-Benachrichtigung
+- Mehrere Platten, „Alle Platten slicen“
+- Canvas: bis zu 4 Filament-Slots, Filament pro Objekt, Spülmengen, Verbrauch je Filament
+- Kalibrierung: Temperatur, Fluss, Pressure Advance, Rückzug
+- Objekt-Einstellungen, Schneiden, Statistik
+
+## 0.1.7
+- Schnellwahl: Max. Qualität / Max. Speed / Stabil, Stützen, Rand, Glätten
+
+## 0.1.6
+- Anordnen mit Drehung, Überzählige neben die Platte; 3MF-Objektnamen
+
+## 0.1.5
+- Abstandsbereiche bei „Objekt für Objekt“; deutsche Fehlermeldungen der Orca-CLI
+
+## 0.1.4
+- Prozessliste bei eigenen Druckerprofilen repariert
+
+## 0.1.3
+- Rückzug/Z-Hop, Filament-Überschreibungen, Standardwerte
+
+## 0.1.2
+- Basis-Image fest auf Ubuntu 24.04
+
+## 0.1.0
+- Erste Version: OrcaSlicer-Server, Einstellungen, Vorschau, Drucker-Anbindung

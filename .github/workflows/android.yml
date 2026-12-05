@@ -21,7 +21,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
+      - name: Eigenen Signierschlüssel aus Secrets laden (falls vorhanden)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ORCA_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Eigener Schlüssel wird verwendet"
+          else
+            echo "Kein Secret ANDROID_KEYSTORE_BASE64 – Projekt-Schlüssel aus dem Repo wird verwendet"
+          fi
       - name: APK bauen
+        env:
+          ORCA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORCA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORCA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle -p android assembleRelease --stacktrace
       - name: APK umbenennen
         run: cp android/app/build/outputs/apk/release/app-release.apk OrcaMobile.apk

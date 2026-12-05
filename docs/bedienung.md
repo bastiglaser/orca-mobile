@@ -1,0 +1,134 @@
+# Bedienungsanleitung
+
+Die App hat unten fünf Bereiche: **Vorbereiten · Vorschau · Aufträge · Gerät · Einstellungen**. Oben rechts zeigt die Leiste immer den Druckerstatus („Drucker: Druckt 45 %“).
+
+---
+
+## Vorbereiten
+
+<img src="bilder/vorbereiten.jpg" width="260" align="right" alt="Vorbereiten">
+
+Hier stellst du die Druckplatte zusammen und startest das Slicen.
+
+### Modelle laden
+- **＋** (rechts oben) öffnet die Dateiauswahl: **STL, 3MF, OBJ**. Du kannst auch mehrere Dateien auf einmal wählen.
+- In der Android-App kannst du Dateien aus anderen Apps (Dateien, Browser, Thingiverse, Printables …) über **Teilen → Orca Mobile** direkt übernehmen.
+- 3MF-Projekte (auch von ElegooSlicer, OrcaSlicer, Bambu Studio) werden mit allen Objekten, Namen und Farben geladen.
+
+### 3D-Ansicht
+| Geste | Wirkung |
+|---|---|
+| Ein Finger auf ein Objekt | auswählen und auf der Platte verschieben |
+| Ein Finger auf freie Fläche | Ansicht drehen |
+| Zwei Finger | zoomen und verschieben |
+| Tippen auf freie Fläche | Auswahl aufheben |
+
+**Werkzeuge rechts:**
+
+| Knopf | Funktion |
+|---|---|
+| ＋ | Modell hinzufügen |
+| ▦ | **Anordnen**: packt die Teile platzsparend auf die Platte (auch um 90° gedreht) und beachtet die gesperrte Ecke. Was nicht passt, kommt auf die **nächste Platte**. |
+| ⬒ / ◈ | Draufsicht / 3D-Ansicht |
+| 🧪 | [Kalibrierung](kalibrierung.md) |
+
+### Mehrere Platten
+Über der 3D-Ansicht stehen die **Plattenreiter** („Platte 1 · 7 Teile“). Mit **＋** legst du eine neue, leere Platte an. Eine leere Platte entfernt das 🗑-Symbol. Jedes Teil gehört zu genau einer Platte. Unter *Objekt-Einstellungen → Auf Platte* verschiebst du es auf eine andere.
+
+### Objekt bearbeiten
+Tippe ein Objekt an, dann öffnet sich das Objekt-Feld:
+- **X / Y**: Position in mm, **Skalierung** in %, **Drehen X/Y/Z** in Grad.
+- **Größe** mit Warnungen: „außerhalb der Platte“, „Kollision“.
+- **Filament**: Wähle, mit welchem Filament-Slot das Teil gedruckt wird (bei Canvas).
+- **⟳ 90°** dreht um die Hochachse. **Auf Fläche legen** dreht die größte ebene Fläche nach unten.
+- **Duplizieren**, **🎨 Bemalen** (siehe [Canvas](canvas-mehrfarbig.md)), **Löschen**.
+- **Objekt-Einstellungen (nur für dieses Teil)**: Wände, Füllung %, obere Schichten, Füllmuster, Stützen, Rand. Ein leeres Feld bedeutet „wie im Profil“.
+- **Schneiden**: Höhe in mm ab Platte eingeben und **✂ Schneiden** antippen. Das Modell wird geteilt und die Schnittflächen werden geschlossen. Auf Wunsch wird das Oberteil umgedreht, damit es mit der flachen Seite unten liegt. Das funktioniert nur bei geschlossenen (wasserdichten) Modellen.
+
+### Schnellwahl
+Über den Profilen stehen vier Modi:
+
+| Modus | Basis | Anpassungen |
+|---|---|---|
+| **Profil** | dein gewähltes Prozessprofil | keine |
+| **Max. Qualität** | Elegoo „0.12mm Fine“ | 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, Außenwand 100 mm/s, keine Wandüberquerungen, 15 % Gyroid |
+| **Max. Speed** | Elegoo „0.28mm Extra Draft“ | 2 Wände, 10 % Gitter |
+| **Stabil** | Elegoo „0.20mm Strength“ | 5 Wände, 40 % Gyroid |
+
+Darunter gibt es: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Unter den Knöpfen steht immer, was gerade gilt. Die Auswahl wird gespeichert.
+
+### Filamente, Drucker, Prozess, Platte
+- **Filamente**: Slot 1 ist dein Hauptfilament. Mit **＋ Slot (Canvas)** legst du bis zu 4 Slots an, jeweils mit eigener Farbe. Siehe [Canvas](canvas-mehrfarbig.md).
+- **Drucker**: Druckerprofil (z. B. „Elegoo Centauri Carbon 0.4 nozzle“).
+- **Prozess**: dein Prozessprofil. Ist ein Schnellwahl-Modus aktiv, ist das Feld ausgegraut.
+- **Druckplatte**: Plattentyp, z. B. „Texturierte PEI-Platte“. Danach richtet sich die Betttemperatur.
+- **⚙ Prozess / ⚙ Filament** springen direkt in die Einstellungen.
+- **Auto-Ausrichtung** lässt OrcaSlicer die beste Lage der Teile suchen.
+
+### Slicen
+- **Platte slicen** slict die aktive Platte, nur die Teile, die ganz auf der Platte liegen. Danach wechselt die App in die Vorschau.
+- **Alle Platten** (bei mehreren Platten) slict alles nacheinander und bietet an, alle Platten in die Warteschlange zu legen.
+- Fehler erscheinen auf Deutsch mit Lösungsvorschlag, siehe [Fehlerbehebung](fehlerbehebung.md).
+
+---
+
+## Vorschau
+
+<img src="bilder/vorschau-schichten.jpg" width="240" align="right" alt="Vorschau">
+
+- Oben wählst du den **Slice** aus der Liste. Alle Slices bleiben gespeichert, auch nach einem Neustart.
+- **Schieberegler links**: oberste angezeigte Schicht. **„Unterste Schicht“**: Untergrenze.
+- **Ansicht**: **Linientyp** (Außenwand, Füllung, Stützen … in Orca-Farben), **Filament** (Farben der Slots) oder **Höhe**.
+- In der **Legende** blendest du einzelne Gruppen ein und aus.
+- **Kennzahlen**: Druckzeit, Filament (g), Länge, Schichten, Höhe, Dateigröße, Verbrauch je Filament und Kosten. Die Kosten kommen aus dem Filamentprofil („Filamentkosten“ in €/kg).
+
+**Knöpfe:**
+
+| Knopf | Funktion |
+|---|---|
+| ▶ **Drucken** | Kamera-Prüfung → hochladen → starten |
+| **Nur hochladen** | Datei auf den Drucker übertragen, ohne zu starten |
+| **＋ Warteschlange** | für später einreihen |
+| **G-Code laden** | Datei aufs Handy (z. B. für einen USB-Stick) |
+
+Mit **Bett nivellieren** und **Zeitraffer** steuerst du, was der Drucker beim Start macht.
+
+---
+
+## Aufträge
+
+<img src="bilder/warteschlange.jpg" width="240" align="right" alt="Aufträge">
+
+- **Warteschlange**: Aufträge mit Status (wartet / druckt / fertig / abgebrochen). Mit ▲▼ änderst du die Reihenfolge, mit ✕ entfernst du einen Auftrag.
+- **▶ Platte prüfen & nächsten Druck starten**: zeigt das Kamerabild. Erst nach dem Haken „Platte ist leer“ startet der nächste Auftrag. **Ohne diese Bestätigung startet nie etwas.** Siehe [Warteschlange & Sicherheit](warteschlange.md).
+- Ist ein Druck fertig, erscheint oben ein gelber Hinweis „Platte abräumen“. Am Reiter „Aufträge“ zeigt ein Abzeichen, dass etwas auf dich wartet.
+- **Verbrauch**: Filament (kg), Kosten (€), Anzahl Drucke, Verbrauch je Filament, Verlauf.
+- **Kamera-Prüfung**: Bild der leeren Platte als Vergleich speichern.
+
+---
+
+## Gerät
+
+<img src="bilder/geraet.jpg" width="240" align="right" alt="Gerät">
+
+- **Verbindung**: IP-Adresse, *Verbinden*, *Suchen* (findet Drucker im Netzwerk).
+- **Kamera**: Livebild ein/aus.
+- **Status**: Zustand, Datei, Fortschritt, Schicht, Restzeit, Temperaturen von Düse, Bett und Bauraum.
+- **⏸ Pause / ▶ Weiter / ■ Stopp / 💡 Licht**.
+- **Steuerung (experimentell)**: Geschwindigkeitsstufe (Leise/Normal/Sport/Ludicrous), Zieltemperaturen, Lüfter.
+- **Dateien auf dem Drucker**: ▶ drucken (mit Kamera-Prüfung), 🗑 löschen.
+
+---
+
+## Einstellungen
+
+<img src="bilder/einstellungen.jpg" width="240" align="right" alt="Einstellungen">
+
+Alle Einstellungen aus OrcaSlicer, ausführlich erklärt in [Einstellungen & Profile](einstellungen.md).
+
+- Oben wählst du den Profiltyp: **Prozess / Filament / Drucker**. Darunter das **Profil**.
+- **Suche** über alle Seiten, **Modus** von Einfach bis Entwickler.
+- **Seiten-Reiter** und aufklappbare **Gruppen**.
+- **ⓘ** zeigt den Orca-Hilfetext. Der graue Text unter dem Namen ist der interne Schlüssel.
+- **•** steht für eine ungespeicherte Änderung (gilt schon beim Slicen), **orange** für eine Abweichung vom Elternprofil, **↺** setzt zurück.
+- Unten: **Verwerfen**, **Speichern** (Systemprofile werden als eigenes Profil gespeichert), **Löschen** (nur eigene Profile).

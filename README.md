@@ -1,59 +1,64 @@
 # Orca Mobile
 
-OrcaSlicer fürs Handy, gedacht für den **Elegoo Centauri Carbon**. Es besteht aus zwei Teilen:
+**OrcaSlicer fürs Handy: slicen, bemalen und drucken auf dem Elegoo Centauri Carbon, gesteuert über Home Assistant.**
 
-| Teil | Wo | Was |
+Orca Mobile besteht aus zwei Teilen:
+
+| Teil | Läuft auf | Aufgabe |
 |---|---|---|
-| **Orca Server** (`addon/orca_server`) | Home-Assistant-Add-on (amd64, z. B. Intel NUC) | echte OrcaSlicer-CLI (v2.5.3) zum Slicen, Profile, Druckersteuerung per SDCP über die IP |
-| **Orca Mobile** (`android/`) | Android-App (APK) | mobile Oberfläche: Vorbereiten (3D-Platte), Vorschau (G-Code-Schichten), Gerät, alle Orca-Einstellungen |
+| **Orca Server** (`addon/orca_server`) | Home-Assistant-Add-on (amd64, z. B. Intel NUC oder Mini-PC) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profilverwaltung, Druck-Warteschlange und Steuerung des Druckers über das lokale Netzwerk (SDCP, wie ElegooLink in OrcaSlicer) |
+| **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
+
+Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
+
+<p>
+<img src="docs/bilder/vorbereiten.jpg" width="200" alt="Vorbereiten">
+<img src="docs/bilder/vorschau-filament.jpg" width="200" alt="Vorschau nach Filament">
+<img src="docs/bilder/einstellungen.jpg" width="200" alt="Einstellungen">
+<img src="docs/bilder/platte-pruefen.jpg" width="200" alt="Platte prüfen vor dem Druck">
+</p>
 
 ## Funktionen
 
-- **Vorbereiten**: STL/3MF/OBJ laden, Modelle auf der Platte verschieben (ziehen), drehen, skalieren, auf eine Fläche legen, duplizieren, anordnen. Drucker-, Filament-, Prozessprofil und Druckplatte wählen, Auto-Ausrichtung.
-- **Alle Einstellungen**: Seiten, Gruppen und Optionen werden automatisch aus dem Orca-Quellcode erzeugt (`tools/extract_settings.py`): 378 Prozess-, 121 Filament- und 133 Drucker-Optionen, auf Deutsch, mit Tooltips. Es gibt die Modi Einfach/Erweitert/Experte/Entwickler und eine Suche. Geänderte Werte werden markiert und lassen sich zurücksetzen. Eigene Profile werden wie bei Orca gespeichert (`inherits` und nur die Abweichungen). Ungespeicherte Änderungen gelten schon beim Slicen.
-- **Vorschau**: G-Code-Linien in Orca-Farben, Schicht-Schieberegler, Linientypen ein- und ausblenden, Druckzeit, Filament, Schichten.
-- **Drucken**: Hochladen per IP (wie ElegooLink in Orca: `http://IP:3030/uploadFile/upload`) und Start (SDCP-Befehl 128). Optional mit Bett-Nivellierung und Zeitraffer.
-- **Gerät**: Status, Fortschritt, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht, Dateien auf dem Drucker, Drucker im Netzwerk suchen.
-- **Android**: Dateien aus anderen Apps mit „Teilen an Orca Mobile“ übergeben, G-Code herunterladen.
+- **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den abgestimmten Elegoo-Profilen für den Centauri Carbon.
+- **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
+- **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
 - **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
-- **Mehrere Platten**: „Anordnen“ verteilt automatisch auf Platte 1, 2, …; „Alle Platten“ slict alles.
-- **Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild. Gestartet wird erst, wenn du „Platte ist leer“ bestätigst. Optional vergleicht die App mit einem Bild der leeren Platte (nur als Hinweis). Bei Druckende kommt eine HA-Benachrichtigung.
-- **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots mit Farben, Filament je Objekt, bemalte 3MF-Modelle bleiben farbig, Spülmengen aus den Farben, Vorschau nach Filament, Verbrauch je Filament.
-- **Objekt-Einstellungen**: Wände, Füllung, Stützen, Rand … nur für ein Teil.
-- **Schneiden**: Modell auf einer Höhe teilen, die Schnittflächen werden geschlossen.
-- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug. Den Wert übernimmst du per Tipp ins Filamentprofil.
-- **Verbrauch & Kosten**: je Druck und gesamt, nach Filament.
+- **Vorbereiten**: STL/3MF/OBJ laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
+- **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
+- **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots, Filament pro Objekt, **Bemalen in der App** (Pinsel, Fläche füllen, Radierer). Bemalte 3MF-Dateien bleiben farbig, die Spülmengen ergeben sich aus den Farben.
+- **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
+- **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.
+- **Druck-Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild, gestartet wird erst nach deiner Bestätigung „Platte ist leer“. Optional gibt es einen Bildvergleich mit der leeren Platte und eine HA-Benachrichtigung bei Druckende.
+- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil.
+- **Gerät**: Status, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht, Dateien auf dem Drucker, Drucker im Netzwerk suchen.
+- **Verbrauch & Kosten** pro Druck und gesamt, aufgeteilt nach Filament.
 
-## Installation
+## Schnellstart
 
-### 1. Add-on in Home Assistant
-1. *Einstellungen → Add-ons → Add-on-Store → ⋮ → Repositories* öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen.
-2. **Orca Server** installieren. Der erste Build dauert ca. 5–10 Minuten, weil OrcaSlicer heruntergeladen wird.
-3. Optional in der Konfiguration die **Drucker-IP** und einen **Zugangs-Token** setzen. Danach starten.
-4. Die Oberfläche ist dann in der HA-Seitenleiste („Orca“) und direkt unter `http://<NUC-IP>:8765` erreichbar.
+1. **Add-on installieren**: In Home Assistant *Einstellungen → Apps (Add-ons) → App-Store → ⋮ → Repositorys* öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen. Dann **Orca Server** installieren und starten. Der erste Build dauert 5–10 Minuten.
+2. **App installieren**: Unter [Releases → „Orca Mobile App (neuester Build)“](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim Start `http://<HA-IP>:8765` eintragen.
+3. **Drucker verbinden**: In der App unter *Gerät* die IP des Centauri Carbon eintragen oder auf *Suchen* tippen.
 
-### 2. Android-App
-Unter **Releases → „Orca Mobile App (neuester Build)“** die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim ersten Start `http://<NUC-IP>:8765` eintragen (und ggf. den Token).
-Um die Server-Adresse später zu ändern, in der App auf das Logo oben links tippen.
+Ausführlich: **[Installation](docs/installation.md)**
 
-## Entwicklung
+## Dokumentation
 
-```bash
-# Einstellungs-Metadaten neu erzeugen (nach Orca-Update)
-python3 tools/extract_settings.py <OrcaSlicer-Quellcode> addon/orca_server/app/data/settings_meta.json
+| Thema | Inhalt |
+|---|---|
+| [Installation & Einrichtung](docs/installation.md) | Add-on, App, Drucker, Benachrichtigungen, Updates |
+| [Bedienungsanleitung](docs/bedienung.md) | Alle Ansichten und Funktionen der App Schritt für Schritt |
+| [Einstellungen & Profile](docs/einstellungen.md) | Profile, Modi, Schnellwahl, empfohlene Werte |
+| [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) | Slots, Bemalen, Spülmengen, Vorschau |
+| [Warteschlange & Sicherheit](docs/warteschlange.md) | Freigabe-Prinzip, Kamera-Prüfung, Benachrichtigungen |
+| [Kalibrierung](docs/kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug |
+| [Fehlerbehebung](docs/fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
+| [Technik & Entwicklung](docs/technik.md) | Aufbau, API, Protokoll, Tests, eigene Builds |
+| [Entstehung](docs/entstehung.md) | Die ursprünglichen Wünsche und wie sie umgesetzt wurden |
 
-# lokal testen (ohne echte Orca-CLI / ohne Drucker)
-python3 tests/mock_printer.py &
-cd addon/orca_server && DATA_DIR=/tmp/om ORCA_PROFILES=<orca>/resources/profiles ORCA_BIN=../../tests/fake_orca.py \
-  uvicorn app.main:app --port 8765
-python3 tests/api_test.py http://127.0.0.1:8765
-```
+## Hinweise
 
-GitHub Actions baut die APK (`android.yml`). Außerdem wird das Add-on-Image gebaut und mit der echten Orca-CLI ein End-to-End-Slice getestet (`addon.yml`).
-
-## Grenzen (Stand 0.1)
-- Einstellungen pro Objekt bzw. pro Platte (Modifier, Höhenbereiche) und Mehrfarb-/Canvas-Druck sind noch nicht enthalten.
-- 3MF-Projekte werden nur als Geometrie geladen, Projekt-Einstellungen aus der 3MF werden nicht übernommen.
-- Die Steuerung von Geschwindigkeit, Temperaturen und Lüftern (SDCP-Befehl 403) ist experimentell.
-- Die App ist für targetSdk 36 gebaut und läuft auch auf Android 17.
-- Der Signierschlüssel liegt bewusst im Repo, damit sich Updates einfach installieren lassen. Für ein privates Projekt ist das ok, die App sollte aber nicht öffentlich verteilt werden.
+- **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
+- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Die Druckersteuerung ist mit einem Simulator getestet. Am echten Centauri Carbon laufen Verbindung, Upload und Start, einige Funktionen (Kamera-Vergleich, Druckende-Erkennung, Canvas) sind dort noch wenig erprobt.
+- **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
+- **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.
