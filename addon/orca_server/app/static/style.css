@@ -152,9 +152,13 @@ select:disabled { opacity: .55; }
 
 .small { font-size: 12.5px; }
 .small-btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
-.plate-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; background: #1b1e21; flex: none; scrollbar-width: none; }
-.plate-tabs button { flex: none; flex-direction: column; gap: 0; min-height: 40px; padding: 4px 12px; font-size: 13px; line-height: 1.1; }
-.plate-tabs button small { font-size: 10.5px; color: var(--muted); }
+/* Platten: kleine Kacheln oben links über der 3D-Ansicht (Bild bleibt groß; Werkzeuge rechts frei) */
+.plate-tabs { position: absolute; top: 8px; left: 8px; right: 72px; z-index: 4; display: flex; gap: 5px; overflow-x: auto;
+  pointer-events: none; scrollbar-width: none; }
+.plate-tabs::-webkit-scrollbar { display: none; }
+.plate-tabs button { pointer-events: auto; flex: none; flex-direction: column; gap: 0; min-height: 0; height: 38px; padding: 3px 10px;
+  font-size: 12px; line-height: 1.1; background: rgba(35, 39, 43, .88); backdrop-filter: blur(4px); }
+.plate-tabs button small { font-size: 10px; color: var(--muted); }
 .plate-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .plate-tabs button.on small { color: #d8f5f1; }
 .slots { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }

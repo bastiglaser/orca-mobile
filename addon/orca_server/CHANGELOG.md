@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.2
+- Platten als kleine Kacheln oben links über der 3D-Ansicht – auf dem Tablet im Querformat keine breite Spalte mehr, das Bild bleibt groß
+
 ## 0.8.1
 - **Name am Drucker**: eigener Name je Platte vor dem Slicen, Umbenennen fertiger Slices (Vorschau und Aufträge). Ohne eigenen Namen ein sprechender wie in Orca: `Modell_PLA_1h23m`
 - Druckerfreundliche Dateinamen (Umlaute umgeschrieben, Sonderzeichen ersetzt, max. 80 Zeichen)
