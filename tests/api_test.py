@@ -220,12 +220,12 @@ def project_features():
         return jr["result"]
 
     cube = ok(c.post("/api/models/primitive", json={"kind": "cube", "x": 30, "y": 30, "z": 20}))
-    base = {"id": cube["id"], "matrix": I + [128, 128, 10, 1]}
+    base = {"id": cube["id"], "matrix": I + [128, 128, 0, 1]}  # gespeicherte Modelle stehen schon auf z = 0
     r0 = run([base])
     r1 = run([{**base, "modifiers": [{"shape": "cube", "size": [20, 20, 20], "center": [128, 128, 10], "settings": {"sparse_infill_density": "100%"}}]}])
     r2 = run([{**base, "ranges": [{"min_z": 10, "max_z": 20, "settings": {"layer_height": "0.1"}}]}])
     sph = ok(c.post("/api/models/primitive", json={"kind": "sphere", "x": 30, "y": 30, "z": 30}))
-    sb = {"id": sph["id"], "matrix": I + [128, 128, 15, 1]}
+    sb = {"id": sph["id"], "matrix": I + [128, 128, 0, 1]}
     r3, r4 = run([sb]), run([{**sb, "variable_layer": {"quality": 0.8}}])
     g = lambda r: float((r.get("stats") or {}).get("total filament used [g]") or 0)
     print("Modifier 100 %:", g(r0), "g →", g(r1), "g | Höhenbereich 0,1 mm:", r0["layers"], "→", r2["layers"], "Schichten",
