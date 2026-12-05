@@ -354,6 +354,15 @@ class Slicer:
         ov = req.get("overrides", {})
         machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
         process = self.store.flattened("process", req["process"], ov.get("process"))
+        if not for_export:
+            # Die Orca-CLI bricht ab, sobald post_process im 3MF nicht leer ist – auch bei [""]
+            # (z. B. aus der Orca Cloud): „post_process is not supported under CLI.“ (Code 237).
+            # Skripte könnten hier ohnehin nicht laufen; beim Export für den PC bleiben sie erhalten.
+            pp = process.get("post_process")
+            pp = pp if isinstance(pp, list) else [pp] if pp else []
+            if any(str(s).strip() for s in pp):
+                warnings.append("Post-Processing-Skripte aus dem Prozessprofil werden auf dem Server nicht ausgeführt.")
+            process["post_process"] = []
         first = lambda v: v[0] if isinstance(v, list) and v else v
         try:
             min_h = float(first(machine.get("min_layer_height")) or 0.08)
