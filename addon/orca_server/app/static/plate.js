@@ -234,30 +234,62 @@ function findFreeSpot(o) {
 
 export function arrange() {
   if (!objects.length) return;
-  const gap = clear.on ? clear.r + 2 : 6;
-  const items = objects.map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) })).sort((a, b) => b.s.y - a.s.y);
-  const rows = [];
-  let row = { items: [], w: 0, h: 0 };
-  for (const it of items) {
-    if (row.items.length && row.w + it.s.x + gap > bed.w) { rows.push(row); row = { items: [], w: 0, h: 0 }; }
-    row.items.push(it); row.w += it.s.x + gap; row.h = Math.max(row.h, it.s.y);
-  }
-  rows.push(row);
-  const totalH = rows.reduce((a, r) => a + r.h + gap, -gap);
-  let y = (bed.miny || 0) + bed.d / 2 + totalH / 2;
-  for (const r of rows) {
-    let x = (bed.minx || 0) + bed.w / 2 - (r.w - gap) / 2;
-    for (const it of r.items) {
-      const c = it.o.bbox.getCenter(new THREE.Vector3());
-      it.o.x += x + it.s.x / 2 - c.x;
-      it.o.y += y - r.h / 2 - c.y;
-      updateObject(it.o);
-      x += it.s.x + gap;
+  const gap = clear.on ? clear.r + 2 : 4;
+  const bx = bed.minx || 0, by = bed.miny || 0;
+  // freie Flächen; die Sperrfläche (bed_exclude_area) wird als Hindernis behandelt
+  let free = [[bx, by, bed.w, bed.d]];
+  const cut = (x, y, w, h) => {
+    const nf = [];
+    for (const f of free) {
+      const [fx, fy, fw, fh] = f;
+      if (x >= fx + fw || x + w <= fx || y >= fy + fh || y + h <= fy) { nf.push(f); continue; }
+      if (x > fx) nf.push([fx, fy, x - fx, fh]);
+      if (x + w < fx + fw) nf.push([x + w, fy, fx + fw - x - w, fh]);
+      if (y > fy) nf.push([fx, fy, fw, y - fy]);
+      if (y + h < fy + fh) nf.push([fx, y + h, fw, fy + fh - y - h]);
     }
-    y -= r.h + gap;
+    free = nf.filter((p, i) => !nf.some((q, j) => j !== i && p[0] >= q[0] && p[1] >= q[1] &&
+      p[0] + p[2] <= q[0] + q[2] && p[1] + p[3] <= q[1] + q[3] && (j < i || p.join() !== q.join())));
+  };
+  if (bed.exclude.length >= 3) {
+    const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
+    cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
+  }
+  const items = objects.map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) }))
+    .sort((p, q) => Math.max(q.s.x, q.s.y) * Math.min(q.s.x, q.s.y) - Math.max(p.s.x, p.s.y) * Math.min(p.s.x, p.s.y));
+  const rest = [];
+  for (const it of items) {
+    let best = null;
+    for (const rot of [0, 1]) {
+      const w = (rot ? it.s.y : it.s.x) + gap, h = (rot ? it.s.x : it.s.y) + gap;
+      for (const f of free) {
+        if (w <= f[2] + gap + 0.01 && h <= f[3] + gap + 0.01) {
+          const sc = Math.min(f[2] - w, f[3] - h);
+          if (!best || sc < best.sc) best = { sc, f, w, h, rot };
+        }
+      }
+    }
+    if (!best) { rest.push(it); continue; }
+    if (best.rot) { it.o.rz = (it.o.rz + 90) % 360; updateObject(it.o); }
+    const s2 = it.o.bbox.getSize(new THREE.Vector3()), c = it.o.bbox.getCenter(new THREE.Vector3());
+    it.o.x += best.f[0] + s2.x / 2 - c.x;
+    it.o.y += best.f[1] + s2.y / 2 - c.y;
+    updateObject(it.o);
+    cut(best.f[0], best.f[1], best.w, best.h);
+  }
+  // was nicht passt: rechts neben die Platte parken (wird beim Slicen übersprungen)
+  let px = bx + bed.w + 30, py = by;
+  for (const it of rest) {
+    const c = it.o.bbox.getCenter(new THREE.Vector3());
+    it.o.x += px + it.s.x / 2 - c.x;
+    it.o.y += py + it.s.y / 2 - c.y;
+    updateObject(it.o);
+    py += it.s.y + 10;
+    if (py > by + bed.d) { py = by; px += 90; }
   }
   persist();
-  if (objects.some(o => !o.inside)) toast('Nicht alles passt auf die Platte', true);
+  if (rest.length) toast(`${objects.length - rest.length} Teile passen auf die Platte, ${rest.length} liegen daneben (für die nächste Platte)`);
+  else toast(`Alle ${objects.length} Teile angeordnet`);
 }
 
 export function select(o) {
@@ -401,5 +433,6 @@ export async function uploadFiles(files) {
 }
 
 export function plateForSlicing() {
-  return objects.map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice() }));
+  // nur Teile, die ganz auf der Platte liegen (Rest wartet neben der Platte auf die nächste)
+  return objects.filter(o => o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice() }));
 }

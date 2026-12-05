@@ -125,6 +125,16 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
                 p = "/" + p.lstrip("/")
                 collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f)
 
+    names = {}
+    if "Metadata/model_settings.config" in z.namelist():
+        try:
+            cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+            for o in cfg.iter("object"):
+                md = next((m for m in o.findall("metadata") if m.get("key") == "name"), None)
+                if md is not None:
+                    names[o.get("id")] = re.sub(r"\.(stl|obj|3mf|step|stp)$", "", md.get("value", ""), flags=re.I)
+        except ET.ParseError:
+            pass
     meshes = []
     build = models[root_path].find(f"{{{NS3MF}}}build")
     items = list(build) if build is not None else []
@@ -133,7 +143,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
         collect(root_path, item.get("objectid"), _parse_transform(item.get("transform")), vs, fs)
         if vs:
             obj = objects(root_path).get(item.get("objectid"))
-            oname = (obj.get("name") if obj is not None else None) or f"{name} {i + 1}"
+            oname = names.get(item.get("objectid")) or (obj.get("name") if obj is not None else None) or f"{name} {i + 1}"
             meshes.append(Mesh(oname, np.vstack(vs), np.vstack(fs)))
     if not meshes:
         raise ValueError("Keine Objekte im 3MF gefunden")

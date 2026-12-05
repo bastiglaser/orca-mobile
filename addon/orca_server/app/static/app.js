@@ -159,8 +159,9 @@ function updateDirtyNote() {
 // ---------------------------------------------------------------- Slicen
 async function slice() {
   const objs = plate.plateForSlicing();
-  if (!objs.length) return toast('Erst ein Modell hinzufügen', true);
-  if (plate.objects.some(o => !o.inside)) toast('Achtung: ein Objekt liegt außerhalb der Platte', true);
+  if (!objs.length) return toast(plate.objects.length ? 'Kein Teil liegt ganz auf der Platte' : 'Erst ein Modell hinzufügen', true);
+  const outside = plate.objects.length - objs.length;
+  if (outside) toast(`${outside} Teil(e) neben der Platte werden nicht gesliced`);
   const btn = $('#btn-slice'), st = $('#slice-status');
   btn.disabled = true;
   st.className = 'note';
