@@ -2,6 +2,8 @@
 FROM ubuntu:24.04
 
 ARG ORCA_VERSION=v2.5.3
+# vom HA-Supervisor gesetzt: amd64 (Intel/AMD, z. B. NUC) oder aarch64 (Raspberry Pi 4/5, 64 Bit)
+ARG BUILD_ARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 
 # Laufzeit-Bibliotheken für OrcaSlicer (AppImage, ausgepackt) + Xvfb für die CLI ohne Bildschirm
@@ -12,12 +14,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       locales fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
-# OrcaSlicer holen (Asset-Name wird über die GitHub-API ermittelt)
+# OrcaSlicer holen – passend zur Architektur (Asset-Name wird über die GitHub-API ermittelt)
 RUN set -eux; \
     api="https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/tags/${ORCA_VERSION}"; \
     curl -fsSL "$api" -o /tmp/rel.json; \
-    url=$(jq -r '[.assets[] | select((.name | test("Linux.*Ubuntu2404.*AppImage$")) and (.name | test("aarch64|arm64") | not))][0].browser_download_url // empty' /tmp/rel.json); \
-    if [ -z "$url" ]; then url=$(jq -r '[.assets[] | select((.name | test("Linux.*AppImage$")) and (.name | test("aarch64|arm64") | not))][0].browser_download_url' /tmp/rel.json); fi; \
+    arch="$(uname -m)"; \
+    if [ "$BUILD_ARCH" = "aarch64" ] || [ "$arch" = "aarch64" ]; then sel='test("aarch64|arm64")'; else sel='test("aarch64|arm64") | not'; fi; \
+    jq -r '.assets[].name' /tmp/rel.json; \
+    url=$(jq -r "[.assets[] | select((.name | test(\"Linux.*Ubuntu2404.*AppImage\$\")) and (.name | $sel))][0].browser_download_url // empty" /tmp/rel.json); \
+    if [ -z "$url" ]; then url=$(jq -r "[.assets[] | select((.name | test(\"Linux.*AppImage\$\")) and (.name | $sel))][0].browser_download_url // empty" /tmp/rel.json); fi; \
+    test -n "$url"; \
     echo "Lade $url"; \
     curl -fsSL "$url" -o /tmp/orca.AppImage; \
     chmod +x /tmp/orca.AppImage; \
@@ -26,12 +32,12 @@ RUN set -eux; \
     rm -f /tmp/orca.AppImage /tmp/rel.json; \
     true
 
-# Profile als JSON aus dem Orca-Quellcode derselben Version (das AppImage enthält sie nur gepackt als .opc)
+# Profile aller Hersteller als JSON aus dem Orca-Quellcode derselben Version (das AppImage enthält sie nur
+# gepackt als .opc). Geladen werden zur Laufzeit nur die Hersteller der eingerichteten Drucker.
 RUN set -eux; \
     git clone -q --depth 1 --branch "${ORCA_VERSION}" --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer /tmp/src; \
     cd /tmp/src; \
-    git sparse-checkout set --no-cone /resources/profiles/Elegoo.json '/resources/profiles/Elegoo/**' \
-        /resources/profiles/OrcaFilamentLibrary.json '/resources/profiles/OrcaFilamentLibrary/**'; \
+    git sparse-checkout set --no-cone '/resources/profiles/*.json' '/resources/profiles/**/*.json'; \
     mkdir -p /opt/orca-profiles; \
     cp -r resources/profiles/* /opt/orca-profiles/; \
     rm -rf /tmp/src; \

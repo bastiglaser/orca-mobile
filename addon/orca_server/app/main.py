@@ -19,6 +19,7 @@ import numpy as np
 
 from .housekeeping import ModelStore, cleanup, storage_info
 from . import calib, meshes, sdcp
+from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer
@@ -31,9 +32,16 @@ STATE_FILE = DATA / "state.json"
 MODELS = DATA / "models"
 MODELS.mkdir(parents=True, exist_ok=True)
 
-store = ProfileStore(PROFILES, DATA / "profiles")
+def _initial_vendors() -> list[str]:
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8")).get("vendors") or ["Elegoo"]
+    except (OSError, ValueError):
+        return ["Elegoo"]
+
+
+store = ProfileStore(PROFILES, DATA / "profiles", _initial_vendors())
 slicer = Slicer(store, DATA / "jobs")
-printer = sdcp.Printer()
+printer = PrinterHub()  # aktive Drucker-Anbindung (Elegoo, Moonraker, OctoPrint, PrusaLink, keine)
 models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
@@ -42,16 +50,81 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
                  "leveling": True, "timelapse": False,
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
-                 "slots": [], "flush_factor": 1.0, "plates": 1}
+                 "slots": [], "flush_factor": 1.0, "plates": 1,
+                 "vendors": ["Elegoo"], "connection": None, "setup_done": False,
+                 "printers": [], "active_printer": None, "printer_sel": {}}
+
+SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
 
 def load_state() -> dict:
     st = dict(DEFAULT_STATE)
     if STATE_FILE.exists():
-        st.update(json.loads(STATE_FILE.read_text(encoding="utf-8")))
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        st.update(saved)
+        if "setup_done" not in saved:  # bestehende Installationen (vor dem Assistenten): schon eingerichtet
+            st["setup_done"] = True
     if not st.get("printer_ip") and OPTIONS_FILE.exists():
         st["printer_ip"] = json.loads(OPTIONS_FILE.read_text()).get("printer_ip", "")
     return st
+
+
+def connection_of(st: dict) -> dict:
+    """Drucker-Anbindung aus dem Zustand; ältere Installationen haben nur printer_ip (Elegoo)."""
+    c = st.get("connection")
+    if isinstance(c, dict) and c.get("type"):
+        return c
+    return {"type": "sdcp", "host": st.get("printer_ip") or ""}
+
+
+def ha_printers() -> list[dict]:
+    """Drucker aus der Add-on-Konfiguration (Einstellungen → Apps → Orca Server → Konfiguration)."""
+    try:
+        opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
+    except ValueError:
+        opts = {}
+    out = []
+    for p in opts.get("printers") or []:
+        if not isinstance(p, dict) or not p.get("name"):
+            continue
+        out.append({"id": slug(p["name"]), "name": p["name"], "type": p.get("type") or "sdcp", "host": p.get("host") or "",
+                    "api_key": p.get("api_key") or "", "user": p.get("user") or "", "password": p.get("password") or "",
+                    "vendor": p.get("vendor") or "", "machine": p.get("profile") or "", "source": "ha"})
+    return out
+
+
+def printers_of(st: dict) -> list[dict]:
+    """Alle Drucker: aus der HA-Konfiguration + in der App angelegte. Ältere Installationen: ein Elegoo aus printer_ip."""
+    res = {p["id"]: p for p in ha_printers()}
+    for p in st.get("printers") or []:
+        if isinstance(p, dict) and p.get("name"):
+            pid = p.get("id") or slug(p["name"])
+            res.setdefault(pid, {**p, "id": pid, "source": "app"})
+    if not res and (st.get("setup_done") or st.get("printer_ip")):
+        c = connection_of(st)
+        res["centauri-carbon"] = {"id": "centauri-carbon", "name": "Centauri Carbon", **c, "vendor": "Elegoo",
+                                  "machine": st.get("machine") or "", "source": "app"}
+    return list(res.values())
+
+
+def apply_printers(st: dict):
+    plist = printers_of(st)
+    printer.configure(plist, st.get("active_printer"))
+    printer.names = {p["id"]: p["name"] for p in plist}
+    vendors = [p["vendor"] for p in plist if p.get("vendor")] + list(st.get("vendors") or [])
+    if vendors and set(vendors) != set(store.vendors):
+        store.set_vendors(vendors)
+
+
+def public_state(st: dict) -> dict:
+    """Zustand für die App: Passwörter/Schlüssel nicht mitschicken, Druckerliste ergänzt."""
+    plist = [{k: v for k, v in p.items() if k not in ("api_key", "password")} | {"has_secret": bool(p.get("api_key") or p.get("password"))}
+             for p in printers_of(st)]
+    out = dict(st)
+    out["printer_list"] = plist
+    out["active_printer"] = printer.active
+    out["printers"] = [{k: v for k, v in p.items() if k not in ("api_key", "password")} for p in st.get("printers") or []]
+    return out
 
 
 def save_state(st: dict):
@@ -81,7 +154,7 @@ async def housekeeping_loop():
 @asynccontextmanager
 async def lifespan(_app):
     st = load_state()
-    printer.set_ip(st.get("printer_ip"))
+    apply_printers(st)
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
     yield
@@ -134,17 +207,45 @@ def meta():
 
 @app.get("/api/state")
 def get_state():
-    return load_state()
+    return public_state(load_state())
 
 
 @app.put("/api/state")
 async def put_state(patch: dict = Body(...)):
     st = load_state()
-    st.update({k: v for k, v in patch.items() if k in DEFAULT_STATE})
+    old_active = printer.active
+    patch = {k: v for k, v in patch.items() if k in DEFAULT_STATE}
+    if "printers" in patch:
+        # Passwörter/Schlüssel, die die App nicht kennt (leer gelassen), aus dem gespeicherten Eintrag übernehmen
+        old = {p.get("id"): p for p in st.get("printers") or []}
+        for p in patch["printers"]:
+            p["id"] = p.get("id") or slug(p.get("name"))
+            for k in ("api_key", "password"):
+                if not p.get(k) and old.get(p["id"], {}).get(k):
+                    p[k] = old[p["id"]][k]
+    new_active = patch.pop("active_printer", None)
+    st.update(patch)
+    if "printer_ip" in patch and connection_of(st).get("type") == "sdcp":
+        st["connection"] = {**connection_of(st), "host": st["printer_ip"]}
+        for p in st.get("printers") or []:
+            if p.get("id") == (old_active or "") and p.get("type") == "sdcp":
+                p["host"] = st["printer_ip"]
+    if new_active and new_active != old_active:
+        # Auswahl (Drucker-/Prozess-/Filamentprofil, Slots …) je Drucker merken und beim Wechsel tauschen
+        sel = st.setdefault("printer_sel", {})
+        if old_active:
+            sel[old_active] = {k: st.get(k) for k in SEL_KEYS}
+        nxt = next((p for p in printers_of(st) if p["id"] == new_active), None)
+        if nxt:
+            if sel.get(new_active):
+                st.update(sel[new_active])
+            elif nxt.get("machine"):
+                st.update({"machine": nxt["machine"], "process": "", "filament": "", "slots": []})
+        st["active_printer"] = new_active
     save_state(st)
-    if "printer_ip" in patch:
-        printer.set_ip(st["printer_ip"])
-    return st
+    if {"printers", "printer_ip", "connection", "vendors"} & set(patch) or new_active:
+        apply_printers(st)
+    return public_state(st)
 
 
 # ---------------------------------------------------------------- Profile
@@ -392,8 +493,8 @@ async def printer_send(jid: str, body: dict = Body(default={})):
     j = _job(jid)
     if j.status != "fertig":
         raise HTTPException(400, "Job ist noch nicht fertig gesliced")
-    if not printer.ip:
-        raise HTTPException(400, "Keine Drucker-IP eingestellt")
+    if printer.kind == "none" or not printer.ip:
+        raise HTTPException(400, "Kein Drucker eingerichtet – unter „Gerät“ einrichten oder G-Code herunterladen")
     name = _gcode_name(j)
     upload_progress.clear()
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
@@ -405,7 +506,7 @@ async def printer_send(jid: str, body: dict = Body(default={})):
                 raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
             await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
-            queue.log_start(j, "direkt")
+            queue.log_start(j, "direkt", printer.active)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
@@ -416,22 +517,47 @@ async def printer_send(jid: str, body: dict = Body(default={})):
 @app.post("/api/printer/action/{action}")
 async def printer_action(action: str, body: dict = Body(default={})):
     try:
-        if action == "pause":
-            return await printer.command(sdcp.CMD_PAUSE)
-        if action == "resume":
-            return await printer.command(sdcp.CMD_RESUME)
-        if action == "stop":
-            return await printer.command(sdcp.CMD_STOP)
-        if action == "light":
-            on = bool(body.get("on", True))
-            return await printer.command(sdcp.CMD_CONTROL, {"LightStatus": {"SecondLight": on, "RgbLight": [0, 0, 0]}})
-        if action == "control":  # z.B. {"TargetTempNozzle":220} / {"PrintSpeedPct":100} / {"TargetFanSpeed":{...}}
-            return await printer.command(sdcp.CMD_CONTROL, body)
-        if action == "refresh":
-            return await printer.command(sdcp.CMD_STATUS, wait=False)
+        return await printer.action(action, body)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, str(ex)) from ex
-    raise HTTPException(404, "Unbekannte Aktion")
+
+
+# ---------------------------------------------------------------- Einrichtung (Hersteller, Drucker, Anbindung)
+@app.get("/api/setup/vendors")
+def setup_vendors():
+    return {"vendors": store.available_vendors(), "selected": store.vendors}
+
+
+@app.get("/api/setup/printers/{vendor}")
+def setup_printers(vendor: str):
+    try:
+        return store.vendor_printers(vendor)
+    except KeyError as ex:
+        raise HTTPException(404, str(ex)) from ex
+
+
+@app.get("/api/printer/types")
+def printer_types():
+    return PRINTER_TYPES
+
+
+@app.post("/api/printer/test")
+async def printer_test(body: dict = Body(...)):
+    """Verbindung prüfen, ohne die aktuelle Einstellung zu ändern."""
+    cls = PRINTER_CLASSES.get(body.get("type"))
+    if not cls or body.get("type") == "none":
+        return {"ok": True, "text": "Kein Drucker – nur slicen."}
+    if body.get("type") == "sdcp":
+        found = await sdcp.discover(1.5)
+        hit = next((f for f in found if f.get("ip") == body.get("host")), None)
+        return {"ok": bool(hit), "text": f"Gefunden: {hit.get('name')}" if hit else "Drucker nicht gefunden (Suche per Broadcast). Speichern geht trotzdem – die Verbindung wird dann direkt aufgebaut."}
+    dev = cls.__new__(cls)
+    dev.cfg, dev.ip, dev.data, dev.code, dev._task = body, body.get("host"), {}, 0, None
+    try:
+        await dev.poll()
+        return {"ok": True, "text": f"Verbunden ✔ – {dev.data.get('name') or ''} Zustand: {dev.code}"}
+    except Exception as ex:  # noqa: BLE001
+        return {"ok": False, "text": f"Keine Verbindung: {ex}"}
 
 
 @app.get("/api/printer/files")
@@ -490,16 +616,17 @@ async def printer_camera():
 
 
 # ---------------------------------------------------------------- Warteschlange (nie Autostart)
-async def _upload_and_start(jid: str):
+async def _upload_and_start(jid: str, pid: str | None = None):
+    dev = printer.get(pid)
     j = _job(jid)
     name = _gcode_name(j)
     upload_progress.clear()
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
-    await printer.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
+    await dev.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
     st = load_state()
-    await printer.start_print(name, st["leveling"], st["timelapse"])
+    await dev.start_print(name, st["leveling"], st["timelapse"])
     upload_progress["state"] = "Druck gestartet"
-    queue.log_start(j, "warteschlange")
+    queue.log_start(j, "warteschlange", pid)
 
 
 @app.get("/api/queue")
@@ -510,7 +637,7 @@ def queue_state():
 @app.post("/api/queue")
 def queue_add(body: dict = Body(...)):
     try:
-        queue.add(body["jobs"])
+        queue.add(body["jobs"], body.get("printer"))
     except ValueError as ex:
         raise HTTPException(400, str(ex)) from ex
     return queue.state()
@@ -531,7 +658,7 @@ def queue_move(qid: str, body: dict = Body(...)):
 @app.post("/api/queue/confirm")
 async def queue_confirm(body: dict = Body(...)):
     try:
-        res = await queue.confirm_and_start(_upload_and_start, bool(body.get("plate_checked")))
+        res = await queue.confirm_and_start(_upload_and_start, bool(body.get("plate_checked")), body.get("printer"))
     except (ValueError, RuntimeError) as ex:
         raise HTTPException(400, str(ex)) from ex
     return queue.state() | res

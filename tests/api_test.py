@@ -6,6 +6,7 @@ Aufruf: python3 api_test.py http://127.0.0.1:8765 [--real]   (--real: echte Orca
 import io
 import struct
 import sys
+from pathlib import Path
 import time
 import zipfile
 
@@ -251,4 +252,66 @@ def mushroom_warning():
 
 
 mushroom_warning()
+
+
+def second_printer():
+    """Zweiter Drucker (Klipper/Moonraker-Simulator): eigene Warteschlange, Start nur mit Bestätigung, Fertig-Erkennung."""
+    import subprocess
+    sim = subprocess.Popen([sys.executable, str(Path(__file__).parent / "mock_moonraker.py")])
+    try:
+        time.sleep(2)
+        t = ok(c.post("/api/printer/test", json={"type": "moonraker", "host": "127.0.0.1"}))
+        print("Verbindungstest Moonraker:", t)
+        assert t["ok"], t
+        st0 = ok(c.get("/api/state"))
+        plist = [p for p in st0["printers"]] or []
+        if not any(p.get("id") == "centauri-carbon" for p in plist):
+            plist.append({"id": "centauri-carbon", "name": "Centauri Carbon", "type": "sdcp", "host": "127.0.0.1", "vendor": "Elegoo",
+                          "machine": st0["machine"]})
+        plist.append({"name": "Voron Test", "type": "moonraker", "host": "127.0.0.1", "vendor": "Voron", "machine": "Voron 2.4 350 0.4 nozzle"})
+        st1 = ok(c.put("/api/state", json={"printers": plist, "active_printer": "voron-test"}))
+        print("Drucker:", [(p["id"], p["type"]) for p in st1["printer_list"]], "aktiv:", st1["active_printer"], "Profil:", st1["machine"])
+        assert st1["active_printer"] == "voron-test" and st1["machine"].startswith("Voron")
+        procs = ok(c.get("/api/presets/process", params={"machine": st1["machine"]}))
+        fils = ok(c.get("/api/presets/filament", params={"machine": st1["machine"]}))
+        print("Voron-Profile:", len(procs), "Prozess,", len(fils), "Filament")
+        assert procs and fils
+        time.sleep(4)
+        s2 = ok(c.get("/api/printer/status"))
+        print("Status Voron:", s2.get("name"), s2["state"], s2.get("nozzle"))
+        assert s2["connected"] and s2["type"] == "moonraker"
+        mm = ok(c.post("/api/models", files={"file": ("wuerfel.stl", open(stl_path, "rb").read(), "application/octet-stream")}))[0] if False else None
+        jb = ok(c.post("/api/slice", json={"objects": [{"id": m1["id"], "matrix": mat(175, 175)}], "machine": st1["machine"],
+                                          "process": procs[0]["name"], "filament": fils[0]["name"]}))
+        for _ in range(600):
+            jv = ok(c.get(f"/api/jobs/{jb['id']}"))
+            if jv["status"] in ("fertig", "fehler"):
+                break
+            time.sleep(0.5)
+        assert jv["status"] == "fertig", jv.get("error")
+        q = ok(c.post("/api/queue", json={"jobs": [jb["id"]]}))
+        assert len(q["items"]) == 1 and q["printer"] == "voron-test", q
+        r = c.post("/api/queue/confirm", json={"plate_checked": False})
+        assert r.status_code == 400, "Start ohne Bestätigung darf nicht gehen"
+        r = ok(c.post("/api/queue/confirm", json={"plate_checked": True}))
+        assert r["started"], r
+        for _ in range(30):
+            time.sleep(1)
+            q = ok(c.get("/api/queue"))
+            if q["awaiting_clear"]:
+                break
+        print("Voron fertig erkannt:", q["awaiting_clear"], q["note"], [i["status"] for i in q["items"]])
+        assert q["awaiting_clear"] and q["items"][0]["status"] == "fertig"
+        # Elegoo-Warteschlange ist davon getrennt
+        st2 = ok(c.put("/api/state", json={"active_printer": "centauri-carbon"}))
+        assert st2["machine"].startswith("Elegoo"), st2["machine"]
+        qe = ok(c.get("/api/queue"))
+        assert all(i.get("printer") == "centauri-carbon" for i in qe["items"]), qe
+        print("Zurück auf Elegoo:", st2["machine"], "| Warteschlange Elegoo:", len(qe["items"]))
+    finally:
+        sim.terminate()
+
+
+if not REAL:
+    second_printer()
 print("ALLE TESTS OK")

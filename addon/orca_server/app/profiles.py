@@ -10,25 +10,69 @@ import re
 from pathlib import Path
 
 TYPES = ("machine", "process", "filament")
-VENDORS = ("Elegoo", "OrcaFilamentLibrary")
+LIBRARY = "OrcaFilamentLibrary"  # allgemeine Filamente (Generic …), immer geladen
+DEFAULT_VENDORS = ["Elegoo"]
 META_KEYS = {"inherits", "instantiation", "setting_id", "from", "type", "name", "is_custom_defined",
              "compatible_printers", "compatible_printers_condition", "compatible_prints",
              "compatible_prints_condition", "version", "filament_id", "base_id", "renamed_from"}
 
 
 class ProfileStore:
-    def __init__(self, system_dir: Path, user_dir: Path):
+    def __init__(self, system_dir: Path, user_dir: Path, vendors: list[str] | None = None):
         self.system_dir = Path(system_dir)
         self.user_dir = Path(user_dir)
         for t in TYPES:
             (self.user_dir / t).mkdir(parents=True, exist_ok=True)
+        self.set_vendors(vendors or DEFAULT_VENDORS)
+
+    # ------------------------------------------------------------ Hersteller
+    def set_vendors(self, vendors: list[str]):
+        """Nur die Profile der gewählten Hersteller laden (spart RAM; Orca bringt über 70 mit)."""
+        self.vendors = [v for v in dict.fromkeys(vendors) if (self.system_dir / f"{v}.json").exists()] or \
+            [v for v in DEFAULT_VENDORS if (self.system_dir / f"{v}.json").exists()]
         self._index: dict[str, dict[str, Path]] = {t: {} for t in TYPES}
         self._cache: dict[Path, dict] = {}
         self._load_index()
 
+    def available_vendors(self) -> list[dict]:
+        """Alle Hersteller, die Orca mitbringt (für den Einrichtungsassistenten)."""
+        out = []
+        for f in sorted(self.system_dir.glob("*.json")):
+            if f.stem == LIBRARY:
+                continue
+            try:
+                v = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            models = v.get("machine_model_list") or []
+            if not models:
+                continue
+            label = {"BBL": "Bambu Lab", "Custom": "Eigener Drucker (Custom)"}.get(f.stem, v.get("name") or f.stem)
+            out.append({"id": f.stem, "name": label, "models": len(models)})
+        return sorted(out, key=lambda x: x["name"].lower())
+
+    def vendor_printers(self, vendor: str) -> list[dict]:
+        """Druckerprofile eines Herstellers, gruppiert nach Modell (z. B. Düsengrößen)."""
+        vf = self.system_dir / f"{vendor}.json"
+        if not vf.exists():
+            raise KeyError(f"Hersteller unbekannt: {vendor}")
+        v = json.loads(vf.read_text(encoding="utf-8"))
+        res = []
+        for e in v.get("machine_list", []):
+            try:
+                d = json.loads((self.system_dir / vendor / e["sub_path"]).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if d.get("instantiation") != "true":
+                continue
+            nd = d.get("nozzle_diameter")
+            res.append({"name": e["name"], "model": d.get("printer_model") or e["name"],
+                        "nozzle": nd[0] if isinstance(nd, list) and nd else nd or ""})
+        return sorted(res, key=lambda x: (x["model"].lower(), str(x["nozzle"])))
+
     # ------------------------------------------------------------ System
     def _load_index(self):
-        for vendor in VENDORS:
+        for vendor in [*self.vendors, LIBRARY]:
             vfile = self.system_dir / f"{vendor}.json"
             if not vfile.exists():
                 continue
@@ -89,8 +133,6 @@ class ProfileStore:
             d = self._read(path)
             if d.get("instantiation") != "true":
                 continue
-            if t == "machine" and "Elegoo" not in name:
-                continue
             if t != "machine" and machine and not self._compatible(d, chain, name, t):
                 continue
             res.append({"name": name, "system": True})
@@ -120,9 +162,9 @@ class ProfileStore:
         if cp:
             return any(m in cp for m in chain)
         if t == "filament":
-            # Bibliothek: nur generische Filamente anbieten, sonst wird die Liste riesig
-            return name.startswith("Generic") or name.startswith("Elegoo")
-        return "Elegoo" in name
+            # Bibliothek: nur generische Filamente und die der gewählten Hersteller, sonst wird die Liste riesig
+            return name.startswith("Generic") or any(name.startswith(v) for v in self.vendors)
+        return any(v.lower() in name.lower() for v in self.vendors)
 
     # ------------------------------------------------------------ Eigene Profile
     def save_user(self, t: str, name: str, inherits: str, values: dict, machine: str | None = None) -> dict:
