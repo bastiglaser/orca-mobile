@@ -32,6 +32,8 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -60,6 +62,7 @@ public class MainActivity extends Activity {
     private boolean pageReady = false;
     /** HA-Modus: Ingress-Sitzung in diesem Lauf frisch (Oberfläche hat setBase gemeldet) */
     private volatile boolean baseFresh = false;
+    private long pausedAt = 0;
     private final List<String> pendingJs = new ArrayList<>();
 
     @Override
@@ -86,6 +89,89 @@ public class MainActivity extends Activity {
     /** Wohin geteilte Dateien hochgeladen werden. Im HA-Modus meldet die Oberfläche ihre Ingress-Adresse. */
     private String uploadBase() {
         return haMode() ? prefs.getString("ingress_base", "") : serverUrl();
+    }
+
+    /** HA-Modus: https://xxxx.ui.nabu.casa */
+    private String haOrigin() {
+        Uri u = Uri.parse(serverUrl());
+        return u.getScheme() + "://" + u.getEncodedAuthority();
+    }
+
+    /** HA-Modus: Add-on-Slug aus …/hassio/ingress/<slug> */
+    private String haSlug() {
+        String rest = serverUrl().substring(serverUrl().indexOf("/hassio/ingress/") + 16);
+        for (String sep : new String[]{"/", "?", "#"}) {
+            int i = rest.indexOf(sep);
+            if (i >= 0) rest = rest.substring(0, i);
+        }
+        return rest;
+    }
+
+    private String haRedirect() { return haOrigin() + "/?orca_auth=1"; }
+
+    // ------------------------------------------------------------ HA-Modus (Nabu Casa / HA-Link)
+    // Ohne die HA-Oberfläche: Anmeldeseite von HA → Token → Ingress-Sitzung → Orca im Vollbild.
+    private void startHa() {
+        if (web == null) return;
+        baseFresh = false;
+        String rt = prefs.getString("ha_refresh", "");
+        if (rt.isEmpty()) haLogin();
+        else haBootstrap(null);
+    }
+
+    private void haLogin() {
+        if (web == null) return;
+        String o = haOrigin();
+        web.loadUrl(o + "/auth/authorize?response_type=code&state=orca"
+                + "&client_id=" + Uri.encode(o + "/") + "&redirect_uri=" + Uri.encode(haRedirect()));
+    }
+
+    /** Fängt die Rückleitung der HA-Anmeldung ab (…/?orca_auth=1&code=…). */
+    private boolean haCatchRedirect(WebView view, String url) {
+        if (!haMode() || url == null || !url.startsWith(haRedirect())) return false;
+        String code = Uri.parse(url).getQueryParameter("code");
+        view.stopLoading();
+        if (code == null || code.isEmpty()) haLogin();
+        else haBootstrap(code);
+        return true;
+    }
+
+    private void haBootstrap(String code) {
+        if (web == null) return;
+        try {
+            String html;
+            try (InputStream in = getAssets().open("ha_start.html")) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                html = bos.toString("UTF-8");
+            }
+            JSONObject cfg = new JSONObject();
+            cfg.put("origin", haOrigin());
+            cfg.put("slug", haSlug());
+            cfg.put("code", code == null ? "" : code);
+            cfg.put("refresh", prefs.getString("ha_refresh", ""));
+            String json = cfg.toString().replace("<", "\\u003c");
+            web.loadDataWithBaseURL(haOrigin() + "/orca-mobile-start", html.replace("__CFG__", json),
+                    "text/html", "UTF-8", null);
+        } catch (Exception e) {
+            showSetup("Start über Home Assistant fehlgeschlagen: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        pausedAt = System.currentTimeMillis();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Ingress-Sitzung läuft nach 15 min ohne Anfrage ab → nach längerer Pause neu holen
+        if (haMode() && web != null && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 10 * 60 * 1000) startHa();
+        pausedAt = 0;
     }
 
     private boolean sameHost(Uri u) {
@@ -115,7 +201,7 @@ public class MainActivity extends Activity {
             } else if (!u.endsWith("/")) u = u + "/";
             if (URLUtil.isValidUrl(u)) {
                 prefs.edit().putString("url", u).putString("token", tok.getText().toString().trim())
-                        .remove("ingress_base").apply();
+                        .remove("ingress_base").remove("ha_refresh").apply();
                 showWeb();
             } else {
                 err.setText("Ungültige Adresse");
@@ -163,9 +249,15 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
+                if (haCatchRedirect(view, u.toString())) return true;
                 if (u.toString().startsWith(serverUrl()) || (haMode() && sameHost(u))) return false; // HA-Anmeldung
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                haCatchRedirect(view, url);
             }
 
             @Override
@@ -215,6 +307,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });
+        if (haMode()) { startHa(); return; }
         String start = serverUrl() + (token().isEmpty() ? "" : "?token=" + Uri.encode(token()));
         web.loadUrl(start);
     }
@@ -377,6 +470,22 @@ public class MainActivity extends Activity {
             if (!sameHost(Uri.parse(base))) return;
             prefs.edit().putString("ingress_base", base.endsWith("/") ? base : base + "/").apply();
             baseFresh = true;
+        }
+
+        @JavascriptInterface
+        public void haSaveRefresh(String t) {
+            if (t != null && !t.isEmpty()) prefs.edit().putString("ha_refresh", t).apply();
+        }
+
+        @JavascriptInterface
+        public void haLogout() {
+            prefs.edit().remove("ha_refresh").apply();
+            main.post(MainActivity.this::haLogin);
+        }
+
+        @JavascriptInterface
+        public void haRetry() {
+            main.post(MainActivity.this::startHa);
         }
     }
 }

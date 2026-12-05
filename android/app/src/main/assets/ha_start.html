@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orca Mobile</title>
+<style>
+  body { background: #17191c; color: #e6e6e6; font-family: sans-serif; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; min-height: 90vh; margin: 0; padding: 24px; text-align: center; }
+  #s { font-size: 16px; margin: 16px 0; }
+  #e { color: #e5534b; white-space: pre-wrap; font-size: 14px; }
+  button { display: block; width: 260px; margin: 8px auto; padding: 12px; font-size: 15px; border: 0; border-radius: 8px;
+           background: #2d3238; color: #fff; }
+  button.main { background: #00a4a6; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="s">Verbinde mit Home Assistant …</div>
+<div id="e"></div>
+<div id="btns" class="hidden">
+  <button class="main" onclick="OrcaApp.haRetry()">Erneut versuchen</button>
+  <button onclick="OrcaApp.haLogout()">Neu bei Home Assistant anmelden</button>
+  <button onclick="OrcaApp.openSetup()">Server-Adresse ändern</button>
+</div>
+<script>
+// Orca Mobile über Home Assistant (Nabu Casa / HA-Link):
+// HA-Token holen → per WebSocket eine Ingress-Sitzung für das Add-on anlegen → Orca-Oberfläche direkt öffnen.
+// Läuft mit der HA-Adresse als Ursprung (loadDataWithBaseURL), daher gleiche Herkunft für /auth/token und Cookie.
+const C = __CFG__;
+const st = t => { document.getElementById('s').textContent = t; };
+
+function fail(msg, relogin) {
+  if (relogin) { OrcaApp.haLogout(); return; }
+  st('Orca über Home Assistant nicht erreichbar');
+  document.getElementById('e').textContent = msg;
+  document.getElementById('btns').classList.remove('hidden');
+}
+
+async function getToken() {
+  const p = C.code
+    ? { grant_type: 'authorization_code', code: C.code, client_id: C.origin + '/' }
+    : { grant_type: 'refresh_token', refresh_token: C.refresh, client_id: C.origin + '/' };
+  const r = await fetch(C.origin + '/auth/token', { method: 'POST', body: new URLSearchParams(p) });
+  if (r.status === 400 || r.status === 401 || r.status === 403) throw { relogin: true };
+  if (!r.ok) throw new Error('Home Assistant antwortet mit ' + r.status);
+  const j = await r.json();
+  if (j.refresh_token) OrcaApp.haSaveRefresh(j.refresh_token);
+  return j.access_token;
+}
+
+function connect(access) {
+  return new Promise((resolve, reject) => {
+    const w = new WebSocket(C.origin.replace(/^http/, 'ws') + '/api/websocket');
+    const pend = {};
+    let id = 0;
+    const timer = setTimeout(() => reject(new Error('Zeitüberschreitung bei der Verbindung zu Home Assistant')), 20000);
+    const call = msg => new Promise((ok, ko) => {
+      const i = ++id;
+      pend[i] = { ok, ko };
+      w.send(JSON.stringify(Object.assign({}, msg, { id: i })));
+    });
+    w.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'auth_required') w.send(JSON.stringify({ type: 'auth', access_token: access }));
+      else if (m.type === 'auth_ok') { clearTimeout(timer); resolve(call); }
+      else if (m.type === 'auth_invalid') reject({ relogin: true });
+      else if (m.type === 'result' && pend[m.id]) {
+        if (m.success) pend[m.id].ok(m.result);
+        else pend[m.id].ko(new Error((m.error && m.error.message) || 'Fehler von Home Assistant'));
+      }
+    };
+    w.onerror = () => reject(new Error('Keine WebSocket-Verbindung zu Home Assistant'));
+  });
+}
+
+async function start() {
+  st(C.code ? 'Anmeldung wird abgeschlossen …' : 'Verbinde mit Home Assistant …');
+  const access = await getToken();
+  const call = await connect(access);
+  st('Öffne Orca …');
+  let url, session;
+  try {
+    url = (await call({ type: 'supervisor/ingress/info', slug: C.slug })).ingress_url;
+  } catch (e) { // ältere HA-Versionen
+    url = (await call({ type: 'supervisor/api', endpoint: '/addons/' + C.slug + '/info', method: 'get' })).ingress_url;
+  }
+  if (!url) throw new Error('Add-on „' + C.slug + '“ nicht gefunden oder ohne Ingress.\nStimmt die Adresse?');
+  try {
+    session = (await call({ type: 'supervisor/ingress/session', slug: C.slug })).session;
+  } catch (e) {
+    session = (await call({ type: 'supervisor/api', endpoint: '/ingress/session', method: 'post' })).session;
+  }
+  if (session && session.session) session = session.session;
+  document.cookie = 'ingress_session=' + session + ';path=/api/hassio_ingress/;SameSite=Strict'
+    + (location.protocol === 'https:' ? ';Secure' : '');
+  location.replace(C.origin + (url.endsWith('/') ? url : url + '/'));
+}
+
+start().catch(e => fail(e && e.message ? e.message : String(e && e.msg || e), e && e.relogin));
+</script>
+</body>
+</html>
