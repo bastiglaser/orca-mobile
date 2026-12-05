@@ -1,0 +1,35 @@
+name: Erklärvideos veröffentlichen
+
+# Lädt die Videos aus dem Branch „videos“ als Release-Downloads hoch (Release „videos“)
+on:
+  push:
+    branches: [videos]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: videos
+      - name: Videos auflisten
+        run: ls -la *.mp4
+      - name: Als Release „videos“ veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: videos
+          target_commitish: videos
+          name: Erklärvideos (Download)
+          body: |
+            Erklärvideos zu Orca Mobile mit deutscher Sprecherstimme (Thorsten).
+
+            - **Orca-Mobile-Neue-Funktionen.mp4** (7 min): Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung
+            - **Orca-Mobile-Einstellungen-erklaert.mp4** (13 min): Prozess, Filament und Drucker – jede Seite und Gruppe
+
+            Unten unter „Assets“ antippen, um das Video herunterzuladen.
+          make_latest: false
+          files: "*.mp4"

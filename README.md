@@ -51,10 +51,12 @@ Ausführlich: **[Installation](docs/installation.md)**
 
 ## Erklärvideos
 
+Beide Videos als Download: [Release „Erklärvideos“](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
+
 | Video | Inhalt |
 |---|---|
-| ▶ [Die neuen Funktionen](https://github.com/bastiglaser/orca-mobile/blob/videos/Orca-Mobile-Neue-Funktionen.mp4) (7 min) | Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung |
-| ▶ [Alle Einstellungen erklärt](https://github.com/bastiglaser/orca-mobile/blob/videos/Orca-Mobile-Einstellungen-erklaert.mp4) (13 min) | Prozess, Filament und Drucker – jede Seite und Gruppe |
+| ▶ [Die neuen Funktionen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-Mobile-Neue-Funktionen.mp4) (7 min) | Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung |
+| ▶ [Alle Einstellungen erklärt](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-Mobile-Einstellungen-erklaert.mp4) (13 min) | Prozess, Filament und Drucker – jede Seite und Gruppe |
 
 Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. **Download** tippen.
 
