@@ -1,5 +1,5 @@
 name: Orca Server
-version: "0.1.0"
+version: "0.1.1"
 slug: orca_server
 description: OrcaSlicer als Server – slicen und drucken auf dem Elegoo Centauri Carbon per Handy
 url: https://github.com/bastiglaser/orca-mobile
@@ -13,7 +13,6 @@ ingress: true
 ingress_port: 8765
 panel_icon: mdi:printer-3d-nozzle
 panel_title: Orca
-webui: "http://[HOST]:8765/"
 options:
   printer_ip: ""
   access_token: ""
