@@ -9,6 +9,10 @@ on:
         description: "Versionsnummer der stabilen Version (leer = Beta-Version ohne -beta, z. B. 0.9.0)"
         required: false
         default: ""
+      nur_testen:
+        description: "Nur testen (nichts freigeben)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -45,7 +49,13 @@ jobs:
         run: python3 tools/release_stable.py "${{ inputs.version }}"
       - name: Prüfen, dass die stabile Version baut
         run: docker build --build-arg BUILD_ARCH=amd64 -t orca-stable addon/orca_server
+      - name: Ergebnis (nur Test)
+        if: inputs.nur_testen
+        run: |
+          git diff --stat addon/orca_server | tail -3
+          echo "### Testlauf ok – es wurde nichts freigegeben" >> "$GITHUB_STEP_SUMMARY"
       - name: Einchecken
+        if: ${{ !inputs.nur_testen }}
         run: |
           v=$(grep -m1 '^version:' addon/orca_server/config.yaml | sed 's/version: *"\(.*\)"/\1/')
           git config user.name "github-actions[bot]"
