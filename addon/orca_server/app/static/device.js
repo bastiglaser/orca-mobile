@@ -78,6 +78,8 @@ export async function deviceAction(act) {
 
 export async function loadFiles() {
   const box = $('#dev-files');
+  const p = activePrinter();
+  if (!p || p.type === 'none') { box.innerHTML = '<div class="muted">Kein Drucker verbunden – Dateien gibt es nur bei einem eingerichteten Drucker.</div>'; return; }
   box.innerHTML = '<div class="muted">Lade …</div>';
   try {
     const files = await api('printer/files');
