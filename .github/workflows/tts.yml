@@ -3,7 +3,7 @@ name: Sprachausgabe (Thorsten) erzeugen
 on:
   push:
     branches: [video-tts]
-    paths: ["video/narration.json", "video/tts.py", ".github/workflows/tts.yml"]
+    paths: ["video/narration.json", "video2/narration.json", "video/tts.py", ".github/workflows/tts.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,11 +25,11 @@ jobs:
           curl -fsSL -o thorsten.onnx "$base/de_DE-thorsten-high.onnx"
           curl -fsSL -o thorsten.onnx.json "$base/de_DE-thorsten-high.onnx.json"
       - name: Sprechen
-        run: python video/tts.py thorsten.onnx
+        run: python video/tts.py thorsten.onnx video2
       - name: Ergebnis ins Repo
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add video/tts
+          git add video2/tts
           git commit -m "Sprachausgabe Thorsten [skip ci]" || echo "keine Änderung"
           git push

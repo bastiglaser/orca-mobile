@@ -1,0 +1,113 @@
+[
+ [
+  "Willkommen zurück bei Orca Mobile! In diesem Video zeige ich dir alle neuen Funktionen: von der Schnellwahl über mehrere Druckplatten und den Mehrfarbdruck mit Canvas bis zur sicheren Warteschlange und der Kalibrierung."
+ ],
+ [
+  "Ganz neu im Bereich Vorbereiten ist die Schnellwahl.",
+  "Mit einem Tipp wählst du Profil, maximale Qualität, maximale Geschwindigkeit oder Stabil. Die Modi bauen auf den Elegoo-Profilen auf, maximale Qualität nutzt zum Beispiel null Komma eins zwei Millimeter Schichthöhe und drei Wände.",
+  "Stützen und Rand stellst du direkt darunter ein, ohne in die Einstellungen zu wechseln.",
+  "Ein Haken bei Glätten sorgt für spiegelglatte Oberseiten.",
+  "Die Infozeile zeigt dir immer genau, was gerade eingestellt ist. Du musst also nur noch das Filament wählen und auf Slicen tippen."
+ ],
+ [
+  "Tippst du ein Objekt an, öffnet sich das Objekt-Fenster.",
+  "Hier verschiebst, drehst und skalierst du das Teil und siehst seine Größe.",
+  "Mit den Filament-Knöpfen legst du fest, in welcher Farbe dieses Teil gedruckt wird.",
+  "Neu sind die Objekt-Einstellungen: Wände, Füllung, Füllmuster, Stützen und Rand gelten dann nur für dieses eine Teil. So bekommt ein Funktionsteil vier Wände, während der Rest beim Profil bleibt."
+ ],
+ [
+  "Weiter unten im Objekt-Fenster findest du zwei weitere neue Werkzeuge.",
+  "Mit Auf Platte schiebst du ein Teil auf eine andere Druckplatte oder legst direkt eine neue an.",
+  "Mit Schneiden teilst du ein Modell in einer bestimmten Höhe, gemessen von der Platte aus.",
+  "Ist Oberteil umdrehen aktiv, legt die App das obere Stück mit der glatten Schnittfläche nach unten. So druckt es ohne Stützen."
+ ],
+ [
+  "Druckst du Objekt für Objekt, zeigt die App jetzt die Kollisionsbereiche an.",
+  "Der orange Bereich um jedes Teil ist der Freiraum, den der Druckkopf braucht.",
+  "Überschneiden sich zwei Bereiche, werden sie rot. Dann würde der Kopf beim Drucken an das andere Teil stoßen.",
+  "Die durchsichtige Ebene zeigt die Höhe der X-Achse. Nur ein einziges Teil darf höher sein, denn es wird zuletzt gedruckt."
+ ],
+ [
+  "Für viele gleiche Teile gibt es jetzt mehrere Druckplatten.",
+  "Dupliziere ein Teil so oft du willst und tippe auf Anordnen. Die App verteilt alles platzsparend und dreht die Teile dabei auch.",
+  "Passt nicht alles auf eine Platte, landet der Rest automatisch auf Platte zwei, drei und so weiter.",
+  "Oben wechselst du mit den Reitern zwischen den Platten und siehst, wie viele Teile auf jeder liegen."
+ ],
+ [
+  "Mit Alle Platten slicest du sämtliche Platten in einem Rutsch.",
+  "Die App arbeitet eine Platte nach der anderen ab.",
+  "Am Ende fragt sie, ob alle Ergebnisse in die Warteschlange sollen.",
+  "Und keine Sorge: Auch dann startet kein Druck von allein. Dazu gleich mehr."
+ ],
+ [
+  "Kommen wir zum Mehrfarbdruck mit dem Elegoo Canvas.",
+  "Mit Slot hinzufügen richtest du bis zu vier Filamente ein. Die Slot-Nummer entspricht dem Kanal am Canvas, also die Spulen in derselben Reihenfolge einlegen.",
+  "Für jeden Slot wählst du eine Farbe und das passende Filamentprofil.",
+  "Die Spülmenge beim Farbwechsel berechnet die App aus den Farben, genau wie Orca. Von dunkel nach hell wird mehr gespült. Mit dem Regler passt du alles gemeinsam an."
+ ],
+ [
+  "Und jetzt das Highlight: Du kannst Modelle direkt in der App bemalen.",
+  "Mit dem Pinsel malst du mit einem Finger über das Modell. Die Pinselgröße stellst du mit dem Regler ein.",
+  "Fläche füllen färbt eine ganze zusammenhängende Seite mit nur einem Tipp.",
+  "Der Radierer entfernt Farbe wieder. Mit feiner wird das Modell feiner unterteilt, damit auch kleine Details sauber werden.",
+  "Mit zwei Fingern drehst und zoomst du, während du malst. Bemalte Dateien aus Orca oder Bambu Studio behalten übrigens ihre Farben."
+ ],
+ [
+  "In der Vorschau gibt es jetzt die Ansicht Filament.",
+  "Jede Schicht erscheint in der Farbe ihres Slots. So prüfst du vor dem Druck, ob die Farben stimmen.",
+  "Darunter siehst du den Verbrauch in Gramm für jedes Filament einzeln.",
+  "Und die Kosten, berechnet aus den Preisen in deinen Filamentprofilen."
+ ],
+ [
+  "Unter der Vorschau entscheidest du, was mit dem Ergebnis passiert.",
+  "Drucken lädt die Datei hoch und startet, aber erst nachdem du die Platte geprüft hast.",
+  "Mit Warteschlange reihst du den Auftrag für später ein.",
+  "Und mit G-Code laden speicherst du die Datei auf dem Handy. Das geht auch, wenn der Drucker gerade nicht erreichbar ist."
+ ],
+ [
+  "Im neuen Reiter Aufträge findest du die Warteschlange.",
+  "Die wichtigste Regel: Orca Mobile druckt niemals automatisch. Ein Druck auf einer belegten Platte kann Kopf und Platte beschädigen.",
+  "Mit den Pfeilen änderst du die Reihenfolge, mit dem Kreuz entfernst du einen Auftrag.",
+  "Wenn die Platte frei ist, tippst du auf Platte prüfen und nächsten Druck starten."
+ ],
+ [
+  "Dann zeigt dir die App das aktuelle Kamerabild des Druckers.",
+  "Siehst du nicht genug, holst du mit dem Pfeil ein neues Bild.",
+  "Hast du einmal ein Bild der leeren Platte gespeichert, vergleicht die App das aktuelle Bild damit und zeigt, wie ähnlich es ist. Das ist aber nur ein Hinweis.",
+  "Der Knopf Weiter bleibt so lange gesperrt, bis du selbst bestätigst."
+ ],
+ [
+  "Die Entscheidung triffst immer du.",
+  "Erst wenn du den Haken setzt, dass die Platte leer und sauber ist,",
+  "wird Weiter freigegeben. Dann wird hochgeladen und gedruckt. Auch der Server lehnt jeden Start ohne diese Bestätigung ab.",
+  "Ist der Druck fertig, bekommst du eine Benachrichtigung in Home Assistant oder aufs Handy: Platte abräumen und in Orca Mobile bestätigen. So geht es Platte für Platte weiter."
+ ],
+ [
+  "Unter dem Reagenzglas-Symbol findest du die neue Kalibrierung für dein aktuelles Filament.",
+  "Der Temperaturturm druckt Segmente in Fünf-Grad-Schritten.",
+  "Der Flusstest druckt sieben Plättchen von minus fünfzehn bis plus fünfzehn Prozent.",
+  "Dazu kommen Pressure Advance für saubere Ecken und ein Rückzugstest gegen Fäden.",
+  "Das Testteil wird automatisch erzeugt und gesliced. Gedruckt wird natürlich auch hier erst nach der Plattenprüfung."
+ ],
+ [
+  "Nach dem Druck schaust du dir das Testteil an.",
+  "Dann wählst du das beste Segment oder Plättchen aus, beim Pressure Advance gibst du die Höhe mit den saubersten Ecken ein.",
+  "Mit einem Tipp übernimmst du den Wert ins Filamentprofil. Bei einem Systemprofil legt die App automatisch ein eigenes, kalibriertes Profil an.",
+  "Am besten gehst du in dieser Reihenfolge vor: Temperatur, Fluss, Pressure Advance und zum Schluss Rückzug."
+ ],
+ [
+  "Ebenfalls im Reiter Aufträge: deine Statistik.",
+  "Du siehst den gesamten Filamentverbrauch, die Kosten und die Zahl der Drucke.",
+  "Darunter, wie viel du von welchem Filament verbraucht hast.",
+  "Und im Verlauf jeden einzelnen Druck mit Datum, Ergebnis, Gramm und Kosten."
+ ],
+ [
+  "Zum Schluss noch ein paar Kleinigkeiten.",
+  "Fehler beim Slicen erscheinen jetzt als verständliche deutsche Meldung, zum Beispiel bei einer Kollision, mit einem Tipp zur Lösung.",
+  "Unten im Reiter Gerät findest du den Link zur ausführlichen Anleitung auf GitHub.",
+  "Und das ganze Projekt ist Open Source. Jeder kann es nutzen und verbessern."
+ ],
+ [
+  "Das waren alle neuen Funktionen von Orca Mobile. Die ausführliche Anleitung findest du auf GitHub. Viel Spaß beim Drucken!"
+ ]
+]

@@ -7,9 +7,10 @@ import wave
 from pathlib import Path
 
 model = sys.argv[1]
-out = Path("video/tts")
+base = Path(sys.argv[2] if len(sys.argv) > 2 else "video")
+out = base / "tts"
 out.mkdir(parents=True, exist_ok=True)
-segs = json.loads(Path("video/narration.json").read_text(encoding="utf-8"))
+segs = json.loads((base / "narration.json").read_text(encoding="utf-8"))
 try:
     from piper import PiperVoice
     voice = PiperVoice.load(model)
