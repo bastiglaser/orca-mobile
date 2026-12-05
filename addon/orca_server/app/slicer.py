@@ -38,6 +38,30 @@ CLI_ERRORS = {
 }
 
 
+def _rgb(hexcol: str):
+    h = hexcol.lstrip("#")[:6].ljust(6, "0")
+    return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def flush_matrix(colors: list[str], factor: float = 1.0) -> list[str]:
+    """Spülmengen (mm³) zwischen den Filamenten – angelehnt an Orcas Farbheuristik:
+    von dunkel nach hell braucht es deutlich mehr Material als umgekehrt."""
+    n = len(colors)
+    out = []
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                out.append("0")
+                continue
+            a, b = _rgb(colors[i]), _rgb(colors[j])
+            la = 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]
+            lb = 0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2]
+            dist = sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 / 3 ** 0.5
+            vol = 140 + 380 * max(0.0, lb - la) + 160 * dist
+            out.append(str(int(round(min(800, vol) * factor))))
+    return out
+
+
 def cli_error(code: int) -> str:
     neg = code - 256 if code > 127 else code
     return CLI_ERRORS.get(neg, f"Orca-CLI fehlgeschlagen (Code {code} / {neg}).")
@@ -113,22 +137,38 @@ class Slicer:
         parts = []
         for o in req["objects"]:
             mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T  # three.js: column-major
-            parts.append((models[o["id"]], mat))
+            parts.append({"mesh": models[o["id"]], "matrix": mat, "extruder": o.get("extruder"),
+                          "settings": o.get("settings") or {}})
         (f / "plate.3mf").write_bytes(meshes.write_3mf(parts))
 
         ov = req.get("overrides", {})
         machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
         process = self.store.flattened("process", req["process"], ov.get("process"))
-        filament = self.store.flattened("filament", req["filament"], ov.get("filament"))
+        # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
+        slots = req.get("filaments") or [{"name": req["filament"]}]
+        slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
+        fil_files = []
+        for k, slot in enumerate(slots):
+            fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else {}
+            if slot.get("color"):
+                fo["filament_colour"] = [slot["color"]]
+            fd = self.store.flattened("filament", slot["name"], fo)
+            p = f / f"filament_{k + 1}.json"
+            p.write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
+            fil_files.append(str(p))
+        if len(slots) > 1:
+            process["flush_volumes_matrix"] = flush_matrix([s_.get("color") or "#808080" for s_ in slots],
+                                                           float(req.get("flush_factor") or 1.0))
+            process["flush_multiplier"] = "1"
         if req.get("bed_type"):
             process["curr_bed_type"] = req["bed_type"]
-        for n, d in (("machine", machine), ("process", process), ("filament", filament)):
+        for n, d in (("machine", machine), ("process", process)):
             (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
 
         out = f / "out"
         out.mkdir(exist_ok=True)
         cmd = [ORCA_BIN, "--load-settings", f"{f / 'machine.json'};{f / 'process.json'}",
-               "--load-filaments", str(f / "filament.json"),
+               "--load-filaments", ";".join(fil_files),
                "--orient", "1" if req.get("orient") else "0",
                "--arrange", "1" if req.get("arrange") else "0",
                "--slice", "0", "--outputdir", str(out), str(f / "plate.3mf")]
@@ -142,8 +182,25 @@ class Slicer:
             raise RuntimeError(cli_error(proc.returncode or 0))
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)
+        if req.get("calib"):
+            from . import calib
+            await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
         info["size"] = gpath.stat().st_size
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
+        info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
+        info["plate"] = req.get("plate")
+        info["calib"] = req.get("calib")
+        # Kosten aus den Filamentprofilen (€/kg)
+        try:
+            grams = [float(x) for x in str(info["stats"].get("filament used [g]", "0")).split(",")]
+            costs = []
+            for k, x in enumerate(slots):
+                c = self.store.resolve("filament", x["name"]).get("filament_cost", ["0"])
+                costs.append(float(c[0] if isinstance(c, list) else c or 0))
+            info["grams"] = [round(g, 2) for g in grams]
+            info["cost"] = round(sum(g / 1000 * costs[min(k, len(costs) - 1)] for k, g in enumerate(grams)), 2)
+        except (ValueError, KeyError):
+            pass
         info["bed_type"] = req.get("bed_type", "")
         job.result = info

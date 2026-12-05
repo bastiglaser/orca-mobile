@@ -5,3 +5,6 @@ configuration:
   access_token:
     name: Zugangs-Token
     description: Optional. Wenn gesetzt, muss die Android-App diesen Token mitsenden (Zugriff über die HA-Seitenleiste geht immer).
+  notify_service:
+    name: Benachrichtigung
+    description: HA-Dienst für Meldungen (Druck fertig, Platte abräumen), z. B. notify.mobile_app_pixel_9_pro

@@ -23,6 +23,8 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
     x = y = z = e = 0.0
     abs_xyz, abs_e = True, False
     cur_type = CUSTOM
+    tool = 0
+    tools: list[int] = []
     layer = -1
     layer_z: list[float] = []
     segs: list[tuple] = []
@@ -60,6 +62,9 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
             if not line:
                 continue
             cmd = line.split(None, 1)[0].upper()
+            if len(cmd) >= 2 and cmd[0] == "T" and cmd[1:].isdigit():
+                tool = int(cmd[1:])
+                continue
             if cmd == "G90":
                 abs_xyz = True
             elif cmd == "G91":
@@ -101,9 +106,11 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
                             a = a0 + (a1 - a0) * i / n
                             qx, qy = (cx + r * math.cos(a), cy + r * math.sin(a)) if i < n else (nx, ny)
                             segs.append((px, py, qx, qy, nz, t))
+                            tools.append(tool)
                             px, py = qx, qy
                     else:
                         segs.append((x, y, nx, ny, nz, t))
+                        tools.append(tool)
                 x, y, z = nx, ny, nz
 
     arr = np.array([s[:5] for s in segs], dtype=np.float32).reshape(-1, 5)
@@ -114,6 +121,8 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
         fh.write(np.array(layer_z, dtype=np.float32).tobytes())
         fh.write(arr.tobytes())
         fh.write(typ.tobytes())
+        fh.write(np.array(tools, dtype=np.uint8).tobytes())
     used = sorted({int(t) for t in typ})
     return {"segments": len(segs), "layers": len(layer_start), "types": TYPES, "used_types": used,
+            "used_tools": sorted(set(tools)),
             "max_z": max(layer_z) if layer_z else 0, "stats": stats}

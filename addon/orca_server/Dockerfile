@@ -41,7 +41,7 @@ COPY orca-cli /usr/local/bin/orca-cli
 RUN chmod +x /usr/local/bin/orca-cli
 
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir \
-      "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart httpx websockets numpy
+      "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart httpx websockets numpy manifold3d pillow
 
 COPY app /srv/app
 ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca-profiles DATA_DIR=/data PYTHONUNBUFFERED=1

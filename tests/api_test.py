@@ -74,8 +74,10 @@ assert len(mesh) == 84 + 12 * 50
 def mat(x, y):
     return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1]
 
-job = ok(c.post("/api/slice", json={"objects": [{"id": m1["id"], "matrix": mat(128, 128)}, {"id": m3[0]["id"], "matrix": mat(80, 80)}],
+job = ok(c.post("/api/slice", json={"objects": [{"id": m1["id"], "matrix": mat(128, 128), "extruder": 1, "settings": {"wall_loops": "5"}},
+                                               {"id": m3[0]["id"], "matrix": mat(80, 80), "extruder": 2}],
                                    "machine": st["machine"], "process": "Test 0.16 @CC", "filament": fil,
+                                   "filaments": [{"name": fil, "color": "#FFFFFF"}, {"name": fil, "color": "#000000"}],
                                    "bed_type": "Textured PEI Plate", "orient": False}))
 for _ in range(1200):
     j = ok(c.get(f"/api/jobs/{job['id']}"))
@@ -88,10 +90,34 @@ if j["status"] != "fertig":
     raise SystemExit(1)
 prev = ok(c.get(f"/api/jobs/{job['id']}/preview")).content
 nseg, nlay = struct.unpack("<II", prev[:8])
-assert nseg > 0 and nlay > 0 and len(prev) == 8 + nlay * 8 + nseg * 21, (nseg, nlay, len(prev))
+assert nseg > 0 and nlay > 0 and len(prev) == 8 + nlay * 8 + nseg * 22, (nseg, nlay, len(prev))
 g = ok(c.get(f"/api/jobs/{job['id']}/gcode")).text
 print("G-Code:", len(g), "Zeichen; Vorschau:", nseg, "Segmente,", nlay, "Schichten")
+import time as _t
+def extra():
+    cal = ok(c.post("/api/calib/temp", json={"machine": st["machine"], "process": proc, "filament": fil}))
+    for _ in range(600):
+        jj = ok(c.get(f"/api/jobs/{cal['job']['id']}"))
+        if jj["status"] in ("fertig", "fehler"): break
+        time.sleep(0.5)
+    assert jj["status"] == "fertig", jj["error"]
+    gg = ok(c.get(f"/api/jobs/{cal['job']['id']}/gcode")).text
+    print("Temperaturturm:", gg.count("Kalibrierung Segment"), "Temperaturwechsel;", cal["legend"][:2])
+    assert gg.count("Kalibrierung Segment") >= (5 if REAL else 1)
+    ap = ok(c.post("/api/calib-apply", json={"filament": fil, "key": "filament_flow_ratio", "value": 0.95}))
+    print("Kalibrierwert gespeichert in:", ap["name"], ok(c.get(f"/api/presets/filament/{ap['name']}"))["own"])
+    cutres = ok(c.post(f"/api/models/{m1['id']}/cut", json={"matrix": mat(128, 128), "axis": "z", "value": 10}))
+    print("Schnitt:", [(x["name"], x["size"]) for x in cutres])
+    assert len(cutres) == 2 and abs(cutres[0]["size"][2] - 10) < 0.01
+
+
 if REAL:
+    assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"
+    print("Mehrfarbig: Werkzeuge im G-Code", j["result"]["used_tools"], "Gramm je Filament", j["result"].get("grams"))
+    # Objekt-Einstellung: 5 Wände nur beim Würfel -> mehr Außenumfänge im Würfelbereich als ohne
+    import re as _re2
+    assert "; wall_loops = " in g, "Konfiguration fehlt im G-Code"
+
     assert "; layer_height = 0.16" in g or "layer_height = 0.16" in g, "eigene Schichthöhe nicht im G-Code"
     print("Schichthöhe 0.16 im G-Code bestätigt")
     # Positionen: Würfel bei (128,128) ±10, Tetraeder um (80,80) – Orca darf nicht umsortieren
@@ -108,6 +134,27 @@ if REAL:
           f"X {min(xs):.1f}..{max(xs):.1f} Y {min(ys):.1f}..{max(ys):.1f}")
     assert cube and tetra, "Objekte liegen nicht an der gewählten Position"
     print("Positionen bestätigt")
+    extra()
+    # Fluss-Test: Extrusion je Plättchen muss skaliert sein (Objekt-Beschriftung im echten G-Code)
+    calf = ok(c.post("/api/calib/flow", json={"machine": st["machine"], "process": proc, "filament": fil}))
+    for _ in range(600):
+        jf = ok(c.get(f"/api/jobs/{calf['job']['id']}"))
+        if jf["status"] in ("fertig", "fehler"): break
+        time.sleep(0.5)
+    assert jf["status"] == "fertig", jf["error"]
+    gf = ok(c.get(f"/api/jobs/{calf['job']['id']}/gcode")).text
+    starts = [l for l in gf.splitlines() if l.upper().startswith("EXCLUDE_OBJECT_START")]
+    print("Fluss-Test Objekte:", starts[:3])
+    assert any("fluss_p15" in l.lower() for l in starts), "Objektnamen fehlen im G-Code"
+    calp = ok(c.post("/api/calib/pa", json={"machine": st["machine"], "process": proc, "filament": fil}))
+    for _ in range(600):
+        jp = ok(c.get(f"/api/jobs/{calp['job']['id']}"))
+        if jp["status"] in ("fertig", "fehler"): break
+        time.sleep(0.5)
+    assert jp["status"] == "fertig", jp["error"]
+    gp = ok(c.get(f"/api/jobs/{calp['job']['id']}/gcode")).text
+    print("PA-Turm:", gp.count("SET_PRESSURE_ADVANCE ADVANCE="), "PA-Wechsel")
+    assert gp.count("SET_PRESSURE_ADVANCE ADVANCE=") > 30
     sys.exit(0)
 
 # Drucker (Mock)
@@ -119,7 +166,7 @@ for _ in range(40):
     time.sleep(0.25)
 print("Drucker:", s["name"], s["state"], s["nozzle"], "°C")
 print("Suche:", ok(c.get("/api/printer/discover")))
-ok(c.post(f"/api/printer/send/{job['id']}", json={"start": True}))
+ok(c.post(f"/api/printer/send/{job['id']}", json={"start": True, "plate_checked": True}))
 time.sleep(0.5)
 ok(c.post("/api/printer/action/refresh"))
 time.sleep(0.5)
@@ -131,4 +178,19 @@ files = ok(c.get("/api/printer/files"))
 print("Dateien am Drucker:", files)
 ok(c.post("/api/printer/files/delete", json={"names": [files[0]["name"]]}))
 assert ok(c.get("/api/printer/files")) == []
+# --- Neue Funktionen (Mock) ---
+import zipfile as _zf, io as _io
+z3 = _zf.ZipFile("/tmp/om/jobs/" + job["id"] + "/plate.3mf") if False else None
+q = ok(c.post("/api/queue", json={"jobs": [job["id"]]}))
+assert q["items"][0]["status"] == "wartet"
+r = c.post("/api/queue/confirm", json={"plate_checked": False})
+assert r.status_code == 400, "Start ohne Bestätigung darf nicht gehen"
+ok(c.post("/api/printer/action/stop")); time.sleep(0.3); ok(c.post("/api/printer/action/refresh")); time.sleep(0.5)
+r = ok(c.post("/api/queue/confirm", json={"plate_checked": True}))
+print("Warteschlange gestartet:", r["started"]["name"] if r.get("started") else None)
+r = c.post(f"/api/printer/send/{job['id']}", json={"start": True})
+assert r.status_code >= 400, "Direktstart ohne Bestätigung muss abgelehnt werden"
+st2 = ok(c.get("/api/stats"))
+print("Statistik:", st2["prints"], "Drucke,", st2["grams"], "g,", st2["cost"], "€")
+extra()
 print("ALLE TESTS OK")

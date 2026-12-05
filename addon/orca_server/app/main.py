@@ -15,7 +15,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import meshes, sdcp
+import numpy as np
+
+from . import calib, meshes, sdcp
+from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer
 
@@ -32,11 +35,13 @@ slicer = Slicer(store, DATA / "jobs")
 printer = sdcp.Printer()
 models: dict[str, meshes.Mesh] = {}
 upload_progress: dict[str, dict] = {}
+queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
 
 DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", "filament": "",
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
                  "leveling": True, "timelapse": False,
-                 "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False}}
+                 "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
+                 "slots": [], "flush_factor": 1.0, "plates": 1}
 
 
 def load_state() -> dict:
@@ -57,6 +62,11 @@ def load_models():
         try:
             meta = json.loads(f.read_text(encoding="utf-8"))
             m = meshes.load_stl((MODELS / f"{f.stem}.stl").read_bytes(), meta["name"])[0]
+            pf = MODELS / f"{f.stem}.paint"
+            if pf.exists():
+                # STL-Laden fasst Punkte zusammen, Dreiecks-Reihenfolge bleibt -> Bemalung passt
+                m.paint = json.loads(pf.read_text())
+            m.extruder = int(meta.get("extruder", 1))
             models[f.stem] = m
         except Exception:
             pass
@@ -67,7 +77,9 @@ async def lifespan(_app):
     load_models()
     st = load_state()
     printer.set_ip(st.get("printer_ip"))
+    task = asyncio.create_task(queue.run())
     yield
+    task.cancel()
 
 
 app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
@@ -176,16 +188,59 @@ async def upload_model(file: UploadFile = File(...)):
         loaded = await asyncio.to_thread(meshes.load_any, data, file.filename or "modell.stl")
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
+    return [store_model(m) for m in loaded]
+
+
+def store_model(m: meshes.Mesh) -> dict:
+    m.center_on_origin()
+    mid = uuid.uuid4().hex[:10]
+    (MODELS / f"{mid}.stl").write_bytes(m.to_stl())
+    if m.painted:
+        (MODELS / f"{mid}.paint").write_text(json.dumps(m.paint))
+    mn, mx = m.bbox
+    meta_d = {"id": mid, "name": m.name, "size": (mx - mn).round(3).tolist(), "triangles": int(len(m.faces)),
+              "extruder": m.extruder, "painted": m.painted,
+              "colors_used": sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []}
+    (MODELS / f"{mid}.json").write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+    models[mid] = m
+    return meta_d
+
+
+@app.get("/api/models/{mid}/colors")
+def model_colors(mid: str):
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404)
+    return Response(m.face_extruders().tobytes(), media_type="application/octet-stream")
+
+
+@app.get("/api/models/{mid}/info")
+def model_info(mid: str):
+    p = MODELS / f"{mid}.json"
+    if not p.exists():
+        raise HTTPException(404)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+@app.post("/api/models/{mid}/cut")
+async def model_cut(mid: str, body: dict = Body(...)):
+    from . import cut
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    mat = np.array(body["matrix"], dtype=np.float64).reshape(4, 4).T
+    try:
+        parts = await asyncio.to_thread(cut.cut, m, mat, body.get("axis", "z"), float(body["value"]), bool(body.get("flip", True)))
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
     res = []
-    for m in loaded:
-        m.center_on_origin()
-        mid = uuid.uuid4().hex[:10]
-        (MODELS / f"{mid}.stl").write_bytes(m.to_stl())
-        mn, mx = m.bbox
-        meta_d = {"id": mid, "name": m.name, "size": (mx - mn).round(3).tolist(), "triangles": int(len(m.faces))}
-        (MODELS / f"{mid}.json").write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
-        models[mid] = m
-        res.append(meta_d)
+    for p in parts:
+        mn, mx = p.bbox
+        center = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2]
+        p.extruder = m.extruder
+        info = store_model(p)
+        info["center"] = center
+        res.append(info)
     return res
 
 
@@ -200,7 +255,7 @@ def model_mesh(mid: str):
 @app.delete("/api/models/{mid}")
 def delete_model(mid: str):
     models.pop(mid, None)
-    for ext in ("stl", "json"):
+    for ext in ("stl", "json", "paint"):
         (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
     return {"ok": True}
 
@@ -286,8 +341,11 @@ async def printer_send(jid: str, body: dict = Body(default={})):
         await printer.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
         upload_progress["state"] = "hochgeladen"
         if body.get("start", True):
+            if not body.get("plate_checked"):
+                raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
             await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
+            queue.log_start(j, "direkt")
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
@@ -328,6 +386,8 @@ async def printer_files():
 async def printer_file_print(body: dict = Body(...)):
     st = load_state()
     name = body["name"].split("/")[-1]
+    if not body.get("plate_checked"):
+        raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
     try:
         await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
     except Exception as ex:  # noqa: BLE001
@@ -367,6 +427,135 @@ async def printer_camera():
             await client.aclose()
 
     return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"))
+
+
+# ---------------------------------------------------------------- Warteschlange (nie Autostart)
+async def _upload_and_start(jid: str):
+    j = _job(jid)
+    name = _gcode_name(j)
+    upload_progress.clear()
+    upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
+    await printer.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
+    st = load_state()
+    await printer.start_print(name, st["leveling"], st["timelapse"])
+    upload_progress["state"] = "Druck gestartet"
+    queue.log_start(j, "warteschlange")
+
+
+@app.get("/api/queue")
+def queue_state():
+    return queue.state() | {"printer_idle": queue.printer_idle()}
+
+
+@app.post("/api/queue")
+def queue_add(body: dict = Body(...)):
+    try:
+        queue.add(body["jobs"])
+    except ValueError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return queue.state()
+
+
+@app.delete("/api/queue/{qid}")
+def queue_remove(qid: str):
+    queue.remove(qid)
+    return queue.state()
+
+
+@app.post("/api/queue/{qid}/move")
+def queue_move(qid: str, body: dict = Body(...)):
+    queue.move(qid, int(body.get("delta", 0)))
+    return queue.state()
+
+
+@app.post("/api/queue/confirm")
+async def queue_confirm(body: dict = Body(...)):
+    try:
+        res = await queue.confirm_and_start(_upload_and_start, bool(body.get("plate_checked")))
+    except (ValueError, RuntimeError) as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return queue.state() | res
+
+
+@app.get("/api/printer/snapshot")
+async def printer_snapshot():
+    try:
+        jpg = await queue.snapshot()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
+    return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/printer/plate-check")
+async def printer_plate_check():
+    try:
+        jpg = await queue.snapshot()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
+    return queue.compare(jpg) or {"similarity": None, "looks_empty": None}
+
+
+@app.post("/api/printer/reference")
+async def printer_reference():
+    try:
+        queue.save_reference(await queue.snapshot())
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
+    return {"ok": True}
+
+
+@app.get("/api/stats")
+def stats():
+    return queue.stats()
+
+
+# ---------------------------------------------------------------- Kalibrierung
+@app.post("/api/calib/{kind}")
+async def calib_start(kind: str, body: dict = Body(...)):
+    try:
+        fil = store.resolve("filament", body["filament"])
+        plan = calib.plan(kind, fil, body.get("params"))
+    except (KeyError, ValueError) as ex:
+        raise HTTPException(400, str(ex)) from ex
+    objs = []
+    # Testobjekte als Gruppe mittig auf die Platte
+    ext = [(o["x"], o["y"], o["x"] + float(o["mesh"].bbox[1][0] - o["mesh"].bbox[0][0]),
+            o["y"] + float(o["mesh"].bbox[1][1] - o["mesh"].bbox[0][1])) for o in plan["objects"]]
+    ox = 128 - (min(e[0] for e in ext) + max(e[2] for e in ext)) / 2
+    oy = 128 - (min(e[1] for e in ext) + max(e[3] for e in ext)) / 2
+    for o in plan["objects"]:
+        m = o["mesh"]
+        mn = m.bbox[0]
+        cid = "calib_" + uuid.uuid4().hex[:8]
+        models[cid] = m
+        x, y = ox + o["x"] - float(mn[0]), oy + o["y"] - float(mn[1])
+        objs.append({"id": cid, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, -float(mn[2]), 1]})
+    req = {"objects": objs, "machine": body["machine"], "process": body["process"], "filament": body["filament"],
+           "filaments": [{"name": body["filament"]}], "bed_type": body.get("bed_type"),
+           "name": f"Kalibrierung {dict(temp='Temperatur', flow='Fluss', pa='Pressure Advance', retract='Rückzug')[kind]}",
+           "overrides": {"process": plan["process"], "machine": plan.get("machine", {})},
+           "calib": plan["post"]}
+    job = slicer.start(req, models)
+    return {"job": job.to_dict(), "legend": plan["legend"], "ask": plan["ask"], "apply": plan["apply"], "kind": kind}
+
+
+@app.post("/api/calib-apply")
+def calib_apply(body: dict = Body(...)):
+    """Übernimmt einen Kalibrierwert ins Filamentprofil (Systemprofil -> eigenes Profil „… (kalibriert)“)."""
+    name, key, value = body["filament"], body["key"], body["value"]
+    det = store.detail("filament", name)
+    target = name if not det["system"] else f"{name} (kalibriert)"
+    inherits = det["inherits"] if not det["system"] else name
+    try:
+        cur = store.detail("filament", target)["values"] if target != name else det["values"]
+    except KeyError:
+        cur = det["values"]
+    vals = dict(cur)
+    vals[key] = [str(value)]
+    if key == "pressure_advance":
+        vals["enable_pressure_advance"] = ["1"]
+    store.save_user("filament", target, inherits, vals, load_state().get("machine"))
+    return {"name": target}
 
 
 # ---------------------------------------------------------------- Oberfläche

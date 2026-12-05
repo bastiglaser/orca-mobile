@@ -12,11 +12,57 @@ import numpy as np
 NS3MF = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 
 
+def paint_code(extruder: int) -> str:
+    """Orca/Prusa-Kodierung (paint_color) für ein ganz mit Filament N bemaltes Dreieck."""
+    if extruder <= 0:
+        return ""
+    if extruder < 3:
+        return "4" if extruder == 1 else "8"
+    return format(extruder - 3, "X") + "C"
+
+
+def paint_extruder(code: str) -> int:
+    """Näherung: Filament eines bemalten Dreiecks (bei fein unterteilten Dreiecks der häufigste Wert)."""
+    if not code:
+        return 0
+    if code == "4":
+        return 1
+    if code == "8":
+        return 2
+    if len(code) == 2 and code[1] in "Cc":
+        return int(code[0], 16) + 3
+    counts = {}
+    nib = code[::-1].upper()
+    i = 0
+    while i < len(nib):
+        v = int(nib[i], 16)
+        st = (v >> 2) & 3
+        if st == 3 and i + 1 < len(nib):
+            st = int(nib[i + 1], 16) + 3
+            i += 1
+        if st:
+            counts[st] = counts.get(st, 0) + 1
+        i += 1
+    return max(counts, key=counts.get) if counts else 0
+
+
 class Mesh:
-    def __init__(self, name: str, vertices: np.ndarray, faces: np.ndarray):
+    def __init__(self, name: str, vertices: np.ndarray, faces: np.ndarray, paint=None, extruder: int = 1):
         self.name = name
         self.vertices = np.asarray(vertices, dtype=np.float64)
         self.faces = np.asarray(faces, dtype=np.int64)
+        self.paint = list(paint) if paint is not None else None  # je Dreieck paint_color oder ""
+        self.extruder = extruder
+
+    @property
+    def painted(self) -> bool:
+        return bool(self.paint) and any(self.paint)
+
+    def face_extruders(self) -> np.ndarray:
+        """Filament je Dreieck (0 = Objekt-Filament) – für die Farbanzeige in der App."""
+        if not self.painted:
+            return np.zeros(len(self.faces), dtype=np.uint8)
+        return np.array([paint_extruder(c) for c in self.paint], dtype=np.uint8)
 
     @property
     def bbox(self):
@@ -104,7 +150,9 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
             res[o.get("id")] = o
         return res
 
-    def collect(path, oid, mat, out_v, out_f):
+    part_ext: dict[str, int] = {}
+
+    def collect(path, oid, mat, out_v, out_f, out_p, ext=0):
         obj = objects(path).get(oid)
         if obj is None:
             return
@@ -112,8 +160,12 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
         if mesh is not None:
             v = np.array([[float(x.get("x")), float(x.get("y")), float(x.get("z"))]
                           for x in mesh.find(f"{{{NS3MF}}}vertices")], dtype=np.float64)
-            f = np.array([[int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))]
-                          for t in mesh.find(f"{{{NS3MF}}}triangles")], dtype=np.int64)
+            tris = list(mesh.find(f"{{{NS3MF}}}triangles"))
+            f = np.array([[int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))] for t in tris], dtype=np.int64)
+            pe = part_ext.get(oid, ext)
+            for t in tris:
+                pc = t.get("paint_color") or t.get("{http://schemas.slic3r.org/3mf/2017/06}mmu_segmentation") or ""
+                out_p.append(pc or (paint_code(pe) if pe else ""))
             vh = np.c_[v, np.ones(len(v))] @ mat.T
             base = sum(len(x) for x in out_v)
             out_v.append(vh[:, :3])
@@ -123,28 +175,39 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
             for c in comps:
                 p = c.get("{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path") or path
                 p = "/" + p.lstrip("/")
-                collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f)
+                collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f, out_p, ext)
 
-    names = {}
+    names, obj_ext = {}, {}
     if "Metadata/model_settings.config" in z.namelist():
         try:
             cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
             for o in cfg.iter("object"):
-                md = next((m for m in o.findall("metadata") if m.get("key") == "name"), None)
-                if md is not None:
-                    names[o.get("id")] = re.sub(r"\.(stl|obj|3mf|step|stp)$", "", md.get("value", ""), flags=re.I)
+                meta = {m.get("key"): m.get("value") for m in o.findall("metadata")}
+                if meta.get("name"):
+                    names[o.get("id")] = re.sub(r"\.(stl|obj|3mf|step|stp)$", "", meta["name"], flags=re.I)
+                if meta.get("extruder", "").isdigit():
+                    obj_ext[o.get("id")] = int(meta["extruder"])
+                for part in o.findall("part"):
+                    pm = {m.get("key"): m.get("value") for m in part.findall("metadata")}
+                    if pm.get("extruder", "").isdigit():
+                        part_ext[part.get("id")] = int(pm["extruder"])
         except ET.ParseError:
             pass
     meshes = []
     build = models[root_path].find(f"{{{NS3MF}}}build")
     items = list(build) if build is not None else []
     for i, item in enumerate(items):
-        vs, fs = [], []
-        collect(root_path, item.get("objectid"), _parse_transform(item.get("transform")), vs, fs)
+        vs, fs, ps = [], [], []
+        oid = item.get("objectid")
+        oext = obj_ext.get(oid, 1)
+        collect(root_path, oid, _parse_transform(item.get("transform")), vs, fs, ps, 0)
         if vs:
-            obj = objects(root_path).get(item.get("objectid"))
-            oname = names.get(item.get("objectid")) or (obj.get("name") if obj is not None else None) or f"{name} {i + 1}"
-            meshes.append(Mesh(oname, np.vstack(vs), np.vstack(fs)))
+            obj = objects(root_path).get(oid)
+            oname = names.get(oid) or (obj.get("name") if obj is not None else None) or f"{name} {i + 1}"
+            # Teile mit Objekt-Filament brauchen keine Bemalung; nur echte Abweichungen behalten
+            own = paint_code(oext)
+            ps = ["" if p == own else p for p in ps]
+            meshes.append(Mesh(oname, np.vstack(vs), np.vstack(fs), ps if any(ps) else None, oext))
     if not meshes:
         raise ValueError("Keine Objekte im 3MF gefunden")
     return meshes
@@ -163,23 +226,46 @@ def load_any(data: bytes, filename: str) -> list[Mesh]:
 
 
 # ---------------------------------------------------------------- 3MF schreiben
-def write_3mf(parts: list[tuple[Mesh, np.ndarray]]) -> bytes:
-    """parts: (Mesh, 4x4-Matrix). Transformation wird in die Punkte eingerechnet."""
-    out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n<resources>']
-    build = []
-    for i, (m, mat) in enumerate(parts, start=1):
+def write_3mf(parts: list) -> bytes:
+    """parts: Liste von dict(mesh, matrix, extruder, settings). Schreibt ein OrcaSlicer-3MF
+    (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament und Bemalung ankommen."""
+    from xml.sax.saxutils import quoteattr
+    out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n'
+           '<metadata name="Application">OrcaSlicer-2.5.3</metadata>\n<resources>']
+    build, cfg = [], ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
+    for i, part in enumerate(parts, start=1):
+        if isinstance(part, tuple):  # alte Form (mesh, matrix)
+            part = {"mesh": part[0], "matrix": part[1]}
+        m, mat = part["mesh"], part["matrix"]
         v = (np.c_[m.vertices, np.ones(len(m.vertices))] @ mat.T)[:, :3]
         f = m.faces
         if np.linalg.det(mat[:3, :3]) < 0:  # Spiegelung -> Dreiecksorientierung umdrehen
             f = f[:, [0, 2, 1]]
         name = re.sub(r'[<>&"]', "_", m.name)
+        paint = m.paint if m.painted else None
         out.append(f'<object id="{i}" name="{name}" type="model"><mesh><vertices>')
         out.append("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in v))
         out.append("</vertices><triangles>")
-        out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
+        if paint:
+            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + (f' paint_color="{paint[k]}"' if paint[k] else "") + "/>"
+                               for k, (a, b, c) in enumerate(f)))
+        else:
+            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
         out.append("</triangles></mesh></object>")
-        build.append(f'<item objectid="{i}"/>')
+        build.append(f'<item objectid="{i}" printable="1"/>')
+        ext = int(part.get("extruder") or m.extruder or 1)
+        cfg.append(f'<object id="{i}"><metadata key="name" value={quoteattr(name)}/><metadata key="extruder" value="{ext}"/>')
+        for k, val in (part.get("settings") or {}).items():
+            if isinstance(val, list):
+                val = ",".join(str(x) for x in val)
+            cfg.append(f'<metadata key={quoteattr(str(k))} value={quoteattr(str(val))}/>')
+        cfg.append(f'<part id="{i}" subtype="normal_part"><metadata key="name" value={quoteattr(name)}/>'
+                   '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>')
     out.append("</resources><build>" + "".join(build) + "</build></model>")
+    cfg.append("<plate><metadata key=\"plater_id\" value=\"1\"/><metadata key=\"locked\" value=\"false\"/>")
+    for i in range(1, len(parts) + 1):
+        cfg.append(f'<model_instance><metadata key="object_id" value="{i}"/><metadata key="instance_id" value="0"/></model_instance>')
+    cfg.append("</plate></config>")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml",
@@ -190,4 +276,5 @@ def write_3mf(parts: list[tuple[Mesh, np.ndarray]]) -> bytes:
                    '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", "".join(out))
+        z.writestr("Metadata/model_settings.config", "\n".join(cfg))
     return buf.getvalue()

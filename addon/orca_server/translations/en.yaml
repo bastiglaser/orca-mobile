@@ -5,3 +5,6 @@ configuration:
   access_token:
     name: Access token
     description: Optional. If set, the Android app must send this token (HA sidebar access always works).
+  notify_service:
+    name: Notification
+    description: HA service for messages (print done, clear the plate), e.g. notify.mobile_app_phone
