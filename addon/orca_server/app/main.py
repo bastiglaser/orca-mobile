@@ -411,6 +411,119 @@ async def model_cut(mid: str, body: dict = Body(...)):
     return res
 
 
+# ---------------------------------------------------------------- Objekt-Werkzeuge (wie Orca)
+def _world(mesh: meshes.Mesh, matrix) -> meshes.Mesh:
+    """Modell mit der Platzierungs-Matrix der App (three.js, spaltenweise) in Plattenkoordinaten umrechnen."""
+    mat = np.array(matrix, dtype=np.float64).reshape(4, 4).T
+    v = (np.c_[mesh.vertices, np.ones(len(mesh.vertices))] @ mat.T)[:, :3]
+    f = mesh.faces if np.linalg.det(mat[:3, :3]) > 0 else mesh.faces[:, [0, 2, 1]]
+    out = meshes.Mesh(mesh.name, v, f, mesh.paint, mesh.extruder)
+    out.supports, out.seam = mesh.supports, mesh.seam
+    return out
+
+
+def _placed(m: meshes.Mesh) -> dict:
+    mn, mx = m.bbox
+    center = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2]
+    info = store_model(m)
+    info["center"] = center
+    return info
+
+
+def _op(fn, *a):
+    from . import mesh_ops  # noqa: F401
+    try:
+        return fn(*a)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, f"Fehlgeschlagen: {ex}") from ex
+
+
+@app.get("/api/models/{mid}/check")
+def model_check(mid: str):
+    from . import mesh_ops
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    return mesh_ops.mesh_info(m)
+
+
+@app.post("/api/models/{mid}/split")
+async def model_split(mid: str, body: dict = Body(...)):
+    from . import mesh_ops
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    parts = await asyncio.to_thread(_op, mesh_ops.split, _world(m, body["matrix"]))
+    return [_placed(p) for p in parts]
+
+
+@app.post("/api/models/boolean")
+async def model_boolean(body: dict = Body(...)):
+    """Vereinigen / Abziehen / Schnittmenge – beide Teile so, wie sie auf der Platte liegen."""
+    from . import mesh_ops
+    a, b = models.get(body["a"]["id"]), models.get(body["b"]["id"])
+    if not a or not b:
+        raise HTTPException(404, "Modell fehlt")
+    I = np.eye(4)
+    wa, wb = _world(a, body["a"]["matrix"]), _world(b, body["b"]["matrix"])
+    # Höhe des zweiten Teils: „oben“ = in die Oberseite einprägen (Abziehen) bzw. obendrauf setzen (Vereinigen),
+    # „unten“ = von unten einprägen. Sonst wie auf der Platte (beide stehen auf der Platte).
+    align, op = body.get("align", "placed"), body.get("op", "union")
+    az0, az1 = wa.vertices[:, 2].min(), wa.vertices[:, 2].max()
+    bz0, bz1 = wb.vertices[:, 2].min(), wb.vertices[:, 2].max()
+    if align == "top":
+        dz = (az1 - 0.2 - bz0) if op == "union" else (az1 - bz1 + 0.01)
+    elif align == "bottom":
+        dz = (az0 + 0.2 - bz1) if op == "union" else (az0 - bz0 - 0.01)
+    else:
+        dz = 0.0
+    if dz:
+        wb.vertices = wb.vertices + np.array([0, 0, dz])
+    res = await asyncio.to_thread(_op, mesh_ops.boolean, wa, I, wb, I, op)
+    return _placed(res)
+
+
+@app.post("/api/models/primitive")
+def model_primitive(body: dict = Body(...)):
+    from . import mesh_ops
+    m = _op(mesh_ops.primitive, body.get("kind", "cube"), body.get("x", 20), body.get("y", 20), body.get("z", 20))
+    return store_model(m)
+
+
+@app.post("/api/models/text")
+async def model_text(body: dict = Body(...)):
+    from . import mesh_ops
+    m = await asyncio.to_thread(_op, mesh_ops.text, body.get("text", ""), float(body.get("height", 10)), float(body.get("depth", 2)),
+                                body.get("font", "sans-bold"))
+    return store_model(m)
+
+
+@app.post("/api/models/{mid}/simplify")
+async def model_simplify(mid: str, body: dict = Body(default={})):
+    from . import mesh_ops
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    n = await asyncio.to_thread(_op, mesh_ops.simplify, m, float(body.get("tolerance", 0.05)))
+    info = store_model(n)
+    info["before"] = int(len(m.faces))
+    return info
+
+
+@app.post("/api/models/{mid}/repair")
+async def model_repair(mid: str):
+    from . import mesh_ops
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    n, report = await asyncio.to_thread(_op, mesh_ops.repair, m)
+    info = store_model(n)
+    info["report"] = report
+    return info
+
+
 @app.get("/api/models/{mid}/mesh")
 def model_mesh(mid: str):
     p = MODELS / f"{mid}.stl"

@@ -390,7 +390,7 @@ export async function addObject(info, place = null) {
 function updateObject(o) {
   const m = o.mesh;
   m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
-  m.scale.setScalar(o.s / 100);
+  m.scale.set(o.s / 100 * (o.sx ?? 1), o.s / 100 * (o.sy ?? 1), o.s / 100 * (o.sz ?? 1));
   m.position.set(o.x, o.y, 0);
   m.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(m, true); // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
@@ -587,8 +587,25 @@ export function select(o) {
   if (o) fillPanel();
 }
 
+const meshInfo = new Map();  // Modell-ID → Netzinfo (Dreiecke, geschlossen, Volumen)
+
+function localSize(o) {
+  const g = o.mesh.geometry.boundingBox.getSize(new THREE.Vector3());
+  return [g.x * Math.abs(o.mesh.scale.x), g.y * Math.abs(o.mesh.scale.y), g.z * Math.abs(o.mesh.scale.z)];
+}
+
 function fillPanel() {
   const o = selected;
+  const ls = localSize(o);
+  ['mx', 'my', 'mz'].forEach((k, i) => { $('#obj-' + k).value = ls[i].toFixed(1); });
+  const bs = $('#obj-bool-b');
+  if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
+  const mi = meshInfo.get(o.id);
+  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${mi.volume_cm3.toLocaleString('de-DE')} cm³`;
+  else {
+    $('#obj-mesh').textContent = '';
+    api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
+  }
   $('#obj-name').textContent = o.name;
   $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
   $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
@@ -637,6 +654,15 @@ function bindPanel() {
     showPlate(p);
     persist();
   });
+  ['mx', 'my', 'mz'].forEach((k, i) => $('#obj-' + k).addEventListener('change', e => {
+    if (!selected) return;
+    const o = selected, v = parseFloat(e.target.value), cur = localSize(o)[i];
+    if (!(v > 0) || !(cur > 0)) return fillPanel();
+    if ($('#obj-lock').checked) o.s = o.s * v / cur;
+    else { const key = 's' + 'xyz'[i]; o[key] = (o[key] ?? 1) * v / cur; }
+    updateObject(o);
+    persist();
+  }));
   const map = { 'obj-x': 'x', 'obj-y': 'y', 'obj-s': 's', 'obj-rx': 'rx', 'obj-ry': 'ry', 'obj-rz': 'rz' };
   for (const [id, k] of Object.entries(map)) {
     $('#' + id).addEventListener('change', e => {
@@ -657,7 +683,51 @@ export async function objectAction(act) {
   if (act === 'lay-flat') layFlat(o);
   if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
-  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
+  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
+  if (act.startsWith('mirror-')) { const k = 's' + act.slice(-1); o[k] = -(o[k] ?? 1); updateObject(o); toast('Gespiegelt'); }
+  if (act === 'scale-reset') { o.s = 100; o.sx = Math.sign(o.sx ?? 1); o.sy = Math.sign(o.sy ?? 1); o.sz = Math.sign(o.sz ?? 1); updateObject(o); }
+  if (act === 'split' || act === 'boolean') {
+    try {
+      let res, other = null;
+      if (act === 'split') {
+        toast('Trenne …');
+        res = await api(`models/${o.id}/split`, { method: 'POST', json: { matrix: o.mesh.matrixWorld.elements.slice() } });
+      } else {
+        other = objects.find(x => x.uid === $('#obj-bool-b').value);
+        if (!other) return toast('Bitte ein zweites Teil auf derselben Platte wählen', true);
+        toast('Rechne …');
+        res = [await api('models/boolean', { method: 'POST', json: { op: $('#obj-bool-op').value, align: $('#obj-bool-align').value,
+          a: { id: o.id, matrix: o.mesh.matrixWorld.elements.slice() }, b: { id: other.id, matrix: other.mesh.matrixWorld.elements.slice() } } })];
+      }
+      scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null);
+      if (other && !$('#obj-bool-keep').checked) { scene.remove(other.mesh); objects.splice(objects.indexOf(other), 1); }
+      let last = null;
+      for (const info of res) {
+        last = await addObject(info, { x: info.center[0], y: info.center[1], plate: o.plate, extruder: o.extruder, settings: { ...o.settings } });
+        if (act === 'split') findFreeSpot(last);
+      }
+      toast(act === 'split' ? `In ${res.length} Teile getrennt` : 'Fertig');
+      if (last && act === 'boolean') select(last);
+    } catch (e) { toast(e.message, true); }
+  }
+  if (act === 'simplify' || act === 'repair') {
+    try {
+      toast(act === 'simplify' ? 'Vereinfache …' : 'Prüfe und repariere …');
+      const info = act === 'simplify'
+        ? await api(`models/${o.id}/simplify`, { method: 'POST', json: { tolerance: +$('#obj-simp').value } })
+        : await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
+      o.id = info.id;
+      o.mesh.geometry = await geometry(info.id);
+      updateObject(o);
+      meshInfo.delete(info.id);
+      if (act === 'simplify') toast(`Vereinfacht: ${info.before.toLocaleString('de-DE')} → ${info.triangles.toLocaleString('de-DE')} Dreiecke (Bemalung entfernt)`);
+      else {
+        const b = info.report.before, a = info.report.after;
+        toast(`Netz: ${b.open_edges + b.non_manifold_edges} Fehler vorher → ${a.open_edges + a.non_manifold_edges} nachher${a.closed ? ' – geschlossen ✓' : ''}`);
+      }
+      fillPanel();
+    } catch (e) { toast(e.message, true); }
+  }
   if (act === 'cut') {
     const h = parseFloat($('#obj-cut').value);
     if (isNaN(h) || h <= 0) return toast('Schnitthöhe in mm eingeben (von der Platte aus)', true);
@@ -892,7 +962,7 @@ function setupPointer(canvas) {
 let persistT;
 export function persist() {
   clearTimeout(persistT);
-  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, plate, extruder, settings }) => ({ id, name, x, y, rx, ry, rz, s, plate, extruder, settings })) })
+  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings })) })
     .catch(() => {}), 600);
 }
 
@@ -901,6 +971,13 @@ export async function restorePlate(list, count = 1) {
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }
+}
+
+export async function addShape(body) {
+  const info = await api(body.kind === 'text' ? 'models/text' : 'models/primitive', { method: 'POST', json: body });
+  const o = await addObject(info);
+  select(o);
+  return o;
 }
 
 export async function uploadFiles(files) {

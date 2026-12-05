@@ -27,6 +27,7 @@
         <button data-act="arrange" title="Anordnen">▦</button>
         <button data-act="view-top" title="Draufsicht">⬒</button>
         <button data-act="view-iso" title="3D-Ansicht">◈</button>
+        <button data-act="shapes" title="Grundform oder Text hinzufügen">⬚</button>
         <button data-act="calib" title="Kalibrieren">🧪</button>
       </div>
       <div id="paint-bar" class="paint-bar hidden">
@@ -67,6 +68,38 @@
         <button data-act="paint">🎨 Malen</button>
         <button class="danger" data-act="del">Löschen</button>
       </div>
+      <div class="small muted" id="obj-mesh"></div>
+      <details class="obj-more"><summary>Größe &amp; Spiegeln</summary>
+        <div class="grid3">
+          <label>X mm<input type="number" step="0.1" id="obj-mx" inputmode="decimal"></label>
+          <label>Y mm<input type="number" step="0.1" id="obj-my" inputmode="decimal"></label>
+          <label>Z mm<input type="number" step="0.1" id="obj-mz" inputmode="decimal"></label>
+        </div>
+        <div class="row wrap">
+          <label class="check"><input type="checkbox" id="obj-lock" checked> 🔒 gleichmäßig</label>
+          <button data-act="mirror-x">⇋ Spiegeln X</button><button data-act="mirror-y">⇋ Y</button><button data-act="mirror-z">⇋ Z</button>
+          <button class="ghost" data-act="scale-reset">↺ 100 %</button>
+        </div>
+      </details>
+      <details class="obj-more"><summary>Werkzeuge</summary>
+        <div class="row wrap">
+          <button data-act="split" title="Getrennte Netzteile werden einzelne Objekte">⧉ In Teile trennen</button>
+          <button data-act="repair">🔧 Netz prüfen &amp; reparieren</button>
+        </div>
+        <div class="row">
+          <label>Vereinfachen<select id="obj-simp"><option value="0.02">leicht (0,02 mm)</option><option value="0.05" selected>mittel (0,05 mm)</option><option value="0.2">stark (0,2 mm)</option></select></label>
+          <button data-act="simplify" style="align-self:flex-end">📉 Vereinfachen</button>
+        </div>
+        <div class="row wrap">
+          <label>Mit Teil<select id="obj-bool-b"></select></label>
+          <label>Operation<select id="obj-bool-op"><option value="union">∪ Vereinigen</option><option value="difference">− Abziehen</option><option value="intersection">∩ Schnittmenge</option></select></label>
+          <button data-act="boolean" style="align-self:flex-end">Anwenden</button>
+        </div>
+        <div class="row wrap">
+          <label>Zweites Teil<select id="obj-bool-align"><option value="top">oben (einprägen / aufsetzen)</option><option value="placed">wie platziert</option><option value="bottom">unten (von unten einprägen)</option></select></label>
+          <label class="check small" style="align-self:flex-end"><input type="checkbox" id="obj-bool-keep"> behalten</label>
+        </div>
+      </details>
       <details class="obj-more"><summary>Objekt-Einstellungen (nur für dieses Teil)</summary>
         <div class="grid3">
           <label>Wände<input type="number" min="1" max="20" data-oset="wall_loops" placeholder="Profil"></label>
@@ -304,6 +337,30 @@
 <div id="tooltip" class="hidden"></div>
 
 <div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
+<div id="modal-shapes" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
+  <div class="seg4" id="shape-kind">
+    <button data-kind="cube" class="on"><b>⬛</b><small>Würfel</small></button><button data-kind="cylinder"><b>⬤</b><small>Zylinder</small></button>
+    <button data-kind="sphere"><b>●</b><small>Kugel</small></button><button data-kind="cone"><b>▲</b><small>Kegel</small></button>
+    <button data-kind="tube"><b>◎</b><small>Rohr</small></button><button data-kind="torus"><b>⭘</b><small>Torus</small></button>
+    <button data-kind="disc"><b>▬</b><small>Scheibe</small></button><button data-kind="text"><b>Aa</b><small>Text</small></button>
+  </div>
+  <div id="shape-dims" class="grid3">
+    <label>X mm<input type="number" id="shape-x" value="20" step="1"></label>
+    <label>Y mm<input type="number" id="shape-y" value="20" step="1"></label>
+    <label>Z mm<input type="number" id="shape-z" value="20" step="1"></label>
+  </div>
+  <div id="shape-text" class="hidden">
+    <label>Text (mehrere Zeilen möglich)<textarea id="shape-txt" rows="2">Orca</textarea></label>
+    <div class="grid3">
+      <label>Schrifthöhe mm<input type="number" id="shape-th" value="10" step="1"></label>
+      <label>Dicke mm<input type="number" id="shape-td" value="2" step="0.2"></label>
+      <label>Schrift<select id="shape-font"><option value="sans-bold">Sans fett</option><option value="sans">Sans</option><option value="condensed">Schmal fett</option><option value="serif-bold">Serif fett</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+    </div>
+    <div class="note">Tipp: Text auf ein Teil schieben und dann im Objektfenster mit <b>− Abziehen</b> einprägen oder mit <b>∪ Vereinigen</b> aufsetzen – oder als zweite Farbe drucken.</div>
+  </div>
+  <button class="primary" data-act="shapes-add">Hinzufügen</button>
+</div></div>
 <div id="modal-check" class="modal hidden">
   <div class="modal-box">
     <b id="mc-title">Ist die Druckplatte leer?</b>

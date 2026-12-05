@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.0
+- **Objekt-Werkzeuge** wie in Orca: Spiegeln, Größe X/Y/Z einzeln (mm), In Teile trennen, Boolesche Operationen
+  (Vereinigen/Abziehen/Schnittmenge, zweites Teil oben/unten ausrichten), Netz prüfen & reparieren, Vereinfachen
+- **Grundformen** (Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe) und **Text** (mehrzeilig, 6 Schriften) hinzufügen
+- Netzinfo im Objektfenster: Dreiecke, geschlossen/offene Kanten, Volumen
+
 ## 0.4.0
 - **Stützen und Naht malen** wie in Orca: erzwingen/blockieren; sind Stützen aus, gibt es automatisch „manuelle“ Stützen nur an den
   gemalten Stellen; wird aus 3MF übernommen und ins 3MF für Orca geschrieben

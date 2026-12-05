@@ -21,6 +21,7 @@ async function boot() {
   jobs.initJobs();
   bindUi();
   bindQuick();
+  bindShapes();
   fillBedTypes();
   await loadPresets(true);
   renderQuick();
@@ -59,7 +60,10 @@ function bindUi() {
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
-    else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient'].includes(a)) plate.objectAction(a);
+    else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient', 'mirror-x', 'mirror-y', 'mirror-z', 'scale-reset', 'split', 'boolean', 'simplify', 'repair'].includes(a)) plate.objectAction(a);
+    else if (a === 'shapes') $('#modal-shapes').classList.remove('hidden');
+    else if (a === 'shapes-close') $('#modal-shapes').classList.add('hidden');
+    else if (a === 'shapes-add') addShape();
     else if (a === 'orient-all') plate.orientAll();
     else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Filamente anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
     else if (a === 'paint-done') plate.stopPaint(true);
@@ -402,6 +406,29 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       : e.message);
     if (quiet) throw e;
   } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
+}
+
+// ---------------------------------------------------------------- Grundformen & Text
+let shapeKind = 'cube';
+function bindShapes() {
+  $$('#shape-kind button').forEach(b => b.addEventListener('click', () => {
+    shapeKind = b.dataset.kind;
+    $$('#shape-kind button').forEach(x => x.classList.toggle('on', x === b));
+    $('#shape-dims').classList.toggle('hidden', shapeKind === 'text');
+    $('#shape-text').classList.toggle('hidden', shapeKind !== 'text');
+  }));
+}
+
+async function addShape() {
+  const body = shapeKind === 'text'
+    ? { kind: 'text', text: $('#shape-txt').value, height: +$('#shape-th').value, depth: +$('#shape-td').value, font: $('#shape-font').value }
+    : { kind: shapeKind, x: +$('#shape-x').value, y: +$('#shape-y').value, z: +$('#shape-z').value };
+  try {
+    toast('Erzeuge …');
+    await plate.addShape(body);
+    $('#modal-shapes').classList.add('hidden');
+    toast('Hinzugefügt');
+  } catch (e) { toast(e.message, true); }
 }
 
 async function deleteCurrentJob() {

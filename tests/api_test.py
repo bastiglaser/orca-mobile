@@ -165,6 +165,39 @@ def mushroom_warning():
         assert "paint_supports" in jsr["log"], "paint_supports fehlt im 3MF"
 
 
+def object_tools():
+    """Objekt-Werkzeuge: Grundform, Text oben einprägen, Teilen, Reparieren, Vereinfachen – und slicen."""
+    I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+    cube = ok(c.post("/api/models/primitive", json={"kind": "cube", "x": 40, "y": 40, "z": 20}))
+    txt = ok(c.post("/api/models/text", json={"text": "ORCA", "height": 8, "depth": 2}))
+    assert ok(c.get(f"/api/models/{txt['id']}/check"))["closed"]
+    eng = ok(c.post("/api/models/boolean", json={"op": "difference", "align": "top",
+                                                "a": {"id": cube["id"], "matrix": I + [128, 128, 10, 1]},
+                                                "b": {"id": txt["id"], "matrix": I + [128, 128, 1, 1]}}))
+    info = ok(c.get(f"/api/models/{eng['id']}/check"))
+    print("Eingeprägt:", eng["size"], info)
+    assert abs(eng["size"][2] - 20) < 0.05 and info["closed"] and info["volume_cm3"] < 32.0
+    sph = ok(c.post("/api/models/primitive", json={"kind": "sphere", "x": 20, "y": 20, "z": 20}))
+    two = ok(c.post("/api/models/boolean", json={"op": "union", "a": {"id": sph["id"], "matrix": I + [0, 0, 10, 1]},
+                                                "b": {"id": sph["id"], "matrix": I + [40, 0, 10, 1]}}))
+    parts = ok(c.post(f"/api/models/{two['id']}/split", json={"matrix": I + [0, 0, 0, 1]}))
+    assert len(parts) == 2, parts
+    simp = ok(c.post(f"/api/models/{sph['id']}/simplify", json={"tolerance": 0.2}))
+    rep = ok(c.post(f"/api/models/{eng['id']}/repair"))
+    print("Teilen:", len(parts), "| Vereinfacht:", simp["before"], "→", simp["triangles"], "| Reparatur geschlossen:", rep["report"]["after"]["closed"])
+    j = ok(c.post("/api/slice", json={"objects": [{"id": eng["id"], "matrix": I + [128, 128, 0, 1]}], "machine": st["machine"],
+                                     "process": st["process"] or "Test 0.16 @CC", "filament": fil, "bed_type": "Textured PEI Plate"}))
+    for _ in range(1200):
+        jj = ok(c.get(f"/api/jobs/{j['id']}"))
+        if jj["status"] in ("fertig", "fehler"):
+            break
+        time.sleep(0.5)
+    assert jj["status"] == "fertig", jj.get("error")
+    print("Eingeprägter Würfel gesliced:", (jj["result"].get("stats") or {}).get("estimated printing time (normal mode)"))
+
+
+
+
 if REAL:
     assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"
     print("Mehrfarbig: Werkzeuge im G-Code", j["result"]["used_tools"], "Gramm je Filament", j["result"].get("grams"))
@@ -234,6 +267,7 @@ if REAL:
     print("PA-Turm:", gp.count("SET_PRESSURE_ADVANCE ADVANCE="), "PA-Wechsel")
     assert gp.count("SET_PRESSURE_ADVANCE ADVANCE=") > 30
     mushroom_warning()
+    object_tools()
     sys.exit(0)
 
 # Drucker (Mock)
@@ -350,6 +384,7 @@ def delete_slices():
     print("Verlauf geleert:", h["prints"], "Drucke übrig (laufende bleiben)")
 
 
+object_tools()
 if not REAL:
     second_printer()
     delete_slices()

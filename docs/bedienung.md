@@ -132,3 +132,17 @@ Alle Einstellungen aus OrcaSlicer, ausführlich erklärt in [Einstellungen & Pro
 - **ⓘ** zeigt den Orca-Hilfetext. Der graue Text unter dem Namen ist der interne Schlüssel.
 - **•** steht für eine ungespeicherte Änderung (gilt schon beim Slicen), **orange** für eine Abweichung vom Elternprofil, **↺** setzt zurück.
 - Unten: **Verwerfen**, **Speichern** (Systemprofile werden als eigenes Profil gespeichert), **Löschen** (nur eigene Profile).
+
+### Größe, Spiegeln und Werkzeuge (Objektfenster)
+
+| Bereich | Funktion |
+|---|---|
+| **Größe & Spiegeln** | Maße X/Y/Z in mm. Mit 🔒 gleichmäßig wird proportional skaliert, ohne Sperre jede Achse einzeln. **⇋ Spiegeln** an X, Y oder Z, **↺ 100 %** setzt zurück. |
+| **In Teile trennen** | Ein Modell aus mehreren getrennten Stücken wird zu einzelnen Objekten (Bemalung bleibt). |
+| **Netz prüfen & reparieren** | Zeigt Dreiecke, offene Kanten und Volumen; repariert doppelte/kaputte Dreiecke und schließt kleine Fehler. |
+| **Vereinfachen** | Weniger Dreiecke bei gleicher Form (Toleranz 0,02 / 0,05 / 0,2 mm) – für sehr große Scans/Modelle. |
+| **Boolesch** | Mit einem zweiten Teil derselben Platte: **∪ Vereinigen**, **− Abziehen**, **∩ Schnittmenge**. „Zweites Teil oben“ prägt z. B. einen Text in die Oberseite ein bzw. setzt ihn obendrauf. |
+
+### Form & Text hinzufügen (⬚ in der Werkzeugleiste)
+
+Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm – oder **Text** (mehrzeilig, Schrifthöhe, Dicke, sechs Schriften). Text lässt sich danach per **− Abziehen** einprägen, per **∪ Vereinigen** aufsetzen oder in einer zweiten Farbe drucken.
