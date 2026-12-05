@@ -1,0 +1,231 @@
+[
+ [
+  "Willkommen zu Orca Mobile! In diesem Video erkläre ich dir alle Einstellungen der App, für Prozess, Filament und Drucker."
+ ],
+ [
+  "Fangen wir mit dem Einstellungs-Bildschirm an.",
+  "Oben wählst du den Profiltyp: Prozess, Filament oder Drucker, genau wie in Orca Slicer.",
+  "Darunter wählst du das Profil. Das gewählte Profil wird auch direkt fürs Slicen benutzt.",
+  "Mit den Reitern wechselst du zwischen den Seiten, zum Beispiel Qualität, Stärke oder Geschwindigkeit. Darunter liegen die Gruppen mit den einzelnen Optionen."
+ ],
+ [
+  "Rechts neben der Suche stellst du den Modus ein.",
+  "Im Modus Einfach siehst du nur die wichtigsten Optionen.",
+  "Erweitert ist der Standard und deckt im Alltag fast alles ab.",
+  "Experte und Entwickler zeigen wirklich jede einzelne Option."
+ ],
+ [
+  "Damit du dich zurechtfindest, gibt es eine Suche und Hilfetexte.",
+  "Das Suchfeld findet Optionen über alle Seiten hinweg, zum Beispiel Naht oder Rückzug.",
+  "Der kleine i-Knopf zeigt den originalen Hilfetext aus Orca Slicer.",
+  "Der graue Text unter dem Namen ist der interne Schlüssel. Den brauchst du, wenn du in Foren nach einer Einstellung suchst."
+ ],
+ [
+  "Jetzt zum Ändern, Zurücksetzen und Speichern.",
+  "Ein Punkt hinter dem Namen bedeutet: Diese Änderung ist noch nicht gespeichert, gilt aber schon beim nächsten Slicen.",
+  "Orange Schrift heißt: Der Wert weicht vom Elternprofil ab. Das siehst du bei eigenen Profilen.",
+  "Mit dem Pfeil im Kreis setzt du eine Option wieder zurück.",
+  "Systemprofile sind schreibgeschützt. Beim Speichern legst du deshalb ein eigenes Profil an."
+ ],
+ [
+  "Kommen wir zum Prozess, Seite Qualität. Als Erstes: Schichthöhe und Linienbreite.",
+  "Die Schichthöhe ist der wichtigste Wert. Null Komma zwei Millimeter ist Standard, null Komma eins zwei bis null Komma eins sechs ist fein, null Komma zwei acht ist schnell.",
+  "Eine etwas dickere erste Schicht sorgt für bessere Haftung auf dem Druckbett.",
+  "Die Linienbreiten legst du für jeden Linientyp fest. Meist liegen sie bei hundert bis hundertzehn Prozent des Düsendurchmessers."
+ ],
+ [
+  "Weiter mit der Naht. Das ist die Stelle, an der jede Schicht beginnt und endet.",
+  "Bei der Nahtposition wählst du zwischen ausgerichtet, hinten, nächste oder zufällig.",
+  "Der Naht-Zwischenraum kürzt die Schleife ein kleines Stück. Das gibt weniger Pickel an der Naht.",
+  "Die Schrägnaht lässt die Naht schräg auslaufen. Damit wird sie fast unsichtbar."
+ ],
+ [
+  "In der Gruppe Präzision geht es um Maßhaltigkeit.",
+  "Mit der Loch- und Konturkompensation machst du Löcher größer oder Außenmaße kleiner. Das ist ideal für passgenaue Teile.",
+  "Die Elefantenfuß-Kompensation zieht die erste Schicht etwas ein, damit unten kein breiter Fuß entsteht.",
+  "Als Bogen drucken wandelt Kurven in echte Kreisbögen um. Das ergibt glattere Kurven und kleineren G-Code.",
+  "Polyholes drucken Löcher als Vielecke. Kleine Bohrungen werden dadurch maßhaltiger."
+ ],
+ [
+  "Jetzt Glätten und Z-Konturierung.",
+  "Beim Glätten fährt die Düse die oberen Flächen noch einmal ab. Das Ergebnis ist eine fast spiegelglatte Oberfläche.",
+  "Dafür nimmt man wenig Material, etwa zehn bis fünfzehn Prozent, und eng beieinander liegende Linien.",
+  "Die Z-Konturierung neigt die Oberseite leicht mit. So werden Treppenstufen auf flachen Schrägen kleiner."
+ ],
+ [
+  "Der Wandgenerator bestimmt, wie die Wände berechnet werden.",
+  "Arachne arbeitet mit variabler Linienbreite. Das ist ideal für dünne Wände und Schrift.",
+  "Klassisch nutzt eine feste Linienbreite und ist berechenbarer.",
+  "Die minimale Wandbreite legt fest, wie dünn ein Detail sein darf, damit es noch gedruckt wird."
+ ],
+ [
+  "Die Gruppe Wände und Oberflächen.",
+  "Die Anordnung der Wände ist normalerweise von innen nach außen. Von außen nach innen ist maßgenauer.",
+  "Mit den Flussverhältnissen justierst du die Materialmenge für einzelne Bereiche fein.",
+  "Nur eine Wand oben sorgt für saubere Deckflächen an Schrägen."
+ ],
+ [
+  "Zum Schluss der Qualitäts-Seite: Brücken und Überhänge.",
+  "Mit etwas weniger Fluss bei Brücken werden die Linien straffer.",
+  "Dicke Brücken sind stabiler, sehen aber weniger schön aus.",
+  "Überhang druckbar machen verändert die Geometrie, damit Überhänge auch ohne Stützen funktionieren.",
+  "Extra Umfänge bei Überhängen setzen zusätzliche Wände an kritischen Stellen."
+ ],
+ [
+  "Jetzt die Seite Stärke. Zuerst Wände sowie Ober- und Unterseite.",
+  "Die Anzahl der Wandschleifen bringt die meiste Stabilität. Zwei sind Standard, drei bis vier für feste Teile.",
+  "Die oberen und unteren Schalenschichten sind die massiven Schichten oben und unten.",
+  "Beim Muster der Oberfläche sorgt monotonisch für die gleichmäßigste Optik."
+ ],
+ [
+  "Die Füllung bestimmt das Innere des Modells.",
+  "Fünfzehn bis zwanzig Prozent reichen für Deko-Teile, für Funktionsteile nimmst du dreißig bis fünfzig Prozent.",
+  "Beim Füllmuster ist Gyroid in alle Richtungen stabil. Gitter und Wabe sind Klassiker, Blitz ist besonders schnell.",
+  "Adaptive Dichte setzt mehr Füllung nur dort, wo sie wirklich gebraucht wird."
+ ],
+ [
+  "In der Gruppe Erweitert gibt es noch einige Feinheiten.",
+  "Du kannst den Winkel festlegen, in dem Brücken gefüllt werden.",
+  "Kombinieren der Füllung druckt die Füllung nur jede zweite Schicht, dafür dicker. Das spart Zeit.",
+  "Vertikale Wanddicke sicherstellen verhindert Löcher an schrägen Flächen."
+ ],
+ [
+  "Weiter zur Seite Geschwindigkeit.",
+  "Die erste Schicht druckst du langsam, etwa fünfzig Millimeter pro Sekunde, damit sie gut haftet.",
+  "Die Außenwand ist langsamer als die Innenwände. Das ergibt eine schönere Oberfläche.",
+  "Füllung und Lückenfüllung dürfen schnell gedruckt werden, sie sieht man nicht.",
+  "Der Eilgang ist die Geschwindigkeit für Fahrten ohne Material."
+ ],
+ [
+  "Dazu kommen Überhänge, Beschleunigung und Jerk.",
+  "Bei Überhängen wird verlangsamt: Je steiler der Überhang, desto langsamer.",
+  "Eine höhere Beschleunigung druckt schneller, eine niedrigere gibt weniger Schwingungen an Kanten.",
+  "Jerk beziehungsweise Junction Deviation legen fest, wie abrupt an Ecken gebremst wird.",
+  "Die Glättung der Extrusionsrate sorgt für sanfte Druckwechsel und damit weniger Artefakte."
+ ],
+ [
+  "Die Seite Stützen.",
+  "Hier aktivierst du die Stützstrukturen und wählst den Typ: normal oder Baumstützen.",
+  "Der Schwellenwinkel legt fest, ab welcher Überhang-Neigung gestützt wird, zum Beispiel ab dreißig Grad.",
+  "Mit nur auf Druckplatte entstehen keine Stützen, die auf dem Modell selbst stehen.",
+  "Die Druckbasis, also das Raft, ist eine Unterlage unter dem Modell, wenn es schlecht haftet."
+ ],
+ [
+  "Noch ein paar Feinheiten zu den Stützen.",
+  "Der obere Z-Abstand ist der Spalt zum Modell. Größer bedeutet: leichter zu entfernen.",
+  "Die Schnittstellenschichten bilden eine dichte Fläche direkt unter dem Modell.",
+  "Bei Baumstützen stellst du Astwinkel, Astdurchmesser und Spitzendurchmesser ein.",
+  "Mit der Glättung bekommst du eine saubere Unterseite am Modell."
+ ],
+ [
+  "Die Seite Multimaterial.",
+  "Den Reinigungsturm brauchst du nur bei Farbwechseln, zum Beispiel mit dem Canvas-System.",
+  "Hier legst du auch fest, welches Filament für Wände, Füllung und Oberflächen verwendet wird.",
+  "Düse in Füllung reinigen spart Material beim Farbwechsel.",
+  "Ohne Canvas kannst du diese Seite am Centauri Carbon einfach ignorieren."
+ ],
+ [
+  "Die Seite Sonstiges. Zuerst Skirt und Brim.",
+  "Der Skirt ist eine Linie um das Modell. Er füllt die Düse vor dem eigentlichen Druck.",
+  "Der Brim ist ein breiter Rand am Boden. Er hilft gegen Ablösen und Verziehen.",
+  "Brim-Ohren setzen den Rand nur an spitze Ecken. Die lassen sich leicht entfernen."
+ ],
+ [
+  "Dann Spezialmodus und Fuzzy Skin.",
+  "Die Druckreihenfolge ist entweder Schicht für Schicht oder Objekt für Objekt.",
+  "Im Vasenmodus wird das Modell als eine durchgehende Spirale gedruckt, ohne Deckel und sehr schnell.",
+  "Der glatte Zeitraffer fährt für jedes Foto den Kopf zur Seite.",
+  "Fuzzy Skin erzeugt eine raue, griffige Oberfläche und kaschiert Schichtlinien."
+ ],
+ [
+  "Und G-Code und Skripte.",
+  "Objekte beschriften erlaubt es, einzelne Objekte während des Drucks zu überspringen.",
+  "Das Format des Dateinamens bestimmt, wie die Datei auf dem Drucker heißt.",
+  "Nachbearbeitungs-Skripte sind etwas für Profis. Sie laufen auf dem Server.",
+  "Unter Notizen kannst du freien Text zum Profil hinterlegen."
+ ],
+ [
+  "Jetzt zum Filament. Zuerst Grunddaten und Fluss.",
+  "Typ, Durchmesser und Dichte braucht der Slicer für die Gewichts- und Kostenberechnung.",
+  "Die Schrumpfung gleicht Materialien aus, die beim Abkühlen schrumpfen, zum Beispiel ABS oder Nylon.",
+  "Das Flussverhältnis ist der wichtigste Kalibrierwert gegen Über- und Unterextrusion.",
+  "Pressure Advance sorgt für saubere Ecken. Den Wert bekommst du aus der Kalibrierung."
+ ],
+ [
+  "Die Temperaturen.",
+  "Die Drucktemperatur stellst du für die erste und die restlichen Schichten ein.",
+  "Die Betttemperatur gibt es für jeden Plattentyp. Beim Centauri Carbon ist das meist die texturierte PEI-Platte.",
+  "Die Kammertemperatur ist für ABS und ASA wichtig, damit der Bauraum warm bleibt.",
+  "Die maximale Volumengeschwindigkeit begrenzt den Materialdurchsatz und verhindert so Unterextrusion."
+ ],
+ [
+  "Die Seite Kühlung.",
+  "Für die ersten Schichten bleibt der Lüfter aus, damit das Teil gut am Bett haftet.",
+  "Minimum, Maximum und Schichtdauer steuern den Bauteillüfter. Kurze Schichten bekommen mehr Kühlung.",
+  "Das Verlangsamen für die Schichtkühlung hält eine Mindestzeit pro Schicht ein.",
+  "Dazu kommen Hilfslüfter und Abluftlüfter, also der Seitenlüfter und der Bauraumlüfter des Centauri Carbon."
+ ],
+ [
+  "Die Seite Überschreiben der Einstellungen.",
+  "Ein leeres Feld bedeutet: Hier gilt der Wert aus dem Druckerprofil. Fülle es nur aus, wenn das Filament abweichen soll.",
+  "Typisch sind Rückzug und Z-Hop, zum Beispiel für PETG oder TPU, damit keine Fäden entstehen.",
+  "Auch die Werte fürs Glätten kannst du passend zum Material anpassen."
+ ],
+ [
+  "Und die restlichen Filament-Seiten.",
+  "Start- und End-G-Code werden beim Beginn und Ende des Filaments ausgeführt.",
+  "Unter Multimaterial stehen Reinigungsmengen und Wechselparameter, zum Beispiel für Canvas.",
+  "Abhängigkeiten legen fest, zu welchen Druckern und Prozessen das Profil passt.",
+  "Und unter Notizen kannst du zum Beispiel die Empfehlungen des Herstellers festhalten."
+ ],
+ [
+  "Kommen wir zum Druckerprofil. Zuerst Bauraum und Grunddaten.",
+  "Der druckbare Bereich ist beim Centauri Carbon zweihundertsechsundfünfzig mal zweihundertsechsundfünfzig mal zweihundertsechsundfünfzig Millimeter.",
+  "Die ausgenommene Fläche meidet der Slicer. Du siehst sie rot in der 3D-Ansicht.",
+  "Mit dem Z-Offset korrigierst du den Düsenabstand fein.",
+  "Der G-Code-Typ ist Klipper. Die Vorschaubilder erscheinen auf dem Display des Druckers."
+ ],
+ [
+  "Kühlung, Freiraum und Zubehör.",
+  "Mit der Lüfter-Anlaufzeit startet der Lüfter früher, damit er rechtzeitig dreht.",
+  "Der Freiraum des Extruders ist wichtig, wenn du Objekt für Objekt druckst, damit nichts kollidiert.",
+  "Das adaptive Bettgitter tastet nur die Fläche ab, die wirklich benutzt wird.",
+  "Unter Zubehör stehen zum Beispiel Düsenhärte, Hilfslüfter, Kammerheizung und Filter."
+ ],
+ [
+  "Der Maschinen-G-Code.",
+  "Der Start-G-Code heizt auf, macht die Referenzfahrt und druckt die Spüllinie. Hier gilt die Vorgabe von Elegoo.",
+  "Der End-G-Code kühlt ab und parkt den Kopf.",
+  "Dazu kommt G-Code für Schichtwechsel, Zeitraffer oder Pausen.",
+  "Ändere das nur, wenn du genau weißt, was du tust."
+ ],
+ [
+  "Bewegung und Resonanz.",
+  "Auf Wunsch werden die Bewegungsgrenzen in den G-Code geschrieben.",
+  "Die Resonanzvermeidung meidet Geschwindigkeiten, bei denen der Drucker schwingt.",
+  "Für Input Shaping stellst du Typ und Frequenzen ein. Meist übernimmt das aber die Firmware."
+ ],
+ [
+  "Die Extruder-Seite mit Rückzug und Z-Hop.",
+  "Der Düsendurchmesser bestimmt die Grenzen für die Schichthöhe. Bei null Komma vier Millimetern sind das null Komma null acht bis null Komma zwei acht Millimeter.",
+  "Rückzugslänge und Rückzugsgeschwindigkeit helfen gegen Fäden zwischen den Teilen.",
+  "Wischen beim Rückzug streift die Düse ab und sorgt für sauberere Nähte.",
+  "Beim Z-Hop hebt die Düse beim Fahren an. Das gibt weniger Kratzer auf der Oberfläche."
+ ],
+ [
+  "Und die restlichen Drucker-Seiten.",
+  "Unter Multimaterial stehen Werkzeugwechsel, Reinigungsturm sowie Lade- und Entladezeiten.",
+  "IDEX-Einstellungen sind nur für Drucker mit zwei Druckköpfen. Beim Centauri Carbon brauchst du sie nicht.",
+  "Und auch hier kannst du Notizen zum Profil hinterlegen."
+ ],
+ [
+  "Zum Schluss noch ein paar Tipps, wie du am besten arbeitest.",
+  "Erstens: Starte mit dem Elegoo-Systemprofil.",
+  "Zweitens: Ändere nur wenige Werte und teste sie direkt. Die Änderung gilt ja sofort beim Slicen.",
+  "Drittens: Wenn alles passt, speichere es als eigenes Profil.",
+  "Und viertens: Kalibriere Flussverhältnis und Pressure Advance für jedes Filament."
+ ],
+ [
+  "Viel Spaß beim Drucken mit Orca Mobile!"
+ ]
+]
