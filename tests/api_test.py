@@ -325,6 +325,19 @@ if REAL:
     gp = ok(c.get(f"/api/jobs/{calp['job']['id']}/gcode")).text
     print("PA-Turm:", gp.count("SET_PRESSURE_ADVANCE ADVANCE="), "PA-Wechsel")
     assert gp.count("SET_PRESSURE_ADVANCE ADVANCE=") > 30
+    # Max. Volumenstrom: Vorschub muss mit der Höhe steigen (5 -> 30 mm³/s)
+    calm = ok(c.post("/api/calib/maxflow", json={"machine": st["machine"], "process": proc, "filament": fil}))
+    for _ in range(600):
+        jm = ok(c.get(f"/api/jobs/{calm['job']['id']}"))
+        if jm["status"] in ("fertig", "fehler"): break
+        time.sleep(0.5)
+    assert jm["status"] == "fertig", jm["error"]
+    gm = ok(c.get(f"/api/jobs/{calm['job']['id']}/gcode")).text
+    import re as _re
+    feeds = [float(m.group(1)) for l in gm.splitlines() if l.startswith("G1") and " E" in l and "X" in l
+             for m in [_re.search(r" F(\d+)$", l)] if m]
+    print("Volumenstrom-Vase: F min", min(feeds), "max", max(feeds), "Zeilen", len(feeds))
+    assert len(feeds) > 500 and max(feeds) > 3 * min(feeds), "Vorschub steigt nicht"
     mushroom_warning()
     object_tools()
     project_features()

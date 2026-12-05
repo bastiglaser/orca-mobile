@@ -205,3 +205,5 @@ body.painting .paint-bar { right: 8px; }
 .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
 .mini-grid label { font-size: 12px; }
 .mod-item, .range-item { flex-direction: column; align-items: stretch !important; gap: 6px; }
+#cal-kind { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#cal-kind button { font-size: 12px; padding: 6px 2px; }

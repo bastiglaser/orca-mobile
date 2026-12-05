@@ -33,7 +33,7 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 - **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
 - **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.
 - **Druck-Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild, gestartet wird erst nach deiner Bestätigung „Platte ist leer“. Optional gibt es einen Bildvergleich mit der leeren Platte und eine HA-Benachrichtigung bei Druckende.
-- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil.
+- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug, max. Volumenstrom. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil.
 - **Gerät**: Status, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht (je nach Drucker), Dateien auf dem Drucker.
 - **Slice-Fortschritt und Warnungen** (z. B. „schwebende Bereiche – Stützen einschalten“) auf Deutsch, wie in Orca.
 - **Ressourcen-schonend**: Orca läuft nur beim Slicen (niedrige Priorität), alte Aufträge werden automatisch aufgeräumt.
@@ -65,7 +65,7 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 | [Einstellungen & Profile](docs/einstellungen.md) | Profile, Modi, Schnellwahl, empfohlene Werte |
 | [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) | Slots, Bemalen, Spülmengen, Vorschau |
 | [Warteschlange & Sicherheit](docs/warteschlange.md) | Freigabe-Prinzip, Kamera-Prüfung, Benachrichtigungen |
-| [Kalibrierung](docs/kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug |
+| [Kalibrierung](docs/kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
 | [Fehlerbehebung](docs/fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
 | [Technik & Entwicklung](docs/technik.md) | Aufbau, API, Protokoll, Tests, eigene Builds |
 | [Entstehung](docs/entstehung.md) | Die ursprünglichen Wünsche und wie sie umgesetzt wurden |

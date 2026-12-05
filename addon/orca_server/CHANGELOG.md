@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.7.1
+- Neuer Kalibriertest **Max. Fluss** (Volumenstrom-Vase): ermittelt, wie viel mm³/s dein Hotend schafft, und übernimmt den Wert ins Filamentprofil
+
 ## 0.7.0
 - **Variable Schichthöhe** (automatisch fein/ausgewogen/schnell), **Höhenbereiche** und **Modifier** (Quader/Zylinder/Kugel mit
   eigenen Einstellungen, in 3D sichtbar) – im Orca-Format, mit echter OrcaSlicer-CLI nachgeprüft
