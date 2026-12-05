@@ -42,6 +42,15 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 Ausführlich: **[Installation](docs/installation.md)**
 
+## Erklärvideos
+
+| Video | Inhalt |
+|---|---|
+| ▶ [Die neuen Funktionen](https://github.com/bastiglaser/orca-mobile/blob/videos/Orca-Mobile-Neue-Funktionen.mp4) (7 min) | Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung |
+| ▶ [Alle Einstellungen erklärt](https://github.com/bastiglaser/orca-mobile/blob/videos/Orca-Mobile-Einstellungen-erklaert.mp4) (13 min) | Prozess, Filament und Drucker – jede Seite und Gruppe |
+
+Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. **Download** tippen.
+
 ## Dokumentation
 
 | Thema | Inhalt |
