@@ -84,7 +84,11 @@ public class MainActivity extends Activity {
     private String token() { return haMode() ? "" : prefs.getString("token", ""); }
 
     /** Über Home Assistant (Nabu Casa / HA-Link): Adresse der Seitenleiste …/hassio/ingress/… */
-    private boolean haMode() { return serverUrl().contains("/hassio/ingress/"); }
+    private boolean haMode() { return !haSlug().isEmpty(); }
+
+    /** Add-on-Seite in HA: …/<slug>, …/app/<slug> oder …/hassio/ingress/<slug> (slug z. B. f8a0614d_orca_server_beta) */
+    private static final java.util.regex.Pattern HA_PANEL =
+            java.util.regex.Pattern.compile("^/(?:hassio/ingress/|app/)?((?:[0-9a-f]{8}|local)_[a-z0-9_]+)/?$");
 
     /** Wohin geteilte Dateien hochgeladen werden. Im HA-Modus meldet die Oberfläche ihre Ingress-Adresse. */
     private String uploadBase() {
@@ -99,12 +103,10 @@ public class MainActivity extends Activity {
 
     /** HA-Modus: Add-on-Slug aus …/hassio/ingress/<slug> */
     private String haSlug() {
-        String rest = serverUrl().substring(serverUrl().indexOf("/hassio/ingress/") + 16);
-        for (String sep : new String[]{"/", "?", "#"}) {
-            int i = rest.indexOf(sep);
-            if (i >= 0) rest = rest.substring(0, i);
-        }
-        return rest;
+        String path = Uri.parse(serverUrl()).getPath();
+        if (path == null) return "";
+        java.util.regex.Matcher m = HA_PANEL.matcher(path);
+        return m.matches() ? m.group(1) : "";
     }
 
     private String haRedirect() { return haOrigin() + "/?orca_auth=1"; }
@@ -196,7 +198,8 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> {
             String u = url.getText().toString().trim();
             if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
-            if (u.contains("/hassio/ingress/")) {
+            String path = Uri.parse(u).getPath();
+            if (path != null && HA_PANEL.matcher(path).matches()) {
                 while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
             } else if (!u.endsWith("/")) u = u + "/";
             if (URLUtil.isValidUrl(u)) {
@@ -250,7 +253,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if (haCatchRedirect(view, u.toString())) return true;
-                if (u.toString().startsWith(serverUrl()) || (haMode() && sameHost(u))) return false; // HA-Anmeldung
+                if (u.toString().startsWith(serverUrl()) || sameHost(u)) return false; // gleicher Server, z. B. HA-Anmeldung
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }

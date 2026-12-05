@@ -3,7 +3,7 @@
     <string name="app_name">Orca Mobile</string>
     <string name="share_label">Mit Orca Mobile slicen</string>
     <string name="setup_title">Orca Server verbinden</string>
-    <string name="setup_hint">Adresse des Orca-Server-Add-ons auf deinem Home Assistant, z. B. http://192.168.1.10:8765. Unterwegs: Tailscale-Name statt IP, oder über Nabu Casa die Adresse der Seitenleiste „Orca“ (…/hassio/ingress/…), Token dann leer lassen.</string>
+    <string name="setup_hint">Adresse des Orca-Server-Add-ons auf deinem Home Assistant, z. B. http://192.168.1.10:8765. Unterwegs: Tailscale-Name statt IP, oder über Nabu Casa die Adresse der Seite „Orca Beta“ aus der HA-Seitenleiste (z. B. https://xxxx.ui.nabu.casa/f8a0614d_orca_server_beta), Token dann leer lassen.</string>
     <string name="server_url">Server-Adresse</string>
     <string name="token">Zugangs-Token (optional)</string>
     <string name="save">Verbinden</string>
