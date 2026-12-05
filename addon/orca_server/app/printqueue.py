@@ -57,7 +57,8 @@ class PrintQueue:
             if not j or j.status != "fertig":
                 raise ValueError("Nur fertig geslicte Aufträge können in die Warteschlange")
             self.items.append({"id": uuid.uuid4().hex[:8], "job": jid, "name": j.name,
-                               "plate": j.result.get("plate"), "status": "wartet", "added": time.time()})
+                               "plate": j.result.get("plate"), "quick": j.result.get("quick", ""),
+                               "status": "wartet", "added": time.time()})
         self._save()
 
     def remove(self, qid: str):

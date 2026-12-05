@@ -75,8 +75,21 @@ const curVal = key => {
   return m.default; // nicht im Profil gesetzt -> Orca-Standardwert
 };
 
+const QUICK_NAMES = { quality: 'Max. Qualität', speed: 'Max. Speed', strong: 'Stabil' };
+
+// Hinweis, wenn in „Vorbereiten“ eine Schnellwahl aktiv ist: dann gilt deren Basisprofil, Prozess-Änderungen hier werden nicht benutzt
+function renderQuickNote() {
+  const el = $('#set-quick-note');
+  if (!el) return;
+  const m = (S.state.quick || {}).mode;
+  const on = type === 'process' && QUICK_NAMES[m];
+  el.classList.toggle('hidden', !on);
+  if (on) el.textContent = `⚡ In „Vorbereiten“ ist die Schnellwahl „${QUICK_NAMES[m]}“ aktiv. Beim Slicen gilt deren Profil; Änderungen hier wirken erst, wenn du dort wieder „Profil“ wählst.`;
+}
+
 function render() {
   if (!detail) return;
+  renderQuickNote();
   const q = $('#set-search').value.trim().toLowerCase();
   const mode = MODE_RANK[$('#set-mode').value];
   const pages = layout();

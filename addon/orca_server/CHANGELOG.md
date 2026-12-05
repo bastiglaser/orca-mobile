@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.2.4
+- Schnellwahl sichtbar: Prozessfeld zeigt „⚡ Max. Qualität (…)“, Vorschau, Auftragsliste und Warteschlange zeigen den Modus
+- Einstellungen › Prozess: Hinweis, wenn eine Schnellwahl aktiv ist (Profiländerungen gelten dann nicht)
+
 ## 0.2.3
 - Bemalen: Farben werden im Malmodus unverfälscht angezeigt (keine Auswahl-Tönung)
 

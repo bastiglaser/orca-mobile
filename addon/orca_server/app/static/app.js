@@ -276,13 +276,32 @@ function quickOverrides() {
     ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
 }
 
+// Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
+function quickLabel() {
+  const q = quickState(), parts = [];
+  if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label);
+  if (q.supports !== 'profile') parts.push('Stützen: ' + ($('#quick-supports')?.querySelector(`option[value="${q.supports}"]`)?.text || q.supports));
+  if (q.brim !== 'profile') parts.push('Rand: ' + ($('#quick-brim')?.querySelector(`option[value="${q.brim}"]`)?.text || q.brim));
+  if (q.ironing) parts.push('Glätten');
+  return parts.join(' · ');
+}
+
 function renderQuick() {
   const q = quickState();
   $$('#quick-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === q.mode));
   $('#quick-supports').value = q.supports;
   $('#quick-brim').value = q.brim;
   $('#quick-ironing').checked = !!q.ironing;
-  $('#sel-process').disabled = q.mode !== 'profile';
+  const sp = $('#sel-process');
+  sp.disabled = q.mode !== 'profile';
+  sp.querySelector('option[data-quick]')?.remove();
+  if (q.mode !== 'profile' && QUICK[q.mode]) {
+    const o = document.createElement('option');
+    o.dataset.quick = '1';
+    o.textContent = `⚡ ${QUICK[q.mode].label} (${quickBase()})`;
+    sp.prepend(o);
+    sp.selectedIndex = 0;
+  } else if (S.state.process) sp.value = S.state.process;
   const parts = [];
   if (q.mode !== 'profile') parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}`);
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
@@ -317,7 +336,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
   try {
     const job = await api('slice', { method: 'POST', json: {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx,
+      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
       name: plate.plates.count > 1 ? `Platte ${plateIdx + 1}` + (objs.length ? '' : '') : undefined,
       bed_type: S.state.bed_type, orient: $('#opt-orient').checked,
       overrides: { machine: S.edits.machine, filament: S.edits.filament,

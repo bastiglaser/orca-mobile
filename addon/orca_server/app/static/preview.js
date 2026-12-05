@@ -77,7 +77,7 @@ export function view(v, z = 20) {
 export async function refreshJobs(selectId) {
   jobs = (await api('jobs')).filter(j => j.status === 'fertig');
   const sel = $('#pv-job');
-  sel.innerHTML = jobs.map(j => `<option value="${j.id}">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${j.name}</option>`).join('');
+  sel.innerHTML = jobs.map(j => `<option value="${j.id}">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${j.name}${j.result && j.result.quick ? ' · ⚡ ' + j.result.quick.split(' · ')[0] : ''}</option>`).join('');
   const id = selectId || S.currentJob || jobs[0]?.id;
   if (id) { sel.value = id; await showJob(id); }
 }
@@ -100,7 +100,9 @@ export async function showJob(id) {
     `<div><span>Schichten</span><b>${j.result.layers}</b></div>` +
     `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
     `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
-    `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${j.result.process}</b></div>` +
+    (j.result.quick
+      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${j.result.quick}</b><span style="font-size:11px">Basis: ${j.result.process}</span></div>`
+      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${j.result.process}</b></div>`) +
     (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${f.color || '#888'}"></i> Filament ${i + 1}: ${f.name}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
     (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2)} €</b></div>` : '');
   await loadPreview(id, j.result);

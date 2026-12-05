@@ -198,6 +198,7 @@ class Slicer:
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
         info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
         info["plate"] = req.get("plate")
+        info["quick"] = req.get("quick") or ""
         info["calib"] = req.get("calib")
         # Kosten aus den Filamentprofilen (€/kg)
         try:

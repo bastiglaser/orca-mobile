@@ -30,6 +30,7 @@ label.check input { width: 20px; min-height: 20px; accent-color: var(--accent); 
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .note { color: var(--muted); font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
+.note.warn { color: var(--warn); background: rgba(240,160,32,.1); border: 1px solid rgba(240,160,32,.35); border-radius: 10px; padding: 8px 10px; }
 .note.err { color: var(--danger); }
 .note.ok { color: var(--accent2); }
 .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
