@@ -132,6 +132,10 @@ if REAL:
     tetra = [(x, y) for x, y in zip(xs, ys) if 66 < x < 94 and 66 < y < 94]
     print(f"Extrusionen gesamt {len(xs)}, im Würfelbereich {len(cube)}, im Tetraederbereich {len(tetra)}; "
           f"X {min(xs):.1f}..{max(xs):.1f} Y {min(ys):.1f}..{max(ys):.1f}")
+    for l in g.splitlines():
+        if l.startswith("EXCLUDE_OBJECT_DEFINE"):
+            print("  ", l[:160])
+    print("Orca-Log:", "\n".join(l for l in j["log"].splitlines() if any(w in l.lower() for w in ("arrang", "plate", "warn", "error", "offset", "3mf", "load")))[-3000:])
     assert cube and tetra, "Objekte liegen nicht an der gewählten Position"
     print("Positionen bestätigt")
     extra()

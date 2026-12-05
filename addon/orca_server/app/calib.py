@@ -66,7 +66,7 @@ def plan(kind: str, filament: dict, params: dict | None = None) -> dict:
         return {"objects": objs, "process": {**common, "top_surface_pattern": "monotonic", "top_shell_layers": "5",
                                               "wall_loops": "2", "ironing_type": "no ironing"},
                 "post": {"kind": "flow", "mods": {o["name"].lower(): 1 + m / 100 for o, m in zip(objs, mods)}},
-                "legend": [f"Plättchen {k + 1} ({'oben links' if k == 0 else ''}{o['name']}): {m:+d} %" for k, (o, m) in enumerate(zip(objs, mods))],
+                "legend": [f"Plättchen {k + 1} (Reihe {k // 4 + 1} von vorne, Platz {k % 4 + 1} von links): {m:+d} %" for k, m in enumerate(mods)],
                 "ask": "Welches Plättchen hat die glatteste Oberseite ohne Rillen oder Lücken?",
                 "apply": {"key": "filament_flow_ratio", "values": [round(base * (1 + m / 100), 3) for m in mods]}}
     if kind == "pa":

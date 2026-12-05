@@ -70,7 +70,7 @@ export async function refreshQueue() {
   for (const i of q.items) {
     const el = document.createElement('div');
     el.className = 'item';
-    el.innerHTML = `<span class="grow">${i.name}${i.plate != null ? ` · Platte ${i.plate + 1}` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+    el.innerHTML = `<span class="grow">${i.name}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
       (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
         (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
     const btns = el.querySelectorAll('button');
