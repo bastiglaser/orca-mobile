@@ -1012,7 +1012,7 @@ async def calib_start(kind: str, body: dict = Body(...)):
         objs.append({"id": cid, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, -float(mn[2]), 1]})
     req = {"objects": objs, "machine": body["machine"], "process": body["process"], "filament": body["filament"],
            "filaments": [{"name": body["filament"]}], "bed_type": body.get("bed_type"),
-           "name": f"Kalibrierung {dict(temp='Temperatur', flow='Fluss', pa='Pressure Advance', retract='Rückzug')[kind]}",
+           "name": f"Kalibrierung {dict(temp='Temperatur', flow='Fluss', pa='Pressure Advance', retract='Rückzug', maxflow='Max. Volumenstrom')[kind]}",
            "overrides": {"process": plan["process"], "machine": plan.get("machine", {})},
            "calib": plan["post"]}
     job = slicer.start(req, models)
