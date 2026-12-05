@@ -604,7 +604,7 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
   if (act === 'lay-flat') layFlat(o);
-  if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Ausgerichtet'); } }
+  if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
   if (act === 'cut') {
@@ -667,7 +667,8 @@ function triangles(o, maxTri = 20000) {
   return out;
 }
 
-export function autoOrient(o) {
+// keepTilt = true: Lage (stehend/liegend) bleibt, nur Drehung um die Hochachse → gleiche Oberflächen wie gewählt
+export function autoOrient(o, keepTilt = false) {
   const tri = triangles(o);
   if (!tri.length) return false;
   const scale = o.s / 100, down = new THREE.Vector3(0, 0, -1);
@@ -682,26 +683,28 @@ export function autoOrient(o) {
   const cands = [new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'))];
   const dirs = [...[...areas.values()].sort((p, q) => q.a - p.a).slice(0, 14).map(e => e.n),
     ...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a))];
-  for (const d of dirs) cands.push(new THREE.Quaternion().setFromUnitVectors(d.clone().normalize(), down));
+  if (!keepTilt) for (const d of dirs) cands.push(new THREE.Quaternion().setFromUnitVectors(d.clone().normalize(), down));
   let best = null;
   for (const q of cands) {
     const r = orientScore(tri, q, scale);
     if (!best || r.score < best.score - 1e-4) best = { ...r, q };
   }
-  if (!best || best.score === Infinity) return false;
+  if (!best) return false;
+  if (best.score === Infinity && !keepTilt) return false;
   // um die Hochachse drehen, bis die Grundfläche (Bounding-Box) am kleinsten ist → mehr Teile pro Platte
   const pts = tri.flatMap(t => t.p).filter((_, i) => i % 3 === 0 || tri.length < 4000).map(p => p.clone().applyQuaternion(best.q));
   let bestZ = 0, bestA = Infinity;
-  for (let ang = 0; ang < 180; ang += 3) {
+  const area = ang => {
     const c = Math.cos(ang * DEG), sn = Math.sin(ang * DEG);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const p of pts) {
       const x = p.x * c - p.y * sn, y = p.x * sn + p.y * c;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    const a = (x1 - x0) * (y1 - y0);
-    if (a < bestA - 1e-6) { bestA = a; bestZ = ang; }
-  }
+    return (x1 - x0) * (y1 - y0);
+  };
+  for (let ang = 0; ang < 180; ang += 3) { const a = area(ang); if (a < bestA - 1e-6) { bestA = a; bestZ = ang; } }
+  for (let ang = bestZ - 3; ang <= bestZ + 3; ang += 0.25) { const a = area(ang); if (a < bestA - 1e-6) { bestA = a; bestZ = ang; } } // fein
   const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bestZ * DEG);
   const eu = new THREE.Euler().setFromQuaternion(qz.multiply(best.q), 'XYZ');
   o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
@@ -709,17 +712,17 @@ export function autoOrient(o) {
   return true;
 }
 
-// Alle Teile der aktuellen Platte ausrichten und danach anordnen (Überzählige kommen auf die nächste Platte)
+// Alle Teile der aktuellen Platte platzsparend drehen (Lage bleibt!) und danach anordnen (Überzählige → nächste Platte)
 export async function orientAll() {
   const list = onPlate();
   if (!list.length) return toast('Keine Teile auf der Platte', true);
   toast(`Richte ${list.length} Teil(e) aus …`);
   await new Promise(r => setTimeout(r, 30));
   let n = 0;
-  for (const o of list) { if (autoOrient(o)) n++; await new Promise(r => setTimeout(r, 0)); }
+  for (const o of list) { if (autoOrient(o, true)) n++; await new Promise(r => setTimeout(r, 0)); }
   arrange();
   const extra = plates.count > 1 ? ` – verteilt auf ${plates.count} Platten` : '';
-  toast(`${n} Teil(e) ausgerichtet und angeordnet${extra}`);
+  toast(`${n} Teil(e) platzsparend gedreht und angeordnet${extra} – Lage (stehend/liegend) unverändert`);
 }
 
 function layFlat(o) {

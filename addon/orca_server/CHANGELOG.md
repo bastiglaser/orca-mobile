@@ -1,8 +1,9 @@
 # Änderungen
 
-## 0.3.1
-- **Auto-Ausrichten** neu: beste Lage je Teil (wenig Überhang, große Auflage, flach) plus Drehung auf kleinste Grundfläche,
-  danach automatisch anordnen – sichtbar vor dem Slicen. Behebt „Ein Objekt ragt über den Rand der Druckplatte“, das entstand,
+## 0.3.2
+- **Auto-Ausrichten** neu: dreht die Teile nur um die Hochachse auf kleinste Grundfläche (Lage stehend/liegend bleibt,
+  damit die Oberflächen gleich aussehen) und ordnet danach an – sichtbar vor dem Slicen. „Beste Lage“ (nach Überhang/
+  Auflage, kann hinlegen) gibt es gezielt pro Teil im Objektfenster. Behebt „Ein Objekt ragt über den Rand der Druckplatte“, das entstand,
   weil Orca die Teile beim Slicen nachträglich gedreht hat
 - Anordnen hält 5 mm Abstand zum Plattenrand (Brim/Skirt)
 - Gedrehte Teile werden exakt vermessen (vorher zu groß → verschenkter Platz beim Anordnen)
