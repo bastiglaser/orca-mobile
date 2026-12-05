@@ -356,9 +356,21 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     const t0 = Date.now();
     let j = job;
     const pre = plate.plates.count > 1 ? `Platte ${plateIdx + 1}/${plate.plates.count}: ` : '';
+    let lostSince = 0;
     while (!['fertig', 'fehler'].includes(j.status)) {
       await new Promise(r => setTimeout(r, 700));
-      j = await api('jobs/' + job.id);
+      // Verbindung kann kurz weg sein (Display aus, App im Hintergrund, WLAN-Wechsel) – der Server slict weiter
+      try {
+        j = await api('jobs/' + job.id);
+        lostSince = 0;
+      } catch (e) {
+        if (!(e instanceof TypeError) && !/fetch|network|load/i.test(e.message)) throw e;
+        lostSince = lostSince || Date.now();
+        if (Date.now() - lostSince > 15 * 60000) throw new Error('Server seit 15 Minuten nicht erreichbar – das Ergebnis erscheint später unter „Vorschau“, falls das Slicen dort fertig wird.');
+        st.innerHTML = `<div>${pre}Verbindung kurz unterbrochen – Slicen läuft auf dem Server weiter, verbinde neu …</div>`;
+        await new Promise(r => setTimeout(r, 2000));
+        continue;
+      }
       const pr = j.progress || { percent: 0, text: 'Slice läuft' };
       st.innerHTML = `<div class="row space" style="margin:0"><span>${pre}${esc(pr.text)}</span><b>${pr.percent} %</b></div>` +
         `<div class="progress"><div style="width:${pr.percent}%"></div></div>` +
@@ -382,7 +394,9 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     return job.id;
   } catch (e) {
     st.className = 'note err';
-    st.textContent = 'Fehler beim Slicen: ' + e.message;
+    st.textContent = 'Fehler beim Slicen: ' + (e instanceof TypeError || /failed to fetch/i.test(e.message)
+      ? 'Server nicht erreichbar. Läuft das Add-on „Orca Server“? Ist das Handy im selben Netz? (Details im Add-on-Protokoll)'
+      : e.message);
     if (quiet) throw e;
   } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
 }

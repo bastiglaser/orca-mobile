@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.3
+- Slicen bricht nicht mehr mit „Failed to fetch“ ab, wenn die Verbindung kurz weg ist (Display aus, App im Hintergrund,
+  WLAN-Wechsel) – die App verbindet neu, der Server slict weiter
+- Verständliche Meldung, wenn Orca wegen zu wenig Arbeitsspeicher beendet wird oder der Server nicht erreichbar ist
+
 ## 0.3.2
 - **Auto-Ausrichten** neu: dreht die Teile nur um die Hochachse auf kleinste Grundfläche (Lage stehend/liegend bleibt,
   damit die Oberflächen gleich aussehen) und ordnet danach an – sichtbar vor dem Slicen. „Beste Lage“ (nach Überhang/

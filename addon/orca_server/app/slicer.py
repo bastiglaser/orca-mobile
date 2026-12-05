@@ -64,6 +64,9 @@ def flush_matrix(colors: list[str], factor: float = 1.0) -> list[str]:
 
 
 def cli_error(code: int) -> str:
+    if code in (-9, 137, -119):  # SIGKILL: meist vom System beendet, weil der Arbeitsspeicher nicht reicht
+        return ("Orca wurde beim Slicen beendet – vermutlich reicht der Arbeitsspeicher nicht. Tipp: weniger Teile pro Platte, "
+                "„Normale“ statt Baum-Stützen oder anderen Programmen auf dem Home-Assistant-Rechner Speicher freigeben.")
     neg = code - 256 if code > 127 else code
     return CLI_ERRORS.get(neg, f"Orca-CLI fehlgeschlagen (Code {code} / {neg}).")
 
