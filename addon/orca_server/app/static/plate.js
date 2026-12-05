@@ -155,7 +155,9 @@ function colorObject(o) {
   const m = o.mesh.material;
   m.vertexColors = painted;
   m.color.set(base);
-  m.emissive.set(!o.inside ? 0x7a1010 : (o === selected ? 0x1d6b60 : 0x000000));
+  // Beim Bemalen keine Auswahl-Tönung, damit die Farben echt aussehen
+  const painting = paint.on && paint.obj === o;
+  m.emissive.set(!o.inside ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
   m.needsUpdate = true;
 }
 
@@ -209,7 +211,7 @@ export function startPaint(o = selected) {
   paint.on = true; paint.obj = o; paint.dirty = false;
   ensurePaintData(o.mesh.geometry, o.extruder);
   paint.backup = o.mesh.geometry.userData.faceExt.slice();
-  o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.needsUpdate = true;
+  o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.emissive.set(0x000000); o.mesh.material.needsUpdate = true;
   objects.forEach(x => { if (x !== o) x.mesh.visible = false; });
   clearGroup.visible = false;
   // Kamera auf das Objekt

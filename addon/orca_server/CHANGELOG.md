@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.2.3
+- Bemalen: Farben werden im Malmodus unverfälscht angezeigt (keine Auswahl-Tönung)
+
 ## 0.2.2
 - Ausführliche Dokumentation, Links zu Quellcode und Anleitung unter *Gerät*
 
