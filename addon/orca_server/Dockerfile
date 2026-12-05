@@ -24,7 +24,8 @@ RUN set -eux; \
     cd /opt && /tmp/orca.AppImage --appimage-extract >/dev/null; \
     mv /opt/squashfs-root /opt/orca; \
     rm -f /tmp/orca.AppImage /tmp/rel.json; \
-    ls -la /opt/orca; \
+    ls /opt/orca/resources; ls /opt/orca/resources/profiles | head -30 || true; \
+    find /opt/orca -iname '*elegoo*' | head -20; \
     prof=$(find /opt/orca -path '*profiles/Elegoo.json' | head -n1); \
     echo "Profile: $prof"; test -n "$prof"; \
     ln -s "$(dirname "$prof")" /opt/orca-profiles; \
