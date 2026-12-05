@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'de.bastiglaser.orcamobile'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'de.bastiglaser.orcamobile'
+        minSdk 26
+        targetSdk 36
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName "0.1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    signingConfigs {
+        // Fester Schlüssel im Repo, damit Updates über die alte Version installiert werden können (privates Projekt)
+        orca {
+            storeFile file('orca-mobile.jks')
+            storePassword 'orcamobile'
+            keyAlias 'orca'
+            keyPassword 'orcamobile'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.orca
+        }
+        debug {
+            signingConfig signingConfigs.orca
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

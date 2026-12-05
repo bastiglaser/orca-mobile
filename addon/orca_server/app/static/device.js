@@ -1,0 +1,103 @@
+// Gerät: Status, Kamera, Steuerung und Dateien des Centauri Carbon
+import { $, api, S, saveState, toast, dialog, fmtTime } from './core.js';
+
+let timer = null, camOn = false, light = false;
+
+export function initDevice() {
+  $('#dev-ip').value = S.state.printer_ip || '';
+  poll();
+  timer = setInterval(poll, 2000);
+}
+
+async function poll() {
+  let s;
+  try { s = await api('printer/status'); } catch (_) { return; }
+  const pill = $('#printer-pill'), conn = $('#dev-conn');
+  const txt = !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
+  pill.textContent = `Drucker: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}`;
+  pill.classList.toggle('on', !!s.connected);
+  conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
+  conn.classList.toggle('on', !!s.connected);
+  conn.title = s.error || '';
+  if (s.name) $('#dev-name').textContent = s.name + (s.firmware ? ` (${s.firmware})` : '');
+  $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
+  $('#dev-file').textContent = s.filename || '';
+  $('#dev-progress').style.width = `${s.progress || 0}%`;
+  $('#dev-layers').textContent = s.layers ? `Schicht ${s.layer} / ${s.layers}` : '';
+  const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
+  $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
+  const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
+  $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
+  $('#t-bed').textContent = t(s.bed, s.bed_target);
+  $('#t-box').textContent = t(s.chamber);
+  light = !!s.light;
+}
+
+export async function deviceAction(act) {
+  try {
+    if (act === 'dev-save') {
+      await saveState({ printer_ip: $('#dev-ip').value.trim() });
+      toast('Verbinde …');
+    } else if (act === 'dev-discover') {
+      $('#dev-found').innerHTML = '<div class="muted">Suche im Netzwerk …</div>';
+      const list = await api('printer/discover');
+      $('#dev-found').innerHTML = list.length ? '' : '<div class="muted">Kein Drucker gefunden. IP bitte manuell eintragen.</div>';
+      for (const p of list) {
+        const el = document.createElement('div');
+        el.className = 'item';
+        el.innerHTML = `<span class="grow">${p.name || p.model || 'Drucker'} – ${p.ip}</span><button>Übernehmen</button>`;
+        el.querySelector('button').onclick = async () => { $('#dev-ip').value = p.ip; await saveState({ printer_ip: p.ip }); $('#dev-found').innerHTML = ''; };
+        $('#dev-found').append(el);
+      }
+    } else if (act === 'dev-pause') await api('printer/action/pause', { method: 'POST', json: {} });
+    else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
+    else if (act === 'dev-stop') {
+      if (await dialog('Druck wirklich abbrechen?', { okText: 'Abbrechen des Drucks' })) await api('printer/action/stop', { method: 'POST', json: {} });
+    } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
+    else if (act === 'dev-apply') {
+      const body = {};
+      const n = id => { const v = $(id).value; return v === '' ? null : Number(v); };
+      body.PrintSpeedPct = Number($('#dev-speed').value);
+      if (n('#dev-tnoz') != null) body.TargetTempNozzle = n('#dev-tnoz');
+      if (n('#dev-tbed') != null) body.TargetTempHotbed = n('#dev-tbed');
+      const fans = {};
+      if (n('#dev-fan-model') != null) fans.ModelFan = n('#dev-fan-model');
+      if (n('#dev-fan-aux') != null) fans.AuxiliaryFan = n('#dev-fan-aux');
+      if (n('#dev-fan-box') != null) fans.BoxFan = n('#dev-fan-box');
+      if (Object.keys(fans).length) body.TargetFanSpeed = fans;
+      await api('printer/action/control', { method: 'POST', json: body });
+      toast('Gesendet');
+    } else if (act === 'cam') {
+      camOn = !camOn;
+      $('#dev-cam').src = camOn ? `api/printer/camera?t=${Date.now()}` : '';
+      $('#cam-btn').textContent = camOn ? '✕' : '📷 Kamera an';
+      $('#cam-btn').style.cssText = camOn ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+    } else if (act === 'dev-files') await loadFiles();
+    setTimeout(poll, 400);
+  } catch (e) { toast(e.message, true); }
+}
+
+export async function loadFiles() {
+  const box = $('#dev-files');
+  box.innerHTML = '<div class="muted">Lade …</div>';
+  try {
+    const files = await api('printer/files');
+    box.innerHTML = files.length ? '' : '<div class="muted">Keine Dateien</div>';
+    for (const f of files.filter(f => f.type !== 0)) {
+      const name = String(f.name).split('/').pop();
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
+      const [bp, bd] = el.querySelectorAll('button');
+      bp.onclick = async () => {
+        if (!(await dialog(`„${name}“ jetzt drucken?`, { okText: 'Drucken' }))) return;
+        try { await api('printer/files/print', { method: 'POST', json: { name } }); toast('Druck gestartet'); } catch (e) { toast(e.message, true); }
+      };
+      bd.onclick = async () => {
+        if (!(await dialog(`„${name}“ vom Drucker löschen?`, { okText: 'Löschen' }))) return;
+        try { await api('printer/files/delete', { method: 'POST', json: { names: [f.name] } }); loadFiles(); } catch (e) { toast(e.message, true); }
+      };
+      box.append(el);
+    }
+  } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+}

@@ -1,0 +1,276 @@
+// Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
+import { $, $$, api, enc, S, toast, dialog, emit, label } from './core.js';
+
+const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
+const MODE_RANK = { simple: 0, advanced: 1, expert: 2, develop: 3 };
+let type = 'process';
+let page = 0;
+let detail = null;   // {name, system, inherits, values, own}
+let parent = null;   // aufgelöste Werte des Elternprofils (für „geändert“-Markierung)
+const openGroups = new Set();
+
+export function initSettings() {
+  $$('#set-type button').forEach(b => b.addEventListener('click', async () => {
+    if (!(await confirmDiscard())) return;
+    type = b.dataset.type; page = 0;
+    $$('#set-type button').forEach(x => x.classList.toggle('on', x === b));
+    await loadPresetList();
+  }));
+  $('#set-preset').addEventListener('change', async e => {
+    if (!(await confirmDiscard())) { e.target.value = detail.name; return; }
+    emit('select-preset', { type, name: e.target.value });
+  });
+  $('#set-search').addEventListener('input', render);
+  $('#set-mode').addEventListener('change', render);
+}
+
+export async function openSettings(t) {
+  if (t && t !== type) {
+    type = t; page = 0;
+    $$('#set-type button').forEach(x => x.classList.toggle('on', x.dataset.type === t));
+  }
+  await loadPresetList();
+}
+
+async function confirmDiscard() {
+  if (!Object.keys(S.edits[type]).length) return true;
+  const ok = await dialog('Ungespeicherte Änderungen verwerfen?', { okText: 'Verwerfen' });
+  if (ok) { S.edits[type] = {}; emit('edits-changed'); }
+  return !!ok;
+}
+
+export async function loadPresetList() {
+  const list = S.presets[type];
+  const cur = S.state[type];
+  const sys = list.filter(p => p.system), usr = list.filter(p => !p.system);
+  $('#set-preset').innerHTML =
+    (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+  if (cur) $('#set-preset').value = cur;
+  await loadDetail($('#set-preset').value);
+}
+
+async function loadDetail(name) {
+  if (!name) return;
+  detail = await api(`presets/${type}/${enc(name)}`);
+  parent = null;
+  if (!detail.system && detail.inherits) {
+    try { parent = (await api(`presets/${type}/${enc(detail.inherits)}`)).values; } catch (_) { parent = null; }
+  }
+  render();
+}
+
+const layout = () => S.meta.layouts[type === 'machine' ? 'printer' : type];
+const curVal = key => (key in S.edits[type] ? S.edits[type][key] : detail.values[key]);
+
+function render() {
+  if (!detail) return;
+  const q = $('#set-search').value.trim().toLowerCase();
+  const mode = MODE_RANK[$('#set-mode').value];
+  const pages = layout();
+  const tabs = $('#set-pages');
+  tabs.innerHTML = pages.map((p, i) => `<button data-i="${i}" class="${i === page && !q ? 'on' : ''}">${p.title_de}</button>`).join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { page = +b.dataset.i; $('#set-search').value = ''; render(); window.scrollTo(0, 0); });
+  const box = $('#set-groups');
+  box.innerHTML = '';
+  const shown = q ? pages : [pages[page]];
+  let count = 0;
+  for (const p of shown) {
+    for (const g of p.groups) {
+      const opts = g.options.filter(o => {
+        const m = S.meta.options[o.key];
+        if (!m) return false;
+        if (!q && MODE_RANK[m.mode || 'advanced'] > mode) return false;
+        if (q) {
+          const hay = `${o.key} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      if (!opts.length) continue;
+      count += opts.length;
+      const gid = `${type}/${p.title}/${g.title}`;
+      const el = document.createElement('div');
+      el.className = 'group' + (q || openGroups.has(gid) || openGroups.size === 0 ? '' : ' closed');
+      el.innerHTML = `<h3><span>${q ? p.title_de + ' › ' : ''}${g.title_de}</span><span>${opts.length}</span></h3><div class="opts"></div>`;
+      el.querySelector('h3').onclick = () => {
+        el.classList.toggle('closed');
+        el.classList.contains('closed') ? openGroups.delete(gid) : openGroups.add(gid);
+      };
+      const optsEl = el.querySelector('.opts');
+      let lastLine = null;
+      for (const o of opts) {
+        if (o.line && o.line !== lastLine) {
+          const h = document.createElement('div');
+          h.className = 'opt full';
+          h.innerHTML = `<div class="lbl muted" style="font-size:12.5px">${o.line_de || o.line}</div>`;
+          optsEl.append(h);
+        }
+        lastLine = o.line || null;
+        optsEl.append(renderOpt(o.key));
+      }
+      box.append(el);
+    }
+  }
+  if (!count) box.innerHTML = '<div class="sheet muted">Keine Einstellungen gefunden. Tipp: Modus auf „Experte“ stellen.</div>';
+  if (openGroups.size === 0) box.querySelectorAll('.group').forEach((g, i) => { if (i > 1 && !q) g.classList.add('closed'); });
+  updateSavebar();
+}
+
+const isVec = m => VEC.has(m.type);
+const first = v => (Array.isArray(v) ? v[0] : v);
+
+function renderOpt(key) {
+  const m = S.meta.options[key];
+  const v = curVal(key);
+  const el = document.createElement('div');
+  const ref = parent ? parent[key] : undefined;
+  const changed = parent && JSON.stringify(detail.values[key]) !== JSON.stringify(ref);
+  const edited = key in S.edits[type];
+  const full = m.multiline || m.full_width || m.type === 'points';
+  el.className = 'opt' + (full ? ' full' : '') + (changed ? ' changed' : '') + (edited ? ' edited' : '');
+  const lbl = document.createElement('div');
+  lbl.className = 'lbl';
+  lbl.innerHTML = `<span class="t">${label(m, key)}<span class="k">${key}</span></span>`;
+  if (m.tooltip_de || m.tooltip) {
+    const info = document.createElement('button');
+    info.className = 'info'; info.textContent = 'i';
+    info.onclick = () => showTip(`${label(m, key)}\n\n${m.tooltip_de || m.tooltip}`);
+    lbl.append(info);
+  }
+  if (edited || changed) {
+    const rs = document.createElement('button');
+    rs.className = 'reset'; rs.title = edited ? 'Änderung zurücknehmen' : 'Auf Elternprofil zurücksetzen';
+    rs.textContent = '↺';
+    rs.onclick = () => {
+      if (edited) delete S.edits[type][key];
+      else S.edits[type][key] = ref;
+      emit('edits-changed'); el.replaceWith(renderOpt(key)); updateSavebar();
+    };
+    lbl.append(rs);
+  }
+  el.append(lbl);
+  const val = document.createElement('div');
+  val.className = 'val';
+  val.append(editor(key, m, v));
+  if (m.sidetext && !['bool', 'bools'].includes(m.type)) {
+    const u = document.createElement('span'); u.className = 'unit'; u.textContent = m.sidetext; val.append(u);
+  }
+  el.append(val);
+  return el;
+}
+
+function setVal(key, m, raw, old) {
+  let nv;
+  if (isVec(m)) {
+    const arr = Array.isArray(old) ? [...old] : [old ?? ''];
+    if (!arr.length) arr.push('');
+    arr[0] = raw;
+    nv = arr;
+  } else nv = raw;
+  if (JSON.stringify(nv) === JSON.stringify(detail.values[key])) delete S.edits[type][key];
+  else S.edits[type][key] = nv;
+  emit('edits-changed');
+  updateSavebar();
+}
+
+function editor(key, m, v) {
+  const one = isVec(m) ? first(v) : v;
+  const commit = raw => { setVal(key, m, raw, v); const opt = el.closest('.opt'); if (opt) opt.replaceWith(renderOpt(key)); };
+  let el;
+  if (m.type === 'bool' || m.type === 'bools') {
+    el = document.createElement('label');
+    el.className = 'switch';
+    const on = one === '1' || one === 1 || one === true || one === 'true';
+    el.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''}><span></span>`;
+    el.querySelector('input').addEventListener('change', e => commit(e.target.checked ? '1' : '0'));
+    return el;
+  }
+  if (m.enum_values && m.enum_values.length && !m.multiline) {
+    el = document.createElement('select');
+    const vals = [...m.enum_values];
+    const labels = m.enum_labels_de || m.enum_labels || vals;
+    if (one != null && !vals.includes(String(one))) { vals.push(String(one)); labels.push(String(one)); }
+    el.innerHTML = vals.map((x, i) => `<option value="${x}">${labels[i] || x}</option>`).join('');
+    el.value = one ?? '';
+    el.addEventListener('change', () => commit(el.value));
+    return el;
+  }
+  if (m.multiline || (m.type === 'string' && (m.full_width || String(one || '').includes('\n')))) {
+    el = document.createElement('textarea');
+    el.value = one ?? '';
+    el.rows = Math.min(16, Math.max(4, String(one || '').split('\n').length + 1));
+    el.spellcheck = false;
+    el.addEventListener('change', () => commit(el.value));
+    return el;
+  }
+  if (m.type === 'points' || m.type === 'point' || m.type === 'point3') {
+    el = document.createElement('input');
+    el.value = Array.isArray(v) ? v.join(', ') : (v ?? '');
+    el.placeholder = 'z. B. 0x0, 256x0, 256x256, 0x256';
+    el.addEventListener('change', () => {
+      const parts = el.value.split(',').map(s => s.trim()).filter(Boolean);
+      const nv = m.type === 'points' ? parts : parts.join(',');
+      if (JSON.stringify(nv) === JSON.stringify(detail.values[key])) delete S.edits[type][key]; else S.edits[type][key] = nv;
+      emit('edits-changed'); el.closest('.opt').replaceWith(renderOpt(key)); updateSavebar();
+    });
+    return el;
+  }
+  el = document.createElement('input');
+  const numeric = ['int', 'ints', 'float', 'floats'].includes(m.type);
+  el.type = numeric ? 'number' : 'text';
+  if (numeric) {
+    el.step = m.type.startsWith('int') ? '1' : 'any';
+    el.inputMode = 'decimal';
+    if (m.min != null) el.min = m.min;
+    if (m.max != null) el.max = m.max;
+  } else if (m.type.includes('percent')) el.inputMode = 'decimal';
+  el.value = one ?? '';
+  el.addEventListener('change', () => {
+    let x = el.value.trim().replace(',', '.');
+    if (m.type === 'percent' || m.type === 'percents') { if (x && !x.endsWith('%')) x += '%'; }
+    commit(x);
+  });
+  return el;
+}
+
+function showTip(text) {
+  const t = $('#tooltip');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  const close = () => { t.classList.add('hidden'); document.removeEventListener('pointerdown', close, true); };
+  setTimeout(() => document.addEventListener('pointerdown', close, true), 50);
+}
+
+function updateSavebar() {
+  const n = Object.keys(S.edits[type]).length;
+  $('#set-dirty').textContent = n ? `${n} ungespeicherte Änderung${n > 1 ? 'en' : ''} (gilt schon fürs Slicen)` : (detail?.system ? 'Systemprofil' : 'Eigenes Profil');
+  $('[data-act=set-delete]').classList.toggle('hidden', !detail || detail.system);
+}
+
+export async function settingsAction(act) {
+  if (act === 'set-discard') {
+    S.edits[type] = {};
+    emit('edits-changed');
+    render();
+  } else if (act === 'set-save') {
+    const suggested = detail.system ? `${detail.name} - Eigene` : detail.name;
+    const name = await dialog(detail.system ? 'Systemprofile sind schreibgeschützt. Als eigenes Profil speichern unter:' : 'Profil speichern als:', { input: suggested, okText: 'Speichern' });
+    if (!name) return;
+    const inherits = detail.system ? detail.name : (name === detail.name ? detail.inherits : (detail.inherits || ''));
+    const values = { ...detail.values, ...S.edits[type] };
+    try {
+      await api(`presets/${type}/${enc(name)}`, { method: 'PUT', json: { inherits, values, machine: type === 'machine' ? null : S.state.machine } });
+      S.edits[type] = {};
+      toast('Gespeichert');
+      emit('select-preset', { type, name, reload: true });
+    } catch (e) { toast(e.message, true); }
+  } else if (act === 'set-delete') {
+    if (!(await dialog(`Eigenes Profil „${detail.name}“ löschen?`, { okText: 'Löschen' }))) return;
+    try {
+      await api(`presets/${type}/${enc(detail.name)}`, { method: 'DELETE' });
+      S.edits[type] = {};
+      emit('select-preset', { type, name: detail.inherits || '', reload: true });
+    } catch (e) { toast(e.message, true); }
+  }
+}

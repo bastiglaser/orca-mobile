@@ -1,0 +1,337 @@
+package de.bastiglaser.orcamobile;
+
+import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Orca Mobile: native Hülle um die Oberfläche des Orca-Server-Add-ons.
+ * - Server-Adresse + optionaler Token
+ * - Dateiauswahl (STL/3MF/OBJ) und "Teilen an Orca Mobile"
+ * - G-Code-Download über den Android-Downloadmanager
+ */
+public class MainActivity extends Activity {
+    private static final int REQ_FILES = 41;
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+    private SharedPreferences prefs;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean pageReady = false;
+    private final List<String> pendingJs = new ArrayList<>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences("orca", MODE_PRIVATE);
+        if (serverUrl().isEmpty()) showSetup(null);
+        else showWeb();
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntent(intent);
+    }
+
+    private String serverUrl() { return prefs.getString("url", ""); }
+    private String token() { return prefs.getString("token", ""); }
+
+    // ------------------------------------------------------------ Einrichtung
+    private void showSetup(String error) {
+        web = null;
+        pageReady = false;
+        setContentView(R.layout.setup);
+        View root = findViewById(R.id.setup_root);
+        applyInsets(root);
+        EditText url = findViewById(R.id.url);
+        EditText tok = findViewById(R.id.token);
+        TextView err = findViewById(R.id.error);
+        url.setText(serverUrl().isEmpty() ? "http://" : serverUrl());
+        tok.setText(token());
+        if (error != null) err.setText(error);
+        Button save = findViewById(R.id.save);
+        save.setOnClickListener(v -> {
+            String u = url.getText().toString().trim();
+            if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
+            if (!u.endsWith("/")) u = u + "/";
+            if (URLUtil.isValidUrl(u)) {
+                prefs.edit().putString("url", u).putString("token", tok.getText().toString().trim()).apply();
+                showWeb();
+            } else {
+                err.setText("Ungültige Adresse");
+            }
+        });
+    }
+
+    private void applyInsets(View v) {
+        v.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+                view.setPadding(i.left, i.top, i.right, i.bottom);
+            } else {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        v.requestApplyInsets();
+    }
+
+    // ------------------------------------------------------------ WebView
+    private void showWeb() {
+        pageReady = false;
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF17191C);
+        setContentView(web);
+        applyInsets(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setUserAgentString(s.getUserAgentString() + " OrcaMobileApp/1");
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        if (!token().isEmpty()) cm.setCookie(serverUrl(), "orca_token=" + token() + "; Path=/");
+        cm.flush();
+
+        web.addJavascriptInterface(new Bridge(), "OrcaApp");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (u.toString().startsWith(serverUrl())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                for (String js : pendingJs) view.evaluateJavascript(js, null);
+                pendingJs.clear();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
+                if (req.isForMainFrame()) {
+                    showSetup("Server nicht erreichbar: " + error.getDescription());
+                }
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(i, REQ_FILES);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        web.setDownloadListener((url, ua, disposition, mime, length) -> {
+            try {
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                String name = URLUtil.guessFileName(url, disposition, mime);
+                r.setTitle(name);
+                r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
+                if (!token().isEmpty()) r.addRequestHeader("X-Orca-Token", token());
+                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                Toast.makeText(this, "Download: " + name, Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+        String start = serverUrl() + (token().isEmpty() ? "" : "?token=" + Uri.encode(token()));
+        web.loadUrl(start);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FILES || fileCallback == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                ClipData c = data.getClipData();
+                result = new Uri[c.getItemCount()];
+                for (int i = 0; i < c.getItemCount(); i++) result[i] = c.getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    // ------------------------------------------------------------ Teilen / Öffnen
+    private void handleIntent(Intent intent) {
+        if (intent == null) return;
+        List<Uri> uris = new ArrayList<>();
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (list != null) uris.addAll(list);
+        } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            uris.add(intent.getData());
+        }
+        if (uris.isEmpty()) return;
+        intent.setAction(null);
+        if (serverUrl().isEmpty()) {
+            Toast.makeText(this, "Bitte zuerst den Server einrichten", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "Lade " + uris.size() + " Datei(en) hoch …", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            StringBuilder all = new StringBuilder("[");
+            String error = null;
+            for (Uri u : uris) {
+                try {
+                    String json = upload(u);
+                    String inner = json.trim();
+                    if (inner.startsWith("[") && inner.endsWith("]")) inner = inner.substring(1, inner.length() - 1);
+                    if (!inner.isEmpty()) {
+                        if (all.length() > 1) all.append(',');
+                        all.append(inner);
+                    }
+                } catch (Exception e) {
+                    error = e.getMessage();
+                }
+            }
+            all.append(']');
+            final String js = "window.orcaAddUploaded && window.orcaAddUploaded(" + all + ");";
+            final String err = error;
+            main.post(() -> {
+                if (err != null) Toast.makeText(this, "Upload-Fehler: " + err, Toast.LENGTH_LONG).show();
+                if (web == null) showWeb();
+                if (pageReady) web.evaluateJavascript(js, null);
+                else pendingJs.add(js);
+            });
+        });
+    }
+
+    private String displayName(Uri uri) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) name = c.getString(idx);
+            }
+        } catch (Exception ignored) { }
+        if (name == null) name = uri.getLastPathSegment();
+        if (name == null || !name.contains(".")) name = (name == null ? "modell" : name) + ".stl";
+        return name;
+    }
+
+    private String upload(Uri uri) throws Exception {
+        String name = displayName(uri);
+        byte[] data;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            data = bos.toByteArray();
+        }
+        String boundary = "----orca" + UUID.randomUUID();
+        HttpURLConnection con = (HttpURLConnection) new URL(serverUrl() + "api/models").openConnection();
+        con.setDoOutput(true);
+        con.setRequestMethod("POST");
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(180000);
+        con.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        if (!token().isEmpty()) con.setRequestProperty("X-Orca-Token", token());
+        try (OutputStream os = con.getOutputStream()) {
+            String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+                    + name.replace("\"", "_") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n";
+            os.write(head.getBytes(StandardCharsets.UTF_8));
+            os.write(data);
+            os.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        }
+        int code = con.getResponseCode();
+        InputStream in = code < 400 ? con.getInputStream() : con.getErrorStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while (in != null && (n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        String body = bos.toString("UTF-8");
+        if (code >= 400) throw new Exception(name + ": " + body);
+        return body;
+    }
+
+    // ------------------------------------------------------------ JS-Brücke
+    private class Bridge {
+        @JavascriptInterface
+        public void openSetup() {
+            main.post(() -> showSetup(null));
+        }
+
+        @JavascriptInterface
+        public String version() {
+            return "0.1";
+        }
+    }
+}

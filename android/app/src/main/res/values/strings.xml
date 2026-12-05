@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orca Mobile</string>
+    <string name="share_label">Mit Orca Mobile slicen</string>
+    <string name="setup_title">Orca Server verbinden</string>
+    <string name="setup_hint">Adresse des Orca-Server-Add-ons auf deinem Home Assistant, z. B. http://192.168.1.10:8765</string>
+    <string name="server_url">Server-Adresse</string>
+    <string name="token">Zugangs-Token (optional)</string>
+    <string name="save">Verbinden</string>
+</resources>

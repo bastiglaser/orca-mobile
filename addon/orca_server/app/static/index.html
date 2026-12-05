@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1e2124">
+<title>Orca Mobile</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><img src="icon.svg" alt=""><span>Orca Mobile</span></div>
+  <div id="printer-pill" class="pill">Drucker: –</div>
+</header>
+
+<main>
+  <!-- ======================= VORBEREITEN ======================= -->
+  <section id="view-prepare" class="view active">
+    <div id="plate-wrap">
+      <canvas id="plate-canvas"></canvas>
+      <div class="floating-tools">
+        <button data-act="add" title="Modell hinzufügen">＋</button>
+        <button data-act="arrange" title="Anordnen">▦</button>
+        <button data-act="view-top" title="Draufsicht">⬒</button>
+        <button data-act="view-iso" title="3D-Ansicht">◈</button>
+      </div>
+      <input type="file" id="file-input" accept=".stl,.3mf,.obj,model/stl,application/vnd.ms-pki.stl,application/octet-stream" multiple hidden>
+      <div id="drop-hint" class="hint">Tippe auf ＋ und wähle STL, 3MF oder OBJ</div>
+    </div>
+
+    <div id="object-panel" class="sheet hidden">
+      <div class="sheet-head"><b id="obj-name">Objekt</b><button class="ghost" data-act="deselect">✕</button></div>
+      <div class="grid3">
+        <label>X<input type="number" step="1" id="obj-x"></label>
+        <label>Y<input type="number" step="1" id="obj-y"></label>
+        <label>Skalierung %<input type="number" step="1" id="obj-s"></label>
+        <label>Drehen X°<input type="number" step="15" id="obj-rx"></label>
+        <label>Drehen Y°<input type="number" step="15" id="obj-ry"></label>
+        <label>Drehen Z°<input type="number" step="15" id="obj-rz"></label>
+      </div>
+      <div class="obj-size" id="obj-size"></div>
+      <div class="row wrap">
+        <button data-act="rot-z">⟳ 90°</button>
+        <button data-act="lay-flat">Auf Fläche legen</button>
+        <button data-act="dup">Duplizieren</button>
+        <button class="danger" data-act="del">Löschen</button>
+      </div>
+    </div>
+
+    <div id="slice-panel" class="sheet">
+      <div class="presets">
+        <label>Drucker<select id="sel-machine"></select></label>
+        <label>Filament<select id="sel-filament"></select></label>
+        <label>Prozess<select id="sel-process"></select></label>
+        <label>Druckplatte<select id="sel-bed"></select></label>
+      </div>
+      <div class="row">
+        <button class="ghost" data-act="edit-process">⚙ Prozess</button>
+        <button class="ghost" data-act="edit-filament">⚙ Filament</button>
+        <label class="check"><input type="checkbox" id="opt-orient"> Auto-Ausrichtung</label>
+      </div>
+      <div id="dirty-note" class="note hidden"></div>
+      <button id="btn-slice" class="primary big" data-act="slice">Platte slicen</button>
+      <div id="slice-status" class="note"></div>
+    </div>
+  </section>
+
+  <!-- ======================= VORSCHAU ======================= -->
+  <section id="view-preview" class="view">
+    <div id="preview-wrap">
+      <canvas id="preview-canvas"></canvas>
+      <div class="floating-tools">
+        <button data-act="pv-top">⬒</button>
+        <button data-act="pv-iso">◈</button>
+      </div>
+      <div id="layer-slider">
+        <input type="range" id="layer-max" min="0" max="0" value="0" orient="vertical">
+        <div id="layer-label">–</div>
+      </div>
+    </div>
+    <div class="sheet">
+      <div id="pv-empty" class="note">Noch nichts gesliced. Gehe zu „Vorbereiten“ und tippe auf „Platte slicen“.</div>
+      <div id="pv-content" class="hidden">
+        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select></div>
+        <div class="stats" id="pv-stats"></div>
+        <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
+        <details><summary>Linientypen</summary><div id="pv-legend" class="legend"></div></details>
+        <div class="row wrap">
+          <button class="primary" data-act="print">▶ Drucken</button>
+          <button data-act="upload-only">Nur hochladen</button>
+          <a id="pv-download" class="button" download>G-Code laden</a>
+        </div>
+        <div class="row wrap">
+          <label class="check"><input type="checkbox" id="opt-leveling"> Bett nivellieren</label>
+          <label class="check"><input type="checkbox" id="opt-timelapse"> Zeitraffer</label>
+        </div>
+        <div id="send-status" class="note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= GERÄT ======================= -->
+  <section id="view-device" class="view">
+    <div class="sheet">
+      <div class="row space"><b id="dev-name">Centauri Carbon</b><span id="dev-conn" class="pill">getrennt</span></div>
+      <div class="row">
+        <input id="dev-ip" placeholder="IP-Adresse, z. B. 192.168.1.50" inputmode="decimal">
+        <button data-act="dev-save">Verbinden</button>
+        <button class="ghost" data-act="dev-discover">Suchen</button>
+      </div>
+      <div id="dev-found" class="list"></div>
+    </div>
+    <div class="sheet">
+      <div class="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button></div>
+      <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
+      <div class="progress"><div id="dev-progress"></div></div>
+      <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
+      <div class="temps">
+        <div><span>Düse</span><b id="t-noz">–</b></div>
+        <div><span>Bett</span><b id="t-bed">–</b></div>
+        <div><span>Bauraum</span><b id="t-box">–</b></div>
+      </div>
+      <div class="row wrap">
+        <button data-act="dev-pause">⏸ Pause</button>
+        <button data-act="dev-resume">▶ Weiter</button>
+        <button class="danger" data-act="dev-stop">■ Stopp</button>
+        <button data-act="dev-light">💡 Licht</button>
+      </div>
+      <details>
+        <summary>Steuerung (experimentell)</summary>
+        <div class="row wrap">
+          <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
+          <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
+          <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
+        </div>
+        <div class="row wrap">
+          <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
+          <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
+          <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
+        </div>
+        <button data-act="dev-apply">Übernehmen</button>
+      </details>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Dateien auf dem Drucker</b><button class="ghost" data-act="dev-files">↻</button></div>
+      <div id="dev-files" class="list"></div>
+    </div>
+  </section>
+
+  <!-- ======================= EINSTELLUNGEN ======================= -->
+  <section id="view-settings" class="view">
+    <div class="sheet sticky">
+      <div class="seg" id="set-type">
+        <button data-type="process" class="on">Prozess</button>
+        <button data-type="filament">Filament</button>
+        <button data-type="machine">Drucker</button>
+      </div>
+      <div class="row">
+        <select id="set-preset"></select>
+      </div>
+      <div class="row">
+        <input id="set-search" type="search" placeholder="Einstellung suchen …">
+        <select id="set-mode">
+          <option value="simple">Einfach</option>
+          <option value="advanced" selected>Erweitert</option>
+          <option value="expert">Experte</option><option value="develop">Entwickler</option>
+        </select>
+      </div>
+      <div class="tabs" id="set-pages"></div>
+    </div>
+    <div id="set-groups"></div>
+    <div class="savebar" id="set-savebar">
+      <span id="set-dirty">Keine Änderungen</span>
+      <button class="ghost" data-act="set-discard">Verwerfen</button>
+      <button class="primary" data-act="set-save">Speichern</button>
+      <button class="ghost danger" data-act="set-delete">Löschen</button>
+    </div>
+  </section>
+</main>
+
+<nav id="bottomnav">
+  <button data-view="prepare" class="on"><span>▣</span>Vorbereiten</button>
+  <button data-view="preview"><span>≋</span>Vorschau</button>
+  <button data-view="device"><span>⎙</span>Gerät</button>
+  <button data-view="settings"><span>⚙</span>Einstellungen</button>
+</nav>
+
+<div id="toast"></div>
+<dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
+<div id="tooltip" class="hidden"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

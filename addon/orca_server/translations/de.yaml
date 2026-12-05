@@ -1,0 +1,7 @@
+configuration:
+  printer_ip:
+    name: Drucker-IP
+    description: IP-Adresse des Centauri Carbon (kann auch in der App gesetzt werden)
+  access_token:
+    name: Zugangs-Token
+    description: Optional. Wenn gesetzt, muss die Android-App diesen Token mitsenden (Zugriff über die HA-Seitenleiste geht immer).

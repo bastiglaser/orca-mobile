@@ -1,0 +1,31 @@
+name: HA-Add-on testen
+
+on:
+  push:
+    branches: [main]
+    paths: ["addon/**", "tests/**", ".github/workflows/addon.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add-on-Image bauen (wie Home Assistant es tut)
+        run: docker build --build-arg BUILD_FROM=ubuntu:24.04 -t orca-server addon/orca_server
+      - name: Orca-Version im Image
+        run: docker run --rm orca-server sh -c "ls /opt/orca; ls /opt/orca/resources/profiles | head"
+      - name: Server starten
+        run: |
+          mkdir -p /tmp/data
+          docker run -d --name orca -p 8765:8765 -v /tmp/data:/data orca-server
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/info && break; sleep 2; done
+      - name: End-to-End-Test mit echter Orca-CLI
+        run: |
+          pip install httpx
+          python3 tests/api_test.py http://127.0.0.1:8765 --real
+      - name: Logs
+        if: always()
+        run: |
+          docker logs orca | tail -100
+          for f in /tmp/data/jobs/*/job.json; do echo "== $f"; python3 -c "import json,sys;d=json.load(open('$f'));print(d['status'],d['error']);print(d['log'][-4000:])"; done || true

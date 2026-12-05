@@ -1,0 +1,338 @@
+// Vorbereiten: 3D-Druckplatte mit Modellen (verschieben, drehen, skalieren, anordnen)
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { STLLoader } from './vendor/STLLoader.js';
+import { $, api, S, saveState, toast } from './core.js';
+
+const DEG = Math.PI / 180;
+let renderer, scene, camera, controls, bedGroup;
+let bed = { w: 256, d: 256, h: 256, poly: [[0, 0], [256, 0], [256, 256], [0, 256]], exclude: [] };
+export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s}
+let selected = null;
+const loader = new STLLoader();
+const geoCache = new Map();
+const matNormal = new THREE.MeshStandardMaterial({ color: 0x00a896, roughness: .55, metalness: .05 });
+const matSel = new THREE.MeshStandardMaterial({ color: 0x3fe0c8, roughness: .45, emissive: 0x0a3a34 });
+const matOut = new THREE.MeshStandardMaterial({ color: 0xd04a40, roughness: .55 });
+
+export function initPlate() {
+  const canvas = $('#plate-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b1e21);
+  camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+  camera.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404850, 1.6));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.6);
+  dl.position.set(-200, -300, 500);
+  scene.add(dl);
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.screenSpacePanning = true;
+  bedGroup = new THREE.Group();
+  scene.add(bedGroup);
+  buildBed();
+  setView('iso');
+  new ResizeObserver(resize).observe(canvas.parentElement);
+  setupPointer(canvas);
+  bindPanel();
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (!canvas.offsetParent) return;
+    controls.update();
+    renderer.render(scene, camera);
+  })();
+}
+
+function resize() {
+  const el = renderer.domElement.parentElement;
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+const parsePts = v => (Array.isArray(v) ? v : String(v || '').split(','))
+  .map(p => String(p).split('x').map(Number)).filter(p => p.length === 2 && !p.some(isNaN));
+
+export function setMachine(values) {
+  const poly = parsePts(values.printable_area);
+  if (poly.length >= 3) {
+    const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+    bed = { poly, w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys),
+      minx: Math.min(...xs), miny: Math.min(...ys), h: Number(values.printable_height) || 250,
+      exclude: parsePts(values.bed_exclude_area) };
+  }
+  buildBed();
+  objects.forEach(updateObject);
+}
+
+function buildBed() {
+  bedGroup.clear();
+  const minx = bed.minx || 0, miny = bed.miny || 0;
+  const shape = new THREE.Shape(bed.poly.map(p => new THREE.Vector2(p[0], p[1])));
+  const plate = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0x30363c, roughness: .9 }));
+  plate.position.z = -0.3;
+  bedGroup.add(plate);
+  const grid = [];
+  for (let x = Math.ceil(minx / 10) * 10; x <= minx + bed.w; x += 10) grid.push(x, miny, 0, x, miny + bed.d, 0);
+  for (let y = Math.ceil(miny / 10) * 10; y <= miny + bed.d; y += 10) grid.push(minx, y, 0, minx + bed.w, y, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
+  bedGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x454d55 })));
+  if (bed.exclude.length >= 3) {
+    const ex = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(bed.exclude.map(p => new THREE.Vector2(p[0], p[1])))),
+      new THREE.MeshBasicMaterial({ color: 0x7a3030, transparent: true, opacity: .7 }));
+    ex.position.z = 0.05;
+    bedGroup.add(ex);
+  }
+  const box = new THREE.Box3(new THREE.Vector3(minx, miny, 0), new THREE.Vector3(minx + bed.w, miny + bed.d, bed.h));
+  bedGroup.add(new THREE.Box3Helper(box, 0x3a4248));
+  const ax = new THREE.AxesHelper(20);
+  ax.position.set(minx, miny, 0.1);
+  bedGroup.add(ax);
+}
+
+export function setView(v) {
+  const cx = (bed.minx || 0) + bed.w / 2, cy = (bed.miny || 0) + bed.d / 2;
+  controls.target.set(cx, cy, 0);
+  const r = Math.max(bed.w, bed.d);
+  if (v === 'top') camera.position.set(cx, cy - 0.01, r * 1.9);
+  else camera.position.set(cx - r * 0.15, cy - r * 1.35, r * 1.05);
+  controls.update();
+}
+
+// ---------------------------------------------------------------- Objekte
+async function geometry(id) {
+  if (!geoCache.has(id)) {
+    geoCache.set(id, (async () => {
+      const r = await fetch('api/models/' + id + '/mesh');
+      if (!r.ok) throw new Error('Modell fehlt auf dem Server');
+      const g = loader.parse(await r.arrayBuffer());
+      g.computeVertexNormals();
+      g.computeBoundingBox();
+      return g;
+    })());
+  }
+  return geoCache.get(id);
+}
+
+export async function addObject(info, place = null) {
+  const geo = await geometry(info.id);
+  const mesh = new THREE.Mesh(geo, matNormal);
+  const o = { uid: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()), id: info.id, name: info.name, mesh,
+    x: (bed.minx || 0) + bed.w / 2, y: (bed.miny || 0) + bed.d / 2, rx: 0, ry: 0, rz: 0, s: 100, ...(place || {}) };
+  mesh.userData.obj = o;
+  scene.add(mesh);
+  objects.push(o);
+  updateObject(o);
+  $('#drop-hint').classList.toggle('hidden', objects.length > 0);
+  if (!place) { findFreeSpot(o); persist(); }
+  return o;
+}
+
+function updateObject(o) {
+  const m = o.mesh;
+  m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
+  m.scale.setScalar(o.s / 100);
+  m.position.set(o.x, o.y, 0);
+  m.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(m);
+  m.position.z = -bb.min.z; // immer auf der Platte
+  m.updateMatrixWorld(true);
+  bb.setFromObject(m);
+  o.bbox = bb;
+  const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
+    bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
+  o.inside = inside;
+  m.material = o === selected ? matSel : (inside ? matNormal : matOut);
+  if (o === selected) fillPanel();
+}
+
+function findFreeSpot(o) {
+  // erstes freies Rasterfeld neben vorhandenen Objekten
+  const size = o.bbox.getSize(new THREE.Vector3());
+  const step = Math.max(size.x, size.y) + 6;
+  const minx = (bed.minx || 0) + size.x / 2 + 3, miny = (bed.miny || 0) + size.y / 2 + 3;
+  const cands = [[(bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2]];
+  for (let y = miny; y <= (bed.miny || 0) + bed.d - size.y / 2; y += step)
+    for (let x = minx; x <= (bed.minx || 0) + bed.w - size.x / 2; x += step) cands.push([x, y]);
+  for (const [x, y] of cands) {
+    o.x = x; o.y = y;
+    updateObject(o);
+    if (!objects.some(p => p !== o && p.bbox.intersectsBox(o.bbox))) return;
+  }
+}
+
+export function arrange() {
+  if (!objects.length) return;
+  const gap = 6;
+  const items = objects.map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) })).sort((a, b) => b.s.y - a.s.y);
+  const rows = [];
+  let row = { items: [], w: 0, h: 0 };
+  for (const it of items) {
+    if (row.items.length && row.w + it.s.x + gap > bed.w) { rows.push(row); row = { items: [], w: 0, h: 0 }; }
+    row.items.push(it); row.w += it.s.x + gap; row.h = Math.max(row.h, it.s.y);
+  }
+  rows.push(row);
+  const totalH = rows.reduce((a, r) => a + r.h + gap, -gap);
+  let y = (bed.miny || 0) + bed.d / 2 + totalH / 2;
+  for (const r of rows) {
+    let x = (bed.minx || 0) + bed.w / 2 - (r.w - gap) / 2;
+    for (const it of r.items) {
+      const c = it.o.bbox.getCenter(new THREE.Vector3());
+      it.o.x += x + it.s.x / 2 - c.x;
+      it.o.y += y - r.h / 2 - c.y;
+      updateObject(it.o);
+      x += it.s.x + gap;
+    }
+    y -= r.h + gap;
+  }
+  persist();
+  if (objects.some(o => !o.inside)) toast('Nicht alles passt auf die Platte', true);
+}
+
+export function select(o) {
+  const prev = selected;
+  selected = o;
+  if (prev) updateObject(prev);
+  if (o) updateObject(o);
+  $('#object-panel').classList.toggle('hidden', !o);
+  if (o) fillPanel();
+}
+
+function fillPanel() {
+  const o = selected;
+  $('#obj-name').textContent = o.name;
+  $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
+  $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
+  const s = o.bbox.getSize(new THREE.Vector3());
+  $('#obj-size').textContent = `Größe: ${s.x.toFixed(1)} × ${s.y.toFixed(1)} × ${s.z.toFixed(1)} mm` + (o.inside ? '' : '  ⚠ außerhalb der Platte');
+}
+
+function bindPanel() {
+  const map = { 'obj-x': 'x', 'obj-y': 'y', 'obj-s': 's', 'obj-rx': 'rx', 'obj-ry': 'ry', 'obj-rz': 'rz' };
+  for (const [id, k] of Object.entries(map)) {
+    $('#' + id).addEventListener('change', e => {
+      if (!selected) return;
+      const v = parseFloat(e.target.value);
+      if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
+      selected[k] = v;
+      updateObject(selected);
+      persist();
+    });
+  }
+}
+
+export async function objectAction(act) {
+  const o = selected;
+  if (!o) return;
+  if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
+  if (act === 'lay-flat') layFlat(o);
+  if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); }
+  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y }); findFreeSpot(c); select(c); }
+  $('#drop-hint').classList.toggle('hidden', objects.length > 0);
+  persist();
+}
+
+function layFlat(o) {
+  // größte zusammenhängende Fläche (gleiche Normale) nach unten drehen
+  const pos = o.mesh.geometry.attributes.position;
+  const areas = new Map();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b));
+    const area = n.length() / 2;
+    if (area < 1e-6) continue;
+    n.normalize();
+    const key = `${n.x.toFixed(2)},${n.y.toFixed(2)},${n.z.toFixed(2)}`;
+    const e = areas.get(key) || { n: n.clone(), area: 0 };
+    e.area += area;
+    areas.set(key, e);
+  }
+  let best = null;
+  for (const e of areas.values()) if (!best || e.area > best.area) best = e;
+  if (!best) return;
+  const q = new THREE.Quaternion().setFromUnitVectors(best.n, new THREE.Vector3(0, 0, -1));
+  const eu = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
+  updateObject(o);
+}
+
+function setupPointer(canvas) {
+  const ray = new THREE.Raycaster();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  let drag = null, downAt = null, touches = 0;
+  const ndc = e => {
+    const r = canvas.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  };
+  canvas.addEventListener('pointerdown', e => {
+    touches++;
+    downAt = { x: e.clientX, y: e.clientY };
+    if (touches > 1) { drag = null; controls.enabled = true; return; }
+    ray.setFromCamera(ndc(e), camera);
+    const hit = ray.intersectObjects(objects.map(o => o.mesh))[0];
+    if (hit) {
+      const o = hit.object.userData.obj;
+      select(o);
+      const p = new THREE.Vector3();
+      ray.ray.intersectPlane(plane, p);
+      drag = { o, dx: o.x - p.x, dy: o.y - p.y, moved: false };
+      controls.enabled = false;
+    }
+  }, { capture: true });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    ray.setFromCamera(ndc(e), camera);
+    const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(plane, p)) return;
+    drag.o.x = p.x + drag.dx; drag.o.y = p.y + drag.dy; drag.moved = true;
+    updateObject(drag.o);
+  });
+  const up = e => {
+    touches = Math.max(0, touches - 1);
+    if (drag && drag.moved) persist();
+    const wasDrag = !!drag;
+    drag = null;
+    controls.enabled = true;
+    if (!wasDrag && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6 && e.type === 'pointerup') select(null);
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+}
+
+// ---------------------------------------------------------------- Speichern / Laden
+let persistT;
+export function persist() {
+  clearTimeout(persistT);
+  persistT = setTimeout(() => saveState({ plate: objects.map(({ id, name, x, y, rx, ry, rz, s }) => ({ id, name, x, y, rx, ry, rz, s })) })
+    .catch(() => {}), 600);
+}
+
+export async function restorePlate(list) {
+  for (const p of list || []) {
+    try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
+  }
+}
+
+export async function uploadFiles(files) {
+  for (const f of files) {
+    toast(`Lade ${f.name} …`);
+    const fd = new FormData();
+    fd.append('file', f, f.name);
+    try {
+      const res = await api('models', { method: 'POST', body: fd });
+      let last;
+      for (const info of res) last = await addObject(info);
+      if (last) select(last);
+    } catch (e) { toast(`${f.name}: ${e.message}`, true); }
+  }
+}
+
+export function plateForSlicing() {
+  return objects.map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice() }));
+}
