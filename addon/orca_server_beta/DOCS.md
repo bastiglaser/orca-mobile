@@ -8,9 +8,15 @@ Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/do
 
 ## Zugriff
 
-- HA-Seitenleiste **„Orca“** (Ingress, ohne Token)
+- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token)
 - Browser oder Android-App: `http://<HA-IP>:8766`
 - Android-App: APK unter https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest
+
+### Von unterwegs
+
+- **Tailscale** (Add-on „Tailscale“ in HA, Handy im selben Tailnet): Browser oder Android-App mit `http://<Tailscale-Name-von-HA>:8766` (oder `http://100.x.y.z:8766`). Nichts weiter einzustellen.
+- **Nabu Casa / HA-Link**: im Browser oder in der Home-Assistant-App die Seitenleiste **„Orca Beta“** öffnen. In der Android-App Orca Mobile: im Browser über Nabu Casa „Orca Beta“ öffnen, die Adresse kopieren (sieht aus wie `https://xxxx.ui.nabu.casa/hassio/ingress/1a2b3c4d_orca_server_beta`), in der App als Server-Adresse eintragen (Token leer lassen) und einmal bei Home Assistant anmelden.
+- Port 8766 **nicht** im Router freigeben – dafür sind Tailscale und Nabu Casa da.
 
 ## Konfiguration
 

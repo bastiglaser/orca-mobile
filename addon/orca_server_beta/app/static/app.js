@@ -57,6 +57,9 @@ function bindUi() {
   if (window.OrcaApp) { // in der Android-App: Tippen aufs Logo = Server-Einstellungen
     $('.brand').title = 'Server-Adresse ändern';
     $('.brand').addEventListener('click', () => window.OrcaApp.openSetup());
+    // Über HA/Nabu Casa läuft die Oberfläche unter einer Ingress-Adresse: der App sagen, wohin sie
+    // geteilte Dateien hochladen soll
+    if (window.OrcaApp.setBase) window.OrcaApp.setBase(location.origin + location.pathname.replace(/[^/]*$/, ''));
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');

@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
+    /** HA-Modus: Ingress-Sitzung in diesem Lauf frisch (Oberfläche hat setBase gemeldet) */
+    private volatile boolean baseFresh = false;
     private final List<String> pendingJs = new ArrayList<>();
 
     @Override
@@ -76,7 +78,20 @@ public class MainActivity extends Activity {
     }
 
     private String serverUrl() { return prefs.getString("url", ""); }
-    private String token() { return prefs.getString("token", ""); }
+    private String token() { return haMode() ? "" : prefs.getString("token", ""); }
+
+    /** Über Home Assistant (Nabu Casa / HA-Link): Adresse der Seitenleiste …/hassio/ingress/… */
+    private boolean haMode() { return serverUrl().contains("/hassio/ingress/"); }
+
+    /** Wohin geteilte Dateien hochgeladen werden. Im HA-Modus meldet die Oberfläche ihre Ingress-Adresse. */
+    private String uploadBase() {
+        return haMode() ? prefs.getString("ingress_base", "") : serverUrl();
+    }
+
+    private boolean sameHost(Uri u) {
+        String h = Uri.parse(serverUrl()).getHost();
+        return h != null && h.equalsIgnoreCase(u.getHost());
+    }
 
     // ------------------------------------------------------------ Einrichtung
     private void showSetup(String error) {
@@ -95,9 +110,12 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> {
             String u = url.getText().toString().trim();
             if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
-            if (!u.endsWith("/")) u = u + "/";
+            if (u.contains("/hassio/ingress/")) {
+                while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+            } else if (!u.endsWith("/")) u = u + "/";
             if (URLUtil.isValidUrl(u)) {
-                prefs.edit().putString("url", u).putString("token", tok.getText().toString().trim()).apply();
+                prefs.edit().putString("url", u).putString("token", tok.getText().toString().trim())
+                        .remove("ingress_base").apply();
                 showWeb();
             } else {
                 err.setText("Ungültige Adresse");
@@ -122,6 +140,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ WebView
     private void showWeb() {
         pageReady = false;
+        baseFresh = false;
         web = new WebView(this);
         web.setBackgroundColor(0xFF17191C);
         setContentView(web);
@@ -144,7 +163,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if (u.toString().startsWith(serverUrl())) return false;
+                if (u.toString().startsWith(serverUrl()) || (haMode() && sameHost(u))) return false; // HA-Anmeldung
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }
@@ -262,14 +281,24 @@ public class MainActivity extends Activity {
                 }
             }
             all.append(']');
-            final String js = "window.orcaAddUploaded && window.orcaAddUploaded(" + all + ");";
+            // Orca-Oberfläche suchen – im HA-Modus steckt sie in einem iframe der HA-Seite
+            final String js = "(function f(w){try{if(w.orcaAddUploaded){w.orcaAddUploaded(" + all + ");return true}}catch(e){}"
+                    + "for(var i=0;i<w.frames.length;i++)if(f(w.frames[i]))return true;return false})(window)";
             final String err = error;
             main.post(() -> {
                 if (err != null) Toast.makeText(this, "Upload-Fehler: " + err, Toast.LENGTH_LONG).show();
                 if (web == null) showWeb();
-                if (pageReady) web.evaluateJavascript(js, null);
-                else pendingJs.add(js);
+                deliver(js, 0);
             });
+        });
+    }
+
+    /** JS ausführen, bis die Orca-Oberfläche bereit ist (max. ~30 s). */
+    private void deliver(String js, int attempt) {
+        if (web == null) return;
+        if (!pageReady) { main.postDelayed(() -> deliver(js, attempt), 500); return; }
+        web.evaluateJavascript(js, r -> {
+            if (!"true".equals(r) && attempt < 60) main.postDelayed(() -> deliver(js, attempt + 1), 500);
         });
     }
 
@@ -296,8 +325,15 @@ public class MainActivity extends Activity {
             while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
             data = bos.toByteArray();
         }
+        if (haMode()) { // warten, bis HA geladen und die Ingress-Sitzung frisch ist (max. 60 s)
+            for (int i = 0; i < 120 && !baseFresh; i++) Thread.sleep(500);
+        }
+        String base = uploadBase();
+        if (base.isEmpty() || (haMode() && !baseFresh)) throw new Exception("Orca einmal in der App öffnen (bei Home Assistant anmelden), dann erneut teilen");
         String boundary = "----orca" + UUID.randomUUID();
-        HttpURLConnection con = (HttpURLConnection) new URL(serverUrl() + "api/models").openConnection();
+        HttpURLConnection con = (HttpURLConnection) new URL(base + "api/models").openConnection();
+        String cookies = CookieManager.getInstance().getCookie(base); // HA-Ingress-Sitzung
+        if (cookies != null) con.setRequestProperty("Cookie", cookies);
         con.setDoOutput(true);
         con.setRequestMethod("POST");
         con.setConnectTimeout(15000);
@@ -331,7 +367,16 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "0.1";
+            return "0.2";
+        }
+
+        /** Die Oberfläche meldet ihre eigene Adresse (wichtig hinter HA-Ingress). */
+        @JavascriptInterface
+        public void setBase(String base) {
+            if (base == null || !base.startsWith("http")) return;
+            if (!sameHost(Uri.parse(base))) return;
+            prefs.edit().putString("ingress_base", base.endsWith("/") ? base : base + "/").apply();
+            baseFresh = true;
         }
     }
 }

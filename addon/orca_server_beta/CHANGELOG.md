@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.3-beta.2
+- **Fernzugriff** dokumentiert: über Tailscale (`http://<Tailscale-Name>:8766`) und über Nabu Casa/HA-Link (Seitenleiste „Orca Beta“, auch in der HA-App)
+- Android-App kann sich jetzt auch über die Home-Assistant-Adresse (Nabu Casa) verbinden: einmal bei HA anmelden, „Teilen an Orca Mobile“ funktioniert auch dort
+
 ## 0.8.3-beta.1
 - Neu: getrennte **Beta** (dieses Add-on, Port 8766) und **stabile** Version (Orca Server, Port 8765). Neue Funktionen kommen zuerst hier, die stabile Version nur nach Freigabe
 
