@@ -337,7 +337,7 @@ if REAL:
     feeds = [float(m.group(1)) for l in gm.splitlines() if l.startswith("G1") and " E" in l and "X" in l
              for m in [_re.search(r" F(\d+)$", l)] if m]
     print("Volumenstrom-Vase: F min", min(feeds), "max", max(feeds), "Zeilen", len(feeds))
-    assert len(feeds) > 500 and max(feeds) > 3 * min(feeds), "Vorschub steigt nicht"
+    assert len(feeds) > 500 and max(feeds) > 3 * min(feeds) and max(feeds) <= 60000, "Vorschub steigt nicht"
     mushroom_warning()
     object_tools()
     project_features()
