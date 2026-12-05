@@ -118,6 +118,31 @@ def extra():
     assert len(cutres) == 2 and abs(cutres[0]["size"][2] - 10) < 0.01
 
 
+def mushroom_warning():
+    """Pilz (dünner Stiel, breiter Hut) ohne Stützen -> Orca sollte vor Überhängen warnen."""
+    def box(x0, y0, z0, x1, y1, z1):
+        v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+        f = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
+        return [[v[a], v[b], v[c_]] for a, b, c_ in f]
+    tris = box(-2, -2, 0, 2, 2, 10) + box(-20, -20, 10, 20, 20, 12)
+    data = b"\0" * 80 + struct.pack("<I", len(tris))
+    for t in tris:
+        data += struct.pack("<3f", 0, 0, 0) + b"".join(struct.pack("<3f", *p_) for p_ in t) + b"\0\0"
+    mm = ok(c.post("/api/models", files={"file": ("float_pilz.stl", data, "application/octet-stream")}))[0]
+    jb = ok(c.post("/api/slice", json={"objects": [{"id": mm["id"], "matrix": mat(128, 128)}], "machine": st["machine"],
+                                      "process": st["process"] or "Test 0.16 @CC", "filament": fil, "bed_type": "Textured PEI Plate",
+                                      "overrides": {"process": {"enable_support": "0"}}}))
+    for _ in range(1200):
+        jw = ok(c.get(f"/api/jobs/{jb['id']}"))
+        if jw["status"] in ("fertig", "fehler"):
+            break
+        time.sleep(0.5)
+    w = (jw.get("result") or {}).get("warnings")
+    print("Pilz ohne Stützen:", jw["status"], jw.get("error"), "Warnungen:", w)
+    if not REAL:
+        assert w and "schwebende" in w[0], w
+
+
 if REAL:
     assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"
     print("Mehrfarbig: Werkzeuge im G-Code", j["result"]["used_tools"], "Gramm je Filament", j["result"].get("grams"))
@@ -186,6 +211,7 @@ if REAL:
     gp = ok(c.get(f"/api/jobs/{calp['job']['id']}/gcode")).text
     print("PA-Turm:", gp.count("SET_PRESSURE_ADVANCE ADVANCE="), "PA-Wechsel")
     assert gp.count("SET_PRESSURE_ADVANCE ADVANCE=") > 30
+    mushroom_warning()
     sys.exit(0)
 
 # Drucker (Mock)
@@ -224,31 +250,6 @@ assert r.status_code >= 400, "Direktstart ohne Bestätigung muss abgelehnt werde
 st2 = ok(c.get("/api/stats"))
 print("Statistik:", st2["prints"], "Drucke,", st2["grams"], "g,", st2["cost"], "€")
 extra()
-
-
-def mushroom_warning():
-    """Pilz (dünner Stiel, breiter Hut) ohne Stützen -> Orca sollte vor Überhängen warnen."""
-    def box(x0, y0, z0, x1, y1, z1):
-        v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
-        f = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
-        return [[v[a], v[b], v[c_]] for a, b, c_ in f]
-    tris = box(-2, -2, 0, 2, 2, 10) + box(-20, -20, 10, 20, 20, 12)
-    data = b"\0" * 80 + struct.pack("<I", len(tris))
-    for t in tris:
-        data += struct.pack("<3f", 0, 0, 0) + b"".join(struct.pack("<3f", *p_) for p_ in t) + b"\0\0"
-    mm = ok(c.post("/api/models", files={"file": ("float_pilz.stl", data, "application/octet-stream")}))[0]
-    jb = ok(c.post("/api/slice", json={"objects": [{"id": mm["id"], "matrix": mat(128, 128)}], "machine": st["machine"],
-                                      "process": st["process"] or "Test 0.16 @CC", "filament": fil, "bed_type": "Textured PEI Plate",
-                                      "overrides": {"process": {"enable_support": "0"}}}))
-    for _ in range(1200):
-        jw = ok(c.get(f"/api/jobs/{jb['id']}"))
-        if jw["status"] in ("fertig", "fehler"):
-            break
-        time.sleep(0.5)
-    w = (jw.get("result") or {}).get("warnings")
-    print("Pilz ohne Stützen:", jw["status"], jw.get("error"), "Warnungen:", w)
-    if not REAL:
-        assert w and "schwebende" in w[0], w
 
 
 mushroom_warning()
