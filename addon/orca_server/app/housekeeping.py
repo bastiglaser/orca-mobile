@@ -40,6 +40,10 @@ class ModelStore:
         if pf.exists():
             # STL-Laden fasst Punkte zusammen, die Dreiecks-Reihenfolge bleibt -> Bemalung passt
             m.paint = json.loads(pf.read_text())
+        for layer in ("supports", "seam"):
+            lf = self.dir / f"{mid}.{layer}"
+            if lf.exists():
+                setattr(m, layer, json.loads(lf.read_text()))
         m.extruder = int(meta.get("extruder", 1))
         return m
 
@@ -131,7 +135,7 @@ def cleanup(slicer, queue, models: ModelStore, state: dict, keep_days: float, ev
             continue
         if age >= model_age:
             models.pop(mid, None)
-            for ext in ("stl", "json", "paint"):
+            for ext in ("stl", "json", "paint", "supports", "seam"):
                 (models.dir / f"{mid}.{ext}").unlink(missing_ok=True)
             removed_models += 1
     release_memory()

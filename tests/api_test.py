@@ -141,6 +141,28 @@ def mushroom_warning():
     print("Pilz ohne Stützen:", jw["status"], jw.get("error"), "Warnungen:", w)
     if not REAL:
         assert w and "schwebende" in w[0], w
+    # Stützen malen: Unterseite des Huts (Dreiecke 12 und 13) = erzwingen, Stützen sonst aus
+    marks = bytes([0] * 12 + [1, 1] + [0] * 10)
+    info = ok(c.put(f"/api/models/{mm['id']}/paint", params={"layer": "supports"}, content=marks))
+    assert info["painted_supports"], info
+    back = ok(c.get(f"/api/models/{mm['id']}/colors", params={"layer": "supports"})).content
+    assert back == marks, back
+    js = ok(c.post("/api/slice", json={"objects": [{"id": mm["id"], "matrix": mat(128, 128)}], "machine": st["machine"],
+                                      "process": st["process"] or "Test 0.16 @CC", "filament": fil, "bed_type": "Textured PEI Plate",
+                                      "overrides": {"process": {"enable_support": "0"}}}))
+    for _ in range(1200):
+        jsr = ok(c.get(f"/api/jobs/{js['id']}"))
+        if jsr["status"] in ("fertig", "fehler"):
+            break
+        time.sleep(0.5)
+    assert jsr["status"] == "fertig", jsr.get("error")
+    g = ok(c.get(f"/api/jobs/{js['id']}/gcode")).text
+    sup = g.count(";TYPE:Support") + g.count("; FEATURE: Support")
+    print("Gemalte Stützen (Stützen sonst aus):", sup, "Stützen-Abschnitte im G-Code")
+    if REAL:
+        assert sup > 0, "Orca hat die gemalten Stützen nicht erzeugt"
+    else:
+        assert "paint_supports" in jsr["log"], "paint_supports fehlt im 3MF"
 
 
 if REAL:

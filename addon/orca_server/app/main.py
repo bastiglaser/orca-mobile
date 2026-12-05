@@ -305,9 +305,13 @@ def store_model(m: meshes.Mesh) -> dict:
     (MODELS / f"{mid}.stl").write_bytes(m.to_stl())
     if m.painted:
         (MODELS / f"{mid}.paint").write_text(json.dumps(m.paint))
+    for layer in ("supports", "seam"):
+        if m.layer_painted(layer):
+            (MODELS / f"{mid}.{layer}").write_text(json.dumps(m.layer(layer)))
     mn, mx = m.bbox
     meta_d = {"id": mid, "name": m.name, "size": (mx - mn).round(3).tolist(), "triangles": int(len(m.faces)),
               "extruder": m.extruder, "painted": m.painted,
+              "painted_supports": m.layer_painted("supports"), "painted_seam": m.layer_painted("seam"),
               "colors_used": sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []}
     (MODELS / f"{mid}.json").write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
     models[mid] = m
@@ -315,33 +319,47 @@ def store_model(m: meshes.Mesh) -> dict:
 
 
 @app.get("/api/models/{mid}/colors")
-def model_colors(mid: str):
+def model_colors(mid: str, layer: str = "color"):
     m = models.get(mid)
     if not m:
         raise HTTPException(404)
-    return Response(m.face_extruders().tobytes(), media_type="application/octet-stream")
+    data = m.face_extruders() if layer == "color" else m.layer_states(layer)
+    return Response(data.tobytes(), media_type="application/octet-stream")
 
 
 @app.put("/api/models/{mid}/paint")
-async def model_paint(mid: str, request: Request):
-    """Bemalung aus der App: je Dreieck die Filament-Nummer (0 = Objekt-Filament)."""
+async def model_paint(mid: str, request: Request, layer: str = "color"):
+    """Bemalung aus der App je Dreieck. Farbe: Filament-Nummer (0 = Objekt-Filament).
+    Stützen/Naht: 0 = nichts, 1 = erzwingen, 2 = blockieren (wie in Orca)."""
+    if layer not in ("color", "supports", "seam"):
+        raise HTTPException(400, "Unbekannte Mal-Ebene")
     m = models.get(mid)
     if not m:
         raise HTTPException(404, "Modell fehlt")
     data = np.frombuffer(await request.body(), dtype=np.uint8)
     if len(data) != len(m.faces):
         raise HTTPException(400, f"Falsche Anzahl Dreiecke ({len(data)} statt {len(m.faces)})")
-    old = m.paint or [""] * len(m.faces)
+    old = m.layer(layer) or [""] * len(m.faces)
     # unveränderte Dreiecke behalten ihre (evtl. fein unterteilte) Original-Bemalung
-    m.paint = [old[i] if meshes.paint_extruder(old[i]) == int(e) else meshes.paint_code(int(e)) for i, e in enumerate(data)]
-    if m.painted:
-        (MODELS / f"{mid}.paint").write_text(json.dumps(m.paint))
+    new = [old[i] if meshes.paint_extruder(old[i]) == int(e) else (meshes.paint_code(int(e)) if e else "")
+           for i, e in enumerate(data)]
+    ext = "paint" if layer == "color" else layer
+    if any(new):
+        if layer == "color":
+            m.paint = new
+        else:
+            setattr(m, layer, new)
+        (MODELS / f"{mid}.{ext}").write_text(json.dumps(new))
     else:
-        m.paint = None
-        (MODELS / f"{mid}.paint").unlink(missing_ok=True)
+        if layer == "color":
+            m.paint = None
+        else:
+            setattr(m, layer, None)
+        (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
     meta_p = MODELS / f"{mid}.json"
     meta_d = json.loads(meta_p.read_text(encoding="utf-8"))
     meta_d["painted"] = m.painted
+    meta_d["painted_supports"], meta_d["painted_seam"] = m.layer_painted("supports"), m.layer_painted("seam")
     meta_d["colors_used"] = sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []
     meta_p.write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
     return meta_d
@@ -404,7 +422,7 @@ def model_mesh(mid: str):
 @app.delete("/api/models/{mid}")
 def delete_model(mid: str):
     models.pop(mid, None)
-    for ext in ("stl", "json", "paint"):
+    for ext in ("stl", "json", "paint", "supports", "seam"):
         (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
     return {"ok": True}
 

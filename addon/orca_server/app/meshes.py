@@ -53,6 +53,23 @@ class Mesh:
         self.faces = np.asarray(faces, dtype=np.int64)
         self.paint = list(paint) if paint is not None else None  # je Dreieck paint_color oder ""
         self.extruder = extruder
+        # weitere Mal-Ebenen wie in Orca: Stützen (paint_supports) und Naht (paint_seam); 1 = erzwingen, 2 = blockieren
+        self.supports: list[str] | None = None
+        self.seam: list[str] | None = None
+
+    def layer(self, name: str):
+        return {"color": self.paint, "supports": self.supports, "seam": self.seam}[name]
+
+    def layer_painted(self, name: str) -> bool:
+        lst = self.layer(name)
+        return bool(lst) and any(lst)
+
+    def layer_states(self, name: str) -> np.ndarray:
+        """je Dreieck 0/1/2 (Stützen/Naht) bzw. Filament-Nummer (Farbe)"""
+        lst = self.layer(name)
+        if not lst:
+            return np.zeros(len(self.faces), dtype=np.uint8)
+        return np.array([paint_extruder(c) if c else 0 for c in lst], dtype=np.uint8)
 
     @property
     def painted(self) -> bool:
@@ -90,6 +107,7 @@ def subdivide(m: "Mesh", max_edge: float = 2.0, max_tris: int = 400_000) -> "Mes
     Gemeinsame Kanten bekommen denselben Mittelpunkt -> Netz bleibt geschlossen. Bemalung wird vererbt."""
     v, f = m.vertices.copy(), m.faces.copy()
     paint = list(m.paint) if m.painted else None
+    extra = {k: list(m.layer(k)) for k in ("supports", "seam") if m.layer_painted(k)}
     while len(f) * 4 <= max_tris:
         e = np.linalg.norm(v[f[:, [1, 2, 0]]] - v[f], axis=2).max()
         if e <= max_edge:
@@ -107,14 +125,21 @@ def subdivide(m: "Mesh", max_edge: float = 2.0, max_tris: int = 400_000) -> "Mes
             return mids[k]
 
         nf, npaint = [], [] if paint is not None else None
+        nextra = {k: [] for k in extra}
         for i, (a, b, c) in enumerate(f):
             ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
             nf += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
             if npaint is not None:
                 code = paint_code(paint_extruder(paint[i])) if paint[i] else ""
                 npaint += [code] * 4
+            for k, lst in nextra.items():
+                code = paint_code(paint_extruder(extra[k][i])) if extra[k][i] else ""
+                lst += [code] * 4
         v, f, paint = np.vstack(newv), np.array(nf, dtype=np.int64), npaint
-    return Mesh(m.name, v, f, paint, m.extruder)
+        extra = nextra
+    out = Mesh(m.name, v, f, paint, m.extruder)
+    out.supports, out.seam = extra.get("supports"), extra.get("seam")
+    return out
 
 
 # ---------------------------------------------------------------- Laden
@@ -195,9 +220,12 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
             tris = list(mesh.find(f"{{{NS3MF}}}triangles"))
             f = np.array([[int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))] for t in tris], dtype=np.int64)
             pe = part_ext.get(oid, ext)
+            ns = "{http://schemas.slic3r.org/3mf/2017/06}"
             for t in tris:
-                pc = t.get("paint_color") or t.get("{http://schemas.slic3r.org/3mf/2017/06}mmu_segmentation") or ""
+                pc = t.get("paint_color") or t.get(ns + "mmu_segmentation") or ""
                 out_p.append(pc or (paint_code(pe) if pe else ""))
+                cur_layers["supports"].append(t.get("paint_supports") or t.get(ns + "custom_supports") or "")
+                cur_layers["seam"].append(t.get("paint_seam") or t.get(ns + "custom_seam") or "")
             vh = np.c_[v, np.ones(len(v))] @ mat.T
             base = sum(len(x) for x in out_v)
             out_v.append(vh[:, :3])
@@ -209,6 +237,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
                 p = "/" + p.lstrip("/")
                 collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f, out_p, ext)
 
+    cur_layers = {"supports": [], "seam": []}
     names, obj_ext = {}, {}
     if "Metadata/model_settings.config" in z.namelist():
         try:
@@ -230,6 +259,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
     items = list(build) if build is not None else []
     for i, item in enumerate(items):
         vs, fs, ps = [], [], []
+        cur_layers = {"supports": [], "seam": []}
         oid = item.get("objectid")
         oext = obj_ext.get(oid, 1)
         collect(root_path, oid, _parse_transform(item.get("transform")), vs, fs, ps, 0)
@@ -239,7 +269,10 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
             # Teile mit Objekt-Filament brauchen keine Bemalung; nur echte Abweichungen behalten
             own = paint_code(oext)
             ps = ["" if p == own else p for p in ps]
-            meshes.append(Mesh(oname, np.vstack(vs), np.vstack(fs), ps if any(ps) else None, oext))
+            mm = Mesh(oname, np.vstack(vs), np.vstack(fs), ps if any(ps) else None, oext)
+            mm.supports = cur_layers["supports"] if any(cur_layers["supports"]) else None
+            mm.seam = cur_layers["seam"] if any(cur_layers["seam"]) else None
+            meshes.append(mm)
     if not meshes:
         raise ValueError("Keine Objekte im 3MF gefunden")
     return meshes
@@ -278,12 +311,14 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
         off = np.array([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]])
         v = v - off
         name = re.sub(r'[<>&"]', "_", m.name)
-        paint = m.paint if m.painted else None
+        attrs = [(key, lst) for key, lst in (("paint_color", m.paint if m.painted else None),
+                                             ("paint_supports", m.supports if m.layer_painted("supports") else None),
+                                             ("paint_seam", m.seam if m.layer_painted("seam") else None)) if lst]
         out.append(f'<object id="{i}" name="{name}" type="model"><mesh><vertices>')
         out.append("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in v))
         out.append("</vertices><triangles>")
-        if paint:
-            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + (f' paint_color="{paint[k]}"' if paint[k] else "") + "/>"
+        if attrs:
+            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
                                for k, (a, b, c) in enumerate(f)))
         else:
             out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))

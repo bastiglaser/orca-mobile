@@ -125,6 +125,8 @@ async function geometry(id) {
       try {
         const info = await (await fetch('api/models/' + id + '/info')).json();
         if (info.painted) g.userData.faceExt = new Uint8Array(await (await fetch('api/models/' + id + '/colors')).arrayBuffer());
+        for (const [layer, key] of [['supports', 'faceSup'], ['seam', 'faceSeam']])
+          g.userData[key] = info['painted_' + layer] ? new Uint8Array(await (await fetch(`api/models/${id}/colors?layer=${layer}`)).arrayBuffer()) : null;
       } catch (_) { /* ohne Farben */ }
       return g;
     })());
@@ -132,16 +134,33 @@ async function geometry(id) {
   return geoCache.get(id);
 }
 
+// Mal-Ebenen wie in Orca: Farbe, Stützen (erzwingen/blockieren), Naht (erzwingen/blockieren)
+const LAYER_KEY = { color: 'faceExt', supports: 'faceSup', seam: 'faceSeam' };
+const OVERLAY = { supports: ['#2f7cf6', '#e5534b'], seam: ['#f5c211', '#b04ce0'] };  // 1 = erzwingen, 2 = blockieren
+
+function faceRGB(geo, f, objExt, c) {
+  const fe = geo.userData.faceExt;
+  const e = (fe && fe[f]) || objExt;
+  c.set(slotColors[(e - 1) % slotColors.length] || '#00a896');
+  const layer = paint.on && paint.obj && paint.obj.mesh.geometry === geo ? paint.layer : 'color';
+  if (layer !== 'color') {
+    c.lerp(new THREE.Color('#9aa3ab'), 0.55);  // Grundfarbe abgeschwächt, damit die Markierung auffällt
+    const v = geo.userData[LAYER_KEY[layer]]?.[f];
+    if (v) c.set(OVERLAY[layer][v - 1]);
+  }
+  return c;
+}
+
 function paintGeometry(geo, objExt) {
   // Vertex-Farben je Dreieck aus der Bemalung (0 = Objekt-Filament)
   const fe = geo.userData.faceExt;
-  if (!fe) return false;
+  const overlay = paint.on && paint.obj && paint.obj.mesh.geometry === geo && paint.layer !== 'color';
+  if (!fe && !overlay) return false;
   const n = geo.attributes.position.count;
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
   for (let f = 0; f < n / 3; f++) {
-    const e = fe[f] || objExt;
-    c.set(slotColors[(e - 1) % slotColors.length] || '#00a896');
+    faceRGB(geo, f, objExt, c);
     for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f * 3 + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -149,7 +168,7 @@ function paintGeometry(geo, objExt) {
 }
 
 function colorObject(o) {
-  const painted = !!o.mesh.geometry.userData.faceExt;
+  const painted = !!o.mesh.geometry.userData.faceExt || (paint.on && paint.obj === o);
   if (painted) paintGeometry(o.mesh.geometry, o.extruder);
   const base = painted ? '#ffffff' : (slotColors[(o.extruder - 1) % slotColors.length] || '#00a896');
   const m = o.mesh.material;
@@ -162,11 +181,12 @@ function colorObject(o) {
 }
 
 // ---------------------------------------------------------------- Malmodus (Bemalen wie in Orca)
-export const paint = { on: false, obj: null, ext: 1, tool: 'brush', size: 4, dirty: false, backup: null };
+export const paint = { on: false, obj: null, ext: 1, tool: 'brush', size: 4, dirty: false, backup: null, layer: 'color', mark: 1 };
 
 function ensurePaintData(geo, objExt) {
   const nf = geo.attributes.position.count / 3;
-  if (!geo.userData.faceExt) geo.userData.faceExt = new Uint8Array(nf);
+  const key = LAYER_KEY[paint.layer];
+  if (!geo.userData[key]) geo.userData[key] = new Uint8Array(nf);
   if (!geo.userData.centroids) {
     const p = geo.attributes.position.array, c = new Float32Array(nf * 3);
     for (let f = 0; f < nf; f++)
@@ -177,8 +197,7 @@ function ensurePaintData(geo, objExt) {
 }
 
 function faceColor(geo, f, objExt) {
-  const col = geo.attributes.color, e = geo.userData.faceExt[f] || objExt;
-  const c = new THREE.Color(slotColors[(e - 1) % slotColors.length] || '#00a896');
+  const col = geo.attributes.color, c = faceRGB(geo, f, objExt, new THREE.Color());
   for (let k = 0; k < 3; k++) col.setXYZ(f * 3 + k, c.r, c.g, c.b);
 }
 
@@ -206,11 +225,11 @@ function adjacency(geo) {
   return adj;
 }
 
-export function startPaint(o = selected) {
+export function startPaint(o = selected, layer = paint.layer) {
   if (!o) return;
-  paint.on = true; paint.obj = o; paint.dirty = false;
+  paint.on = true; paint.obj = o; paint.dirty = false; paint.layer = layer;
   ensurePaintData(o.mesh.geometry, o.extruder);
-  paint.backup = o.mesh.geometry.userData.faceExt.slice();
+  paint.backup = o.mesh.geometry.userData[LAYER_KEY[paint.layer]].slice();
   o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.emissive.set(0x000000); o.mesh.material.needsUpdate = true;
   objects.forEach(x => { if (x !== o) x.mesh.visible = false; });
   clearGroup.visible = false;
@@ -229,18 +248,19 @@ export function startPaint(o = selected) {
 export async function stopPaint(save) {
   const o = paint.obj;
   if (!o) return;
-  const geo = o.mesh.geometry;
+  const geo = o.mesh.geometry, key = LAYER_KEY[paint.layer];
   if (save && paint.dirty) {
     try {
-      await fetch(`api/models/${o.id}/paint`, { method: 'PUT', body: geo.userData.faceExt, headers: { 'Content-Type': 'application/octet-stream' } })
+      await fetch(`api/models/${o.id}/paint?layer=${paint.layer}`, { method: 'PUT', body: geo.userData[key], headers: { 'Content-Type': 'application/octet-stream' } })
         .then(r => { if (!r.ok) throw new Error('Speichern fehlgeschlagen'); });
-      toast('Bemalung gespeichert');
+      toast({ color: 'Bemalung', supports: 'Stützen-Markierung', seam: 'Naht-Markierung' }[paint.layer] + ' gespeichert');
     } catch (e) { toast(e.message, true); return; }
   } else if (!save && paint.backup) {
-    geo.userData.faceExt = paint.backup;
+    geo.userData[key] = paint.backup;
   }
-  if (!geo.userData.faceExt.some(v => v)) geo.userData.faceExt = null;
+  if (geo.userData[key] && !geo.userData[key].some(v => v)) geo.userData[key] = null;
   paint.on = false; paint.obj = null;
+  if (!geo.userData.faceExt) geo.deleteAttribute('color');
   $('#paint-bar').classList.add('hidden');
   document.body.classList.remove('painting');
   setTimeout(() => { resize(); }, 50);
@@ -253,8 +273,28 @@ export async function stopPaint(save) {
 
 function renderPaintBar() {
   const bar = $('#paint-bar');
-  bar.querySelector('.p-slots').innerHTML = slotColors.map((c, i) =>
-    `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+  bar.querySelectorAll('[data-player]').forEach(b => {
+    b.classList.toggle('on', b.dataset.player === paint.layer);
+    b.onclick = async () => {
+      if (b.dataset.player === paint.layer) return;
+      const o = paint.obj;
+      if (paint.dirty) await stopPaint(true); else await stopPaint(false);
+      startPaint(o, b.dataset.player);
+    };
+  });
+  if (paint.layer === 'color') {
+    bar.querySelector('.p-slots').innerHTML = slotColors.map((c, i) =>
+      `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+  } else {
+    const [ce, cb] = OVERLAY[paint.layer];
+    bar.querySelector('.p-slots').innerHTML =
+      `<button data-pmark="1" class="${paint.mark === 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${ce}"><i></i>Erzwingen</button>` +
+      `<button data-pmark="2" class="${paint.mark === 2 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${cb}"><i></i>Blockieren</button>`;
+  }
+  bar.querySelectorAll('[data-pmark]').forEach(b => b.onclick = () => { paint.mark = +b.dataset.pmark; if (paint.tool === 'erase') paint.tool = 'brush'; renderPaintBar(); });
+  $('#p-hint').textContent = { color: '🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen',
+    supports: 'Blau = hier Stützen erzwingen · Rot = hier keine Stützen (auch wenn Stützen an sind) · 2 Finger drehen/zoomen',
+    seam: 'Gelb = Naht bevorzugt hierhin · Lila = hier keine Naht · 2 Finger drehen/zoomen' }[paint.layer];
   bar.querySelectorAll('[data-pext]').forEach(b => b.onclick = () => { paint.ext = +b.dataset.pext; if (paint.tool === 'erase') paint.tool = 'brush'; renderPaintBar(); });
   bar.querySelectorAll('[data-ptool]').forEach(b => {
     b.classList.toggle('on', b.dataset.ptool === paint.tool);
@@ -265,8 +305,8 @@ function renderPaintBar() {
 }
 
 function paintAt(hit) {
-  const o = paint.obj, geo = o.mesh.geometry, fe = geo.userData.faceExt;
-  const val = paint.tool === 'erase' ? 0 : (paint.ext === o.extruder ? (paint.ext) : paint.ext);
+  const o = paint.obj, geo = o.mesh.geometry, fe = geo.userData[LAYER_KEY[paint.layer]];
+  const val = paint.tool === 'erase' ? 0 : (paint.layer === 'color' ? paint.ext : paint.mark);
   const changed = [];
   const set = f => { if (fe[f] !== val) { fe[f] = val; changed.push(f); } };
   if (paint.tool === 'fill') {
@@ -549,7 +589,10 @@ function fillPanel() {
   if (fs) {
     fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
     fs.querySelectorAll('button').forEach(b => b.onclick = () => { o.extruder = +b.dataset.ext; colorObject(o); fillPanel(); persist(); });
-    $('#obj-painted').classList.toggle('hidden', !o.mesh.geometry.userData.faceExt);
+    const ud = o.mesh.geometry.userData;
+    $('#obj-painted').classList.toggle('hidden', !ud.faceExt);
+    $('#obj-painted-sup').classList.toggle('hidden', !ud.faceSup);
+    $('#obj-painted-seam').classList.toggle('hidden', !ud.faceSeam);
   }
   for (const el of document.querySelectorAll('[data-oset]')) {
     const k = el.dataset.oset;

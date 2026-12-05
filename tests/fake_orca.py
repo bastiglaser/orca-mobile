@@ -45,4 +45,9 @@ if "--pipe" in args:
     os.close(fd)
 (out / "result.json").write_text(json.dumps({"return_code": 0, "error_string": "Success.", "sliced_plates": [{"id": 1, "warning_message": warn[0] if warn else ""}],
                                              "warnings": [{"class": "slicing_warning_non_critical", "plate_id": 1, "text": w} for w in warn]}))
+try:
+    _m = zipfile.ZipFile(args[-1]).read("3D/3dmodel.model")
+    print("attrs:", "paint_supports" if b"paint_supports" in _m else "", "paint_seam" if b"paint_seam" in _m else "")
+except Exception:
+    pass
 print("fake orca ok", " ".join(args))
