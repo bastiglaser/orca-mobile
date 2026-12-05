@@ -1,5 +1,6 @@
 // Gerät: Status, Kamera, Steuerung und Dateien des Centauri Carbon
 import { $, api, S, saveState, toast, dialog, fmtTime } from './core.js';
+import { confirmPlateEmpty } from './jobs.js';
 
 let timer = null, camOn = false, light = false;
 
@@ -90,8 +91,8 @@ export async function loadFiles() {
       el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
       const [bp, bd] = el.querySelectorAll('button');
       bp.onclick = async () => {
-        if (!(await dialog(`„${name}“ jetzt drucken?`, { okText: 'Drucken' }))) return;
-        try { await api('printer/files/print', { method: 'POST', json: { name } }); toast('Druck gestartet'); } catch (e) { toast(e.message, true); }
+        if (!(await confirmPlateEmpty(`„${name}“ drucken – ist die Platte leer?`))) return;
+        try { await api('printer/files/print', { method: 'POST', json: { name, plate_checked: true } }); toast('Druck gestartet'); } catch (e) { toast(e.message, true); }
       };
       bd.onclick = async () => {
         if (!(await dialog(`„${name}“ vom Drucker löschen?`, { okText: 'Löschen' }))) return;

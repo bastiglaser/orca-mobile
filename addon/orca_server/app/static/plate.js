@@ -7,8 +7,11 @@ import { $, api, S, saveState, toast } from './core.js';
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
 let bed = { w: 256, d: 256, h: 256, poly: [[0, 0], [256, 0], [256, 256], [0, 256]], exclude: [] };
-export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s}
+export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s, plate, extruder, settings}
 let selected = null;
+export const plates = { count: 1, active: 0 };
+let slotColors = ['#00a896'];
+const onPlate = () => objects.filter(o => o.plate === plates.active);
 // Abstandsbereiche für "Objekt für Objekt" (wie OrcaSlicer: Freiraum-Radius und Höhe bis zur X-Achse)
 const clear = { on: false, r: 65, rod: 36, lid: 120 };
 let clearGroup = null;
@@ -118,23 +121,64 @@ async function geometry(id) {
       const g = loader.parse(await r.arrayBuffer());
       g.computeVertexNormals();
       g.computeBoundingBox();
+      g.userData.faceExt = null;
+      try {
+        const info = await (await fetch('api/models/' + id + '/info')).json();
+        if (info.painted) g.userData.faceExt = new Uint8Array(await (await fetch('api/models/' + id + '/colors')).arrayBuffer());
+      } catch (_) { /* ohne Farben */ }
       return g;
     })());
   }
   return geoCache.get(id);
 }
 
+function paintGeometry(geo, objExt) {
+  // Vertex-Farben je Dreieck aus der Bemalung (0 = Objekt-Filament)
+  const fe = geo.userData.faceExt;
+  if (!fe) return false;
+  const n = geo.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  const c = new THREE.Color();
+  for (let f = 0; f < n / 3; f++) {
+    const e = fe[f] || objExt;
+    c.set(slotColors[(e - 1) % slotColors.length] || '#00a896');
+    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f * 3 + k) * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return true;
+}
+
+function colorObject(o) {
+  const painted = !!o.mesh.geometry.userData.faceExt;
+  if (painted) paintGeometry(o.mesh.geometry, o.extruder);
+  const base = painted ? '#ffffff' : (slotColors[(o.extruder - 1) % slotColors.length] || '#00a896');
+  const m = o.mesh.material;
+  m.vertexColors = painted;
+  m.color.set(base);
+  m.emissive.set(!o.inside ? 0x7a1010 : (o === selected ? 0x1d6b60 : 0x000000));
+  m.needsUpdate = true;
+}
+
+export function setSlots(colors) {
+  slotColors = colors.length ? colors : ['#00a896'];
+  objects.forEach(o => { if (o.extruder > slotColors.length) o.extruder = 1; colorObject(o); });
+  if (selected) fillPanel();
+}
+
 export async function addObject(info, place = null) {
   const geo = await geometry(info.id);
-  const mesh = new THREE.Mesh(geo, matNormal);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x00a896, roughness: .55, metalness: .05 }));
   const o = { uid: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()), id: info.id, name: info.name, mesh,
-    x: (bed.minx || 0) + bed.w / 2, y: (bed.miny || 0) + bed.d / 2, rx: 0, ry: 0, rz: 0, s: 100, ...(place || {}) };
+    x: (bed.minx || 0) + bed.w / 2, y: (bed.miny || 0) + bed.d / 2, rx: 0, ry: 0, rz: 0, s: 100,
+    plate: plates.active, extruder: info.extruder || 1, settings: {}, ...(place || {}) };
+  if (o.plate >= plates.count) plates.count = o.plate + 1;
   mesh.userData.obj = o;
   scene.add(mesh);
   objects.push(o);
   updateObject(o);
   $('#drop-hint').classList.toggle('hidden', objects.length > 0);
   if (!place) { findFreeSpot(o); persist(); }
+  showPlate();
   return o;
 }
 
@@ -152,7 +196,7 @@ function updateObject(o) {
   const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
   o.inside = inside;
-  m.material = o === selected ? matSel : (inside ? matNormal : matOut);
+  colorObject(o);
   refreshClearance();
   if (o === selected) fillPanel();
 }
@@ -176,6 +220,8 @@ function refreshClearance() {
   if (!clearGroup) return;
   clearGroup.clear();
   objects.forEach(o => (o.conflict = ''));
+  const objects_ = objects;
+  { const objects = objects_.filter(o => o.plate === plates.active);
   const note = $('#clear-note');
   if (!clear.on) { note && note.classList.add('hidden'); if (selected && selected.bbox) fillPanel(); return; }
   const h = clear.r / 2;
@@ -209,6 +255,14 @@ function refreshClearance() {
   clearGroup.add(plane);
   const n = objects.filter(o => o.conflict).length;
   if (selected && selected.bbox) fillPanel();
+  noteClear(n, tall_count(objects));
+  }
+}
+
+function tall_count(list) { return list.filter(o => o.bbox.max.z > clear.rod + 0.01).length; }
+
+function noteClear(n) {
+  const note = $('#clear-note');
   if (note) {
     note.classList.remove('hidden');
     note.className = 'note ' + (n ? 'err' : 'ok');
@@ -228,7 +282,7 @@ function findFreeSpot(o) {
   for (const [x, y] of cands) {
     o.x = x; o.y = y;
     updateObject(o);
-    if (!objects.some(p => p !== o && p.bbox.intersectsBox(o.bbox))) return;
+    if (!objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox))) return;
   }
 }
 
@@ -255,7 +309,7 @@ export function arrange() {
     const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
     cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
   }
-  const items = objects.map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) }))
+  const items = onPlate().map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) }))
     .sort((p, q) => Math.max(q.s.x, q.s.y) * Math.min(q.s.x, q.s.y) - Math.max(p.s.x, p.s.y) * Math.min(p.s.x, p.s.y));
   const rest = [];
   for (const it of items) {
@@ -277,19 +331,45 @@ export function arrange() {
     updateObject(it.o);
     cut(best.f[0], best.f[1], best.w, best.h);
   }
-  // was nicht passt: rechts neben die Platte parken (wird beim Slicen übersprungen)
-  let px = bx + bed.w + 30, py = by;
-  for (const it of rest) {
-    const c = it.o.bbox.getCenter(new THREE.Vector3());
-    it.o.x += px + it.s.x / 2 - c.x;
-    it.o.y += py + it.s.y / 2 - c.y;
-    updateObject(it.o);
-    py += it.s.y + 10;
-    if (py > by + bed.d) { py = by; px += 90; }
+  // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
+  const placed = items.length - rest.length;
+  if (rest.length && placed === 0) {
+    toast('Ein Teil ist größer als die Druckplatte', true);
+    persist();
+    return;
   }
+  if (rest.length) {
+    const cur = plates.active;
+    for (const it of rest) it.o.plate = cur + 1;
+    plates.count = Math.max(plates.count, cur + 2);
+    plates.active = cur + 1;
+    arrange(true);
+    plates.active = cur;
+  }
+  showPlate();
   persist();
-  if (rest.length) toast(`${objects.length - rest.length} Teile passen auf die Platte, ${rest.length} liegen daneben (für die nächste Platte)`);
-  else toast(`Alle ${objects.length} Teile angeordnet`);
+  if (!arguments[0]) toast(rest.length ? `Verteilt auf ${plates.count} Platten` : `${placed} Teile angeordnet`);
+}
+
+export function showPlate(idx = plates.active) {
+  plates.active = Math.max(0, Math.min(idx, plates.count - 1));
+  objects.forEach(o => (o.mesh.visible = o.plate === plates.active));
+  if (selected && selected.plate !== plates.active) select(null);
+  refreshClearance();
+  const tabs = $('#plate-tabs');
+  if (!tabs) return;
+  const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
+  tabs.innerHTML = counts.map((n, i) => `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}">Platte ${i + 1}<small>${n} Teile</small></button>`).join('') +
+    '<button data-plate="new" title="Neue Platte">＋</button>' +
+    (plates.count > 1 && counts[plates.active] === 0 ? '<button data-plate="del" title="Leere Platte entfernen">🗑</button>' : '');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const v = b.dataset.plate;
+    if (v === 'new') { plates.count++; showPlate(plates.count - 1); }
+    else if (v === 'del') {
+      objects.forEach(o => { if (o.plate > plates.active) o.plate--; });
+      plates.count--; showPlate(plates.active - 1 < 0 ? 0 : plates.active - 1); persist();
+    } else showPlate(+v);
+  });
 }
 
 export function select(o) {
@@ -307,11 +387,47 @@ function fillPanel() {
   $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
   $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
   const s = o.bbox.getSize(new THREE.Vector3());
+  const fs = $('#obj-ext');
+  if (fs) {
+    fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+    fs.querySelectorAll('button').forEach(b => b.onclick = () => { o.extruder = +b.dataset.ext; colorObject(o); fillPanel(); persist(); });
+    $('#obj-painted').classList.toggle('hidden', !o.mesh.geometry.userData.faceExt);
+  }
+  for (const el of document.querySelectorAll('[data-oset]')) {
+    const k = el.dataset.oset;
+    el.value = o.settings[k] ?? '';
+  }
+  const ps = $('#obj-plate');
+  if (ps) {
+    ps.innerHTML = Array.from({ length: plates.count + 1 }, (_, i) => `<option value="${i}">${i < plates.count ? 'Platte ' + (i + 1) : 'Neue Platte'}</option>`).join('');
+    ps.value = o.plate;
+  }
   $('#obj-size').textContent = `Größe: ${s.x.toFixed(1)} × ${s.y.toFixed(1)} × ${s.z.toFixed(1)} mm` + (o.inside ? '' : '  ⚠ außerhalb der Platte') +
     (o.conflict ? `  ⚠ Kollision: ${o.conflict}` : '');
 }
 
 function bindPanel() {
+  for (const el of document.querySelectorAll('[data-oset]')) {
+    el.addEventListener('change', () => {
+      if (!selected) return;
+      const k = el.dataset.oset;
+      if (el.value === '') delete selected.settings[k]; else selected.settings[k] = el.value;
+      persist();
+      fillPanel();
+    });
+  }
+  const ps = $('#obj-plate');
+  if (ps) ps.addEventListener('change', () => {
+    if (!selected) return;
+    const p = +ps.value;
+    selected.plate = p;
+    if (p >= plates.count) plates.count = p + 1;
+    const o = selected;
+    findFreeSpot(o);
+    select(null);
+    showPlate(p);
+    persist();
+  });
   const map = { 'obj-x': 'x', 'obj-y': 'y', 'obj-s': 's', 'obj-rx': 'rx', 'obj-ry': 'ry', 'obj-rz': 'rz' };
   for (const [id, k] of Object.entries(map)) {
     $('#' + id).addEventListener('change', e => {
@@ -330,8 +446,22 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
   if (act === 'lay-flat') layFlat(o);
-  if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); }
-  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y }); findFreeSpot(c); select(c); }
+  if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
+  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
+  if (act === 'cut') {
+    const h = parseFloat($('#obj-cut').value);
+    if (isNaN(h) || h <= 0) return toast('Schnitthöhe in mm eingeben (von der Platte aus)', true);
+    try {
+      toast('Schneide …');
+      const res = await api(`models/${o.id}/cut`, { method: 'POST', json: { matrix: o.mesh.matrixWorld.elements.slice(), axis: 'z', value: h, flip: $('#obj-cut-flip').checked } });
+      scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null);
+      for (const info of res) {
+        const c = await addObject(info, { x: info.center[0], y: info.center[1], plate: o.plate, extruder: o.extruder, settings: { ...o.settings } });
+        findFreeSpot(c);
+      }
+      toast(`In ${res.length} Teile geschnitten`);
+    } catch (e) { toast(e.message, true); }
+  }
   $('#drop-hint').classList.toggle('hidden', objects.length > 0);
   persist();
 }
@@ -374,7 +504,7 @@ function setupPointer(canvas) {
     downAt = { x: e.clientX, y: e.clientY };
     if (touches > 1) { drag = null; controls.enabled = true; return; }
     ray.setFromCamera(ndc(e), camera);
-    const hit = ray.intersectObjects(objects.map(o => o.mesh))[0];
+    const hit = ray.intersectObjects(onPlate().map(o => o.mesh))[0];
     if (hit) {
       const o = hit.object.userData.obj;
       select(o);
@@ -408,11 +538,12 @@ function setupPointer(canvas) {
 let persistT;
 export function persist() {
   clearTimeout(persistT);
-  persistT = setTimeout(() => saveState({ plate: objects.map(({ id, name, x, y, rx, ry, rz, s }) => ({ id, name, x, y, rx, ry, rz, s })) })
+  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, plate, extruder, settings }) => ({ id, name, x, y, rx, ry, rz, s, plate, extruder, settings })) })
     .catch(() => {}), 600);
 }
 
-export async function restorePlate(list) {
+export async function restorePlate(list, count = 1) {
+  plates.count = Math.max(1, count || 1);
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }
@@ -432,7 +563,10 @@ export async function uploadFiles(files) {
   }
 }
 
-export function plateForSlicing() {
-  // nur Teile, die ganz auf der Platte liegen (Rest wartet neben der Platte auf die nächste)
-  return objects.filter(o => o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice() }));
+export function plateForSlicing(idx = plates.active) {
+  // nur Teile dieser Platte, die ganz auf der Platte liegen
+  return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice(),
+    extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings }));
 }
+
+export function plateCount(idx) { return objects.filter(o => o.plate === idx).length; }

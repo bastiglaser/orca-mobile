@@ -1,0 +1,184 @@
+// Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
+import { $, $$, api, enc, S, toast, emit } from './core.js';
+
+// ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
+let checkResolve = null;
+
+export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?') {
+  return new Promise(res => {
+    checkResolve = res;
+    $('#mc-title').textContent = title;
+    $('#mc-ok').checked = false;
+    $('#mc-go').disabled = true;
+    $('#modal-check').classList.remove('hidden');
+    loadSnapshot();
+  });
+}
+
+async function loadSnapshot() {
+  const img = $('#mc-img'), hint = $('#mc-hint');
+  img.src = '';
+  $('#mc-loading').classList.remove('hidden');
+  $('#mc-loading').textContent = 'Lade Kamerabild …';
+  hint.className = 'note';
+  hint.textContent = '';
+  img.onload = () => $('#mc-loading').classList.add('hidden');
+  img.onerror = () => { $('#mc-loading').textContent = 'Kein Kamerabild – bitte direkt am Drucker prüfen.'; };
+  img.src = `api/printer/snapshot?t=${Date.now()}`;
+  try {
+    const c = await api('printer/plate-check');
+    if (c.similarity == null) hint.textContent = 'Tipp: Unter „Aufträge“ ein Bild der leeren Platte speichern, dann vergleicht die App automatisch.';
+    else {
+      hint.className = 'note ' + (c.looks_empty ? 'ok' : 'err');
+      hint.textContent = c.looks_empty ? `Sieht aus wie die leere Platte (${c.similarity} % ähnlich). Bitte trotzdem selbst prüfen.`
+        : `⚠ Unterschied zum Bild der leeren Platte (${c.similarity} % ähnlich) – liegt noch etwas auf der Platte?`;
+    }
+  } catch (_) { /* Kamera nicht da */ }
+}
+
+function closeCheck(ok) {
+  $('#modal-check').classList.add('hidden');
+  $('#mc-img').src = '';
+  if (checkResolve) checkResolve(ok);
+  checkResolve = null;
+}
+
+// ---------------------------------------------------------------- Warteschlange
+let qTimer = null;
+
+export function initJobs() {
+  $('#mc-ok').addEventListener('change', e => ($('#mc-go').disabled = !e.target.checked));
+  qTimer = setInterval(refreshQueue, 5000);
+  refreshQueue();
+  $$('#cal-kind button').forEach(b => b.addEventListener('click', () => startCalib(b.dataset.kind)));
+}
+
+export async function refreshQueue() {
+  let q;
+  try { q = await api('queue'); } catch (_) { return; }
+  const waiting = q.items.filter(i => i.status === 'wartet').length;
+  const badge = $('#nav-badge');
+  badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
+  badge.textContent = q.awaiting_clear ? '!' : waiting;
+  const banner = $('#q-banner');
+  banner.classList.toggle('hidden', !q.awaiting_clear);
+  banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  $('#q-next').disabled = !waiting;
+  $('#q-next').textContent = waiting ? `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)` : 'Keine wartenden Aufträge';
+  const box = $('#q-list');
+  box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
+  for (const i of q.items) {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<span class="grow">${i.name}${i.plate != null ? ` · Platte ${i.plate + 1}` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+      (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
+        (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
+    const btns = el.querySelectorAll('button');
+    if (i.status === 'wartet') {
+      btns[0].onclick = () => api(`queue/${i.id}/move`, { method: 'POST', json: { delta: -1 } }).then(refreshQueue);
+      btns[1].onclick = () => api(`queue/${i.id}/move`, { method: 'POST', json: { delta: 1 } }).then(refreshQueue);
+      btns[2].onclick = () => api(`queue/${i.id}`, { method: 'DELETE' }).then(refreshQueue);
+    } else if (btns[0]) btns[0].onclick = () => api(`queue/${i.id}`, { method: 'DELETE' }).then(refreshQueue);
+    box.append(el);
+  }
+}
+
+export async function addToQueue(jobIds) {
+  try {
+    await api('queue', { method: 'POST', json: { jobs: jobIds } });
+    toast(`${jobIds.length} Auftrag/Aufträge in der Warteschlange`);
+    refreshQueue();
+  } catch (e) { toast(e.message, true); }
+}
+
+export async function startNext() {
+  if (!(await confirmPlateEmpty('Platte leer? Dann startet der nächste Auftrag.'))) return;
+  try {
+    const r = await api('queue/confirm', { method: 'POST', json: { plate_checked: true } });
+    toast(r.started ? `Gestartet: ${r.started.name}` : 'Keine wartenden Aufträge');
+  } catch (e) { toast(e.message, true); }
+  refreshQueue();
+}
+
+export async function loadStats() {
+  try {
+    const s = await api('stats');
+    $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
+    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
+      `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>`;
+    $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
+    $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
+      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+  } catch (_) { /* ignore */ }
+}
+
+// ---------------------------------------------------------------- Kalibrierung
+let cal = null;
+
+export function openCalib() {
+  $('#cal-fil').textContent = S.state.filament;
+  $('#modal-calib').classList.remove('hidden');
+}
+
+async function startCalib(kind) {
+  $$('#cal-kind button').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+  $('#cal-result').classList.add('hidden');
+  $('#cal-body').textContent = 'Erzeuge Testmodell und slice …';
+  try {
+    cal = await api(`calib/${kind}`, { method: 'POST', json: { machine: S.state.machine, process: S.state.process, filament: S.state.filament, bed_type: S.state.bed_type } });
+    let j = cal.job;
+    while (!['fertig', 'fehler'].includes(j.status)) {
+      await new Promise(r => setTimeout(r, 1000));
+      j = await api('jobs/' + cal.job.id);
+    }
+    if (j.status === 'fehler') throw new Error(j.error);
+    cal.jobDone = j;
+    $('#cal-body').textContent = `Fertig gesliced – ${(j.result.stats || {})['estimated printing time (normal mode)'] || ''}`;
+    $('#cal-legend').innerHTML = cal.legend.map(l => `<div class="item"><span class="grow">${l}</span></div>`).join('');
+    $('#cal-ask').textContent = cal.ask;
+    const sel = $('#cal-choice'), h = $('#cal-height');
+    if (cal.apply.formula) { sel.classList.add('hidden'); h.classList.remove('hidden'); }
+    else {
+      h.classList.add('hidden'); sel.classList.remove('hidden');
+      sel.innerHTML = cal.apply.values.map((v, i) => `<option value="${v}">${cal.legend[i] || v} → ${v}</option>`).join('');
+    }
+    $('#cal-result').classList.remove('hidden');
+  } catch (e) { $('#cal-body').textContent = 'Fehler: ' + e.message; }
+}
+
+export async function calibAction(act) {
+  if (act === 'cal-close') return $('#modal-calib').classList.add('hidden');
+  if (!cal) return;
+  if (act === 'cal-print') {
+    if (!(await confirmPlateEmpty())) return;
+    try {
+      await api(`printer/send/${cal.job.id}`, { method: 'POST', json: { start: true, plate_checked: true } });
+      toast('Testdruck gestartet');
+    } catch (e) { toast(e.message, true); }
+  } else if (act === 'cal-queue') addToQueue([cal.job.id]);
+  else if (act === 'cal-preview') { $('#modal-calib').classList.add('hidden'); emit('show-job', cal.job.id); }
+  else if (act === 'cal-apply') {
+    let value;
+    if (cal.apply.formula) {
+      const h = parseFloat($('#cal-height').value);
+      if (isNaN(h)) return toast('Höhe in mm eingeben', true);
+      value = +(cal.apply.formula.start + cal.apply.formula.step * h).toFixed(4);
+    } else value = $('#cal-choice').value;
+    try {
+      const r = await api('calib-apply', { method: 'POST', json: { filament: S.state.filament, key: cal.apply.key, value } });
+      toast(`Gespeichert: ${cal.apply.key} = ${value} in „${r.name}“`);
+      emit('select-preset', { type: 'filament', name: r.name, reload: true, stay: true });
+    } catch (e) { toast(e.message, true); }
+  }
+}
+
+export async function jobsAction(act) {
+  if (act === 'mc-cancel') closeCheck(false);
+  else if (act === 'mc-go') closeCheck(true);
+  else if (act === 'mc-reload') loadSnapshot();
+  else if (act === 'q-next') startNext();
+  else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
+  else if (act === 'q-reference') {
+    try { await api('printer/reference', { method: 'POST', json: {} }); toast('Bild der leeren Platte gespeichert'); } catch (e) { toast(e.message, true); }
+  }
+}

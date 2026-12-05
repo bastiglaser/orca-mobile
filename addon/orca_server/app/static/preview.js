@@ -1,7 +1,8 @@
 // Vorschau: G-Code-Linien je Schicht und Linientyp (Farben wie in OrcaSlicer)
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { $, api, enc, S, fmtTime, toast, emit } from './core.js';
+import { $, $$, api, enc, S, fmtTime, toast, emit } from './core.js';
+import { confirmPlateEmpty, addToQueue } from './jobs.js';
 
 const TYPE_DE = {
   'Outer wall': 'Außenwand', 'Inner wall': 'Innenwand', 'Overhang wall': 'Überhangwand', 'Sparse infill': 'Füllung',
@@ -16,6 +17,8 @@ const COLORS = ['#ff7d38', '#ffe74d', '#3050ff', '#b03029', '#9654cc', '#ff4b4b'
 let renderer, scene, camera, controls, group;
 let data = null; // {layerZ, perType:[{lines, starts}], nl}
 let hidden = new Set();
+let mode = 'type';
+let raw = null; // zuletzt geladene Vorschau (für Moduswechsel)
 let jobs = [];
 
 export function initPreview() {
@@ -54,6 +57,12 @@ export function initPreview() {
   $('#layer-max').addEventListener('input', applyRange);
   $('#layer-min').addEventListener('input', applyRange);
   $('#pv-job').addEventListener('change', e => showJob(e.target.value));
+  $$('#pv-mode button').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    $$('#pv-mode button').forEach(x => x.classList.toggle('on', x === b));
+    hidden = new Set();
+    if (raw) build();
+  }));
   $('#opt-leveling').addEventListener('change', e => emit('save-state', { leveling: e.target.checked }));
   $('#opt-timelapse').addEventListener('change', e => emit('save-state', { timelapse: e.target.checked }));
 }
@@ -91,7 +100,9 @@ export async function showJob(id) {
     `<div><span>Schichten</span><b>${j.result.layers}</b></div>` +
     `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
     `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
-    `<div style="grid-column: span 3"><span>Profile</span><b style="font-size:12px">${j.result.process} · ${j.result.filament}</b></div>`;
+    `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${j.result.process}</b></div>` +
+    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${f.color || '#888'}"></i> Filament ${i + 1}: ${f.name}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
+    (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2)} €</b></div>` : '');
   await loadPreview(id, j.result);
 }
 
@@ -99,48 +110,82 @@ async function loadPreview(id, result) {
   const buf = await (await fetch(`api/jobs/${id}/preview`)).arrayBuffer();
   const dv = new DataView(buf);
   const nseg = dv.getUint32(0, true), nl = dv.getUint32(4, true);
-  const starts = new Uint32Array(buf, 8, nl);
-  const layerZ = new Float32Array(buf.slice(8 + nl * 4, 8 + nl * 8));
-  const segs = new Float32Array(buf.slice(8 + nl * 8, 8 + nl * 8 + nseg * 20));
-  const types = new Uint8Array(buf, 8 + nl * 8 + nseg * 20, nseg);
-  // je Typ eigene Liniengeometrie mit Schicht-Startindizes
-  const counts = new Uint32Array(COLORS.length);
-  for (let i = 0; i < nseg; i++) counts[types[i]]++;
-  const perType = [...counts].map(c => ({ pos: new Float32Array(c * 6), starts: new Uint32Array(nl + 1), n: 0 }));
+  const off = 8 + nl * 8 + nseg * 20;
+  raw = {
+    nseg, nl, result,
+    starts: new Uint32Array(buf.slice(8, 8 + nl * 4)),
+    layerZ: new Float32Array(buf.slice(8 + nl * 4, 8 + nl * 8)),
+    segs: new Float32Array(buf.slice(8 + nl * 8, off)),
+    types: new Uint8Array(buf.slice(off, off + nseg)),
+    tools: buf.byteLength >= off + 2 * nseg ? new Uint8Array(buf.slice(off + nseg, off + 2 * nseg)) : new Uint8Array(nseg),
+  };
+  build();
+  view('iso', result.max_z || 20);
+}
+
+function build() {
+  const { nseg, nl, starts, layerZ, segs, types, tools, result } = raw;
+  // Gruppen je Modus: Linientyp / Filament / Höhe
+  let key, colors, labels;
+  if (mode === 'tool') {
+    const fl = result.filaments || [];
+    const n = Math.max(1, ...Array.from(tools).map(t => t + 1));
+    key = tools;
+    colors = Array.from({ length: n }, (_, i) => fl[i]?.color || ['#00a896', '#f0a020', '#4d80ba', '#e5534b'][i % 4]);
+    labels = colors.map((_, i) => `Filament ${i + 1}${fl[i] ? ': ' + fl[i].name : ''}`);
+  } else if (mode === 'height') {
+    const bins = 10;
+    key = new Uint8Array(nseg);
+    let layer = 0;
+    for (let i = 0; i < nseg; i++) {
+      while (layer + 1 < nl && starts[layer + 1] <= i) layer++;
+      key[i] = Math.min(bins - 1, Math.floor((layer / Math.max(1, nl)) * bins));
+    }
+    colors = Array.from({ length: bins }, (_, i) => `hsl(${240 - i * 24}, 80%, 55%)`);
+    labels = colors.map((_, i) => `${Math.round((i / bins) * 100)}–${Math.round(((i + 1) / bins) * 100)} % Höhe`);
+  } else {
+    key = types;
+    colors = COLORS;
+    labels = result.types.map(t => TYPE_DE[t] || t);
+  }
+  const G = colors.length;
+  const counts = new Uint32Array(G);
+  for (let i = 0; i < nseg; i++) counts[key[i]]++;
+  const per = [...counts].map(c => ({ pos: new Float32Array(c * 6), starts: new Uint32Array(nl + 1), n: 0 }));
   let layer = 0;
   for (let i = 0; i < nseg; i++) {
-    while (layer < nl && starts[layer] <= i) {
-      for (const t of perType) t.starts[layer] = t.n;
-      layer++;
-    }
-    const t = perType[types[i]], o = t.n * 6, s = i * 5;
+    while (layer < nl && starts[layer] <= i) { for (const t of per) t.starts[layer] = t.n; layer++; }
+    const t = per[key[i]], o = t.n * 6, s = i * 5;
     t.pos[o] = segs[s]; t.pos[o + 1] = segs[s + 1]; t.pos[o + 2] = segs[s + 4];
     t.pos[o + 3] = segs[s + 2]; t.pos[o + 4] = segs[s + 3]; t.pos[o + 5] = segs[s + 4];
     t.n++;
   }
-  while (layer <= nl) { for (const t of perType) t.starts[layer] = t.n; layer++; }
+  while (layer <= nl) { for (const t of per) t.starts[layer] = t.n; layer++; }
   group.clear();
-  perType.forEach((t, i) => {
+  per.forEach((t, i) => {
     if (!t.n) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(t.pos, 3));
-    t.line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: COLORS[i] }));
+    t.line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: new THREE.Color(colors[i]) }));
     t.line.visible = !hidden.has(i);
     group.add(t.line);
   });
-  data = { layerZ, perType, nl };
+  const keepRange = data && data.nl === nl;
+  data = { layerZ, perType: per, nl };
   const mx = $('#layer-max'), mn = $('#layer-min');
-  mx.max = mn.max = Math.max(0, nl - 1);
-  mx.value = nl - 1; mn.value = 0;
-  $('#pv-legend').innerHTML = result.used_types.map(i =>
-    `<label><input type="checkbox" data-type="${i}" ${hidden.has(i) ? '' : 'checked'}><i style="background:${COLORS[i]}"></i>${TYPE_DE[result.types[i]] || result.types[i]}</label>`).join('');
+  if (!keepRange) {
+    mx.max = mn.max = Math.max(0, nl - 1);
+    mx.value = nl - 1; mn.value = 0;
+  }
+  const used = per.map((t, i) => (t.n ? i : -1)).filter(i => i >= 0);
+  $('#pv-legend').innerHTML = used.map(i =>
+    `<label><input type="checkbox" data-type="${i}" ${hidden.has(i) ? '' : 'checked'}><i style="background:${colors[i]}"></i>${labels[i]}</label>`).join('');
   $('#pv-legend').querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => {
     const i = +cb.dataset.type;
     cb.checked ? hidden.delete(i) : hidden.add(i);
-    if (perType[i].line) perType[i].line.visible = cb.checked;
+    if (per[i].line) per[i].line.visible = cb.checked;
   }));
   applyRange();
-  view('iso', result.max_z || 20);
 }
 
 function applyRange() {
@@ -155,8 +200,14 @@ function applyRange() {
   $('#layer-label').innerHTML = `${hi + 1}<br>${(data.layerZ[hi] || 0).toFixed(2)}`;
 }
 
+export function queueCurrent() {
+  if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  addToQueue([S.currentJob]);
+}
+
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  if (start && !(await confirmPlateEmpty())) return;
   const st = $('#send-status');
   st.className = 'note';
   st.textContent = 'Übertrage an den Drucker …';
@@ -167,7 +218,7 @@ export async function sendToPrinter(start) {
     } catch (_) { /* ignore */ }
   }, 700);
   try {
-    await api(`printer/send/${enc(S.currentJob)}`, { method: 'POST', json: { start,
+    await api(`printer/send/${enc(S.currentJob)}`, { method: 'POST', json: { start, plate_checked: start,
       leveling: $('#opt-leveling').checked, timelapse: $('#opt-timelapse').checked } });
     st.className = 'note ok';
     st.textContent = start ? 'Druck gestartet ✔' : 'Datei hochgeladen ✔';

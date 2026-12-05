@@ -1,9 +1,10 @@
 // Orca Mobile – Hauptlogik: Navigation, Profilauswahl, Slicen
-import { $, $$, api, enc, S, on, emit, saveState, toast } from './core.js';
+import { $, $$, api, enc, S, on, emit, saveState, toast, dialog } from './core.js';
 import * as plate from './plate.js';
 import * as preview from './preview.js';
 import * as device from './device.js';
 import * as settings from './settings.js';
+import * as jobs from './jobs.js';
 
 async function boot() {
   try {
@@ -16,12 +17,15 @@ async function boot() {
   preview.initPreview();
   settings.initSettings();
   device.initDevice();
+  jobs.initJobs();
   bindUi();
   bindQuick();
   fillBedTypes();
   await loadPresets(true);
   renderQuick();
-  await plate.restorePlate(S.state.plate);
+  renderSlots();
+  await plate.restorePlate(S.state.plate, S.state.plates);
+  plate.showPlate(0);
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
   preview.refreshJobs().catch(() => {});
@@ -34,6 +38,7 @@ function showView(name) {
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'settings') settings.openSettings();
   if (name === 'device') device.loadFiles();
+  if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
   window.dispatchEvent(new Event('resize'));
 }
 
@@ -54,6 +59,12 @@ function bindUi() {
     else if (a === 'deselect') plate.select(null);
     else if (['rot-z', 'lay-flat', 'dup', 'del'].includes(a)) plate.objectAction(a);
     else if (a === 'slice') slice();
+    else if (a === 'slice-all') sliceAll();
+    else if (a === 'slot-add') addSlot();
+    else if (a === 'calib') jobs.openCalib();
+    else if (a.startsWith('cal-')) jobs.calibAction(a);
+    else if (a.startsWith('mc-') || a.startsWith('q-')) jobs.jobsAction(a);
+    else if (a === 'to-queue') preview.queueCurrent();
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
     else if (a === 'pv-top') preview.view('top');
@@ -71,11 +82,13 @@ function bindUi() {
   $('#sel-process').addEventListener('change', e => selectPreset('process', e.target.value));
   $('#sel-filament').addEventListener('change', e => selectPreset('filament', e.target.value));
   $('#sel-bed').addEventListener('change', e => saveState({ bed_type: e.target.value }));
-  on('select-preset', async ({ type, name, reload }) => {
+  on('select-preset', async ({ type, name, reload, stay }) => {
     if (reload) await loadPresets(false);
     await selectPreset(type, name);
-    settings.openSettings(type);
+    if (!stay) settings.openSettings(type);
   });
+  on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
+  $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
@@ -121,6 +134,57 @@ async function loadDependent() {
   updateDirtyNote();
   updateClearance();
   if ($('#quick-note')) renderQuick();
+  if ($('#slots')) renderSlots();
+}
+
+// ---------------------------------------------------------------- Filament-Slots (Canvas: bis 4 Farben)
+const DEFAULT_COLORS = ['#00a896', '#f0a020', '#e8e8e8', '#202020'];
+
+function slots() {
+  const sl = (S.state.slots && S.state.slots.length) ? S.state.slots.map(x => ({ ...x })) : [{ name: S.state.filament, color: DEFAULT_COLORS[0] }];
+  if (sl[0].name !== S.state.filament && S.state.filament) sl[0].name = S.state.filament;
+  return sl;
+}
+
+function renderSlots() {
+  const sl = slots();
+  const box = $('#slots');
+  box.innerHTML = '';
+  sl.forEach((x, i) => {
+    const el = document.createElement('div');
+    el.className = 'slot';
+    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${x.color || DEFAULT_COLORS[i % 4]}"><select></select>` +
+      (i > 0 ? '<button class="ghost danger">✕</button>' : '');
+    const sel = el.querySelector('select');
+    const usr = S.presets.filament.filter(p => !p.system), sys = S.presets.filament.filter(p => p.system);
+    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
+      `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+    sel.value = x.name;
+    sel.addEventListener('change', async () => {
+      if (i === 0) return selectPreset('filament', sel.value);
+      const s2 = slots(); s2[i].name = sel.value; await saveState({ slots: s2 }); renderSlots();
+    });
+    el.querySelector('input').addEventListener('change', async e => {
+      const s2 = slots(); s2[i].color = e.target.value; await saveState({ slots: s2 }); renderSlots();
+    });
+    const rm = el.querySelector('button');
+    if (rm) rm.addEventListener('click', async () => { const s2 = slots(); s2.splice(i, 1); await saveState({ slots: s2 }); renderSlots(); });
+    box.append(el);
+  });
+  $('#add-slot-btn');
+  document.querySelector('[data-act=slot-add]').classList.toggle('hidden', sl.length >= 4);
+  $('#slots-hint').textContent = sl.length > 1 ? `· ${sl.length} Farben – Canvas` : '';
+  $('#flush-row').classList.toggle('hidden', sl.length < 2);
+  $('#flush-factor').value = String(S.state.flush_factor || 1);
+  plate.setSlots(sl.map(x => x.color || '#00a896'));
+}
+
+async function addSlot() {
+  const sl = slots();
+  if (sl.length >= 4) return;
+  sl.push({ name: S.state.filament, color: DEFAULT_COLORS[sl.length % 4] });
+  await saveState({ slots: sl });
+  renderSlots();
 }
 
 // Abstandsbereiche anzeigen, wenn im Prozess „Objekt für Objekt“ eingestellt ist
@@ -145,6 +209,11 @@ async function updateClearance() {
 
 async function selectPreset(type, name) {
   if (!name) return;
+  if (type === 'filament') {
+    const sl = slots();
+    sl[0] = { ...sl[0], name };
+    await saveState({ slots: sl });
+  }
   if (S.state[type] !== name) S.edits[type] = {};
   await saveState({ [type]: name });
   if (type === 'machine') { S.edits.machine = {}; await loadDependent(); }
@@ -152,6 +221,8 @@ async function selectPreset(type, name) {
   updateDirtyNote();
   updateClearance();
 }
+
+setInterval(() => { const b = document.getElementById('btn-slice-all'); if (b) b.classList.toggle('hidden', plate.plates.count < 2); }, 800);
 
 function updateDirtyNote() {
   const n = ['process', 'filament', 'machine'].map(t => [t, Object.keys(S.edits[t]).length]).filter(x => x[1]);
@@ -229,8 +300,8 @@ function bindQuick() {
 }
 
 // ---------------------------------------------------------------- Slicen
-async function slice() {
-  const objs = plate.plateForSlicing();
+async function slice(plateIdx = plate.plates.active, quiet = false) {
+  const objs = plate.plateForSlicing(plateIdx);
   if (!objs.length) return toast(plate.objects.length ? 'Kein Teil liegt ganz auf der Platte' : 'Erst ein Modell hinzufügen', true);
   const outside = plate.objects.length - objs.length;
   if (outside) toast(`${outside} Teil(e) neben der Platte werden nicht gesliced`);
@@ -241,6 +312,8 @@ async function slice() {
   try {
     const job = await api('slice', { method: 'POST', json: {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
+      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx,
+      name: plate.plates.count > 1 ? `Platte ${plateIdx + 1}` + (objs.length ? '' : '') : undefined,
       bed_type: S.state.bed_type, orient: $('#opt-orient').checked,
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
@@ -256,12 +329,30 @@ async function slice() {
     if (j.status === 'fehler') throw new Error(j.error);
     st.className = 'note ok';
     st.textContent = 'Fertig ✔';
+    if (quiet) return job.id;
     await preview.refreshJobs(job.id);
     showView('preview');
+    return job.id;
   } catch (e) {
     st.className = 'note err';
     st.textContent = 'Fehler beim Slicen: ' + e.message;
+    if (quiet) throw e;
   } finally { btn.disabled = false; }
+}
+
+async function sliceAll() {
+  const ids = [];
+  for (let i = 0; i < plate.plates.count; i++) {
+    if (!plate.plateCount(i)) continue;
+    $('#slice-status').textContent = `Platte ${i + 1} von ${plate.plates.count} …`;
+    try { ids.push(await slice(i, true)); } catch (e) { toast(`Platte ${i + 1}: ${e.message}`, true); return; }
+  }
+  if (!ids.length) return;
+  await preview.refreshJobs(ids[0]);
+  if (await dialog(`${ids.length} Platten gesliced. Alle in die Warteschlange? (Jeder Druck startet erst nach deiner Bestätigung „Platte leer“.)`, { okText: 'In Warteschlange' })) {
+    await jobs.addToQueue(ids);
+    showView('jobs');
+  } else showView('preview');
 }
 
 // ---------------------------------------------------------------- Android: geteilte Dateien

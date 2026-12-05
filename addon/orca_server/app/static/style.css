@@ -46,7 +46,7 @@ label.check input { width: 20px; min-height: 20px; accent-color: var(--accent); 
 main { flex: 1; position: relative; overflow: hidden; }
 .view { position: absolute; inset: 0; display: none; flex-direction: column; overflow-y: auto; }
 .view.active { display: flex; }
-#bottomnav { height: var(--nav-h); flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: #1e2124; border-top: 1px solid var(--line); }
+#bottomnav { height: var(--nav-h); flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: #1e2124; border-top: 1px solid var(--line); }
 #bottomnav button { border: 0; border-radius: 0; background: transparent; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
 #bottomnav button span { font-size: 20px; line-height: 1; }
 #bottomnav button.on { color: var(--accent2); }
@@ -148,3 +148,32 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .seg4 button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .seg4 button.on small { color: #d8f5f1; }
 select:disabled { opacity: .55; }
+
+.small { font-size: 12.5px; }
+.small-btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.plate-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; background: #1b1e21; flex: none; scrollbar-width: none; }
+.plate-tabs button { flex: none; flex-direction: column; gap: 0; min-height: 40px; padding: 4px 12px; font-size: 13px; line-height: 1.1; }
+.plate-tabs button small { font-size: 10.5px; color: var(--muted); }
+.plate-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.plate-tabs button.on small { color: #d8f5f1; }
+.slots { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+.slot { display: flex; gap: 6px; align-items: center; }
+.slot .num { width: 22px; text-align: center; font-weight: 700; color: var(--muted); }
+.slot input[type=color] { width: 44px; min-width: 44px; padding: 2px; height: 40px; }
+.slot select { flex: 1; }
+.slot button { min-height: 40px; padding: 0 10px; }
+.ext-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ext-chips button { min-height: 34px; padding: 4px 10px; gap: 6px; }
+.ext-chips button i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid #0006; }
+.ext-chips button.on { outline: 2px solid var(--accent2); }
+.obj-more summary { margin-top: 10px; }
+.badge { position: absolute; margin-left: 26px; margin-top: -30px; background: var(--warn); color: #000; border-radius: 99px; font-size: 10px; font-style: normal; padding: 1px 6px; }
+#bottomnav button { position: relative; }
+.banner { background: #3a2c0a; border: 1px solid #7a5a14; color: #ffd27a; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 14px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
+.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px; width: min(100%, 560px); max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.list .item .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.q-status { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted); }
+.q-status.druckt { background: #0b3d38; color: #6fe3d5; }
+.q-status.fertig { background: #1f3a1f; color: #9be39b; }
+.q-status.abgebrochen { background: #4a1f1d; color: #f0a39e; }

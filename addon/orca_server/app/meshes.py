@@ -241,6 +241,10 @@ def write_3mf(parts: list) -> bytes:
         f = m.faces
         if np.linalg.det(mat[:3, :3]) < 0:  # Spiegelung -> Dreiecksorientierung umdrehen
             f = f[:, [0, 2, 1]]
+        # wie Orca: Netz um den Ursprung, Platzierung als Verschiebung im Build-Element
+        mn, mx = v.min(axis=0), v.max(axis=0)
+        off = np.array([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]])
+        v = v - off
         name = re.sub(r'[<>&"]', "_", m.name)
         paint = m.paint if m.painted else None
         out.append(f'<object id="{i}" name="{name}" type="model"><mesh><vertices>')
@@ -252,7 +256,7 @@ def write_3mf(parts: list) -> bytes:
         else:
             out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
         out.append("</triangles></mesh></object>")
-        build.append(f'<item objectid="{i}" printable="1"/>')
+        build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {off[0]:.5f} {off[1]:.5f} {off[2]:.5f}" printable="1"/>')
         ext = int(part.get("extruder") or m.extruder or 1)
         cfg.append(f'<object id="{i}"><metadata key="name" value={quoteattr(name)}/><metadata key="extruder" value="{ext}"/>')
         for k, val in (part.get("settings") or {}).items():
