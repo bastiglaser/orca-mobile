@@ -120,6 +120,7 @@ def _maxflow(lines: list[str], spec: dict) -> list[str]:
     area = 3.14159265 * (spec["dia"] / 2) ** 2
     rel = False
     x = y = z = e = 0.0
+    recent: list[float] = []
     out = []
     for line in lines:
         code = line.split(";", 1)[0].strip()
@@ -144,7 +145,12 @@ def _maxflow(lines: list[str], spec: dict) -> list[str]:
             x, y = nx, ny
             if de > 0 and dist > 0.05 and z >= spec["from_z"]:
                 q = spec["start"] + spec["step"] * z
-                feed = q / (de / dist * area) * 60
+                ratio = de / dist
+                recent = (recent + [ratio])[-60:]
+                typical = sorted(recent)[len(recent) // 2]
+                # Spiral-Anfang/Ende extrudiert sehr dünn: dort mit üblicher Linienstärke rechnen
+                ratio = max(ratio, typical * 0.7)
+                feed = min(q / (ratio * area) * 60, 60000)
                 body = re.sub(r"\s*F-?\d*\.?\d+", "", code, flags=re.I)
                 line = f"{body} F{feed:.0f}"
         out.append(line)
