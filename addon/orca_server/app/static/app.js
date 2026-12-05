@@ -74,7 +74,7 @@ function bindUi() {
     await selectPreset(type, name);
     settings.openSettings(type);
   });
-  on('edits-changed', updateDirtyNote);
+  on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
 
@@ -101,6 +101,7 @@ async function loadPresets(first) {
 async function loadDependent() {
   const mach = S.state.machine;
   const md = await api(`presets/machine/${enc(mach)}`);
+  S.machineValues = md.values;
   plate.setMachine({ ...md.values, ...S.edits.machine });
   S.presets.process = await api(`presets/process?machine=${enc(mach)}`);
   S.presets.filament = await api(`presets/filament?machine=${enc(mach)}`);
@@ -116,6 +117,26 @@ async function loadDependent() {
   fillSelect($('#sel-process'), S.presets.process, S.state.process);
   fillSelect($('#sel-filament'), S.presets.filament, S.state.filament);
   updateDirtyNote();
+  updateClearance();
+}
+
+// Abstandsbereiche anzeigen, wenn im Prozess „Objekt für Objekt“ eingestellt ist
+let procCache = { name: null, values: {} };
+async function updateClearance() {
+  try {
+    if (procCache.name !== S.state.process && S.state.process) {
+      procCache = { name: S.state.process, values: (await api(`presets/process/${enc(S.state.process)}`)).values };
+    }
+    const p = { ...procCache.values, ...S.edits.process };
+    const m = { ...(S.machineValues || {}), ...S.edits.machine };
+    const first = v => parseFloat(Array.isArray(v) ? v[0] : v);
+    plate.setClearance({
+      on: p.print_sequence === 'by object',
+      r: first(m.extruder_clearance_radius) || 65,
+      rod: first(m.extruder_clearance_height_to_rod) || 36,
+      lid: first(m.extruder_clearance_height_to_lid) || 120,
+    });
+  } catch (_) { /* ignore */ }
 }
 
 async function selectPreset(type, name) {
@@ -125,6 +146,7 @@ async function selectPreset(type, name) {
   if (type === 'machine') { S.edits.machine = {}; await loadDependent(); }
   else fillSelect($('#sel-' + type), S.presets[type], name);
   updateDirtyNote();
+  updateClearance();
 }
 
 function updateDirtyNote() {

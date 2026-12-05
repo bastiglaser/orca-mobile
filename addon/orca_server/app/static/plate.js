@@ -9,6 +9,9 @@ let renderer, scene, camera, controls, bedGroup;
 let bed = { w: 256, d: 256, h: 256, poly: [[0, 0], [256, 0], [256, 256], [0, 256]], exclude: [] };
 export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s}
 let selected = null;
+// Abstandsbereiche für "Objekt für Objekt" (wie OrcaSlicer: Freiraum-Radius und Höhe bis zur X-Achse)
+const clear = { on: false, r: 65, rod: 36, lid: 120 };
+let clearGroup = null;
 const loader = new STLLoader();
 const geoCache = new Map();
 const matNormal = new THREE.MeshStandardMaterial({ color: 0x00a896, roughness: .55, metalness: .05 });
@@ -32,6 +35,8 @@ export function initPlate() {
   controls.screenSpacePanning = true;
   bedGroup = new THREE.Group();
   scene.add(bedGroup);
+  clearGroup = new THREE.Group();
+  scene.add(clearGroup);
   buildBed();
   setView('iso');
   new ResizeObserver(resize).observe(canvas.parentElement);
@@ -148,7 +153,68 @@ function updateObject(o) {
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
   o.inside = inside;
   m.material = o === selected ? matSel : (inside ? matNormal : matOut);
+  refreshClearance();
   if (o === selected) fillPanel();
+}
+
+export function setClearance(c) {
+  Object.assign(clear, c);
+  refreshClearance();
+  if (selected) fillPanel();
+}
+
+function roundedRect(x0, y0, x1, y1, r, z) {
+  const pts = [];
+  const c = [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]];
+  for (const [cx, cy, a0] of c)
+    for (let a = 0; a <= 90; a += 10) pts.push(new THREE.Vector3(cx + r * Math.cos((a0 + a) * DEG), cy + r * Math.sin((a0 + a) * DEG), z));
+  pts.push(pts[0].clone());
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+function refreshClearance() {
+  if (!clearGroup) return;
+  clearGroup.clear();
+  objects.forEach(o => (o.conflict = ''));
+  const note = $('#clear-note');
+  if (!clear.on) { note && note.classList.add('hidden'); if (selected && selected.bbox) fillPanel(); return; }
+  const h = clear.r / 2;
+  // Abstand: jedes Teil bekommt einen Bereich von Radius/2 um seine Grundfläche – überschneiden sich zwei Bereiche, kollidiert der Kopf
+  for (let i = 0; i < objects.length; i++)
+    for (let j = i + 1; j < objects.length; j++) {
+      const a = objects[i].bbox, b = objects[j].bbox;
+      const dx = Math.max(0, Math.max(a.min.x, b.min.x) - Math.min(a.max.x, b.max.x));
+      const dy = Math.max(0, Math.max(a.min.y, b.min.y) - Math.min(a.max.y, b.max.y));
+      if (Math.hypot(dx, dy) < clear.r) { objects[i].conflict = objects[j].conflict = 'zu nah an einem anderen Teil'; }
+    }
+  // Höhe: nur ein Teil darf höher sein als der Freiraum bis zur X-Achse (es wird zuletzt gedruckt)
+  const tall = objects.filter(o => o.bbox.max.z > clear.rod + 0.01);
+  if (tall.length > 1) tall.forEach(o => (o.conflict = o.conflict || `höher als ${clear.rod} mm (nur ein Teil darf so hoch sein)`));
+  objects.forEach(o => { if (o.bbox.max.z > clear.lid) o.conflict = `höher als ${clear.lid} mm`; });
+  for (const o of objects) {
+    const b = o.bbox;
+    const col = o.conflict ? 0xe5534b : 0xf0a020;
+    const g = roundedRect(b.min.x - h, b.min.y - h, b.max.x + h, b.max.y + h, h, 0.4);
+    clearGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: col })));
+    const fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(g.attributes.position.array.length
+      ? [...Array(g.attributes.position.count).keys()].map(k => new THREE.Vector2(g.attributes.position.getX(k), g.attributes.position.getY(k))) : [])),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.12, depthWrite: false }));
+    fill.position.z = 0.2;
+    clearGroup.add(fill);
+  }
+  // Ebene der X-Achse (Freiraumhöhe)
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(bed.w, bed.d),
+    new THREE.MeshBasicMaterial({ color: tall.length > 1 ? 0xe5534b : 0xf0a020, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
+  plane.position.set((bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2, clear.rod);
+  clearGroup.add(plane);
+  const n = objects.filter(o => o.conflict).length;
+  if (selected && selected.bbox) fillPanel();
+  if (note) {
+    note.classList.remove('hidden');
+    note.className = 'note ' + (n ? 'err' : 'ok');
+    note.textContent = `„Objekt für Objekt“ aktiv: Abstandsbereich ${clear.r} mm, X-Achse bei ${clear.rod} mm. ` +
+      (n ? `⚠ ${n} Teil(e) kollidieren (rot markiert).` : 'Keine Kollision erkannt ✔');
+  }
 }
 
 function findFreeSpot(o) {
@@ -168,7 +234,7 @@ function findFreeSpot(o) {
 
 export function arrange() {
   if (!objects.length) return;
-  const gap = 6;
+  const gap = clear.on ? clear.r + 2 : 6;
   const items = objects.map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) })).sort((a, b) => b.s.y - a.s.y);
   const rows = [];
   let row = { items: [], w: 0, h: 0 };
@@ -209,7 +275,8 @@ function fillPanel() {
   $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
   $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
   const s = o.bbox.getSize(new THREE.Vector3());
-  $('#obj-size').textContent = `Größe: ${s.x.toFixed(1)} × ${s.y.toFixed(1)} × ${s.z.toFixed(1)} mm` + (o.inside ? '' : '  ⚠ außerhalb der Platte');
+  $('#obj-size').textContent = `Größe: ${s.x.toFixed(1)} × ${s.y.toFixed(1)} × ${s.z.toFixed(1)} mm` + (o.inside ? '' : '  ⚠ außerhalb der Platte') +
+    (o.conflict ? `  ⚠ Kollision: ${o.conflict}` : '');
 }
 
 function bindPanel() {
@@ -231,7 +298,7 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
   if (act === 'lay-flat') layFlat(o);
-  if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); }
+  if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y }); findFreeSpot(c); select(c); }
   $('#drop-hint').classList.toggle('hidden', objects.length > 0);
   persist();
