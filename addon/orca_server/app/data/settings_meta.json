@@ -1760,6 +1760,99 @@
     "title_de": "Kühlung"
    },
    {
+    "title": "Setting Overrides",
+    "groups": [
+     {
+      "title": "Retraction",
+      "options": [
+       {
+        "key": "filament_retraction_length"
+       },
+       {
+        "key": "filament_z_hop"
+       },
+       {
+        "key": "filament_z_hop_types"
+       },
+       {
+        "key": "filament_retract_lift_above"
+       },
+       {
+        "key": "filament_retract_lift_below"
+       },
+       {
+        "key": "filament_retract_lift_enforce"
+       },
+       {
+        "key": "filament_retraction_speed"
+       },
+       {
+        "key": "filament_deretraction_speed"
+       },
+       {
+        "key": "filament_retract_restart_extra"
+       },
+       {
+        "key": "filament_retraction_minimum_travel"
+       },
+       {
+        "key": "filament_retract_when_changing_layer"
+       },
+       {
+        "key": "filament_wipe"
+       },
+       {
+        "key": "filament_wipe_distance"
+       },
+       {
+        "key": "filament_retract_before_wipe"
+       },
+       {
+        "key": "filament_retract_after_wipe"
+       },
+       {
+        "key": "filament_long_retractions_when_cut"
+       },
+       {
+        "key": "filament_retraction_distances_when_cut"
+       }
+      ],
+      "title_de": "Rückzug"
+     },
+     {
+      "title": "Retraction when switching material",
+      "options": [
+       {
+        "key": "filament_retract_length_toolchange"
+       },
+       {
+        "key": "filament_retract_restart_extra_toolchange"
+       }
+      ],
+      "title_de": "Rückzug bei Materialwechsel"
+     },
+     {
+      "title": "Ironing",
+      "options": [
+       {
+        "key": "filament_ironing_flow"
+       },
+       {
+        "key": "filament_ironing_spacing"
+       },
+       {
+        "key": "filament_ironing_inset"
+       },
+       {
+        "key": "filament_ironing_speed"
+       }
+      ],
+      "title_de": "Glätten"
+     }
+    ],
+    "title_de": "Überschreiben der Einstellungen"
+   },
+   {
     "title": "Advanced",
     "groups": [
      {
@@ -2539,6 +2632,66 @@
       "title_de": "Position"
      },
      {
+      "title": "Retraction",
+      "options": [
+       {
+        "key": "retraction_length"
+       },
+       {
+        "key": "retract_restart_extra"
+       },
+       {
+        "key": "retraction_speed"
+       },
+       {
+        "key": "deretraction_speed"
+       },
+       {
+        "key": "retraction_minimum_travel"
+       },
+       {
+        "key": "retract_when_changing_layer"
+       },
+       {
+        "key": "wipe"
+       },
+       {
+        "key": "wipe_distance"
+       },
+       {
+        "key": "retract_before_wipe"
+       },
+       {
+        "key": "retract_after_wipe"
+       }
+      ],
+      "title_de": "Rückzug"
+     },
+     {
+      "title": "Z-Hop",
+      "options": [
+       {
+        "key": "retract_lift_enforce"
+       },
+       {
+        "key": "z_hop_types"
+       },
+       {
+        "key": "z_hop"
+       },
+       {
+        "key": "travel_slope"
+       },
+       {
+        "key": "retract_lift_above"
+       },
+       {
+        "key": "retract_lift_below"
+       }
+      ],
+      "title_de": "Z-Hop"
+     },
+     {
       "title": "Retraction when switching material",
       "options": [
        {
@@ -2669,7 +2822,7 @@
     "Quadratisch",
     "Exponentiell"
    ],
-   "default": "AdaptiveInfillGradient::Linear"
+   "default": "linear"
   },
   "adaptive_infill_interior_density": {
    "type": "percent",
@@ -2723,7 +2876,7 @@
     "Senkrecht zu Y",
     "Senkrecht zu X"
    ],
-   "default": "AdaptiveInfillMode::Disabled"
+   "default": "disabled"
   },
   "adaptive_pressure_advance": {
    "type": "bools",
@@ -2968,7 +3121,7 @@
     "Relativ zum Werkzeugkopf (Düsenversatz)",
     "Einzeln pro Extruder"
    ],
-   "default": "BedExcludeVolumeMode::Shared"
+   "default": "shared"
   },
   "bed_exclude_volumes": {
    "type": "string",
@@ -3032,8 +3185,7 @@
    "enum_labels_de": [
     "Nach dem ersten Filament",
     "Nach der höchsten Temperatur"
-   ],
-   "default": "BedTempFormula::btfHighestTemp"
+   ]
   },
   "before_layer_change_gcode": {
    "type": "string",
@@ -3091,8 +3243,7 @@
     "Umgekehrt X",
     "Umgekehrt Y",
     "Umgekehrt Z"
-   ],
-   "default": "default_axis"
+   ]
   },
   "belt_frame_tilt_decouple": {
    "type": "bool",
@@ -3173,7 +3324,7 @@
     "Y",
     "Z"
    ],
-   "default": "BeltRotationAxis::X"
+   "default": "x"
   },
   "belt_slice_rotation_angle": {
    "type": "float",
@@ -3342,7 +3493,7 @@
     "Nach außen",
     "Nach innen"
    ],
-   "default": "SurfaceFillOrder::Default"
+   "default": "default"
   },
   "bottom_surface_pattern": {
    "type": "enum",
@@ -3384,7 +3535,7 @@
     "Archimedische Akkorde",
     "Oktagramm Spirale"
    ],
-   "default": "ipMonotonic"
+   "default": "monotonic"
   },
   "bridge_acceleration": {
    "type": "floatsorpercents",
@@ -3593,7 +3744,7 @@
     "Kein Rand",
     "Nur Vorderkante"
    ],
-   "default": "btAutoBrim"
+   "default": "auto_brim"
   },
   "brim_use_efc_outline": {
    "type": "bool",
@@ -3675,7 +3826,7 @@
     "Jedes Modell",
     "Jede Baugruppe"
    ],
-   "default": "CenterOfSurfacePattern::Each_Surface"
+   "default": "each_surface"
   },
   "chamber_minimal_temperature": {
    "type": "ints",
@@ -3930,7 +4081,7 @@
     "Teilweise überbrückt",
     "Opferschicht"
    ],
-   "default": "chbNone"
+   "default": "none"
   },
   "curr_bed_type": {
    "type": "enum",
@@ -3962,8 +4113,7 @@
     "Texturierte PEI-Platte",
     "Strukturierte kalte Druckplatte",
     "Kalte Druckplatte (SuperTack)"
-   ],
-   "default": "btPC"
+   ]
   },
   "current_extruder": {
    "type": "int",
@@ -4103,7 +4253,7 @@
     "E3D High Flow",
     "Extra hoher Fluss"
    ],
-   "default": "{ NozzleVolumeType::nvtStandard }"
+   "default": "Standard"
   },
   "default_print_profile": {
    "type": "string",
@@ -4221,7 +4371,7 @@
     " ",
     " "
    ],
-   "default": "sladoPortrait"
+   "default": "portrait"
   },
   "display_pixels_x": {
    "type": "int",
@@ -4265,7 +4415,7 @@
     "Begrenzte Filterung",
     "Keine Filterung"
    ],
-   "default": "ibfDisabled"
+   "default": "disabled"
   },
   "dont_slow_down_outer_wall": {
    "type": "bools",
@@ -4312,7 +4462,7 @@
     "Deaktiviert",
     "Aktiviert"
    ],
-   "default": "dsDisabled"
+   "default": "disabled"
   },
   "during_print_exhaust_fan_speed": {
    "type": "ints",
@@ -4428,7 +4578,7 @@
     "Aktiviert",
     "Nur Füllung"
    ],
-   "default": "ArcFittingMode::Disabled"
+   "default": "disabled"
   },
   "enable_belt_purge_tower": {
    "type": "bool",
@@ -4466,7 +4616,7 @@
     "Nur interne Brücke",
     "Auf alle anwenden"
    ],
-   "default": "eblDisabled"
+   "default": "disabled"
   },
   "enable_filament_dynamic_map": {
    "type": "bool",
@@ -4547,7 +4697,7 @@
     "Aktivieren",
     "Deaktivieren"
    ],
-   "default": "PowerLossRecoveryMode::PrinterConfiguration"
+   "default": "printer_configuration"
   },
   "enable_pre_heating": {
    "type": "bool",
@@ -4691,8 +4841,7 @@
     "Nur kritisch",
     "Moderat",
     "Alle"
-   ],
-   "default": "EnsureVerticalShellThickness::evstAll"
+   ]
   },
   "exclude_object": {
    "type": "bool",
@@ -4984,7 +5133,7 @@
     "E3D High Flow",
     "Extra hoher Fluss"
    ],
-   "default": "{ NozzleVolumeType::nvtStandard }"
+   "default": "Standard"
   },
   "extruder_offset": {
    "type": "points",
@@ -5039,7 +5188,7 @@
     "Direktantrieb",
     "Bowden"
    ],
-   "default": "{ ExtruderType::etDirectDrive }"
+   "default": "Direct Drive"
   },
   "extruder_variant_list": {
    "type": "strings",
@@ -5114,7 +5263,7 @@
     "rechts",
     "Beide"
    ],
-   "default": "fdUndefine"
+   "default": "undefine"
   },
   "fan_kickstart": {
    "type": "float",
@@ -5674,7 +5823,7 @@
     "Düsenhandbuch",
     "Standard"
    ],
-   "default": "fmmAutoForFlush"
+   "default": "Auto For Flush"
   },
   "filament_max_temperature_drop_when_ec": {
    "type": "floats",
@@ -6358,7 +6507,7 @@
     "Automatisch",
     "Anpassen"
    ],
-   "default": "flsAuto"
+   "default": "Auto"
   },
   "first_x_layer_fan_speed": {
    "type": "floats",
@@ -6516,7 +6665,7 @@
     "Alle Wände",
     "Deaktiviert"
    ],
-   "default": "FuzzySkinType::Disabled_fuzzy"
+   "default": "disabled_fuzzy"
   },
   "fuzzy_skin_first_layer": {
    "type": "bool",
@@ -6562,7 +6711,7 @@
     "Extrusion",
     "Kombiniert"
    ],
-   "default": "FuzzySkinMode::Displacement"
+   "default": "displacement"
   },
   "fuzzy_skin_noise_type": {
    "type": "enum",
@@ -6596,7 +6745,7 @@
     "Voronoi",
     "Ripple"
    ],
-   "default": "NoiseType::Classic"
+   "default": "classic"
   },
   "fuzzy_skin_octaves": {
    "type": "int",
@@ -6731,7 +6880,7 @@
     "Obere und untere Oberflächen",
     "Nirgendwo"
    ],
-   "default": "gftNowhere"
+   "default": "nowhere"
   },
   "gap_infill_speed": {
    "type": "floats",
@@ -6793,8 +6942,7 @@
     "RepRapFirmware",
     "Repetier",
     "Marlin 2"
-   ],
-   "default": "gcfMarlinLegacy"
+   ]
   },
   "gcode_label_objects": {
    "type": "bool",
@@ -7074,7 +7222,7 @@
     "3DPrinterOS",
     "Moonraker (Klipper)"
    ],
-   "default": "htOctoPrint"
+   "default": "octoprint"
   },
   "hot_plate_temp": {
    "type": "ints",
@@ -7262,7 +7410,7 @@
     "Hinten links",
     "Hinten rechts"
    ],
-   "default": "ImexToolLayout::FrontLeft"
+   "default": "front-left"
   },
   "imex_tools_per_gantry": {
    "type": "int",
@@ -7300,7 +7448,7 @@
     "Tritanopie (Blau-Gelb)",
     "Hoher Kontrast"
    ],
-   "default": "ImexVizTheme::Standard"
+   "default": "standard"
   },
   "independent_support_layer_height": {
    "type": "bool",
@@ -7902,7 +8050,7 @@
     "DAA",
     "Deaktivieren"
    ],
-   "default": "InputShaperType::Default"
+   "default": "Default"
   },
   "inspect_mesh": {
    "type": "bool",
@@ -8168,7 +8316,7 @@
     "Archimedische Akkorde",
     "Oktagramm Spirale"
    ],
-   "default": "ipMonotonic"
+   "default": "monotonic"
   },
   "internal_solid_infill_speed": {
    "type": "floats",
@@ -8286,7 +8434,7 @@
     "Geradlinig",
     "Konzentrisch"
    ],
-   "default": "ipRectilinear"
+   "default": "rectilinear"
   },
   "ironing_spacing": {
    "type": "float",
@@ -8341,7 +8489,7 @@
     "Oberste Oberfläche",
     "Alle soliden Schichten"
    ],
-   "default": "IroningType::NoIroning"
+   "default": "no ironing"
   },
   "is_extruder_used": {
    "type": "bools",
@@ -8425,8 +8573,7 @@
    "sidetext": "mm",
    "sidetext_de": "mm",
    "category": "Quality",
-   "min": 0.0,
-   "default": "(INITIAL_LAYER_HEIGHT)"
+   "min": 0.0
   },
   "layer_num": {
    "type": "int",
@@ -8943,7 +9090,7 @@
     " ",
     " "
    ],
-   "default": "slamsFast"
+   "default": "fast"
   },
   "material_type": {
    "type": "string",
@@ -9423,8 +9570,7 @@
     "Edelstahl",
     "Wolframkarbid",
     "Messing"
-   ],
-   "default": "{ ntUndefine }"
+   ]
   },
   "nozzle_volume": {
    "type": "floats",
@@ -9470,7 +9616,7 @@
     "E3D High Flow",
     "Extra hoher Fluss"
    ],
-   "default": "{ NozzleVolumeType::nvtStandard }"
+   "default": "Standard"
   },
   "num_extruders": {
    "type": "int",
@@ -9562,7 +9708,7 @@
     "Automatisch",
     "Anpassen"
    ],
-   "default": "flsAuto"
+   "default": "Auto"
   },
   "outer_wall_acceleration": {
    "type": "floats",
@@ -9766,8 +9912,7 @@
     "50%",
     "75%",
     "95%"
-   ],
-   "default": "{ (int)Overhang_threshold_bridge }"
+   ]
   },
   "overhang_flow_ratio": {
    "type": "float",
@@ -10204,7 +10349,7 @@
     "Wird gespeichert",
     "Schnell"
    ],
-   "default": "pvmDefault"
+   "default": "Default"
   },
   "print_bed_max": {
    "type": "floats",
@@ -10300,7 +10445,7 @@
     "Bestes Ergebnis (kürzester Weg)",
     "Schlangenlinie"
    ],
-   "default": "PrintOrder::Default"
+   "default": "default"
   },
   "print_preset": {
    "type": "string",
@@ -10328,7 +10473,7 @@
     "Nach Ebene",
     "Nach Objekt"
    ],
-   "default": "PrintSequence::ByLayer"
+   "default": "by layer"
   },
   "print_settings_id": {
    "type": "string",
@@ -10497,7 +10642,7 @@
     "Hbot",
     "Delta"
    ],
-   "default": "psUndefine"
+   "default": "undefine"
   },
   "printer_technology": {
    "type": "enum",
@@ -10515,7 +10660,7 @@
     "FFF",
     "SLA"
    ],
-   "default": "ptFFF"
+   "default": "FFF"
   },
   "printer_variant": {
    "type": "string",
@@ -10548,8 +10693,7 @@
    "enum_labels_de": [
     "API-Schlüssel",
     "HTTP-Digest"
-   ],
-   "default": "atKeyPassword"
+   ]
   },
   "printhost_cafile": {
    "type": "string",
@@ -10690,8 +10834,7 @@
    "category": "Support",
    "min": 0.0,
    "max": 100.0,
-   "mode": "advanced",
-   "default": "(INITIAL_RAFT_LAYERS)"
+   "mode": "advanced"
   },
   "reduce_crossing_wall": {
    "type": "bool",
@@ -10899,7 +11042,7 @@
     "Nur Unten",
     "Oben und Unten"
    ],
-   "default": "{RetractLiftEnforceType ::rletAllSurfaces}"
+   "default": "All Surfaces"
   },
   "retract_restart_extra": {
    "type": "floats",
@@ -11156,7 +11299,7 @@
     "Zurück",
     "Zufall"
    ],
-   "default": "spAligned"
+   "default": "aligned"
   },
   "seam_slope_conditional": {
    "type": "bool",
@@ -11249,7 +11392,7 @@
     "Kontur",
     "Kontur und Loch"
    ],
-   "default": "SeamScarfType::None"
+   "default": "none"
   },
   "second": {
    "type": "int",
@@ -11483,7 +11626,7 @@
     "Kombiniert",
     "Pro Objekt"
    ],
-   "default": "stCombined"
+   "default": "combined"
   },
   "sla_material_settings_id": {
    "type": "string",
@@ -11537,7 +11680,7 @@
     "Gerade-ungerade",
     "Löcher schließen"
    ],
-   "default": "SlicingMode::Regular"
+   "default": "regular"
   },
   "slicing_pipeline_plugin": {
    "type": "strings",
@@ -11900,7 +12043,7 @@
     "Archimedische Akkorde",
     "Oktagramm Spirale"
    ],
-   "default": "ipCrossHatch"
+   "default": "crosshatch"
   },
   "sparse_infill_rotate_template": {
    "type": "string",
@@ -12142,7 +12285,7 @@
     "Blitz",
     "Hohl"
    ],
-   "default": "smpDefault"
+   "default": "default"
   },
   "support_base_pattern_spacing": {
    "type": "float",
@@ -12390,7 +12533,7 @@
     "Rechteckiges Wechselmuster",
     "Gitternetz"
    ],
-   "default": "smipAuto"
+   "default": "auto"
   },
   "support_interface_spacing": {
    "type": "float",
@@ -12496,7 +12639,7 @@
     "Geradlinig",
     "Konzentrisch"
    ],
-   "default": "ipRectilinear"
+   "default": "rectilinear"
   },
   "support_ironing_spacing": {
    "type": "float",
@@ -12646,7 +12789,7 @@
     " ",
     " "
    ],
-   "default": "slapcmDynamic"
+   "default": "dynamic"
   },
   "support_pillar_diameter": {
    "type": "float",
@@ -12740,7 +12883,7 @@
     "Baum stark",
     "Baum-Hybrid"
    ],
-   "default": "smsDefault"
+   "default": "default"
   },
   "support_threshold_angle": {
    "type": "int",
@@ -12808,7 +12951,7 @@
     "Normal (manuell)",
     "Baum (manuell)"
    ],
-   "default": "stNormalAuto"
+   "default": "normal(auto)"
   },
   "supports_enable": {
    "type": "bool",
@@ -12972,7 +13115,7 @@
     "BTT TT",
     "ColPic"
    ],
-   "default": "GCodeThumbnailsFormat::PNG"
+   "default": "PNG"
   },
   "time_cost": {
    "type": "float",
@@ -13014,8 +13157,7 @@
    "enum_labels_de": [
     "Traditionell",
     "Höhenunterschiede glätten"
-   ],
-   "default": "tlTraditional"
+   ]
   },
   "timestamp": {
    "type": "string",
@@ -13073,7 +13215,7 @@
     "Standard",
     "Zyklisch"
    ],
-   "default": "ToolChangeOrderingType::Default"
+   "default": "default"
   },
   "top_bottom_infill_wall_overlap": {
    "type": "percent",
@@ -13219,7 +13361,7 @@
     "Nach innen",
     "Nach außen"
    ],
-   "default": "TopSurfaceExpansionDirection::InwardAndOutward"
+   "default": "inward_and_outward"
   },
   "top_surface_expansion_margin": {
    "type": "float",
@@ -13270,7 +13412,7 @@
     "Nach außen",
     "Nach innen"
    ],
-   "default": "SurfaceFillOrder::Default"
+   "default": "default"
   },
   "top_surface_jerk": {
    "type": "floats",
@@ -13341,7 +13483,7 @@
     "Archimedische Akkorde",
     "Oktagramm Spirale"
    ],
-   "default": "ipMonotonicLine"
+   "default": "monotonicline"
   },
   "top_surface_speed": {
    "type": "floats",
@@ -13762,8 +13904,7 @@
    "enum_labels_de": [
     "Gegen den Uhrzeigersinn",
     "Im Uhrzeigersinn"
-   ],
-   "default": "WallDirection::CounterClockwise"
+   ]
   },
   "wall_distribution_count": {
    "type": "int",
@@ -13796,7 +13937,7 @@
     "Klassisch",
     "Arachne"
    ],
-   "default": "PerimeterGeneratorType::Arachne"
+   "default": "arachne"
   },
   "wall_loops": {
    "type": "int",
@@ -13859,8 +14000,7 @@
     "Innen/Außen",
     "Außen/Innen",
     "Innen/Außen/Innen"
-   ],
-   "default": "WallSequence::InnerOuter"
+   ]
   },
   "wall_transition_angle": {
    "type": "float",
@@ -14142,7 +14282,7 @@
     "Typ 1",
     "Typ 2"
    ],
-   "default": "WipeTowerType::Type2"
+   "default": "type2"
   },
   "wipe_tower_wall_type": {
    "type": "enum",
@@ -14166,7 +14306,7 @@
     "Kegel",
     "Rippe"
    ],
-   "default": "wtwRib"
+   "default": "rib"
   },
   "wipe_tower_x": {
    "type": "floats",
@@ -14299,8 +14439,7 @@
     "Normal",
     "Steigung",
     "Spirale"
-   ],
-   "default": "{ ZHopType::zhtSlope }"
+   ]
   },
   "z_offset": {
    "type": "float",
@@ -14367,6 +14506,269 @@
    "label_de": "Aktuelles Z-Hop",
    "tooltip": "Contains Z-hop present at the beginning of the custom G-code block.",
    "tooltip_de": "Enthält den Z-Hop am Anfang des benutzerdefinierten G-Codes."
+  },
+  "filament_retraction_distances_when_cut": {
+   "type": "floats",
+   "label": "Retraction distance when cut",
+   "label_de": "Rückzugslänge beim Schneiden",
+   "tooltip": "Experimental feature: Retraction length before cutting off during filament change.",
+   "tooltip_de": "Experimentelle Funktion: Rückzugslänge vor dem Abschneiden beim Filament-Wechsel",
+   "min": 10.0,
+   "max": 18.0,
+   "mode": "develop",
+   "nullable": true,
+   "override_of": "retraction_distances_when_cut"
+  },
+  "filament_retraction_length": {
+   "type": "floats",
+   "label": "Length",
+   "label_de": "Länge",
+   "full_label": "Retraction Length",
+   "full_label_de": "Rückzugslänge",
+   "tooltip": "Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable retraction.",
+   "tooltip_de": "Einige Materialmengen im Extruder werden zurückgezogen, um das Herauslaufen bei langen Fahrten zu vermeiden. Setzen Sie den Wert auf Null, um den Rückzug zu deaktivieren.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "simple",
+   "nullable": true,
+   "override_of": "retraction_length"
+  },
+  "filament_retract_before_wipe": {
+   "type": "percents",
+   "label": "Retract amount before wipe",
+   "label_de": "Rückzugsmenge vor der Reinigung",
+   "tooltip": "This is the length of fast retraction before a wipe, relative to retraction length.",
+   "tooltip_de": "Die Länge des schnellen Rückzugs vor dem Abwischen, relativ zur Rückzugslänge.",
+   "sidetext": "%",
+   "sidetext_de": "%",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_before_wipe"
+  },
+  "filament_retraction_speed": {
+   "type": "floats",
+   "label": "Retraction speed",
+   "label_de": "Rückzugsgeschwindigkeit",
+   "full_label": "Retraction speed",
+   "full_label_de": "Rückzugsgeschwindigkeit",
+   "tooltip": "Speed for retracting filament from the nozzle.",
+   "tooltip_de": "Geschwindigkeit für den Rückzug von Filament aus der Düse.",
+   "sidetext": "mm/s",
+   "sidetext_de": "mm/s",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retraction_speed"
+  },
+  "filament_retract_when_changing_layer": {
+   "type": "bools",
+   "label": "Retract on layer change",
+   "label_de": "Zurückziehen beim Schichtwechsel",
+   "tooltip": "This forces a retraction on layer changes.",
+   "tooltip_de": "Erzwingen eines Rückzugs beim Schichtwechsel",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_when_changing_layer"
+  },
+  "filament_z_hop": {
+   "type": "floats",
+   "label": "Z-hop height",
+   "label_de": "Z-Hub-Höhe",
+   "tooltip": "Whenever there is a retraction, the nozzle is lifted a little to create clearance between the nozzle and the print. This prevents the nozzle from hitting the print when traveling more. Using spiral lines to lift Z can prevent stringing.",
+   "tooltip_de": "Bei jedem Rückzug wird die Düse ein wenig angehoben, um einen Abstand zwischen Düse und Druck zu schaffen. Dadurch wird verhindert, dass die Düse bei der Verfahrbewegung gegen den Druck stößt. Die Verwendung einer Spirallinie zum Anheben von z kann Fadenbildung verhindern.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "min": 0.0,
+   "max": 5.0,
+   "mode": "simple",
+   "nullable": true,
+   "override_of": "z_hop"
+  },
+  "filament_wipe": {
+   "type": "bools",
+   "label": "Wipe while retracting",
+   "label_de": "Während des Rückzugs wischen",
+   "tooltip": "This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. This can minimize blobs when printing a new part after traveling.",
+   "tooltip_de": "Bewegen Sie die Düse beim Zurückziehen entlang des letzten Extrusionsweges, um ausgetretenes Material an der Düse zu reinigen. Dies kann die Bildung von Tropfen an einem neuen Teil nach der Fahrt minimieren.",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "wipe"
+  },
+  "filament_retract_lift_enforce": {
+   "type": "enums",
+   "label": "On surfaces",
+   "label_de": "Auf Oberflächen",
+   "tooltip": "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below).",
+   "tooltip_de": "Verhalten des Z-Hops erzwingen. Diese Einstellung wird von den oben genannten Einstellungen (Nur Z überheben oberhalb/unterhalb) beeinflusst.",
+   "mode": "advanced",
+   "enum_values": [
+    "All Surfaces",
+    "Top Only",
+    "Bottom Only",
+    "Top and Bottom"
+   ],
+   "enum_labels": [
+    "All Surfaces",
+    "Top Only",
+    "Bottom Only",
+    "Top and Bottom"
+   ],
+   "enum_labels_de": [
+    "Alle Oberflächen",
+    "Nur Oben",
+    "Nur Unten",
+    "Oben und Unten"
+   ],
+   "nullable": true,
+   "override_of": "retract_lift_enforce"
+  },
+  "filament_retraction_minimum_travel": {
+   "type": "floats",
+   "label": "Travel distance threshold",
+   "label_de": "Schwellenwert für die Fahrstrecke",
+   "tooltip": "Only trigger retraction when the travel distance is longer than this threshold.",
+   "tooltip_de": "Rückzug nur auslösen, wenn der Fahrweg länger als diese Schwelle ist",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retraction_minimum_travel"
+  },
+  "filament_retract_lift_above": {
+   "type": "floats",
+   "label": "Only lift Z above",
+   "label_de": "Nur Z anheben über",
+   "tooltip": "If you set this to a positive value, Z lift will only take place above the specified absolute Z.",
+   "tooltip_de": "Wenn Sie diesen Wert auf einen positiven Wert setzen, wird das Z-Heben nur oberhalb des angegebenen absoluten Z-Wertes erfolgen.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_lift_above"
+  },
+  "filament_deretraction_speed": {
+   "type": "floats",
+   "label": "Deretraction speed",
+   "label_de": "Wiedereinzugsgeschwindigkeit",
+   "full_label": "Deretraction speed",
+   "full_label_de": "Wiedereinzugsgeschwindigkeit",
+   "tooltip": "Speed for reloading filament into the nozzle. Zero means same speed of retraction.",
+   "tooltip_de": "Geschwindigkeit für das Nachladen von Filament in die Düse. Null bedeutet die gleiche Geschwindigkeit wie beim Rückzug.",
+   "sidetext": "mm/s",
+   "sidetext_de": "mm/s",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "deretraction_speed"
+  },
+  "filament_retract_lift_below": {
+   "type": "floats",
+   "label": "Only lift Z below",
+   "label_de": "Nur Z anheben unter",
+   "tooltip": "If you set this to a positive value, Z lift will only take place below the specified absolute Z.",
+   "tooltip_de": "Wenn Sie diesen Wert auf einen positiven Wert setzen, wird das Z-Heben nur unterhalb des angegebenen absoluten Z-Wertes erfolgen.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_lift_below"
+  },
+  "filament_retract_after_wipe": {
+   "type": "percents",
+   "label": "Retract amount after wipe",
+   "label_de": "Rückzugsmenge nach dem Wischen",
+   "tooltip": "This is the length of fast retraction after wipe, relative to retraction length.\nThe value will be clamped by 100% minus the retract amount before the wipe value.",
+   "tooltip_de": "Die Länge des schnellen Rückzugs nach dem Wischen, relativ zur Rückzugslänge.\nDer Wert wird auf 100 % minus die Rückzugsmenge vor dem Wischen begrenzt.",
+   "sidetext": "%",
+   "sidetext_de": "%",
+   "mode": "expert",
+   "nullable": true,
+   "override_of": "retract_after_wipe"
+  },
+  "filament_z_hop_types": {
+   "type": "enums",
+   "label": "Z-hop type",
+   "label_de": "Z-Hub Typ",
+   "tooltip": "Type of Z-hop.",
+   "tooltip_de": "Typ des Z-Hops.",
+   "mode": "advanced",
+   "enum_values": [
+    "Auto Lift",
+    "Normal Lift",
+    "Slope Lift",
+    "Spiral Lift"
+   ],
+   "enum_labels": [
+    "Auto",
+    "Normal",
+    "Slope",
+    "Spiral"
+   ],
+   "enum_labels_de": [
+    "Automatisch",
+    "Normal",
+    "Steigung",
+    "Spirale"
+   ],
+   "nullable": true,
+   "override_of": "z_hop_types"
+  },
+  "filament_retract_restart_extra_toolchange": {
+   "type": "floats",
+   "label": "Extra length on restart (Toolchange)",
+   "label_de": "Zusätzliche Länge beim Neustart (Werkzeugwechsel)",
+   "tooltip": "When the retraction is compensated after changing tool, the extruder will push this additional amount of filament.",
+   "tooltip_de": "Wenn die Rückzugskompensation nach dem Wechsel des Werkzeugs durchgeführt wird, wird der Extruder diese zusätzliche Menge an Filament schieben.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_restart_extra_toolchange"
+  },
+  "filament_long_retractions_when_cut": {
+   "type": "bools",
+   "label": "Long retraction when cut (beta)",
+   "label_de": "Langer Rückzug beim Schneiden (experimentell)",
+   "tooltip": "Experimental feature: Retracting and cutting off the filament at a longer distance during changes to minimize purge. While this reduces flush significantly, it may also raise the risk of nozzle clogs or other printing problems.",
+   "tooltip_de": "Experimentelle Funktion: Rückzug und Abschneiden des Filaments bei einem längeren Abstand während des Wechsels, um den Reinigungsvorgang zu minimieren. Obwohl dies den Reinigungsvorgang erheblich reduziert, kann es auch das Risiko von Düsenverstopfungen oder anderen Druckproblemen erhöhen.",
+   "mode": "develop",
+   "nullable": true,
+   "override_of": "long_retractions_when_cut"
+  },
+  "filament_retract_length_toolchange": {
+   "type": "floats",
+   "label": "Retraction Length (Toolchange)",
+   "label_de": "Rückzugslänge (Werkzeugwechsel)",
+   "tooltip": "When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length is measured on raw filament, before it enters the extruder).",
+   "tooltip_de": "Wenn vor einem Werkzeugwechsel ein Rückzug ausgelöst wird, wird das Filament um den angegebenen Betrag zurückgezogen (die Länge wird am rohen Filament gemessen, bevor es in den Extruder gelangt).",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_length_toolchange"
+  },
+  "filament_retract_restart_extra": {
+   "type": "floats",
+   "label": "Extra length on restart",
+   "label_de": "Zusätzliche Länge beim Neustart",
+   "tooltip": "When the retraction is compensated after the travel move, the extruder will push this additional amount of filament. This setting is rarely needed.",
+   "tooltip_de": "Wenn die Rückzugskompensation nach dem Reisemove durchgeführt wird, wird der Extruder diese zusätzliche Menge an Filament schieben. Diese Einstellung wird nur selten benötigt.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "retract_restart_extra"
+  },
+  "filament_wipe_distance": {
+   "type": "floats",
+   "label": "Wipe distance",
+   "label_de": "Wischabstand",
+   "tooltip": "Describe how long the nozzle will move along the last path when retracting.\n\nDepending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, a retraction move may be needed to retract the remaining filament.\n\nSetting a value in the retract amount before wipe setting below will perform any excess retraction before the wipe, else it will be performed after.",
+   "tooltip_de": "Beschreibt, wie lange die Düse entlang des letzten Pfades bewegt wird, wenn zurückgezogen wird.\n\nJe nachdem, wie lange die Wischoperation dauert, wie schnell und wie lange die Einstellungen für den Extruder-/Filamentrückzug sind, kann ein Rückzugsbefehl erforderlich sein, um das verbleibende Filament zurückzuziehen.\n\nWenn ein Wert in der Einstellung \"Rückzugsmenge vor dem Wischen\" unten angegeben ist, wird ein überschüssiger Rückzug vor dem Wischen ausgeführt, ansonsten wird er danach ausgeführt.",
+   "sidetext": "mm",
+   "sidetext_de": "mm",
+   "min": 0.0,
+   "mode": "advanced",
+   "nullable": true,
+   "override_of": "wipe_distance"
   }
  },
  "missing_defs": [

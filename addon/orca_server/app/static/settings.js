@@ -61,7 +61,13 @@ async function loadDetail(name) {
 }
 
 const layout = () => S.meta.layouts[type === 'machine' ? 'printer' : type];
-const curVal = key => (key in S.edits[type] ? S.edits[type][key] : detail.values[key]);
+const curVal = key => {
+  if (key in S.edits[type]) return S.edits[type][key];
+  if (detail.values[key] !== undefined) return detail.values[key];
+  const m = S.meta.options[key] || {};
+  if (m.nullable) return 'nil';
+  return m.default; // nicht im Profil gesetzt -> Orca-Standardwert
+};
 
 function render() {
   if (!detail) return;
@@ -70,7 +76,9 @@ function render() {
   const pages = layout();
   const tabs = $('#set-pages');
   tabs.innerHTML = pages.map((p, i) => `<button data-i="${i}" class="${i === page && !q ? 'on' : ''}">${p.title_de}</button>`).join('');
-  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { page = +b.dataset.i; $('#set-search').value = ''; render(); window.scrollTo(0, 0); });
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { page = +b.dataset.i; $('#set-search').value = ''; render(); $('#view-settings').scrollTop = 0; });
+  const act = tabs.querySelector('.on');
+  if (act) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
   const box = $('#set-groups');
   box.innerHTML = '';
   const shown = q ? pages : [pages[page]];
@@ -154,7 +162,9 @@ function renderOpt(key) {
   val.className = 'val';
   val.append(editor(key, m, v));
   if (m.sidetext && !['bool', 'bools'].includes(m.type)) {
-    const u = document.createElement('span'); u.className = 'unit'; u.textContent = m.sidetext; val.append(u);
+    const u = document.createElement('span'); u.className = 'unit';
+    u.textContent = (m.sidetext_de || m.sidetext).replace(' or ', ' oder ');
+    val.append(u);
   }
   el.append(val);
   return el;
@@ -168,7 +178,8 @@ function setVal(key, m, raw, old) {
     arr[0] = raw;
     nv = arr;
   } else nv = raw;
-  if (JSON.stringify(nv) === JSON.stringify(detail.values[key])) delete S.edits[type][key];
+  const base = detail.values[key] !== undefined ? detail.values[key] : undefined;
+  if (base !== undefined && JSON.stringify(nv) === JSON.stringify(base)) delete S.edits[type][key];
   else S.edits[type][key] = nv;
   emit('edits-changed');
   updateSavebar();
@@ -178,6 +189,13 @@ function editor(key, m, v) {
   const one = isVec(m) ? first(v) : v;
   const commit = raw => { setVal(key, m, raw, v); const opt = el.closest('.opt'); if (opt) opt.replaceWith(renderOpt(key)); };
   let el;
+  if (m.nullable && (m.type === 'bool' || m.type === 'bools')) { // Überschreibung: leer = Wert vom Drucker
+    el = document.createElement('select');
+    el.innerHTML = '<option value="nil">Drucker-Wert</option><option value="1">An</option><option value="0">Aus</option>';
+    el.value = one === '1' || one === '0' ? one : 'nil';
+    el.addEventListener('change', () => commit(el.value));
+    return el;
+  }
   if (m.type === 'bool' || m.type === 'bools') {
     el = document.createElement('label');
     el.className = 'switch';
@@ -189,7 +207,8 @@ function editor(key, m, v) {
   if (m.enum_values && m.enum_values.length && !m.multiline) {
     el = document.createElement('select');
     const vals = [...m.enum_values];
-    const labels = m.enum_labels_de || m.enum_labels || vals;
+    const labels = [...(m.enum_labels_de || m.enum_labels || vals)];
+    if (m.nullable && !vals.includes('nil')) { vals.unshift('nil'); labels.unshift('Drucker-Wert'); }
     if (one != null && !vals.includes(String(one))) { vals.push(String(one)); labels.push(String(one)); }
     el.innerHTML = vals.map((x, i) => `<option value="${x}">${labels[i] || x}</option>`).join('');
     el.value = one ?? '';
@@ -226,8 +245,13 @@ function editor(key, m, v) {
     if (m.max != null) el.max = m.max;
   } else if (m.type.includes('percent')) el.inputMode = 'decimal';
   el.value = one ?? '';
+  if (m.nullable) {
+    if (one === 'nil' || one == null) el.value = '';
+    el.placeholder = 'Drucker-Wert';
+  }
   el.addEventListener('change', () => {
     let x = el.value.trim().replace(',', '.');
+    if (m.nullable && x === '') return commit('nil');
     if (m.type === 'percent' || m.type === 'percents') { if (x && !x.endsWith('%')) x += '%'; }
     commit(x);
   });

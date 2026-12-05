@@ -10,7 +10,7 @@ OrcaSlicer fürs Handy, gedacht für den **Elegoo Centauri Carbon**. Es besteht 
 ## Funktionen
 
 - **Vorbereiten**: STL/3MF/OBJ laden, Modelle auf der Platte verschieben (ziehen), drehen, skalieren, auf eine Fläche legen, duplizieren, anordnen. Drucker-, Filament-, Prozessprofil und Druckplatte wählen, Auto-Ausrichtung.
-- **Alle Einstellungen**: Seiten, Gruppen und Optionen werden automatisch aus dem Orca-Quellcode erzeugt (`tools/extract_settings.py`): 378 Prozess-, 98 Filament- und 117 Drucker-Optionen, auf Deutsch, mit Tooltips. Es gibt die Modi Einfach/Erweitert/Experte/Entwickler und eine Suche. Geänderte Werte werden markiert und lassen sich zurücksetzen. Eigene Profile werden wie bei Orca gespeichert (`inherits` und nur die Abweichungen). Ungespeicherte Änderungen gelten schon beim Slicen.
+- **Alle Einstellungen**: Seiten, Gruppen und Optionen werden automatisch aus dem Orca-Quellcode erzeugt (`tools/extract_settings.py`): 378 Prozess-, 121 Filament- und 133 Drucker-Optionen, auf Deutsch, mit Tooltips. Es gibt die Modi Einfach/Erweitert/Experte/Entwickler und eine Suche. Geänderte Werte werden markiert und lassen sich zurücksetzen. Eigene Profile werden wie bei Orca gespeichert (`inherits` und nur die Abweichungen). Ungespeicherte Änderungen gelten schon beim Slicen.
 - **Vorschau**: G-Code-Linien in Orca-Farben, Schicht-Schieberegler, Linientypen ein- und ausblenden, Druckzeit, Filament, Schichten.
 - **Drucken**: Hochladen per IP (wie ElegooLink in Orca: `http://IP:3030/uploadFile/upload`) und Start (SDCP-Befehl 128). Optional mit Bett-Nivellierung und Zeitraffer.
 - **Gerät**: Status, Fortschritt, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht, Dateien auf dem Drucker, Drucker im Netzwerk suchen.

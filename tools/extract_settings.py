@@ -152,8 +152,22 @@ def function_body(text, signature):
         i += 1
 
 
+def publishable_lists():
+    """Optionslisten aus PublishSettings.cpp (Rückzug / Z-Hop werden in Tab.cpp per Schleife eingefügt)."""
+    f = SRC / "src/libslic3r/PublishSettings.cpp"
+    res = {}
+    if f.exists():
+        t = f.read_text(encoding="utf-8")
+        for name in ("publishable_printer_retraction_options", "publishable_printer_z_hop_options"):
+            m = re.search(name + r"\(\)\s*\{(.*?)\};", t, re.S)
+            if m:
+                res[name] = re.findall(r'\{\s*"([a-z0-9_]+)"', m.group(1))
+    return res
+
+
 def parse_layout(text, signatures):
     pages, page, group, pending, line = [], None, None, None, None
+    pub = publishable_lists()
 
     def add(key, line_label=None):
         if group is None or key in group["_seen"]:
@@ -162,9 +176,18 @@ def parse_layout(text, signatures):
         group["options"].append({"key": key, **({"line": line_label} if line_label else {})})
 
     for sig in signatures:
-        body = re.sub(r"/\*.*?\*/", "", function_body(text, sig), flags=re.S)
+        body = function_body(text, sig)
+        if "add_filament_overrides_page();" in body:  # Seite "Einstellungen überschreiben" an der Aufrufstelle einfügen
+            body = body.replace("add_filament_overrides_page();", function_body(text, "TabFilament::add_filament_overrides_page()"))
+        body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+        in_list = False
         for raw in body.splitlines():
             l = strip_comment(raw)
+            if in_list or re.search(r"for \(const std::string\s+\w+\s*:\s*\{", l):
+                for k in re.findall(r'"([a-z0-9_]+)"', l):
+                    add(k)
+                in_list = "})" not in l
+                continue
             m = re.search(r'add_options_page\(L\("([^"]+)"\)', l)
             if m:
                 title = m.group(1)
@@ -188,6 +211,11 @@ def parse_layout(text, signatures):
                 continue
             for m in re.finditer(r'line\.append_option\(\s*optgroup->get_option\("([^"]+)"', l):
                 add(m.group(1), line)
+            m = re.search(r'for \(const PublishablePrinterOption&\s*\w+\s*:\s*(\w+)\(\)\)', l)
+            if m:
+                for k in pub.get(m.group(1), []):
+                    add(k)
+                continue
             m = re.search(r'append_single_option_line\("([^"]+)"', l)
             if m:
                 add(m.group(1))
@@ -219,14 +247,22 @@ def default_value(d):
         vals = [v == "true" for v in vals]
         return vals if "Bools" in cls else (vals[0] if vals else False)
     if "Enum" in cls:
-        if d.get("enum_values") and d.get("enum_keys"):
-            pass
-        return raw.strip("()")
+        code = raw.strip("() ").split("::")[-1]
+        vals = d.get("enum_values") or []
+        norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
+        cand = [code, re.sub(r"^[a-z]+(?=[A-Z0-9])", "", code)]
+        for c in cand:
+            for v in vals:
+                if norm(v) == norm(c):
+                    return v
+        return None
     if "String" in cls:
         s = re.findall(STR, raw)
         if "Strings" in cls:
             return [cstr(x) for x in s]
         return cstr("".join(s)) if s else ""
+    if re.search(r"[A-Z_]{3,}", raw) and not re.search(r"\d", raw):
+        return None  # Konstante wie (INITIAL_LAYER_HEIGHT) – unbekannt
     nums = re.findall(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", raw)
     if "Percent" in cls and "FloatOrPercent" not in cls:
         return [f"{n}%" for n in nums] if "Percents" in cls else (f"{nums[0]}%" if nums else None)
@@ -292,7 +328,15 @@ def main():
             o["default"] = dv
         options[key] = o
 
-    missing = sorted(k for k in used if k not in defs)
+    # Filament-Überschreibungen ("filament_retraction_length" ...) erzeugt Orca per Schleife aus den Druckeroptionen
+    for key in used:
+        if key not in options and key.startswith("filament_") and key[9:] in options:
+            o = dict(options[key[9:]])
+            o["nullable"] = True
+            o["override_of"] = key[9:]
+            o.pop("default", None)
+            options[key] = o
+    missing = sorted(k for k in used if k not in options)
     out = {
         "orca_version": re.search(r'SoftFever_VERSION "([^"]+)"', (SRC / "version.inc").read_text()).group(1),
         "layouts": layouts,
