@@ -313,6 +313,22 @@ def second_printer():
         sim.terminate()
 
 
+def delete_slices():
+    q = ok(c.get("/api/queue"))
+    queued = [i["job"] for i in q["items"] if i["status"] in ("wartet", "startet", "druckt")]
+    if queued:
+        r = c.delete(f"/api/jobs/{queued[0]}")
+        assert r.status_code == 400, "Auftrag in der Warteschlange darf nicht gelöscht werden"
+    n0 = len(ok(c.get("/api/jobs")))
+    r = ok(c.post("/api/jobs/delete", json={"all": True}))
+    n1 = len(ok(c.get("/api/jobs")))
+    print("Slices löschen:", n0, "→", n1, r)
+    assert n1 == r["skipped"] and r["deleted"] == n0 - n1
+    h = ok(c.delete("/api/stats/history"))
+    print("Verlauf geleert:", h["prints"], "Drucke übrig (laufende bleiben)")
+
+
 if not REAL:
     second_printer()
+    delete_slices()
 print("ALLE TESTS OK")

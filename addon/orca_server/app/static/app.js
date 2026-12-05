@@ -70,7 +70,8 @@ function bindUi() {
     else if (a === 'slot-add') addSlot();
     else if (a === 'calib') jobs.openCalib();
     else if (a.startsWith('cal-')) jobs.calibAction(a);
-    else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-')) jobs.jobsAction(a);
+    else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-') || a.startsWith('sl-') || a.startsWith('st-')) jobs.jobsAction(a);
+    else if (a === 'pv-del') deleteCurrentJob();
     else if (a === 'to-queue') preview.queueCurrent();
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
@@ -99,6 +100,7 @@ function bindUi() {
     if (!stay) settings.openSettings(type);
   });
   on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
+  on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
   on('save-state', p => saveState(p));
@@ -399,6 +401,18 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       : e.message);
     if (quiet) throw e;
   } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
+}
+
+async function deleteCurrentJob() {
+  const id = S.currentJob;
+  if (!id) return;
+  if (!(await dialog('Diesen Slice löschen?', { okText: 'Löschen' }))) return;
+  try {
+    await api('jobs/' + id, { method: 'DELETE' });
+    S.currentJob = null;
+    toast('Slice gelöscht');
+    await preview.refreshJobs();
+  } catch (e) { toast(e.message, true); }
 }
 
 async function sliceAll() {

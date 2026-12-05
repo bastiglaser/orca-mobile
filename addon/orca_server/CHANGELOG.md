@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.4
+- Slices löschen: 🗑 in der Vorschau, neue Liste „Geslicte Dateien“ unter *Aufträge* (einzeln oder alle);
+  Aufträge in der Warteschlange sind geschützt
+- „Verlauf und Verbrauch leeren“ unter *Aufträge → Verbrauch → Verlauf*
+
 ## 0.3.3
 - Slicen bricht nicht mehr mit „Failed to fetch“ ab, wenn die Verbindung kurz weg ist (Display aus, App im Hintergrund,
   WLAN-Wechsel) – die App verbindet neu, der Server slict weiter

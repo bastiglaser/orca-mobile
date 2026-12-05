@@ -146,7 +146,7 @@
     <div class="sheet">
       <div id="pv-empty" class="note">Noch nichts gesliced. Gehe zu „Vorbereiten“ und tippe auf „Platte slicen“.</div>
       <div id="pv-content" class="hidden">
-        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select></div>
+        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
         <div class="stats" id="pv-stats"></div>
         <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
         <div class="row"><div class="seg" id="pv-mode" style="flex:1"><button data-mode="type" class="on">Linientyp</button><button data-mode="tool">Filament</button><button data-mode="height">Höhe</button></div></div>
@@ -179,7 +179,14 @@
       <div class="row space"><b>Verbrauch</b><span class="muted small" id="st-sum"></span></div>
       <div class="stats" id="st-boxes"></div>
       <div id="st-fil" class="list"></div>
-      <details><summary>Verlauf</summary><div id="st-hist" class="list"></div></details>
+      <details><summary>Verlauf</summary><div id="st-hist" class="list"></div>
+        <button class="ghost danger" data-act="st-clear">Verlauf und Verbrauch leeren</button></details>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Geslicte Dateien</b><span class="small muted" id="sl-sum"></span></div>
+      <div id="sl-list" class="list"></div>
+      <div class="row wrap"><button class="danger" data-act="sl-clear">Alle Slices löschen</button></div>
+      <div class="note">Aufträge in der Warteschlange bleiben beim Löschen erhalten. Antippen öffnet den Slice in der Vorschau.</div>
     </div>
     <div class="sheet">
       <b>Kamera-Prüfung</b>

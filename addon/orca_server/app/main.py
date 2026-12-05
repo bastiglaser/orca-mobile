@@ -452,11 +452,47 @@ def job(jid: str):
     return _job(jid).to_dict()
 
 
+def _queued_jobs() -> set[str]:
+    return {i["job"] for i in queue.items if i.get("status") in ("wartet", "startet", "druckt")}
+
+
 @app.delete("/api/jobs/{jid}")
 def delete_job(jid: str):
-    _job(jid)
+    j = _job(jid)
+    if jid in _queued_jobs():
+        raise HTTPException(400, "Dieser Auftrag steht noch in der Warteschlange – dort zuerst entfernen.")
+    if j.status in ("wartend", "slicen"):
+        raise HTTPException(400, "Dieser Auftrag wird gerade gesliced.")
     slicer.delete(jid)
     return {"ok": True}
+
+
+@app.post("/api/jobs/delete")
+def delete_jobs(body: dict = Body(default={})):
+    """Mehrere oder alle Slices löschen – Aufträge in der Warteschlange und laufende Slices bleiben erhalten."""
+    keep = _queued_jobs()
+    ids = list(slicer.jobs) if body.get("all") else list(body.get("ids") or [])
+    deleted = skipped = 0
+    for jid in ids:
+        j = slicer.jobs.get(jid)
+        if not j:
+            continue
+        if jid in keep or j.status in ("wartend", "slicen"):
+            skipped += 1
+            continue
+        slicer.delete(jid)
+        deleted += 1
+    from .housekeeping import release_memory
+    release_memory()
+    return {"deleted": deleted, "skipped": skipped}
+
+
+@app.delete("/api/stats/history")
+def clear_history():
+    """Druck-Verlauf und Verbrauchsstatistik leeren (laufende Drucke bleiben eingetragen)."""
+    queue.history = [h for h in queue.history if h.get("result") == "druckt"]
+    queue._save()
+    return queue.stats()
 
 
 @app.get("/api/jobs/{jid}/gcode")

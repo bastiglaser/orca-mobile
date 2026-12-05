@@ -78,8 +78,15 @@ export async function refreshJobs(selectId) {
   jobs = (await api('jobs')).filter(j => j.status === 'fertig');
   const sel = $('#pv-job');
   sel.innerHTML = jobs.map(j => `<option value="${j.id}">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${j.name}${j.result && j.result.quick ? ' · ⚡ ' + j.result.quick.split(' · ')[0] : ''}</option>`).join('');
-  const id = selectId || S.currentJob || jobs[0]?.id;
-  if (id) { sel.value = id; await showJob(id); }
+  if (!jobs.length) {
+    S.currentJob = null;
+    $('#pv-empty').classList.remove('hidden');
+    $('#pv-content').classList.add('hidden');
+    return;
+  }
+  const id = jobs.some(j => j.id === (selectId || S.currentJob)) ? (selectId || S.currentJob) : jobs[0].id;
+  sel.value = id;
+  await showJob(id);
 }
 
 export async function showJob(id) {

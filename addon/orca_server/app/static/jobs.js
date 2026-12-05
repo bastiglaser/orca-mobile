@@ -117,8 +117,44 @@ async function cleanStorage(all) {
   loadStorage();
 }
 
+const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export async function loadSlices() {
+  try {
+    const [list, q] = await Promise.all([api('jobs'), api('queue')]);
+    const queued = new Set(q.items.filter(i => ['wartet', 'startet', 'druckt'].includes(i.status)).map(i => i.job));
+    $('#sl-sum').textContent = list.length ? `${list.length} Slice${list.length === 1 ? '' : 's'}` : '';
+    $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${j.id}">
+        <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
+        · ${j.status === 'fertig' ? ((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
+        ${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
+    $('#sl-list').querySelectorAll('.item').forEach(el => {
+      el.querySelector('[data-del]')?.addEventListener('click', async () => {
+        try { await api('jobs/' + el.dataset.id, { method: 'DELETE' }); el.remove(); toast('Slice gelöscht'); emit('jobs-changed'); loadStorage(); loadSlices(); } catch (e) { toast(e.message, true); }
+      });
+      el.querySelector('[data-open]')?.addEventListener('click', () => emit('show-job', el.dataset.id));
+    });
+  } catch (_) { /* ignore */ }
+}
+
+async function clearSlices() {
+  if (!(await dialog('Alle geslicten Dateien löschen? Aufträge in der Warteschlange bleiben erhalten.', { okText: 'Alle löschen' }))) return;
+  const r = await api('jobs/delete', { method: 'POST', json: { all: true } });
+  toast(`${r.deleted} Slice(s) gelöscht${r.skipped ? `, ${r.skipped} behalten (Warteschlange)` : ''}`);
+  emit('jobs-changed');
+  loadSlices(); loadStorage();
+}
+
+async function clearHistory() {
+  if (!(await dialog('Druck-Verlauf und Verbrauchsstatistik leeren?', { okText: 'Leeren' }))) return;
+  await api('stats/history', { method: 'DELETE' });
+  toast('Verlauf geleert');
+  loadStats();
+}
+
 export async function loadStats() {
   loadStorage();
+  loadSlices();
   try {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
@@ -197,6 +233,8 @@ export async function jobsAction(act) {
   else if (act === 'q-next') startNext();
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);
+  else if (act === 'sl-clear') clearSlices();
+  else if (act === 'st-clear') clearHistory();
   else if (act === 'sto-clean-all') cleanStorage(true);
   else if (act === 'q-reference') {
     try { await api('printer/reference', { method: 'POST', json: {} }); toast('Bild der leeren Platte gespeichert'); } catch (e) { toast(e.message, true); }
