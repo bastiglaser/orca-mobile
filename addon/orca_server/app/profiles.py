@@ -155,7 +155,13 @@ class ProfileStore:
         cfg = self.resolve(t, name)
         cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}
         if overrides:
-            cfg.update(overrides)
+            for k, v in overrides.items():
+                base = cfg.get(k)
+                if isinstance(base, list) and not isinstance(v, list):
+                    v = [v] * max(1, len(base))
+                elif base is not None and not isinstance(base, list) and isinstance(v, list):
+                    v = v[0] if v else ""
+                cfg[k] = v
         cfg.update({"type": t, "name": f"{name}", "from": "User", "inherits": "",
                     "compatible_printers": [], "compatible_printers_condition": "",
                     "compatible_prints": [], "compatible_prints_condition": ""})

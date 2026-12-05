@@ -35,7 +35,8 @@ upload_progress: dict[str, dict] = {}
 
 DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", "filament": "",
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
-                 "leveling": True, "timelapse": False}
+                 "leveling": True, "timelapse": False,
+                 "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False}}
 
 
 def load_state() -> dict:

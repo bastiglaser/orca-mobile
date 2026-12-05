@@ -17,8 +17,10 @@ async function boot() {
   settings.initSettings();
   device.initDevice();
   bindUi();
+  bindQuick();
   fillBedTypes();
   await loadPresets(true);
+  renderQuick();
   await plate.restorePlate(S.state.plate);
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
@@ -118,16 +120,18 @@ async function loadDependent() {
   fillSelect($('#sel-filament'), S.presets.filament, S.state.filament);
   updateDirtyNote();
   updateClearance();
+  if ($('#quick-note')) renderQuick();
 }
 
 // Abstandsbereiche anzeigen, wenn im Prozess „Objekt für Objekt“ eingestellt ist
 let procCache = { name: null, values: {} };
 async function updateClearance() {
   try {
-    if (procCache.name !== S.state.process && S.state.process) {
-      procCache = { name: S.state.process, values: (await api(`presets/process/${enc(S.state.process)}`)).values };
+    const base = quickBase();
+    if (procCache.name !== base && base) {
+      procCache = { name: base, values: (await api(`presets/process/${enc(base)}`)).values };
     }
-    const p = { ...procCache.values, ...S.edits.process };
+    const p = { ...procCache.values, ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() };
     const m = { ...(S.machineValues || {}), ...S.edits.machine };
     const first = v => parseFloat(Array.isArray(v) ? v[0] : v);
     plate.setClearance({
@@ -156,6 +160,74 @@ function updateDirtyNote() {
   $('#dirty-note').textContent = n.length ? 'Ungespeicherte Änderungen: ' + n.map(([t, c]) => `${names[t]} (${c})`).join(', ') : '';
 }
 
+// ---------------------------------------------------------------- Schnellwahl (wie „Max. Qualität / Max. Speed“)
+// Basis sind die abgestimmten Elegoo-Profile derselben Düse, darauf kommen bewährte Anpassungen.
+const QUICK = {
+  quality: { base: /^0\.12mm/, label: 'Max. Qualität', set: {
+    wall_loops: '3', wall_sequence: 'inner-outer-inner wall', seam_position: 'aligned_back', seam_slope_type: 'external',
+    reduce_crossing_wall: '1', only_one_wall_top: '1', top_surface_pattern: 'monotonic', top_shell_layers: '7',
+    bottom_shell_layers: '4', outer_wall_speed: '100', sparse_infill_pattern: 'gyroid', sparse_infill_density: '15%' },
+    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
+  speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
+    wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
+    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
+  strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
+    wall_loops: '5', sparse_infill_pattern: 'gyroid', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
+    info: '0,20 mm Schicht, 5 Wände, 40 % Gyroid' },
+};
+const SUPPORTS = {
+  off: { enable_support: '0' },
+  tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
+  tree_plate: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '1' },
+};
+const BRIM = {
+  off: { brim_type: 'no_brim' }, auto: { brim_type: 'auto_brim' },
+  outer: { brim_type: 'outer_only', brim_width: '5' }, ears: { brim_type: 'brim_ears' },
+};
+
+function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, ...(S.state.quick || {}) }; }
+
+function quickBase() {
+  const q = quickState();
+  if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
+  const hit = S.presets.process.find(p => p.system && QUICK[q.mode].base.test(p.name));
+  return hit ? hit.name : S.state.process;
+}
+
+function quickOverrides() {
+  const q = quickState();
+  return { ...(QUICK[q.mode]?.set || {}), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
+    ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
+}
+
+function renderQuick() {
+  const q = quickState();
+  $$('#quick-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === q.mode));
+  $('#quick-supports').value = q.supports;
+  $('#quick-brim').value = q.brim;
+  $('#quick-ironing').checked = !!q.ironing;
+  $('#sel-process').disabled = q.mode !== 'profile';
+  const parts = [];
+  if (q.mode !== 'profile') parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}`);
+  if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
+  if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
+  if (q.ironing) parts.push('Glätten der obersten Fläche');
+  $('#quick-note').textContent = parts.length ? parts.join(' · ') : 'Es gilt dein gewähltes Prozessprofil.';
+}
+
+async function setQuick(patch) {
+  await saveState({ quick: { ...quickState(), ...patch } });
+  renderQuick();
+  updateClearance();
+}
+
+function bindQuick() {
+  $$('#quick-mode button').forEach(b => b.addEventListener('click', () => setQuick({ mode: b.dataset.mode })));
+  $('#quick-supports').addEventListener('change', e => setQuick({ supports: e.target.value }));
+  $('#quick-brim').addEventListener('change', e => setQuick({ brim: e.target.value }));
+  $('#quick-ironing').addEventListener('change', e => setQuick({ ironing: e.target.checked }));
+}
+
 // ---------------------------------------------------------------- Slicen
 async function slice() {
   const objs = plate.plateForSlicing();
@@ -168,9 +240,11 @@ async function slice() {
   st.textContent = 'Slice läuft auf dem Server …';
   try {
     const job = await api('slice', { method: 'POST', json: {
-      objects: objs, machine: S.state.machine, process: S.state.process, filament: S.state.filament,
+      objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       bed_type: S.state.bed_type, orient: $('#opt-orient').checked,
-      overrides: { machine: S.edits.machine, process: S.edits.process, filament: S.edits.filament },
+      overrides: { machine: S.edits.machine, filament: S.edits.filament,
+        // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
+        process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
     } });
     const t0 = Date.now();
     let j = job;

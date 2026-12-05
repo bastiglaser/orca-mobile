@@ -51,6 +51,26 @@
     </div>
 
     <div id="slice-panel" class="sheet">
+      <div class="quick">
+        <div class="seg4" id="quick-mode">
+          <button data-mode="profile" class="on"><b>Profil</b><small>wie gewählt</small></button>
+          <button data-mode="quality"><b>Max. Qualität</b><small>0,12 mm</small></button>
+          <button data-mode="speed"><b>Max. Speed</b><small>0,28 mm</small></button>
+          <button data-mode="strong"><b>Stabil</b><small>Funktionsteil</small></button>
+        </div>
+        <div class="row">
+          <label>Stützen<select id="quick-supports">
+            <option value="profile">wie Profil</option><option value="off">Aus</option>
+            <option value="tree">Baum, überall</option><option value="tree_plate">Baum, nur auf Platte</option>
+          </select></label>
+          <label>Rand (Brim)<select id="quick-brim">
+            <option value="profile">wie Profil</option><option value="off">Aus</option>
+            <option value="auto">Automatisch</option><option value="outer">Außen 5 mm</option><option value="ears">Mausohren</option>
+          </select></label>
+          <label class="check" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="quick-ironing"> Glätten</label>
+        </div>
+        <div id="quick-note" class="note"></div>
+      </div>
       <div class="presets">
         <label>Drucker<select id="sel-machine"></select></label>
         <label>Filament<select id="sel-filament"></select></label>
