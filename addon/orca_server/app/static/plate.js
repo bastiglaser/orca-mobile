@@ -965,11 +965,30 @@ function setupPointer(canvas) {
 
 // ---------------------------------------------------------------- Speichern / Laden
 let persistT;
+const plateSnapshot = () => ({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
+
 export function persist() {
   clearTimeout(persistT);
-  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) })
-    .catch(() => {}), 600);
+  persistT = setTimeout(() => {
+    persistT = null;
+    // WLAN kurz weg: nicht verwerfen, sondern in 3 s erneut versuchen (bis es klappt)
+    saveState(plateSnapshot()).catch(() => { if (!persistT) persistT = setTimeout(() => { persistT = null; persist(); }, 3000); });
+  }, 600);
 }
+
+// Seite wird neu geladen, geschlossen oder geht in den Hintergrund (Android): ausstehende Änderung sofort sichern
+function flushPersist() {
+  if (!persistT) return;
+  clearTimeout(persistT);
+  persistT = null;
+  const snap = plateSnapshot();
+  Object.assign(S.state, snap);
+  try {
+    fetch('api/state', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snap) });
+  } catch (_) { saveState(snap).catch(() => {}); }
+}
+window.addEventListener('pagehide', flushPersist);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPersist(); });
 
 export async function restorePlate(list, count = 1) {
   plates.count = Math.max(1, count || 1);

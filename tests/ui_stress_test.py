@@ -201,9 +201,16 @@ with sync_playwright() as p:
             time.sleep(0.3)
             pg.reload()
             pg.wait_for_selector("#sel-process option", state="attached", timeout=30000)
-            time.sleep(2)
+            m, t0 = -1, time.time()
+            while time.time() - t0 < 10:   # Wiederherstellen kann auf langsamen Geräten dauern
+                time.sleep(1)
+                m2 = pg.evaluate("__om.plate.objects.length")
+                if m2 == m and m2 == n:
+                    break
+                m = m2
             m = pg.evaluate("__om.plate.objects.length")
-            assert m == n, f"nach Neuladen {m} statt {n} Teile"
+            srv = len(api.get("/api/state").json().get("plate") or [])
+            assert m == n, f"nach Neuladen {m} statt {n} Teile (Server gespeichert: {srv})"
 
         @step(f"{dev}: alle Menüs/Fenster öffnen und schließen")
         def _():
