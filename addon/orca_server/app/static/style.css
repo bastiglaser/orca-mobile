@@ -197,3 +197,7 @@ body.painting .paint-bar { right: 8px; }
 .item.tap:active, .item.on { border-color: var(--accent); }
 #printer-pill.tap { cursor: pointer; }
 .note.ok { color: var(--accent2); }
+
+.pv-scale { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 4px 0 2px; }
+.pv-scale i { flex: 1; height: 10px; border-radius: 6px; background: linear-gradient(90deg, hsl(240,80%,55%), hsl(180,80%,50%), hsl(120,75%,50%), hsl(60,90%,55%), hsl(0,85%,55%)); }
+.range-row select { flex: 1; }

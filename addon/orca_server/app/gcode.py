@@ -30,6 +30,12 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
     segs: list[tuple] = []
     layer_start: list[int] = []
     stats: dict = {}
+    # für die Vorschau-Farben wie in Orca: je Linienstück Geschwindigkeit, Breite, Höhe, Lüfter, Temperatur
+    feed = 0.0            # mm/min
+    width = height = 0.0  # aus ;WIDTH: / ;HEIGHT:
+    fan = 0.0             # %
+    temp = 0.0            # °C
+    ext: list[tuple] = []
 
     def new_layer(zv):
         nonlocal layer
@@ -43,6 +49,16 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
                 c = raw[1:].strip()
                 if c.startswith("TYPE:"):
                     cur_type = TYPE_IDX.get(c[5:].strip().lower(), CUSTOM)
+                elif c.startswith("WIDTH:"):
+                    try:
+                        width = float(c[6:])
+                    except ValueError:
+                        pass
+                elif c.startswith("HEIGHT:"):
+                    try:
+                        height = float(c[7:])
+                    except ValueError:
+                        pass
                 elif c == "LAYER_CHANGE":
                     pass
                 elif c.startswith("Z:"):
@@ -65,6 +81,19 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
             if len(cmd) >= 2 and cmd[0] == "T" and cmd[1:].isdigit():
                 tool = int(cmd[1:])
                 continue
+            if cmd in ("M106", "M107"):
+                m = re.search(r"S(\d*\.?\d+)", line)
+                if cmd == "M107":
+                    fan = 0.0
+                elif m:
+                    v = float(m.group(1))
+                    fan = v / 255 * 100 if v > 1.0 else v * 100
+                continue
+            if cmd in ("M104", "M109"):
+                m = re.search(r"S(\d*\.?\d+)", line)
+                if m and not re.search(r"\bT[1-9]", line):
+                    temp = float(m.group(1))
+                continue
             if cmd == "G90":
                 abs_xyz = True
             elif cmd == "G91":
@@ -79,6 +108,9 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
                         e = float(v)
             elif cmd in ("G0", "G1", "G2", "G3"):
                 w = {k: float(v) for k, v in _word.findall(line)}
+                mf = re.search(r"F(\d*\.?\d+)", line)
+                if mf:
+                    feed = float(mf.group(1))
                 nx = (w["X"] if abs_xyz else x + w["X"]) if "X" in w else x
                 ny = (w["Y"] if abs_xyz else y + w["Y"]) if "Y" in w else y
                 nz = (w["Z"] if abs_xyz else z + w["Z"]) if "Z" in w else z
@@ -107,10 +139,12 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
                             qx, qy = (cx + r * math.cos(a), cy + r * math.sin(a)) if i < n else (nx, ny)
                             segs.append((px, py, qx, qy, nz, t))
                             tools.append(tool)
+                            ext.append((feed / 60, width, height, fan, temp))
                             px, py = qx, qy
                     else:
                         segs.append((x, y, nx, ny, nz, t))
                         tools.append(tool)
+                        ext.append((feed / 60, width, height, fan, temp))
                 x, y, z = nx, ny, nz
 
     arr = np.array([s[:5] for s in segs], dtype=np.float32).reshape(-1, 5)
@@ -122,6 +156,11 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
         fh.write(arr.tobytes())
         fh.write(typ.tobytes())
         fh.write(np.array(tools, dtype=np.uint8).tobytes())
+        # Erweiterung (ab 0.6): Kennung + je Größe ein float32-Block (Geschw. mm/s, Breite, Höhe, Lüfter %, Temperatur)
+        fh.write(b"EXT1")
+        ea = np.array(ext, dtype=np.float32).reshape(-1, 5)
+        for k in range(5):
+            fh.write(np.ascontiguousarray(ea[:, k]).tobytes())
     used = sorted({int(t) for t in typ})
     return {"segments": len(segs), "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),

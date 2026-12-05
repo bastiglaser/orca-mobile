@@ -146,3 +146,9 @@ Alle Einstellungen aus OrcaSlicer, ausführlich erklärt in [Einstellungen & Pro
 ### Form & Text hinzufügen (⬚ in der Werkzeugleiste)
 
 Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm – oder **Text** (mehrzeilig, Schrifthöhe, Dicke, sechs Schriften). Text lässt sich danach per **− Abziehen** einprägen, per **∪ Vereinigen** aufsetzen oder in einer zweiten Farbe drucken.
+
+### Vorschau: Farbe nach … und Bewegung für Bewegung
+
+- **Farbe nach**: Linientyp, Filament, Höhe – oder wie in Orca nach **Geschwindigkeit**, **Volumenstrom** (mm³/s), **Linienbreite**, **Schichthöhe**, **Lüfter**, **Temperatur** und **Schichtzeit**. Bei Zahlenwerten zeigt eine Farbskala von blau (wenig) bis rot (viel) den Bereich.
+- **Bewegung**: geht die oberste sichtbare Schicht Linie für Linie durch. Ein weißer Punkt zeigt die Düse, darunter stehen Linientyp, Geschwindigkeit, Breite, Volumenstrom, Lüfter und Temperatur an dieser Stelle.
+- Ältere Slices (vor Version 0.6) zeigen nur Linientyp, Filament und Höhe – einfach neu slicen.

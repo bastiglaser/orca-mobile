@@ -20,6 +20,48 @@ let hidden = new Set();
 let mode = 'type';
 let raw = null; // zuletzt geladene Vorschau (für Moduswechsel)
 let jobs = [];
+let head = null;  // Markierung der Düse beim Bewegungsregler
+
+// Zahlen-Modi wie in Orca: Einheit, Nachkommastellen, Wert je Linienstück
+const NUMERIC = {
+  speed: { label: 'Geschwindigkeit', unit: 'mm/s', dec: 0 },
+  flow: { label: 'Volumenstrom', unit: 'mm³/s', dec: 1 },
+  width: { label: 'Linienbreite', unit: 'mm', dec: 2 },
+  lh: { label: 'Schichthöhe', unit: 'mm', dec: 2 },
+  fan: { label: 'Lüfter', unit: '%', dec: 0 },
+  temp: { label: 'Temperatur', unit: '°C', dec: 0 },
+  layertime: { label: 'Schichtzeit', unit: 's', dec: 0 },
+};
+const BINS = 12;
+const binColor = i => `hsl(${240 - (i / (BINS - 1)) * 240}, 82%, ${i > BINS * 0.6 ? 55 : 52}%)`;
+
+function numericValues(m) {
+  const { nseg, nl, starts, segs, ext } = raw;
+  const v = new Float32Array(nseg);
+  if (m === 'layertime') {
+    for (let l = 0; l < nl; l++) {
+      const a = starts[l], b = l + 1 < nl ? starts[l + 1] : nseg;
+      let t = 0;
+      for (let i = a; i < b; i++) { const sp = ext.speed[i]; if (sp > 0) t += Math.hypot(segs[i * 5 + 2] - segs[i * 5], segs[i * 5 + 3] - segs[i * 5 + 1]) / sp; }
+      for (let i = a; i < b; i++) v[i] = t;
+    }
+  } else if (m === 'flow') {
+    for (let i = 0; i < nseg; i++) v[i] = ext.speed[i] * ext.width[i] * ext.height[i];
+  } else {
+    const src = { speed: ext.speed, width: ext.width, lh: ext.height, fan: ext.fan, temp: ext.temp }[m];
+    v.set(src);
+  }
+  return v;
+}
+
+function rangeOf(v) {
+  // 1.–99. Perzentil, damit einzelne Ausreißer die Skala nicht verderben
+  const s = Array.from(v).filter(x => x > 0).sort((a, b) => a - b);
+  if (!s.length) return [0, 1];
+  let lo = s[Math.floor(s.length * 0.01)], hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.99))];
+  if (hi - lo < 1e-6) hi = lo + 1e-6;
+  return [lo, hi];
+}
 
 export function initPreview() {
   const canvas = $('#preview-canvas');
@@ -57,12 +99,14 @@ export function initPreview() {
   $('#layer-max').addEventListener('input', applyRange);
   $('#layer-min').addEventListener('input', applyRange);
   $('#pv-job').addEventListener('change', e => showJob(e.target.value));
-  $$('#pv-mode button').forEach(b => b.addEventListener('click', () => {
-    mode = b.dataset.mode;
-    $$('#pv-mode button').forEach(x => x.classList.toggle('on', x === b));
+  $('#pv-mode').addEventListener('change', e => {
+    mode = e.target.value;
     hidden = new Set();
     if (raw) build();
-  }));
+  });
+  $('#move-pos').addEventListener('input', applyRange);
+  head = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }));
+  head.renderOrder = 999; head.visible = false; scene.add(head);
   $('#opt-leveling').addEventListener('change', e => emit('save-state', { leveling: e.target.checked }));
   $('#opt-timelapse').addEventListener('change', e => emit('save-state', { timelapse: e.target.checked }));
 }
@@ -130,7 +174,15 @@ async function loadPreview(id, result) {
     segs: new Float32Array(buf.slice(8 + nl * 8, off)),
     types: new Uint8Array(buf.slice(off, off + nseg)),
     tools: buf.byteLength >= off + 2 * nseg ? new Uint8Array(buf.slice(off + nseg, off + 2 * nseg)) : new Uint8Array(nseg),
+    ext: null,
   };
+  const eo = off + 2 * nseg;
+  if (buf.byteLength >= eo + 4 + nseg * 20 && new TextDecoder().decode(new Uint8Array(buf, eo, 4)) === 'EXT1') {
+    const f = k => new Float32Array(buf.slice(eo + 4 + k * nseg * 4, eo + 4 + (k + 1) * nseg * 4));
+    raw.ext = { speed: f(0), width: f(1), height: f(2), fan: f(3), temp: f(4) };
+  }
+  $('#pv-mode').querySelectorAll('option').forEach(o => { o.disabled = !raw.ext && !!NUMERIC[o.value]; });
+  if (!raw.ext && NUMERIC[mode]) { mode = 'type'; $('#pv-mode').value = 'type'; }
   build();
   view('iso', result.max_z || 20);
 }
@@ -155,11 +207,25 @@ function build() {
     }
     colors = Array.from({ length: bins }, (_, i) => `hsl(${240 - i * 24}, 80%, 55%)`);
     labels = colors.map((_, i) => `${Math.round((i / bins) * 100)}–${Math.round(((i + 1) / bins) * 100)} % Höhe`);
+  } else if (NUMERIC[mode] && raw.ext) {
+    const vals = numericValues(mode), [lo, hi] = rangeOf(vals), nm = NUMERIC[mode];
+    key = new Uint8Array(nseg);
+    for (let i = 0; i < nseg; i++) key[i] = Math.max(0, Math.min(BINS - 1, Math.floor((vals[i] - lo) / (hi - lo) * BINS)));
+    colors = Array.from({ length: BINS }, (_, i) => binColor(i));
+    const fmt = x => x.toLocaleString('de-DE', { maximumFractionDigits: nm.dec, minimumFractionDigits: nm.dec });
+    labels = colors.map((_, i) => `${fmt(lo + (hi - lo) * i / BINS)}–${fmt(lo + (hi - lo) * (i + 1) / BINS)} ${nm.unit}`);
+    raw.numeric = { vals, nm, fmt };
+    $('#pv-scale-min').textContent = `${fmt(lo)} ${nm.unit}`;
+    $('#pv-scale-max').textContent = `${fmt(hi)} ${nm.unit}`;
   } else {
     key = types;
     colors = COLORS;
     labels = result.types.map(t => TYPE_DE[t] || t);
   }
+  if (!NUMERIC[mode]) raw.numeric = null;
+  raw.key = key;
+  $('#pv-scale').classList.toggle('hidden', !raw.numeric);
+  $('#pv-legend').classList.toggle('hidden', !!raw.numeric);
   const G = colors.length;
   const counts = new Uint32Array(G);
   for (let i = 0; i < nseg; i++) counts[key[i]]++;
@@ -204,12 +270,34 @@ function applyRange() {
   if (!data) return;
   let lo = +$('#layer-min').value, hi = +$('#layer-max').value;
   if (lo > hi) { lo = hi; $('#layer-min').value = lo; }
-  for (const t of data.perType) {
-    if (!t.line) continue;
-    const a = t.starts[lo], b = t.starts[hi + 1];
+  // Bewegungsregler: Linienstücke der obersten sichtbaren Schicht nacheinander
+  const { starts, nseg, key, segs } = raw;
+  const la = starts[hi], lb = hi + 1 < data.nl ? starts[hi + 1] : nseg, n = lb - la;
+  const mv = $('#move-pos');
+  if (+mv.max !== n || mv.dataset.layer !== String(hi)) { mv.max = n; mv.value = n; mv.dataset.layer = hi; }
+  const m = Math.min(+mv.value, n);
+  // je Farbgruppe: wie viele ihrer Stücke dieser Schicht liegen vor der Reglerposition
+  const partial = new Uint32Array(data.perType.length);
+  for (let i = la; i < la + m; i++) partial[key[i]]++;
+  data.perType.forEach((t, g) => {
+    if (!t.line) return;
+    const a = t.starts[lo], b = t.starts[hi] + partial[g];
     t.line.geometry.setDrawRange(a * 2, Math.max(0, b - a) * 2);
-  }
+  });
   $('#layer-label').innerHTML = `${hi + 1}<br>${(data.layerZ[hi] || 0).toFixed(2)}`;
+  if (m < n && m > 0) {
+    const i = la + m - 1, s5 = i * 5;
+    head.position.set(segs[s5 + 2], segs[s5 + 3], segs[s5 + 4]);
+    head.visible = true;
+    const e = raw.ext;
+    const typ = TYPE_DE[raw.result.types[raw.types[i]]] || raw.result.types[raw.types[i]];
+    const de = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+    $('#move-info').textContent = `Bewegung ${m} / ${n} · ${typ}` + (e ? ` · ${Math.round(e.speed[i])} mm/s · Breite ${de(e.width[i], 2)} mm` +
+      ` · ${de(e.speed[i] * e.width[i] * e.height[i], 1)} mm³/s · Lüfter ${Math.round(e.fan[i])} % · ${Math.round(e.temp[i])} °C` : '');
+  } else {
+    head.visible = false;
+    $('#move-info').textContent = '';
+  }
 }
 
 export function queueCurrent() {

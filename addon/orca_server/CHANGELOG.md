@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.6.0
+- **Vorschau wie in Orca**: „Farbe nach“ Geschwindigkeit, Volumenstrom, Linienbreite, Schichthöhe, Lüfter, Temperatur, Schichtzeit
+  (mit Farbskala) – zusätzlich zu Linientyp/Filament/Höhe
+- **Bewegungsregler**: oberste Schicht Linie für Linie, mit Düsenmarke und Werten an dieser Stelle
+- ＋ öffnet ein kleines Menü (Datei laden / Form & Text), damit die Werkzeugleiste das Objektfenster nicht verdeckt
+
 ## 0.5.0
 - **Objekt-Werkzeuge** wie in Orca: Spiegeln, Größe X/Y/Z einzeln (mm), In Teile trennen, Boolesche Operationen
   (Vereinigen/Abziehen/Schnittmenge, zweites Teil oben/unten ausrichten), Netz prüfen & reparieren, Vereinfachen

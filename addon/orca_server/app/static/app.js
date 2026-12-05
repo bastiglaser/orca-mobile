@@ -55,13 +55,15 @@ function bindUi() {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = b.dataset.act;
-    if (a === 'add') $('#file-input').click();
+    if (a === 'add') $('#modal-add').classList.remove('hidden');
+    else if (a === 'add-close') $('#modal-add').classList.add('hidden');
+    else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
     else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient', 'mirror-x', 'mirror-y', 'mirror-z', 'scale-reset', 'split', 'boolean', 'simplify', 'repair'].includes(a)) plate.objectAction(a);
-    else if (a === 'shapes') $('#modal-shapes').classList.remove('hidden');
+    else if (a === 'shapes') { $('#modal-add').classList.add('hidden'); $('#modal-shapes').classList.remove('hidden'); }
     else if (a === 'shapes-close') $('#modal-shapes').classList.add('hidden');
     else if (a === 'shapes-add') addShape();
     else if (a === 'orient-all') plate.orientAll();

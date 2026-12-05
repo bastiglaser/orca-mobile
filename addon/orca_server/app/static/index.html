@@ -27,7 +27,6 @@
         <button data-act="arrange" title="Anordnen">▦</button>
         <button data-act="view-top" title="Draufsicht">⬒</button>
         <button data-act="view-iso" title="3D-Ansicht">◈</button>
-        <button data-act="shapes" title="Grundform oder Text hinzufügen">⬚</button>
         <button data-act="calib" title="Kalibrieren">🧪</button>
       </div>
       <div id="paint-bar" class="paint-bar hidden">
@@ -186,7 +185,14 @@
         <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
         <div class="stats" id="pv-stats"></div>
         <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
-        <div class="row"><div class="seg" id="pv-mode" style="flex:1"><button data-mode="type" class="on">Linientyp</button><button data-mode="tool">Filament</button><button data-mode="height">Höhe</button></div></div>
+        <label class="range-row">Bewegung <input type="range" id="move-pos" min="0" max="0" value="0"></label>
+        <div class="small muted" id="move-info"></div>
+        <label class="range-row">Farbe nach <select id="pv-mode">
+          <option value="type">Linientyp</option><option value="tool">Filament</option><option value="height">Höhe</option>
+          <option value="speed">Geschwindigkeit</option><option value="flow">Volumenstrom</option><option value="width">Linienbreite</option>
+          <option value="lh">Schichthöhe</option><option value="fan">Lüfter</option><option value="temp">Temperatur</option><option value="layertime">Schichtzeit</option>
+        </select></label>
+        <div id="pv-scale" class="pv-scale hidden"><span id="pv-scale-min"></span><i></i><span id="pv-scale-max"></span></div>
         <details open><summary>Legende</summary><div id="pv-legend" class="legend"></div></details>
         <div class="row wrap">
           <button class="primary" data-act="print">▶ Drucken</button>
@@ -337,6 +343,11 @@
 <div id="tooltip" class="hidden"></div>
 
 <div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
+<div id="modal-add" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>
+  <button class="primary" data-act="add-file">📂 Datei laden (STL, 3MF, OBJ)</button>
+  <button data-act="shapes">⬚ Form oder Text</button>
+</div></div>
 <div id="modal-shapes" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
   <div class="seg4" id="shape-kind">
