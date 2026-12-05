@@ -139,10 +139,18 @@ class Slicer:
             mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T  # three.js: column-major
             parts.append({"mesh": models[o["id"]], "matrix": mat, "extruder": o.get("extruder"),
                           "settings": o.get("settings") or {}})
-        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts))
-
         ov = req.get("overrides", {})
         machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
+        # Orca lädt ein 3MF ohne Projekteinstellungen mit der Standardplatte 200×200 und verschiebt dann
+        # auf die Mitte der echten Platte -> Versatz vorab abziehen, damit die Teile genau dort landen
+        try:
+            pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
+            cx = (min(p_[0] for p_ in pts) + max(p_[0] for p_ in pts)) / 2
+            cy = (min(p_[1] for p_ in pts) + max(p_[1] for p_ in pts)) / 2
+            shift = (cx - 100.0, cy - 100.0)
+        except (ValueError, TypeError):
+            shift = (0.0, 0.0)
+        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift))
         process = self.store.flattened("process", req["process"], ov.get("process"))
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]

@@ -226,7 +226,7 @@ def load_any(data: bytes, filename: str) -> list[Mesh]:
 
 
 # ---------------------------------------------------------------- 3MF schreiben
-def write_3mf(parts: list) -> bytes:
+def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
     """parts: Liste von dict(mesh, matrix, extruder, settings). Schreibt ein OrcaSlicer-3MF
     (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament und Bemalung ankommen."""
     from xml.sax.saxutils import quoteattr
@@ -256,7 +256,8 @@ def write_3mf(parts: list) -> bytes:
         else:
             out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
         out.append("</triangles></mesh></object>")
-        build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {off[0]:.5f} {off[1]:.5f} {off[2]:.5f}" printable="1"/>')
+        tx, ty = off[0] - bed_shift[0], off[1] - bed_shift[1]
+        build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} {off[2]:.5f}" printable="1"/>')
         ext = int(part.get("extruder") or m.extruder or 1)
         cfg.append(f'<object id="{i}"><metadata key="name" value={quoteattr(name)}/><metadata key="extruder" value="{ext}"/>')
         for k, val in (part.get("settings") or {}).items():
