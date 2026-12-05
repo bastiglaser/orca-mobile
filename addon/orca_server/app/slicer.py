@@ -189,6 +189,26 @@ async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
             await asyncio.sleep(0.25)
 
 
+def project_config(machine: dict, process: dict, filaments: list[dict], req: dict) -> dict:
+    """Projekteinstellungen wie in einem Orca-3MF: Drucker + Prozess + Filamente (Filamentwerte als Liste je Slot)."""
+    cfg = {}
+    skip = {"type", "from", "inherits", "name", "compatible_printers", "compatible_printers_condition",
+            "compatible_prints", "compatible_prints_condition", "instantiation"}
+    for d in (machine, process):
+        cfg.update({k: v for k, v in d.items() if k not in skip})
+    keys = set().union(*[fd.keys() for fd in filaments]) - skip if filaments else set()
+    for k in keys:
+        vals = []
+        for fd in filaments:
+            v = fd.get(k, "")
+            vals += v if isinstance(v, list) else [v]
+        cfg[k] = vals
+    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.3.0",
+                "printer_settings_id": req.get("machine"), "print_settings_id": req.get("process"),
+                "filament_settings_id": [s_.get("name") if isinstance(s_, dict) else s_ for s_ in (req.get("filaments") or [{"name": req.get("filament")}])]})
+    return cfg
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -261,15 +281,33 @@ class Slicer:
             from .housekeeping import release_memory
             release_memory()
 
-    async def _slice(self, job: Job, req: dict, models: dict):
-        f = job.folder
+    def prepare(self, req: dict, models: dict, f: Path, warnings: list, for_export: bool = False) -> dict:
+        """Teile, Profile und 3MF vorbereiten (fürs Slicen oder als Projekt-Export für OrcaSlicer am PC)."""
+        from . import mesh_ops
+        ov = req.get("overrides", {})
+        machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
+        process = self.store.flattened("process", req["process"], ov.get("process"))
+        first = lambda v: v[0] if isinstance(v, list) and v else v
+        try:
+            min_h = float(first(machine.get("min_layer_height")) or 0.08)
+            max_h = float(first(machine.get("max_layer_height")) or 0.28)
+        except (TypeError, ValueError):
+            min_h, max_h = 0.08, 0.28
         parts = []
         for o in req["objects"]:
             mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T  # three.js: column-major
-            parts.append({"mesh": models[o["id"]], "matrix": mat, "extruder": o.get("extruder"),
-                          "settings": o.get("settings") or {}})
-        ov = req.get("overrides", {})
-        machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
+            prt = {"mesh": models[o["id"]], "matrix": mat, "extruder": o.get("extruder"), "settings": o.get("settings") or {}}
+            # Modifier: Quader/Zylinder/Kugel mit eigenen Einstellungen (Mitte + Größe in Plattenkoordinaten)
+            mods = []
+            for md in o.get("modifiers") or []:
+                mm = mesh_ops.primitive(md.get("shape", "cube"), *[float(x) for x in md.get("size", [10, 10, 10])])
+                mm.vertices = mm.vertices + np.array([float(x) for x in md.get("center", [0, 0, 0])])
+                mods.append({"mesh": mm, "settings": md.get("settings") or {}, "name": md.get("name")})
+            prt["modifiers"] = mods
+            prt["ranges"] = [r for r in (o.get("ranges") or []) if float(r.get("max_z", 0)) > float(r.get("min_z", 0))]
+            if o.get("variable_layer"):
+                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5))}
+            parts.append(prt)
         # Orca lädt ein 3MF ohne Projekteinstellungen mit der Standardplatte 200×200 und verschiebt dann
         # auf die Mitte der echten Platte -> Versatz vorab abziehen, damit die Teile genau dort landen
         try:
@@ -279,7 +317,8 @@ class Slicer:
             shift = (cx - 100.0, cy - 100.0)
         except (ValueError, TypeError):
             shift = (0.0, 0.0)
-        process = self.store.flattened("process", req["process"], ov.get("process"))
+        if for_export:
+            shift = (0.0, 0.0)  # Projekt mit Druckereinstellungen: Orca übernimmt die Platzierung direkt
         # Gemalte Stützen gelten in Orca nur bei eingeschalteten Stützen. Sind sie aus, bekommt das Teil
         # Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie Orcas Nachfrage im Programm).
         off = lambda v: str(v[0] if isinstance(v, list) and v else v).lower() in ("0", "false", "")
@@ -290,18 +329,18 @@ class Slicer:
                 base = str(st.get("support_type") or process.get("support_type") or "")
                 prt["settings"] = {**st, "enable_support": "1", "support_type": "tree(manual)" if base.startswith("tree") else "normal(manual)"}
                 note = f"„{m.name}“: Stützen nur an den gemalten Stellen (Stützentyp manuell)."
-                if note not in job.warnings:
-                    job.warnings.append(note)
-        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift))
+                if note not in warnings:
+                    warnings.append(note)
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]
         slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
-        fil_files = []
+        fil_files, fil_dicts = [], []
         for k, slot in enumerate(slots):
             fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else {}
             if slot.get("color"):
                 fo["filament_colour"] = [slot["color"]]
             fd = self.store.flattened("filament", slot["name"], fo)
+            fil_dicts.append(fd)
             p = f / f"filament_{k + 1}.json"
             p.write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
             fil_files.append(str(p))
@@ -313,6 +352,16 @@ class Slicer:
             process["curr_bed_type"] = req["bed_type"]
         for n, d in (("machine", machine), ("process", process)):
             (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        project = None
+        if for_export:
+            project = project_config(machine, process, fil_dicts, req)
+        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift, project))
+        return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
+
+    async def _slice(self, job: Job, req: dict, models: dict):
+        f = job.folder
+        prep = await asyncio.to_thread(self.prepare, req, models, f, job.warnings)
+        machine, process, fil_files, slots = prep["machine"], prep["process"], prep["fil_files"], prep["slots"]
 
         out = f / "out"
         out.mkdir(exist_ok=True)

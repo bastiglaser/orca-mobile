@@ -4,6 +4,7 @@
 Aufruf: python3 api_test.py http://127.0.0.1:8765 [--real]   (--real: echte Orca-CLI, kein Mock-Drucker)
 """
 import io
+import json
 import struct
 import sys
 from pathlib import Path
@@ -203,6 +204,59 @@ def object_tools():
 
 
 
+def project_features():
+    """Modifier, Höhenbereiche, variable Schichthöhe (mit echter Orca nachgeprüft), 3MF-Export und Projekte."""
+    I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+
+    def run(objs):
+        jb = ok(c.post("/api/slice", json={"objects": objs, "machine": st["machine"], "process": st["process"] or "Test 0.16 @CC",
+                                          "filament": fil, "bed_type": "Textured PEI Plate"}))
+        for _ in range(1200):
+            jr = ok(c.get(f"/api/jobs/{jb['id']}"))
+            if jr["status"] in ("fertig", "fehler"):
+                break
+            time.sleep(0.5)
+        assert jr["status"] == "fertig", jr.get("error")
+        return jr["result"]
+
+    cube = ok(c.post("/api/models/primitive", json={"kind": "cube", "x": 30, "y": 30, "z": 20}))
+    base = {"id": cube["id"], "matrix": I + [128, 128, 10, 1]}
+    r0 = run([base])
+    r1 = run([{**base, "modifiers": [{"shape": "cube", "size": [20, 20, 20], "center": [128, 128, 10], "settings": {"sparse_infill_density": "100%"}}]}])
+    r2 = run([{**base, "ranges": [{"min_z": 10, "max_z": 20, "settings": {"layer_height": "0.1"}}]}])
+    sph = ok(c.post("/api/models/primitive", json={"kind": "sphere", "x": 30, "y": 30, "z": 30}))
+    sb = {"id": sph["id"], "matrix": I + [128, 128, 15, 1]}
+    r3, r4 = run([sb]), run([{**sb, "variable_layer": {"quality": 0.8}}])
+    g = lambda r: float((r.get("stats") or {}).get("total filament used [g]") or 0)
+    print("Modifier 100 %:", g(r0), "g →", g(r1), "g | Höhenbereich 0,1 mm:", r0["layers"], "→", r2["layers"], "Schichten",
+          "| variable Schichthöhe Kugel:", r3["layers"], "→", r4["layers"], "Schichten")
+    if REAL:
+        assert g(r1) > g(r0) * 1.1, "Modifier hat nicht gewirkt"
+        assert r2["layers"] > r0["layers"] + 20, "Höhenbereich hat nicht gewirkt"
+        assert r4["layers"] != r3["layers"], "Variable Schichthöhe hat nicht gewirkt"
+    # Export als Orca-Projekt
+    ex = ok(c.post("/api/export/3mf", json={"name": "Test Projekt", "objects": [{**base, "ranges": [{"min_z": 10, "max_z": 20, "settings": {"layer_height": "0.1"}}]}],
+                                          "machine": st["machine"], "process": st["process"] or "Test 0.16 @CC", "filament": fil}))
+    data = ok(c.get("/" + ex["url"])).content
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = z.namelist()
+    proj = json.loads(z.read("Metadata/project_settings.config"))
+    print("3MF-Export:", len(data), "Bytes,", [n for n in names if n.startswith("Metadata/")], "| Drucker im Projekt:", proj.get("printer_settings_id"))
+    assert "Metadata/layer_config_ranges.xml" in names and proj.get("printer_settings_id")
+    stl = ok(c.post("/api/export/stl", json={"name": "Test", "objects": [base]}))
+    assert ok(c.get("/" + stl["url"])).content[:5] != b"<html"
+    # Projekte
+    ok(c.put("/api/state", json={"plate": [{"id": cube["id"], "name": "Würfel", "x": 128, "y": 128, "rx": 0, "ry": 0, "rz": 0, "s": 100, "plate": 0}], "plates": 1}))
+    pr = ok(c.post("/api/projects", json={"name": "Testprojekt"}))
+    ok(c.put("/api/state", json={"plate": [], "plates": 1}))
+    lst = ok(c.get("/api/projects"))
+    assert any(p["id"] == pr["id"] and p["parts"] == 1 for p in lst), lst
+    st2 = ok(c.post(f"/api/projects/{pr['id']}/open", json={}))
+    assert len(st2["plate"]) == 1
+    ok(c.delete(f"/api/projects/{pr['id']}"))
+    print("Projekte: gespeichert, geöffnet, gelöscht ✔")
+
+
 if REAL:
     assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"
     print("Mehrfarbig: Werkzeuge im G-Code", j["result"]["used_tools"], "Gramm je Filament", j["result"].get("grams"))
@@ -273,6 +327,7 @@ if REAL:
     assert gp.count("SET_PRESSURE_ADVANCE ADVANCE=") > 30
     mushroom_warning()
     object_tools()
+    project_features()
     sys.exit(0)
 
 # Drucker (Mock)
@@ -390,6 +445,7 @@ def delete_slices():
 
 
 object_tools()
+project_features()
 if not REAL:
     second_printer()
     delete_slices()

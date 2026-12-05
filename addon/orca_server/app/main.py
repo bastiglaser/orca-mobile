@@ -143,7 +143,7 @@ async def housekeeping_loop():
     await asyncio.sleep(60)
     while True:
         try:
-            r = cleanup(slicer, queue, models, load_state(), keep_days())
+            r = cleanup(slicer, queue, models, _state_for_cleanup(), keep_days())
             if r["jobs"] or r["models"]:
                 print(f"Aufgeräumt: {r['jobs']} Aufträge, {r['models']} Modelle (älter als {keep_days():g} Tage)", flush=True)
         except Exception as ex:  # noqa: BLE001
@@ -540,6 +540,131 @@ def delete_model(mid: str):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- Export & Projekte
+PROJECTS = DATA / "projects"
+PROJECTS.mkdir(parents=True, exist_ok=True)
+EXPORTS = DATA / "exports"
+EXPORTS.mkdir(parents=True, exist_ok=True)
+
+
+def _save_export(data: bytes, name: str, ext: str) -> dict:
+    """Export als Datei ablegen (die Android-App lädt per GET herunter); nur die letzten 10 behalten."""
+    for old in sorted(EXPORTS.iterdir(), key=lambda p: p.stat().st_mtime)[:-9]:
+        old.unlink(missing_ok=True)
+    safe = re.sub(r"[^\w\- ]", "_", name).strip() or "Orca-Mobile"
+    fn = f"{safe}-{uuid.uuid4().hex[:6]}.{ext}"
+    (EXPORTS / fn).write_bytes(data)
+    return {"url": f"api/exports/{fn}", "file": fn, "size": len(data)}
+
+
+@app.get("/api/exports/{fn}")
+def export_download(fn: str):
+    p = EXPORTS / re.sub(r"[^\w\-. ]", "", fn)
+    if not p.exists():
+        raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
+    nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
+    return FileResponse(p, filename=nice, media_type="model/3mf" if p.suffix == ".3mf" else "model/stl")
+
+
+PROJECT_KEYS = ("plate", "plates", "slots", "quick", "machine", "process", "filament", "bed_type", "flush_factor", "active_printer")
+
+
+@app.post("/api/export/3mf")
+async def export_3mf(req: dict = Body(...)):
+    """Platte als OrcaSlicer-Projekt (3MF) – mit Profilen, Objekt-Einstellungen, Bemalung, Modifiern, Höhenbereichen."""
+    import tempfile
+    if not req.get("objects"):
+        raise HTTPException(400, "Keine Teile auf der Platte")
+    for o in req["objects"]:
+        if o["id"] not in models:
+            raise HTTPException(400, "Modell fehlt – bitte neu laden")
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            await asyncio.to_thread(slicer.prepare, req, models, Path(td), [], True)
+        except KeyError as ex:
+            raise HTTPException(400, str(ex)) from ex
+        data = (Path(td) / "plate.3mf").read_bytes()
+    return _save_export(data, req.get("name") or "Orca-Mobile-Projekt", "3mf")
+
+
+@app.post("/api/export/stl")
+def export_stl(body: dict = Body(...)):
+    """Teile so, wie sie auf der Platte liegen, als eine STL-Datei."""
+    vs, fs, base = [], [], 0
+    for o in body.get("objects") or []:
+        m = models.get(o["id"])
+        if not m:
+            continue
+        w = _world(m, o["matrix"])
+        vs.append(w.vertices)
+        fs.append(w.faces + base)
+        base += len(w.vertices)
+    if not vs:
+        raise HTTPException(400, "Keine Teile")
+    merged = meshes.Mesh(body.get("name") or "Platte", np.vstack(vs), np.vstack(fs))
+    return _save_export(merged.to_stl(), body.get("name") or "Orca-Mobile", "stl")
+
+
+def _project_model_ids() -> set[str]:
+    ids = set()
+    for f in PROJECTS.glob("*.json"):
+        try:
+            ids |= {o.get("id") for o in json.loads(f.read_text(encoding="utf-8")).get("state", {}).get("plate", [])}
+        except (OSError, ValueError):
+            pass
+    return ids
+
+
+@app.get("/api/projects")
+def projects_list():
+    out = []
+    for f in sorted(PROJECTS.glob("*.json"), key=lambda p: -p.stat().st_mtime):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        st = d.get("state", {})
+        out.append({"id": f.stem, "name": d.get("name"), "saved": d.get("saved"), "parts": len(st.get("plate") or []),
+                    "plates": st.get("plates", 1), "machine": st.get("machine")})
+    return out
+
+
+@app.post("/api/projects")
+def projects_save(body: dict = Body(...)):
+    import time as _time
+    name = (body.get("name") or "").strip()[:80] or "Projekt"
+    st = load_state()
+    pid = body.get("id") or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
+    (PROJECTS / f"{pid}.json").write_text(json.dumps({"name": name, "saved": _time.time(),
+                                                       "state": {k: st.get(k) for k in PROJECT_KEYS}}, ensure_ascii=False), encoding="utf-8")
+    return {"id": pid, "name": name}
+
+
+@app.post("/api/projects/{pid}/open")
+def projects_open(pid: str):
+    f = PROJECTS / f"{re.sub(r'[^a-z0-9-]', '', pid)}.json"
+    if not f.exists():
+        raise HTTPException(404, "Projekt nicht gefunden")
+    snap = json.loads(f.read_text(encoding="utf-8")).get("state", {})
+    st = load_state()
+    st.update({k: v for k, v in snap.items() if k != "active_printer" and v is not None})
+    st["plate"] = [o for o in st.get("plate") or [] if o.get("id") in models]  # gelöschte Modelle überspringen
+    save_state(st)
+    return public_state(st)
+
+
+@app.delete("/api/projects/{pid}")
+def projects_delete(pid: str):
+    (PROJECTS / f"{re.sub(r'[^a-z0-9-]', '', pid)}.json").unlink(missing_ok=True)
+    return {"ok": True}
+
+
+def _state_for_cleanup() -> dict:
+    st = load_state()
+    st["plate"] = list(st.get("plate") or []) + [{"id": i} for i in _project_model_ids()]
+    return st
+
+
 # ---------------------------------------------------------------- Speicher
 @app.get("/api/storage")
 def storage():
@@ -548,7 +673,7 @@ def storage():
 
 @app.post("/api/storage/cleanup")
 def storage_cleanup(body: dict = Body(default={})):
-    r = cleanup(slicer, queue, models, load_state(), keep_days(), everything=bool(body.get("all")))
+    r = cleanup(slicer, queue, models, _state_for_cleanup(), keep_days(), everything=bool(body.get("all")))
     return r | {"storage": storage_info(DATA, slicer, MODELS)}
 
 

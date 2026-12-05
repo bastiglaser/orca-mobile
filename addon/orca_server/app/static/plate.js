@@ -403,6 +403,7 @@ function updateObject(o) {
   o.inside = inside;
   colorObject(o);
   refreshClearance();
+  if (o.modifiers?.length) drawModifiers();
   if (o === selected) fillPanel();
 }
 
@@ -562,6 +563,7 @@ export function showPlate(idx = plates.active) {
   objects.forEach(o => (o.mesh.visible = o.plate === plates.active));
   if (selected && selected.plate !== plates.active) select(null);
   refreshClearance();
+  drawModifiers();
   const tabs = $('#plate-tabs');
   if (!tabs) return;
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
@@ -598,6 +600,7 @@ function fillPanel() {
   const o = selected;
   const ls = localSize(o);
   ['mx', 'my', 'mz'].forEach((k, i) => { $('#obj-' + k).value = ls[i].toFixed(1); });
+  renderExtras(o);
   const bs = $('#obj-bool-b');
   if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
@@ -683,7 +686,8 @@ export async function objectAction(act) {
   if (act === 'lay-flat') layFlat(o);
   if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
-  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
+  if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
+    modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }
   if (act.startsWith('mirror-')) { const k = 's' + act.slice(-1); o[k] = -(o[k] ?? 1); updateObject(o); toast('Gespiegelt'); }
   if (act === 'scale-reset') { o.s = 100; o.sx = Math.sign(o.sx ?? 1); o.sy = Math.sign(o.sy ?? 1); o.sz = Math.sign(o.sz ?? 1); updateObject(o); }
   if (act === 'split' || act === 'boolean') {
@@ -962,7 +966,7 @@ function setupPointer(canvas) {
 let persistT;
 export function persist() {
   clearTimeout(persistT);
-  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings })) })
+  persistT = setTimeout(() => saveState({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) })
     .catch(() => {}), 600);
 }
 
@@ -997,7 +1001,94 @@ export async function uploadFiles(files) {
 export function plateForSlicing(idx = plates.active) {
   // nur Teile dieser Platte, die ganz auf der Platte liegen
   return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice(),
-    extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings }));
+    extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings,
+    modifiers: (o.modifiers || []).map(m => ({ shape: m.shape, size: [m.sx, m.sy, m.sz], center: modCenter(o, m), settings: cleanSet(m.settings), name: m.name })),
+    ranges: (o.ranges || []).map(r => ({ min_z: r.min_z, max_z: r.max_z, settings: cleanSet(r.settings) })).filter(r => r.max_z > r.min_z && Object.keys(r.settings).length),
+    variable_layer: o.variable_layer || null }));
+}
+
+const cleanSet = st => Object.fromEntries(Object.entries(st || {}).filter(([, v]) => v !== '' && v != null));
+// Modifier-Mitte in Plattenkoordinaten: Position relativ zur Objektmitte (X/Y) bzw. zur Unterseite (Z)
+function modCenter(o, m) {
+  const c = o.bbox.getCenter(new THREE.Vector3());
+  return [c.x + (m.px || 0), c.y + (m.py || 0), o.bbox.min.z + (m.pz ?? m.sz / 2)];
+}
+
+// Modifier halbtransparent anzeigen
+const modGroup = new THREE.Group();
+function drawModifiers() {
+  if (!scene) return;
+  if (!modGroup.parent) scene.add(modGroup);
+  modGroup.clear();
+  for (const o of objects) {
+    if (o.plate !== plates.active || !o.modifiers?.length) continue;
+    for (const m of o.modifiers) {
+      const g = m.shape === 'cylinder' ? new THREE.CylinderGeometry(m.sx / 2, m.sx / 2, m.sz, 32).rotateX(Math.PI / 2).scale(1, m.sy / m.sx, 1)
+        : m.shape === 'sphere' ? new THREE.SphereGeometry(0.5, 24, 16).scale(m.sx, m.sy, m.sz) : new THREE.BoxGeometry(m.sx, m.sy, m.sz);
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf0a020, transparent: true, opacity: 0.22, depthWrite: false, depthTest: false }));
+      mesh.renderOrder = 10;  // liegt meist im Teil → durch das Teil hindurch zeichnen
+      mesh.position.set(...modCenter(o, m));
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0xf0a020, depthTest: false, transparent: true, opacity: 0.9 }));
+      edges.renderOrder = 11;
+      edges.position.copy(mesh.position);
+      modGroup.add(mesh, edges);
+    }
+  }
+}
+
+const RANGE_FIELDS = [['layer_height', 'Schichthöhe mm', '0.01'], ['sparse_infill_density', 'Füllung %', ''], ['wall_loops', 'Wände', '1']];
+const MOD_FIELDS = [['sparse_infill_density', 'Füllung %', ''], ['wall_loops', 'Wände', '1'], ['top_shell_layers', 'Obere Schichten', '1']];
+const PATTERNS = '<option value="">Füllmuster: Profil</option><option value="gyroid">Gyroid</option><option value="grid">Gitter</option><option value="cubic">Kubisch</option><option value="honeycomb">Wabe</option><option value="concentric">Konzentrisch</option><option value="rectilinear">Geradlinig</option>';
+
+function renderExtras(o) {
+  $('#obj-vlh').value = o.variable_layer ? String(o.variable_layer.quality) : '';
+  const h = o.bbox.getSize(new THREE.Vector3()).z;
+  $('#obj-ranges').innerHTML = (o.ranges || []).map((r, i) => `<div class="item range-item" data-i="${i}">
+      <div class="row space" style="margin:0"><b class="small">Bereich ${i + 1}: ${r.min_z}–${r.max_z} mm</b><button class="ghost danger small-btn" data-del>✕</button></div>
+      <div class="mini-grid"><label>von mm<input type="number" step="0.5" data-k="min_z" value="${r.min_z}"></label><label>bis mm<input type="number" step="0.5" data-k="max_z" value="${r.max_z}"></label><span></span>
+      ${RANGE_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${r.settings?.[k] ?? ''}"></label>`).join('')}</div></div>`).join('');
+  $('#obj-ranges').querySelectorAll('.range-item').forEach(el => {
+    const r = o.ranges[+el.dataset.i];
+    el.querySelector('[data-del]').onclick = () => { o.ranges.splice(+el.dataset.i, 1); persist(); renderExtras(o); };
+    el.querySelectorAll('[data-k]').forEach(inp => inp.onchange = () => { r[inp.dataset.k] = Math.max(0, Math.min(h, parseFloat(inp.value) || 0)); persist(); renderExtras(o); });
+    el.querySelectorAll('[data-s]').forEach(inp => inp.onchange = () => { let v = inp.value.trim(); if (inp.dataset.s === 'sparse_infill_density' && v && !v.endsWith('%')) v += '%'; r.settings[inp.dataset.s] = v; persist(); });
+  });
+  $('#obj-mods').innerHTML = (o.modifiers || []).map((m, i) => `<div class="item mod-item" data-i="${i}">
+      <div class="row space" style="margin:0"><select data-k="shape"><option value="cube">Quader</option><option value="cylinder">Zylinder</option><option value="sphere">Kugel</option></select><button class="ghost danger small-btn" data-del>✕</button></div>
+      <div class="mini-grid">
+        <label>Größe X<input type="number" step="1" data-k="sx" value="${m.sx}"></label><label>Größe Y<input type="number" step="1" data-k="sy" value="${m.sy}"></label><label>Größe Z<input type="number" step="1" data-k="sz" value="${m.sz}"></label>
+        <label>Versatz X<input type="number" step="1" data-k="px" value="${m.px || 0}"></label><label>Versatz Y<input type="number" step="1" data-k="py" value="${m.py || 0}"></label><label>Mitte Z ab unten<input type="number" step="1" data-k="pz" value="${m.pz ?? m.sz / 2}"></label>
+        ${MOD_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${m.settings?.[k] ?? ''}"></label>`).join('')}
+      </div><select data-s="sparse_infill_pattern">${PATTERNS}</select></div>`).join('');
+  $('#obj-mods').querySelectorAll('.mod-item').forEach(el => {
+    const m = o.modifiers[+el.dataset.i];
+    el.querySelector('[data-k=shape]').value = m.shape;
+    el.querySelector('[data-s=sparse_infill_pattern]').value = m.settings?.sparse_infill_pattern || '';
+    el.querySelector('[data-del]').onclick = () => { o.modifiers.splice(+el.dataset.i, 1); persist(); renderExtras(o); drawModifiers(); };
+    el.querySelectorAll('[data-k]').forEach(inp => inp.onchange = () => { m[inp.dataset.k] = inp.dataset.k === 'shape' ? inp.value : (parseFloat(inp.value) || 0); persist(); drawModifiers(); });
+    el.querySelectorAll('[data-s]').forEach(inp => inp.onchange = () => { let v = inp.value.trim(); if (inp.dataset.s === 'sparse_infill_density' && v && !v.endsWith('%')) v += '%'; m.settings[inp.dataset.s] = v; persist(); });
+  });
+}
+
+export function addRange() {
+  const o = selected; if (!o) return;
+  const h = +o.bbox.getSize(new THREE.Vector3()).z.toFixed(1);
+  (o.ranges = o.ranges || []).push({ min_z: +(h / 2).toFixed(1), max_z: h, settings: {} });
+  persist(); renderExtras(o);
+}
+
+export function addModifier() {
+  const o = selected; if (!o) return;
+  const s = o.bbox.getSize(new THREE.Vector3());
+  const d = Math.max(4, Math.round(Math.min(s.x, s.y) / 3));
+  (o.modifiers = o.modifiers || []).push({ shape: 'cylinder', sx: d, sy: d, sz: +s.z.toFixed(1), px: 0, py: 0, pz: +(s.z / 2).toFixed(1), settings: { sparse_infill_density: '80%' }, name: 'Modifier' });
+  persist(); renderExtras(o); drawModifiers();
+}
+
+export function setVariableLayer(v) {
+  if (!selected) return;
+  selected.variable_layer = v ? { quality: +v } : null;
+  persist();
 }
 
 export function plateCount(idx) { return objects.filter(o => o.plate === idx).length; }

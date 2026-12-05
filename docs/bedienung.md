@@ -152,3 +152,17 @@ Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm – oder 
 - **Farbe nach**: Linientyp, Filament, Höhe – oder wie in Orca nach **Geschwindigkeit**, **Volumenstrom** (mm³/s), **Linienbreite**, **Schichthöhe**, **Lüfter**, **Temperatur** und **Schichtzeit**. Bei Zahlenwerten zeigt eine Farbskala von blau (wenig) bis rot (viel) den Bereich.
 - **Bewegung**: geht die oberste sichtbare Schicht Linie für Linie durch. Ein weißer Punkt zeigt die Düse, darunter stehen Linientyp, Geschwindigkeit, Breite, Volumenstrom, Lüfter und Temperatur an dieser Stelle.
 - Ältere Slices (vor Version 0.6) zeigen nur Linientyp, Filament und Höhe – einfach neu slicen.
+
+### Schichthöhe, Höhenbereiche und Modifier (Objektfenster)
+
+| Bereich | Funktion |
+|---|---|
+| **Variable Schichthöhe** | automatisch fein / ausgewogen / schnell: dünne Schichten an flachen Schrägen und Rundungen, dicke an senkrechten Wänden (wie „Adaptiv“ in Orca) |
+| **Höhenbereiche** | ab einer Höhe andere Einstellungen, z. B. oben feinere Schichten (Schichthöhe, Füllung, Wände) |
+| **Modifier** | Quader, Zylinder oder Kugel als unsichtbarer Bereich mit eigenen Einstellungen (Füllung, Muster, Wände, obere Schichten) – erscheint orange in der 3D-Ansicht |
+
+### Projekte & Export (＋ → Projekte & Export)
+
+- **Projekt speichern/öffnen**: alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Modifiern, Filamenten und Profilen – auf dem Server, also auf jedem Gerät verfügbar. Modelle aus gespeicherten Projekten werden beim Aufräumen nicht gelöscht.
+- **3MF für OrcaSlicer am PC**: die aktuelle Platte als Orca-Projekt mit Drucker-, Prozess- und Filamentprofilen – direkt am PC weiterbearbeiten.
+- **STL**: die Teile der aktuellen Platte so, wie sie liegen.

@@ -65,6 +65,12 @@ function bindUi() {
     else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient', 'mirror-x', 'mirror-y', 'mirror-z', 'scale-reset', 'split', 'boolean', 'simplify', 'repair'].includes(a)) plate.objectAction(a);
     else if (a === 'shapes') { $('#modal-add').classList.add('hidden'); $('#modal-shapes').classList.remove('hidden'); }
     else if (a === 'shapes-close') $('#modal-shapes').classList.add('hidden');
+    else if (a === 'projects') { $('#modal-add').classList.add('hidden'); openProjects(); }
+    else if (a === 'projects-close') $('#modal-projects').classList.add('hidden');
+    else if (a === 'proj-save') saveProject();
+    else if (a === 'exp-3mf' || a === 'exp-stl') exportPlate(a === 'exp-3mf' ? '3mf' : 'stl');
+    else if (a === 'range-add') plate.addRange();
+    else if (a === 'mod-add') plate.addModifier();
     else if (a === 'shapes-add') addShape();
     else if (a === 'orient-all') plate.orientAll();
     else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Filamente anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
@@ -93,6 +99,7 @@ function bindUi() {
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
   $('#p-pressure').addEventListener('change', e => plate.setPenPressure(e.target.checked));
+  $('#obj-vlh').addEventListener('change', e => plate.setVariableLayer(e.target.value));
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';
@@ -430,6 +437,56 @@ async function addShape() {
     await plate.addShape(body);
     $('#modal-shapes').classList.add('hidden');
     toast('Hinzugefügt');
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------- Projekte & Export
+const escP = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function openProjects() {
+  $('#modal-projects').classList.remove('hidden');
+  const list = await api('projects').catch(() => []);
+  $('#proj-list').innerHTML = list.map(p => `<div class="item" data-id="${escP(p.id)}"><span class="grow"><b>${escP(p.name)}</b><br>
+      <small class="muted">${new Date(p.saved * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${p.parts} Teile · ${p.plates} Platte(n)</small></span>
+      <button data-open>Öffnen</button><button class="ghost danger" data-del>🗑</button></div>`).join('') || '<div class="muted">Noch keine Projekte gespeichert.</div>';
+  $('#proj-list').querySelectorAll('.item').forEach(el => {
+    el.querySelector('[data-open]').onclick = async () => {
+      if (plate.objects.length && !(await dialog('Projekt öffnen? Die aktuelle Platte wird ersetzt (vorher ggf. speichern).', { okText: 'Öffnen' }))) return;
+      await api(`projects/${el.dataset.id}/open`, { method: 'POST', json: {} });
+      location.reload();
+    };
+    el.querySelector('[data-del]').onclick = async () => {
+      if (!(await dialog('Projekt löschen?', { okText: 'Löschen' }))) return;
+      await api(`projects/${el.dataset.id}`, { method: 'DELETE' });
+      openProjects();
+    };
+  });
+}
+
+async function saveProject() {
+  const name = $('#proj-name').value.trim();
+  if (!name) return toast('Bitte einen Namen eingeben', true);
+  await new Promise(r => setTimeout(r, 700));  // laufendes Speichern der Platte abwarten
+  await api('projects', { method: 'POST', json: { name } });
+  toast('Projekt gespeichert');
+  $('#proj-name').value = '';
+  openProjects();
+}
+
+async function exportPlate(kind) {
+  const objs = plate.plateForSlicing();
+  if (!objs.length) return toast('Keine Teile (ganz) auf der aktuellen Platte', true);
+  toast('Exportiere …');
+  try {
+    const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
+    const r = kind === '3mf'
+      ? await api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
+          filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+          overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
+      : await api('export/stl', { method: 'POST', json: { name, objects: objs } });
+    const a = document.createElement('a');
+    a.href = r.url; a.download = r.file.replace(/-[0-9a-f]{6}(\.\w+)$/, '$1');
+    document.body.append(a); a.click(); a.remove();
+    toast(`${kind.toUpperCase()} bereit (${(r.size / 1024).toFixed(0)} KB) – wird heruntergeladen`);
   } catch (e) { toast(e.message, true); }
 }
 

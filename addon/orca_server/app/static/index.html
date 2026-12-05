@@ -99,6 +99,19 @@
           <label class="check small" style="align-self:flex-end"><input type="checkbox" id="obj-bool-keep"> behalten</label>
         </div>
       </details>
+      <details class="obj-more"><summary>Schichthöhe &amp; Höhenbereiche</summary>
+        <label>Variable Schichthöhe<select id="obj-vlh">
+          <option value="">aus (Profil)</option><option value="0.8">automatisch – fein</option><option value="0.5">automatisch – ausgewogen</option><option value="0.2">automatisch – schnell</option>
+        </select></label>
+        <div class="note">Dünne Schichten an flachen Schrägen und Rundungen, dicke an senkrechten Wänden – wie „Adaptiv“ in Orca.</div>
+        <div id="obj-ranges" class="list"></div>
+        <button class="ghost small-btn" data-act="range-add">＋ Höhenbereich (andere Einstellungen ab einer Höhe)</button>
+      </details>
+      <details class="obj-more"><summary>Modifier</summary>
+        <div id="obj-mods" class="list"></div>
+        <button class="ghost small-btn" data-act="mod-add">＋ Modifier (Bereich mit anderen Einstellungen)</button>
+        <div class="note">Ein Modifier ist ein unsichtbarer Körper: Alles darin wird mit seinen Einstellungen gedruckt, z. B. dichtere Füllung an einer Schraubstelle.</div>
+      </details>
       <details class="obj-more"><summary>Objekt-Einstellungen (nur für dieses Teil)</summary>
         <div class="grid3">
           <label>Wände<input type="number" min="1" max="20" data-oset="wall_loops" placeholder="Profil"></label>
@@ -347,6 +360,19 @@
   <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>
   <button class="primary" data-act="add-file">📂 Datei laden (STL, 3MF, OBJ)</button>
   <button data-act="shapes">⬚ Form oder Text</button>
+  <button data-act="projects">📁 Projekte &amp; Export</button>
+</div></div>
+<div id="modal-projects" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Projekte &amp; Export</b><button class="ghost" data-act="projects-close">✕</button></div>
+  <div class="row"><input id="proj-name" placeholder="Projektname, z. B. Riser Werkstatt"><button class="primary" data-act="proj-save">💾 Speichern</button></div>
+  <div class="note">Speichert alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Filamenten und Profilen auf dem Server.</div>
+  <div id="proj-list" class="list"></div>
+  <b class="small" style="margin-top:6px">Exportieren (aktuelle Platte)</b>
+  <div class="row wrap">
+    <button data-act="exp-3mf">⬇ 3MF für OrcaSlicer am PC</button>
+    <button data-act="exp-stl">⬇ STL</button>
+  </div>
+  <div class="note">Das 3MF enthält Drucker-, Prozess- und Filamentprofile, Objekt-Einstellungen, Bemalung, Modifier, Höhenbereiche und variable Schichthöhe – es lässt sich in OrcaSlicer am PC direkt weiterbearbeiten.</div>
 </div></div>
 <div id="modal-shapes" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>

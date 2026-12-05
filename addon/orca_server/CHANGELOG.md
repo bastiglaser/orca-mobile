@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.7.0
+- **Variable Schichthöhe** (automatisch fein/ausgewogen/schnell), **Höhenbereiche** und **Modifier** (Quader/Zylinder/Kugel mit
+  eigenen Einstellungen, in 3D sichtbar) – im Orca-Format, mit echter OrcaSlicer-CLI nachgeprüft
+- **Projekte** speichern/öffnen (alle Platten, Bemalung, Einstellungen), **3MF für OrcaSlicer am PC** (mit Profilen) und **STL exportieren**
+
 ## 0.6.0
 - **Vorschau wie in Orca**: „Farbe nach“ Geschwindigkeit, Volumenstrom, Linienbreite, Schichthöhe, Lüfter, Temperatur, Schichtzeit
   (mit Farbskala) – zusätzlich zu Linientyp/Filament/Höhe

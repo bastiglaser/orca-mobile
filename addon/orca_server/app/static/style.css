@@ -201,3 +201,7 @@ body.painting .paint-bar { right: 8px; }
 .pv-scale { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 4px 0 2px; }
 .pv-scale i { flex: 1; height: 10px; border-radius: 6px; background: linear-gradient(90deg, hsl(240,80%,55%), hsl(180,80%,50%), hsl(120,75%,50%), hsl(60,90%,55%), hsl(0,85%,55%)); }
 .range-row select { flex: 1; }
+
+.mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+.mini-grid label { font-size: 12px; }
+.mod-item, .range-item { flex-direction: column; align-items: stretch !important; gap: 6px; }

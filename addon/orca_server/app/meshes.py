@@ -291,10 +291,57 @@ def load_any(data: bytes, filename: str) -> list[Mesh]:
 
 
 # ---------------------------------------------------------------- 3MF schreiben
-def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
-    """parts: Liste von dict(mesh, matrix, extruder, settings). Schreibt ein OrcaSlicer-3MF
-    (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament und Bemalung ankommen."""
+def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, quality: float = 0.5) -> list[float]:
+    """Variable Schichthöhe (wie Orcas „Adaptiv“): flache Schrägen → dünne Schichten, steile Wände → dicke.
+    Ergebnis: Orca-Profil [z0, h0, z1, h1, …] ab Objektunterseite."""
+    tri = v[f]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    ok = ln > 1e-12
+    nz = np.abs(n[ok, 2] / ln[ok])
+    zlo, zhi = tri[ok, :, 2].min(axis=1), tri[ok, :, 2].max(axis=1)
+    keep = nz < 0.999                       # waagrechte Flächen bestimmen keine Schichthöhe
+    nz, zlo, zhi = nz[keep], zlo[keep], zhi[keep]
+    top = float(v[:, 2].max())
+    if top <= 0:
+        return []
+    e = 0.02 + 0.15 * (1.0 - float(quality))  # erlaubte Stufenhöhe (mm): höhere Qualität → kleiner
+    need = np.clip(e / np.maximum(nz, 1e-3), min_h, max_h)
+    step = 0.05
+    nb = int(np.ceil(top / step)) + 1
+    req = np.full(nb, max_h)
+    levels = np.linspace(min_h, max_h, 24)
+    q = np.searchsorted(levels, need)       # Höhen in Stufen einteilen, kleinste zuerst eintragen
+    for lv in range(len(levels)):
+        sel = q == lv
+        if not sel.any():
+            continue
+        cov = np.zeros(nb + 1)
+        np.add.at(cov, np.clip((zlo[sel] / step).astype(int), 0, nb - 1), 1)
+        np.add.at(cov, np.clip((zhi[sel] / step).astype(int) + 1, 0, nb), -1)
+        hit = np.cumsum(cov)[:nb] > 0
+        req[hit] = np.minimum(req[hit], levels[lv])
+    prof, z = [], 0.0
+    while z < top - 1e-6:
+        i0 = int(z / step)
+        h = float(req[i0:i0 + max(1, int(max_h / step))].min())  # über die ganze Schicht schauen
+        h = max(min_h, min(max_h, h, top - z if top - z >= min_h else h))
+        prof.append((z, h))
+        z += h
+    if len(prof) >= 3:                       # sanft glätten, damit keine harten Sprünge entstehen
+        hs = np.array([p[1] for p in prof])
+        hs = np.convolve(np.pad(hs, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+        prof = [(p[0], float(min(max_h, max(min_h, h)))) for p, h in zip(prof, hs)]
+    return [x for zh in prof for x in (round(zh[0], 4), round(zh[1], 4))]
+
+
+def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None) -> bytes:
+    """parts: Liste von dict(mesh, matrix, extruder, settings, modifiers, ranges, variable_layer).
+    Schreibt ein OrcaSlicer-3MF (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament,
+    Bemalung, Modifier, Höhenbereiche und variable Schichthöhe ankommen. project_config → project_settings.config."""
     from xml.sax.saxutils import quoteattr
+    import json as _json
+    lh_profiles, ranges_xml = [], []
     out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n'
            '<metadata name="Application">OrcaSlicer-2.5.3</metadata>\n<resources>']
     build, cfg = [], ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
@@ -314,14 +361,26 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
         attrs = [(key, lst) for key, lst in (("paint_color", m.paint if m.painted else None),
                                              ("paint_supports", m.supports if m.layer_painted("supports") else None),
                                              ("paint_seam", m.seam if m.layer_painted("seam") else None)) if lst]
+        # Modifier: weitere Netze im selben Objekt (Plattenkoordinaten → Objektkoordinaten), eigener Teil mit Einstellungen
+        mods = []
+        for md in part.get("modifiers") or []:
+            mm = md["mesh"]
+            mods.append((mm.vertices - off, mm.faces, md))
+        allv = np.vstack([v] + [mv for mv, _, _ in mods]) if mods else v
         out.append(f'<object id="{i}" name="{name}" type="model"><mesh><vertices>')
-        out.append("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in v))
+        out.append("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in allv))
         out.append("</vertices><triangles>")
         if attrs:
             out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
                                for k, (a, b, c) in enumerate(f)))
         else:
             out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
+        vbase, ranges_parts, tbase = len(v), [], len(f)
+        for mv, mf, md in mods:
+            out.append("".join(f'<triangle v1="{a + vbase}" v2="{b + vbase}" v3="{c + vbase}"/>' for a, b, c in mf))
+            ranges_parts.append((tbase, tbase + len(mf) - 1, md))
+            vbase += len(mv)
+            tbase += len(mf)
         out.append("</triangles></mesh></object>")
         tx, ty = off[0] - bed_shift[0], off[1] - bed_shift[1]
         build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} {off[2]:.5f}" printable="1"/>')
@@ -331,8 +390,32 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
             if isinstance(val, list):
                 val = ",".join(str(x) for x in val)
             cfg.append(f'<metadata key={quoteattr(str(k))} value={quoteattr(str(val))}/>')
-        cfg.append(f'<part id="{i}" subtype="normal_part"><metadata key="name" value={quoteattr(name)}/>'
-                   '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>')
+        rng = f' firstid="0" lastid="{len(f) - 1}"' if mods else ""
+        cfg.append(f'<part id="{i}" subtype="normal_part"{rng}><metadata key="name" value={quoteattr(name)}/>'
+                   '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part>')
+        for k, (t0, t1, md) in enumerate(ranges_parts, start=1):
+            mname = quoteattr(md.get("name") or f"Modifier {k}")
+            cfg.append(f'<part id="{i * 100 + k}" subtype="modifier_part" firstid="{t0}" lastid="{t1}"><metadata key="name" value={mname}/>'
+                       '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>')
+            for key, val in (md.get("settings") or {}).items():
+                cfg.append(f'<metadata key={quoteattr(str(key))} value={quoteattr(str(val))}/>')
+            cfg.append('</part>')
+        cfg.append('</object>')
+        # Höhenbereiche (z ab Objektunterseite) und variable Schichthöhe
+        if part.get("ranges"):
+            r = [f' <object id="{i}">']
+            for rg in part["ranges"]:
+                r.append(f'  <range min_z="{float(rg["min_z"]):.4f}" max_z="{float(rg["max_z"]):.4f}">')
+                for key, val in (rg.get("settings") or {}).items():
+                    r.append(f'   <option opt_key={quoteattr(str(key))}>{str(val)}</option>')
+                r.append('  </range>')
+            r.append(' </object>')
+            ranges_xml += r
+        vl = part.get("variable_layer")
+        if vl:
+            prof = adaptive_profile(v, f, float(vl.get("min", 0.08)), float(vl.get("max", 0.28)), float(vl.get("quality", 0.5)))
+            if len(prof) >= 4:
+                lh_profiles.append(f"object_id={i}|" + ";".join(f"{x:f}" for x in prof))
     out.append("</resources><build>" + "".join(build) + "</build></model>")
     cfg.append("<plate><metadata key=\"plater_id\" value=\"1\"/><metadata key=\"locked\" value=\"false\"/>")
     for i in range(1, len(parts) + 1):
@@ -349,4 +432,10 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0)) -> bytes:
                    '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", "".join(out))
         z.writestr("Metadata/model_settings.config", "\n".join(cfg))
+        if ranges_xml:
+            z.writestr("Metadata/layer_config_ranges.xml", '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n' + "\n".join(ranges_xml) + "\n</objects>\n")
+        if lh_profiles:
+            z.writestr("Metadata/layer_heights_profile.txt", "\n".join(lh_profiles) + "\n")
+        if project_config:
+            z.writestr("Metadata/project_settings.config", _json.dumps(project_config, ensure_ascii=False, indent=1))
     return buf.getvalue()
