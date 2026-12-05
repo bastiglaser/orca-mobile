@@ -70,6 +70,20 @@ class ProfileStore:
                         "nozzle": nd[0] if isinstance(nd, list) and nd else nd or ""})
         return sorted(res, key=lambda x: (x["model"].lower(), str(x["nozzle"])))
 
+    def find_vendor(self, t: str, name: str) -> str | None:
+        """Welcher Hersteller bringt dieses Systemprofil mit? (für Importe von anderen Druckern)"""
+        key = {"machine": "machine_list", "process": "process_list", "filament": "filament_list"}[t]
+        for f in sorted(self.system_dir.glob("*.json")):
+            if f.stem == LIBRARY:
+                continue
+            try:
+                v = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if any(e.get("name") == name for e in v.get(key, [])):
+                return f.stem
+        return None
+
     # ------------------------------------------------------------ System
     def _load_index(self):
         for vendor in [*self.vendors, LIBRARY]:
@@ -142,6 +156,10 @@ class ProfileStore:
                 base_machine = d.get("_machine")
                 if base_machine and not set(self.machine_chain(base_machine)) & set(chain):
                     continue
+                if not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität wie dort (vom Elternprofil)
+                    cp = d.get("compatible_printers") or self._inherited(t, d, "compatible_printers")
+                    if cp and not any(m in cp for m in chain):
+                        continue
             res.append({"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")})
         return res
 

@@ -18,13 +18,16 @@ from fastapi.staticfiles import StaticFiles
 import numpy as np
 
 from .housekeeping import ModelStore, cleanup, storage_info
-from . import calib, meshes, sdcp
+import logging
+
+from . import calib, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer
 
 APP_DIR = Path(__file__).parent
+log = logging.getLogger("orca")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 PROFILES = Path(os.environ.get("ORCA_PROFILES", "/opt/orca/resources/profiles"))
 OPTIONS_FILE = DATA / "options.json"  # vom HA-Supervisor
@@ -178,6 +181,25 @@ def _token() -> str:
     return os.environ.get("ACCESS_TOKEN", "")
 
 
+def _error_response(ex: Exception) -> JSONResponse:
+    """Unerwartete Fehler als saubere Antwort – sonst schließt uvicorn die Verbindung und die
+    nächste Anfrage der App scheitert mit „Failed to fetch“."""
+    if isinstance(ex, KeyError):
+        return JSONResponse({"detail": f"Nicht gefunden: {str(ex).strip(chr(39))}"}, status_code=404)
+    if isinstance(ex, (ValueError, TypeError)):
+        return JSONResponse({"detail": f"Ungültige Eingabe: {ex}"}, status_code=400)
+    return JSONResponse({"detail": f"Interner Fehler: {ex}"}, status_code=500)
+
+
+@app.middleware("http")
+async def errors(request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as ex:  # noqa: BLE001
+        log.exception("Fehler bei %s %s", request.method, request.url.path)
+        return _error_response(ex)
+
+
 @app.middleware("http")
 async def auth(request, call_next):
     tok = _token()
@@ -215,6 +237,14 @@ async def put_state(patch: dict = Body(...)):
     st = load_state()
     old_active = printer.active
     patch = {k: v for k, v in patch.items() if k in DEFAULT_STATE}
+    for k, v in patch.items():  # falscher Datentyp (z. B. Text statt Liste) -> abweisen statt Zustand zu zerstören
+        d = DEFAULT_STATE[k]
+        bad = (isinstance(d, (list, dict, bool, str)) and not isinstance(v, type(d)) and not (isinstance(d, str) and v is None and k not in ("machine",))) \
+            or (k == "active_printer" and v is not None and not isinstance(v, str))
+        if bad:
+            raise HTTPException(400, f"Ungültiger Wert für „{k}“")
+    if any(not isinstance(p, dict) for p in patch.get("printers") or []):
+        raise HTTPException(400, "Ungültige Druckerliste")
     if "printers" in patch:
         # Passwörter/Schlüssel, die die App nicht kennt (leer gelassen), aus dem gespeicherten Eintrag übernehmen
         old = {p.get("id"): p for p in st.get("printers") or []}
@@ -289,6 +319,129 @@ def delete_preset(t: str, name: str):
 
 
 # ---------------------------------------------------------------- Modelle
+# ---------------------------------------------------------------- Orca Cloud (Beta, inoffiziell)
+_cloud = None
+
+
+def cloud():
+    global _cloud
+    if _cloud is None:
+        _cloud = orca_cloud.OrcaCloud(DATA, {k: v.get("type") for k, v in META.get("options", {}).items()})
+    return _cloud
+
+
+def _cloud_call(fn):
+    async def run(*a, **kw):
+        try:
+            return await fn(*a, **kw)
+        except orca_cloud.CloudError as ex:
+            raise HTTPException(400, str(ex)) from ex
+        except httpx.HTTPError as ex:
+            raise HTTPException(502, f"Orca Cloud nicht erreichbar ({type(ex).__name__}). Hat Home Assistant Internet?") from ex
+    return run
+
+
+@app.get("/api/cloud/status")
+def cloud_status():
+    return cloud().status()
+
+
+@app.post("/api/cloud/login")
+async def cloud_login(body: dict = Body(...)):
+    if not body.get("email") or not body.get("password"):
+        raise HTTPException(400, "Bitte E-Mail und Passwort eingeben")
+    await _cloud_call(cloud().login_password)(body["email"], body["password"])
+    return cloud().status()
+
+
+@app.post("/api/cloud/oauth/start")
+def cloud_oauth_start(body: dict = Body(...)):
+    try:
+        return {"url": cloud().oauth_start(str(body.get("provider", "")))}
+    except orca_cloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+
+
+@app.post("/api/cloud/oauth/finish")
+async def cloud_oauth_finish(body: dict = Body(...)):
+    await _cloud_call(cloud().oauth_finish)(str(body.get("url", "")))
+    return cloud().status()
+
+
+@app.post("/api/cloud/logout")
+def cloud_logout():
+    cloud().logout()
+    return cloud().status()
+
+
+@app.post("/api/cloud/pull")
+async def cloud_pull():
+    """Cloud → Handy: eigene Profile aus Orca Cloud übernehmen (gleichnamige Profile hier werden aktualisiert)."""
+    items = await _cloud_call(cloud().pull)()
+    st = load_state()
+    res = profile_io.import_profiles(store, items, list(st.get("vendors") or []), overwrite=True)
+    if res["vendors_added"]:
+        st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
+        save_state(st)
+    for x in res["imported"]:
+        p = store._user_path(x["type"], x["name"])
+        if p.exists():
+            cloud().mark_synced(x["type"], x["name"], p.stat().st_mtime)
+    return {**res, "cloud_count": len(items)}
+
+
+@app.post("/api/cloud/push")
+async def cloud_push():
+    """Handy → Cloud: neue oder hier geänderte eigene Profile hochladen. Löscht nie etwas in der Cloud."""
+    todo = []
+    for t in ("machine", "process", "filament"):
+        for f in sorted((store.user_dir / t).glob("*.json")):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            name = d.get("name") or f.stem
+            if cloud().needs_push(t, name, f.stat().st_mtime):
+                todo.append((t, {**d, "name": name}, f))
+    if not todo:
+        return {"pushed": [], "conflicts": [], "failed": [], "note": "Nichts Neues zum Hochladen"}
+    res = await _cloud_call(cloud().push)([(t, d) for t, d, _ in todo])
+    for t, d, f in todo:
+        if d["name"] in res["pushed"]:
+            cloud().mark_synced(t, d["name"], f.stat().st_mtime)
+    return res
+
+
+@app.post("/api/profiles/import")
+async def profiles_import(file: UploadFile = File(...)):
+    """Eigene OrcaSlicer-Profile vom PC übernehmen (Preset-Bundle, ZIP, JSON oder Orca-Projekt)."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "Die Datei ist leer")
+    if len(data) > 50 * 1024 * 1024:
+        raise HTTPException(400, "Datei zu groß für ein Profilpaket (max. 50 MB)")
+    try:
+        items = profile_io.collect(data, file.filename or "profil.json")
+    except (ValueError, KeyError, UnicodeDecodeError) as ex:
+        raise HTTPException(400, str(ex)) from ex
+    st = load_state()
+    res = profile_io.import_profiles(store, items, list(st.get("vendors") or []))
+    if res["vendors_added"]:
+        st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
+        save_state(st)
+    return res
+
+
+@app.get("/api/profiles/export")
+def profiles_export():
+    data, n = profile_io.export_zip(store)
+    if not n:
+        raise HTTPException(400, "Noch keine eigenen Profile vorhanden – erst ein Profil speichern oder importieren.")
+    fn = f"Orca-Mobile-Profile-{uuid.uuid4().hex[:6]}.zip"
+    (EXPORTS / fn).write_bytes(data)
+    return {"url": f"api/exports/{fn}", "count": n}
+
+
 @app.post("/api/models")
 async def upload_model(file: UploadFile = File(...)):
     data = await file.read()
@@ -563,7 +716,7 @@ def export_download(fn: str):
     if not p.exists():
         raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
     nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
-    return FileResponse(p, filename=nice, media_type="model/3mf" if p.suffix == ".3mf" else "model/stl")
+    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip"}.get(p.suffix, "model/stl"))
 
 
 PROJECT_KEYS = ("plate", "plates", "slots", "quick", "machine", "process", "filament", "bed_type", "flush_factor", "active_printer")
@@ -634,7 +787,7 @@ def projects_save(body: dict = Body(...)):
     import time as _time
     name = (body.get("name") or "").strip()[:80] or "Projekt"
     st = load_state()
-    pid = body.get("id") or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
+    pid = re.sub(r"[^a-z0-9-]", "", str(body.get("id") or "")) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
     (PROJECTS / f"{pid}.json").write_text(json.dumps({"name": name, "saved": _time.time(),
                                                        "state": {k: st.get(k) for k in PROJECT_KEYS}}, ensure_ascii=False), encoding="utf-8")
     return {"id": pid, "name": name}
@@ -1049,4 +1202,4 @@ app.mount("/", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 @app.exception_handler(Exception)
 async def all_errors(_req, ex):
-    return JSONResponse({"detail": str(ex)}, status_code=500)
+    return _error_response(ex)

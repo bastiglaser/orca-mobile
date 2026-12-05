@@ -26,6 +26,8 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 - **Läuft auch auf dem Raspberry Pi** (4/5 mit 64-Bit-HA-OS).
 - **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
 - **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
+- **Profile vom PC übernehmen**: Preset-Bundles (`.orca_printer`, `.orca_filament`), ZIP, JSON oder Orca-Projekte (3MF) importieren, als ZIP zurück an Orca am PC. **Orca Cloud** (Beta, inoffiziell): mit deinem Orca-Konto anmelden und Profile in beide Richtungen abgleichen.
+- **💡 Hilfe-Tipps**: „Ich möchte …“ / „Ich habe das Problem …“ → welche Einstellung in welche Richtung, mit Sprung direkt zur Einstellung.
 - **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
 - **Vorbereiten**: STL/3MF/OBJ laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
 - **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
@@ -73,6 +75,7 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 ## Hinweise
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
+- **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
 - **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper, OctoPrint und PrusaLink sind nach deren offizieller API gebaut, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
 - **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.

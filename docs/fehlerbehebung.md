@@ -51,3 +51,15 @@ Die App übersetzt die Fehlercodes der Orca-CLI. Häufige Meldungen:
 
 - Add-on-Protokoll: *Einstellungen → Apps → Orca Server → Protokoll*
 - Slice-Protokoll: wird bei Fehlern in der App angezeigt, die Rohdaten liegen unter `/data/jobs/<id>/job.json`.
+
+## „liegt im gesperrten Bereich der Platte“
+
+Manche Drucker haben eine Sperrfläche (beim Centauri Carbon vorne rechts, in der Ansicht grau). Teil verschieben oder „Anordnen“ tippen.
+
+## „Druckwege verschiedener Teile kommen sich in die Quere“
+
+Zwei Teile überlappen sich oder stehen zu dicht. Auseinanderschieben oder „Anordnen“.
+
+## Orca Cloud: „Anmeldung abgelaufen“ / „nicht erreichbar“
+
+Neu anmelden (*Einstellungen → ⇅ PC/Cloud*). „Nicht erreichbar“ heißt: Home Assistant hat gerade kein Internet, oder Orca hat seine Cloud geändert. Der Datei-Import funktioniert unabhängig davon.

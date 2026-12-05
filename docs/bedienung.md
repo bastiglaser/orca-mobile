@@ -166,3 +166,20 @@ Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm – oder 
 - **Projekt speichern/öffnen**: alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Modifiern, Filamenten und Profilen – auf dem Server, also auf jedem Gerät verfügbar. Modelle aus gespeicherten Projekten werden beim Aufräumen nicht gelöscht.
 - **3MF für OrcaSlicer am PC**: die aktuelle Platte als Orca-Projekt mit Drucker-, Prozess- und Filamentprofilen – direkt am PC weiterbearbeiten.
 - **STL**: die Teile der aktuellen Platte so, wie sie liegen.
+
+### 💡 Hilfe-Tipps: Welche Einstellung für welches Ergebnis?
+
+In *Vorbereiten* unter der Schnellwahl (oder 💡 in *Einstellungen*) öffnen sich Kacheln für Ziele und Probleme, zum Beispiel *Schönere Oberfläche*, *Stabiler*, *Schneller*, *Haftet nicht*, *Fäden*, *Überhänge*, *Stützen gehen schwer ab*, *Maße passen nicht*, *Naht sichtbar*, *Mehrfarbig: weniger Abfall*. Jede Kachel nennt die Stellschrauben mit Richtwerten. „Prozess ›“ bzw. „Filament ›“ öffnet genau diese Einstellungen (gefiltert), „Test ›“ den passenden Kalibriertest. „Alle Einstellungen“ hebt den Filter auf.
+
+Hinweis: Änderungen am Prozessprofil wirken nur, wenn die Schnellwahl auf *Profil* steht.
+
+### ⇅ Eigene Profile vom PC und aus Orca Cloud
+
+*Einstellungen → ⇅ PC/Cloud*:
+
+- **Datei übernehmen**: In OrcaSlicer am PC *Datei › Exportieren › Preset-Bundle exportieren* → „Drucker-Konfigurationsbündel (.orca_printer)“. Die Datei aufs Handy schicken und wählen. Auch möglich: `.orca_filament`, ZIP (z. B. der gezippte Orca-Ordner `user`), einzelne JSON-Profile oder ein Orca-Projekt (3MF; übernommen werden die dort geänderten Profile). Fehlt das Basisprofil, weil der Drucker von einem anderen Hersteller ist, lädt der Server diesen Hersteller automatisch dazu. „Jetzt auswählen“ stellt Drucker, Prozess und Filamente gleich ein.
+- **Zurück zum PC**: „alle eigenen Profile als ZIP“ – in OrcaSlicer über *Datei › Importieren › Konfigurationen importieren*.
+- **Orca Cloud (Beta)**: Mit dem Orca-Cloud-Konto anmelden (E-Mail + Passwort). Bei Google-, Apple- oder GitHub-Konten öffnet sich der Browser; nach der Anmeldung zeigt er „localhost – nicht erreichbar“. Dann die Adresse aus der Adresszeile kopieren und in der App einfügen.
+  - **☁ → Handy** holt alle eigenen Profile (gleichnamige Profile in Orca Mobile werden aktualisiert).
+  - **Handy → ☁** lädt neue oder in Orca Mobile geänderte Profile hoch. Es wird nie etwas in der Cloud gelöscht. Wurde ein Profil inzwischen am PC geändert, wird es nicht überschrieben – erst „☁ → Handy“.
+  - Orca Cloud hat keine offizielle Schnittstelle für andere Programme. Orca Mobile nutzt denselben Weg wie OrcaSlicer am PC; ändert Orca daran etwas, kann der Abgleich ausfallen – der Datei-Import funktioniert immer. Die Anmeldung (Token, kein Passwort) liegt nur auf deinem Home-Assistant-Rechner (`/data/orca_cloud.json`).

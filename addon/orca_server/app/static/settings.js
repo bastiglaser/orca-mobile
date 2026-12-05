@@ -8,11 +8,21 @@ let page = 0;
 let detail = null;   // {name, system, inherits, values, own}
 let parent = null;   // aufgelöste Werte des Elternprofils (für „geändert“-Markierung)
 const openGroups = new Set();
+let focus = null;    // {keys: Set, title} – aus den Hilfe-Tipps: nur diese Einstellungen zeigen
+
+/** Hilfe-Tipp: genau diese Einstellungen zeigen (Seitenwechsel/Suche hebt den Filter wieder auf). */
+export async function focusKeys(t, keys, title) {
+  focus = { keys: new Set(keys), title };
+  $('#set-search').value = '';
+  await openSettings(t);
+  render();
+  $('#view-settings').scrollTop = 0;
+}
 
 export function initSettings() {
   $$('#set-type button').forEach(b => b.addEventListener('click', async () => {
     if (!(await confirmDiscard())) return;
-    type = b.dataset.type; page = 0;
+    type = b.dataset.type; page = 0; focus = null;
     $$('#set-type button').forEach(x => x.classList.toggle('on', x === b));
     await loadPresetList();
   }));
@@ -20,7 +30,7 @@ export function initSettings() {
     if (!(await confirmDiscard())) { e.target.value = detail.name; return; }
     emit('select-preset', { type, name: e.target.value });
   });
-  $('#set-search').addEventListener('input', render);
+  $('#set-search').addEventListener('input', () => { focus = null; render(); });
   $('#set-mode').addEventListener('change', render);
 }
 
@@ -94,19 +104,28 @@ function render() {
   const mode = MODE_RANK[$('#set-mode').value];
   const pages = layout();
   const tabs = $('#set-pages');
-  tabs.innerHTML = pages.map((p, i) => `<button data-i="${i}" class="${i === page && !q ? 'on' : ''}">${p.title_de}</button>`).join('');
-  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { page = +b.dataset.i; $('#set-search').value = ''; render(); $('#view-settings').scrollTop = 0; });
+  tabs.innerHTML = pages.map((p, i) => `<button data-i="${i}" class="${i === page && !q && !focus ? 'on' : ''}">${p.title_de}</button>`).join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { page = +b.dataset.i; focus = null; $('#set-search').value = ''; render(); $('#view-settings').scrollTop = 0; });
   const act = tabs.querySelector('.on');
   if (act) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
   const box = $('#set-groups');
   box.innerHTML = '';
-  const shown = q ? pages : [pages[page]];
+  if (focus) {
+    const ban = document.createElement('div');
+    ban.className = 'note ok focus-note';
+    ban.innerHTML = '<div></div><button class="ghost small-btn">Alle Einstellungen</button>';
+    ban.firstChild.textContent = focus.title;
+    ban.querySelector('button').onclick = () => { focus = null; render(); };
+    box.appendChild(ban);
+  }
+  const shown = q || focus ? pages : [pages[page]];
   let count = 0;
   for (const p of shown) {
     for (const g of p.groups) {
       const opts = g.options.filter(o => {
         const m = S.meta.options[o.key];
         if (!m) return false;
+        if (focus) return focus.keys.has(o.key);
         if (!q && MODE_RANK[m.mode || 'advanced'] > mode) return false;
         if (q) {
           const hay = `${o.key} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
@@ -118,8 +137,8 @@ function render() {
       count += opts.length;
       const gid = `${type}/${p.title}/${g.title}`;
       const el = document.createElement('div');
-      el.className = 'group' + (q || openGroups.has(gid) || openGroups.size === 0 ? '' : ' closed');
-      el.innerHTML = `<h3><span>${q ? p.title_de + ' › ' : ''}${g.title_de}</span><span>${opts.length}</span></h3><div class="opts"></div>`;
+      el.className = 'group' + (q || focus || openGroups.has(gid) || openGroups.size === 0 ? '' : ' closed');
+      el.innerHTML = `<h3><span>${q || focus ? p.title_de + ' › ' : ''}${g.title_de}</span><span>${opts.length}</span></h3><div class="opts"></div>`;
       el.querySelector('h3').onclick = () => {
         el.classList.toggle('closed');
         el.classList.contains('closed') ? openGroups.delete(gid) : openGroups.add(gid);

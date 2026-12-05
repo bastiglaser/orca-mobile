@@ -33,6 +33,10 @@ Orca Mobile startet **niemals automatisch** einen Druck – bei keinem Drucker. 
 - Nach dem Slicen bleiben nur G-Code, Vorschau und Auftragsdaten; Zwischendateien werden gelöscht.
 - Speicherbelegung und „Aufräumen“: in der App unter *Aufträge → Speicher*.
 
+## Orca Cloud (Beta)
+
+In der App unter *Einstellungen → ⇅ PC/Cloud* kannst du dich mit deinem Orca-Cloud-Konto anmelden und eigene Profile abgleichen. Gespeichert wird nur das Anmelde-Token in `/data/orca_cloud.json` (nicht das Passwort). Inoffiziell – nutzt denselben Weg wie OrcaSlicer am PC.
+
 ## Daten
 
 Eigene Profile, Modelle, Slice-Ergebnisse, Warteschlange und Statistik liegen unter `/data` und sind in HA-Backups enthalten.

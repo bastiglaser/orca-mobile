@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.8.0
+- **Eigene Orca-Profile übernehmen**: Preset-Bundle (`.orca_printer`/`.orca_filament`), ZIP, JSON oder Orca-Projekt (3MF) importieren; fehlende Hersteller werden automatisch geladen; „Jetzt auswählen“. Export aller eigenen Profile als ZIP für Orca am PC
+- **Orca Cloud (Beta, inoffiziell)**: Anmelden (E-Mail/Passwort oder Google/Apple/GitHub), Profile holen und hochladen – ohne Löschen, mit Schutz vor dem Überschreiben neuerer Cloud-Stände
+- **💡 Hilfe-Tipps**: 13 Ziele/Probleme mit Richtwerten, Sprung direkt zu den passenden Einstellungen
+- Belastungs- und Fehlbedienungstests (Server und Oberfläche); dabei behoben:
+  - Teile nah am linken/vorderen Plattenrand wurden von Orca verworfen („Nichts zu slicen“) – betraf u. a. „Anordnen“
+  - Nach einem internen Fehler scheiterte die nächste Anfrage mit „Failed to fetch“
+  - Verständliche Meldungen: Teil zu groß / ragt über den Rand / liegt in der Sperrfläche / Teile überlappen (statt Fehlercode)
+  - Leere/kaputte Dateien, falsche Einstellungs-Daten, unbekannte Filamentnummer werden sauber abgefangen
+  - Sicherheit: Projektnamen und Modell-IDs können keine Dateien außerhalb ihres Ordners mehr ansprechen
+  - Kurzer Netzaussetzer beim Abschicken eines Slices wird automatisch wiederholt
+
 ## 0.7.1
 - Neuer Kalibriertest **Max. Fluss** (Volumenstrom-Vase): ermittelt, wie viel mm³/s dein Hotend schafft, und übernimmt den Wert ins Filamentprofil
 

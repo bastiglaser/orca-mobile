@@ -6,6 +6,11 @@ import * as device from './device.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
+import { renderHelp } from './help.js';
+import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
+
+// für automatische Tests (Belastungstest der Oberfläche)
+window.__om = { plate, S };
 
 async function boot() {
   try {
@@ -22,6 +27,7 @@ async function boot() {
   bindUi();
   bindQuick();
   bindShapes();
+  bindOrcaProfiles();
   fillBedTypes();
   await loadPresets(true);
   renderQuick();
@@ -81,6 +87,13 @@ function bindUi() {
     else if (a === 'slice-all') sliceAll();
     else if (a === 'slot-add') addSlot();
     else if (a === 'calib') jobs.openCalib();
+    else if (a === 'help') {
+      renderHelp(async (t, keys, title) => { $('#modal-help').classList.add('hidden'); const p = settings.focusKeys(t, keys, title); showView('settings'); await p; },
+        () => { $('#modal-help').classList.add('hidden'); jobs.openCalib(); });
+      $('#modal-help').classList.remove('hidden');
+    }
+    else if (a === 'help-close') $('#modal-help').classList.add('hidden');
+    else if (a === 'oprof' || a.startsWith('oprof-') || a.startsWith('cl-')) orcaProfilesAction(a, b);
     else if (a.startsWith('cal-')) jobs.calibAction(a);
     else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-') || a.startsWith('sl-') || a.startsWith('st-')) jobs.jobsAction(a);
     else if (a === 'pv-del') deleteCurrentJob();
@@ -360,7 +373,8 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
   st.className = 'note';
   st.textContent = 'Slice läuft auf dem Server …';
   try {
-    const job = await api('slice', { method: 'POST', json: {
+    const send = body => api('slice', { method: 'POST', json: body });
+    const body = {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
       name: plate.plates.count > 1 ? `Platte ${plateIdx + 1}` + (objs.length ? '' : '') : undefined,
@@ -368,7 +382,15 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
         process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
-    } });
+    };
+    let job;
+    try { job = await send(body); } catch (e) {
+      // kurzer Netz-Aussetzer beim Abschicken (WLAN-Wechsel, Display an): einmal neu versuchen
+      if (!(e instanceof TypeError) && !/fetch|network|load/i.test(e.message)) throw e;
+      st.textContent = 'Verbindung kurz weg – versuche erneut …';
+      await new Promise(r => setTimeout(r, 2000));
+      job = await send(body);
+    }
     const t0 = Date.now();
     let j = job;
     const pre = plate.plates.count > 1 ? `Platte ${plateIdx + 1}/${plate.plates.count}: ` : '';

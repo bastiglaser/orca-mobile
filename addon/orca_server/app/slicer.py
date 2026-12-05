@@ -36,7 +36,42 @@ CLI_ERRORS = {
     -64: "Objekte überschneiden sich – bitte auseinanderschieben.",
     -65: "Einige Einstellungen sind im Vasenmodus nicht erlaubt.",
     -100: "Das Slicen ist fehlgeschlagen (Modell oder Einstellungen prüfen).",
+    -101: "Druckwege verschiedener Teile kommen sich in die Quere – meist überlappen sich zwei Teile oder stehen "
+          "zu dicht beieinander. Teile auseinanderschieben oder „Anordnen“ tippen.",
 }
+
+
+def bed_check(parts: list, machine: dict):
+    """Vor dem Slicen: Liegt jedes Teil auf der Platte und passt in die Höhe? Nennt das betroffene Teil beim Namen."""
+    try:
+        pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
+        x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        ex = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("bed_exclude_area") or [] if "x" in str(p_)]
+        hv = machine.get("printable_height")
+        zmax = float(hv[0] if isinstance(hv, list) else hv or 0) or None
+    except (ValueError, TypeError):
+        return
+    for prt in parts:
+        m, mat = prt["mesh"], prt["matrix"]
+        if not np.all(np.isfinite(mat)) or abs(np.linalg.det(mat[:3, :3])) < 1e-9:
+            raise ValueError(f"„{m.name}“ hat eine ungültige Größe/Drehung – bitte Größe zurücksetzen.")
+        v = m.vertices @ mat[:3, :3].T + mat[:3, 3]
+        mn, mx = v.min(axis=0), v.max(axis=0)
+        size = mx - mn
+        if size[0] > x1 - x0 + 0.5 or size[1] > y1 - y0 + 0.5:
+            raise ValueError(f"„{m.name}“ ist mit {size[0]:.0f} × {size[1]:.0f} mm größer als die Druckplatte "
+                             f"({x1 - x0:.0f} × {y1 - y0:.0f} mm). Bitte verkleinern oder drehen.")
+        if zmax and size[2] > zmax + 0.5:
+            raise ValueError(f"„{m.name}“ ist {size[2]:.0f} mm hoch, der Drucker schafft {zmax:.0f} mm. Bitte verkleinern oder hinlegen.")
+        if mn[0] < x0 - 0.5 or mx[0] > x1 + 0.5 or mn[1] < y0 - 0.5 or mx[1] > y1 + 0.5:
+            raise ValueError(f"„{m.name}“ ragt über den Rand der Druckplatte. Bitte verschieben oder „Anordnen“ tippen.")
+        if len(ex) >= 3:
+            ex0, ex1 = min(p[0] for p in ex), max(p[0] for p in ex)
+            ey0, ey1 = min(p[1] for p in ex), max(p[1] for p in ex)
+            if ex1 - ex0 > 0.1 and ey1 - ey0 > 0.1 and mn[0] < ex1 - 0.3 and mx[0] > ex0 + 0.3 and mn[1] < ey1 - 0.3 and mx[1] > ey0 + 0.3:
+                raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht grau markiert). "
+                                 "Bitte verschieben oder „Anordnen“ tippen.")
 
 
 def _rgb(hexcol: str):
@@ -312,17 +347,9 @@ class Slicer:
                     first_h = 0.2
                 prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
             parts.append(prt)
-        # Orca lädt ein 3MF ohne Projekteinstellungen mit der Standardplatte 200×200 und verschiebt dann
-        # auf die Mitte der echten Platte -> Versatz vorab abziehen, damit die Teile genau dort landen
-        try:
-            pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
-            cx = (min(p_[0] for p_ in pts) + max(p_[0] for p_ in pts)) / 2
-            cy = (min(p_[1] for p_ in pts) + max(p_[1] for p_ in pts)) / 2
-            shift = (cx - 100.0, cy - 100.0)
-        except (ValueError, TypeError):
-            shift = (0.0, 0.0)
-        if for_export:
-            shift = (0.0, 0.0)  # Projekt mit Druckereinstellungen: Orca übernimmt die Platzierung direkt
+        if not for_export:
+            bed_check(parts, machine)
+        shift = (0.0, 0.0)  # Projekteinstellungen im 3MF: Orca übernimmt die Platzierung direkt
         # Gemalte Stützen gelten in Orca nur bei eingeschalteten Stützen. Sind sie aus, bekommt das Teil
         # Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie Orcas Nachfrage im Programm).
         off = lambda v: str(v[0] if isinstance(v, list) and v else v).lower() in ("0", "false", "")
@@ -338,6 +365,15 @@ class Slicer:
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]
         slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
+        for prt in parts:
+            try:
+                e = int(prt.get("extruder") or getattr(prt["mesh"], "extruder", None) or 1)
+            except (TypeError, ValueError):
+                e = 1
+            if not 1 <= e <= len(slots):
+                warnings.append(f"„{prt['mesh'].name}“ war Filament {e} zugeordnet, das es nicht gibt – nutzt jetzt Filament 1.")
+                e = 1
+            prt["extruder"] = e
         fil_files, fil_dicts = [], []
         for k, slot in enumerate(slots):
             fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else {}
@@ -356,9 +392,9 @@ class Slicer:
             process["curr_bed_type"] = req["bed_type"]
         for n, d in (("machine", machine), ("process", process)):
             (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        project = None
-        if for_export:
-            project = project_config(machine, process, fil_dicts, req)
+        # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
+        # (Ohne sie nimmt Orca eine 200er-Standardplatte an und verliert Teile nah am linken/vorderen Rand.)
+        project = project_config(machine, process, fil_dicts, req)
         (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift, project))
         return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
 

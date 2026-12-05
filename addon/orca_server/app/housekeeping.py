@@ -1,6 +1,8 @@
 """Ressourcen schonen: Modelle nur bei Bedarf im RAM, alte Aufträge/Modelle automatisch aufräumen."""
 from __future__ import annotations
 
+import re
+
 import ctypes
 import json
 import os
@@ -61,6 +63,8 @@ class ModelStore:
             self.temp.popitem(last=False)
 
     def get(self, mid: str, default=None):
+        if not isinstance(mid, str) or not re.fullmatch(r"[0-9A-Za-z_]{1,40}", mid):
+            return default
         if mid in self.temp:
             return self.temp[mid]
         if mid in self.cache:
@@ -81,6 +85,8 @@ class ModelStore:
         return m
 
     def __contains__(self, mid: str) -> bool:
+        if not isinstance(mid, str) or not re.fullmatch(r"[0-9A-Za-z_]{1,40}", mid):
+            return False  # nur echte Modell-IDs (kein Pfad-Ausbruch über die Adresse)
         return mid in self.temp or mid in self.cache or (self.dir / f"{mid}.json").exists()
 
     def __setitem__(self, mid: str, m):

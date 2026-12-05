@@ -283,6 +283,15 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
 
 
 def load_any(data: bytes, filename: str) -> list[Mesh]:
+    if not data:
+        raise ValueError("Die Datei ist leer")
+    out = [m for m in _load_any(data, filename) if len(m.faces) and len(m.vertices)]
+    if not out:
+        raise ValueError("Die Datei enthält kein Modell (keine Dreiecke)")
+    return out
+
+
+def _load_any(data: bytes, filename: str) -> list[Mesh]:
     ext = filename.lower().rsplit(".", 1)[-1]
     base = filename.rsplit(".", 1)[0]
     if ext == "stl":

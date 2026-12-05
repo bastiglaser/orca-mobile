@@ -152,6 +152,7 @@
           <label class="check" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="quick-ironing"> Glätten</label>
         </div>
         <div id="quick-note" class="note"></div>
+        <button class="linkish" data-act="help">💡 Tipps: Welche Einstellung für welches Ergebnis?</button>
       </div>
       <div class="slots-head row space"><b class="small">Filamente <span class="muted" id="slots-hint"></span></b>
         <button class="ghost small-btn" data-act="slot-add">＋ Filament</button></div>
@@ -321,10 +322,12 @@
       </div>
       <div class="row">
         <select id="set-preset"></select>
+        <button class="ghost" data-act="oprof" title="Eigene Profile aus OrcaSlicer (PC, Orca Cloud) übernehmen">⇅ PC/Cloud</button>
       </div>
       <div id="set-quick-note" class="note warn hidden"></div>
       <div class="row">
         <input id="set-search" type="search" placeholder="Einstellung suchen …">
+        <button class="ghost" data-act="help" title="Tipps: welche Einstellung für welches Ergebnis">💡</button>
         <select id="set-mode">
           <option value="simple">Einfach</option>
           <option value="advanced" selected>Erweitert</option>
@@ -373,6 +376,43 @@
     <button data-act="exp-stl">⬇ STL</button>
   </div>
   <div class="note">Das 3MF enthält Drucker-, Prozess- und Filamentprofile, Objekt-Einstellungen, Bemalung, Modifier, Höhenbereiche und variable Schichthöhe – es lässt sich in OrcaSlicer am PC direkt weiterbearbeiten.</div>
+</div></div>
+<div id="modal-oprof" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>⇅ Eigene Profile (OrcaSlicer am PC)</b><button class="ghost" data-act="oprof-close">✕</button></div>
+  <details class="tip" open id="cl-box"><summary><span class="tip-ic">☁️</span><span><b>Orca Cloud <span class="badge-beta">Beta</span></b><small id="cl-sub">Profile mit deinem Orca-Konto abgleichen</small></span></summary>
+    <div id="cl-out">
+      <div class="col" id="cl-login">
+        <input id="cl-email" type="email" placeholder="E-Mail (Orca-Cloud-Konto)" autocomplete="username">
+        <input id="cl-pass" type="password" placeholder="Passwort" autocomplete="current-password">
+        <button class="primary" data-act="cl-login">Anmelden</button>
+        <div class="small muted">Mit Google, Apple oder GitHub registriert?</div>
+        <div class="row"><button class="ghost" data-act="cl-oauth" data-p="google">Google</button><button class="ghost" data-act="cl-oauth" data-p="apple">Apple</button><button class="ghost" data-act="cl-oauth" data-p="github">GitHub</button></div>
+        <div id="cl-paste" class="hidden col">
+          <div class="note small">Nach der Anmeldung zeigt der Browser „localhost – Seite nicht erreichbar“. Das ist richtig so: <b>Adresse aus der Adresszeile kopieren</b> und hier einfügen.</div>
+          <input id="cl-url" placeholder="http://localhost:41172/callback?code=…">
+          <button class="primary" data-act="cl-finish">Anmeldung abschließen</button>
+        </div>
+      </div>
+      <div class="col hidden" id="cl-in">
+        <div id="cl-who" class="small"></div>
+        <div class="row"><button class="primary" data-act="cl-pull">☁ → Handy</button><button data-act="cl-push">Handy → ☁</button></div>
+        <button class="ghost small-btn" data-act="cl-logout">Abmelden</button>
+      </div>
+      <div class="small muted">Inoffiziell: Orca Mobile nutzt denselben Weg wie OrcaSlicer am PC. Es wird nie etwas in der Cloud gelöscht, und neuere Cloud-Stände werden nicht überschrieben.</div>
+    </div>
+  </details>
+  <details class="tip"><summary><span class="tip-ic">📦</span><span><b>Datei übernehmen</b><small>Preset-Bundle, ZIP, JSON oder Orca-Projekt (3MF)</small></span></summary>
+    <div class="small">In OrcaSlicer am PC: <b>Datei › Exportieren › Preset-Bundle exportieren</b> → „Drucker-Konfigurationsbündel (.orca_printer)“ (Drucker mit Filamenten und Prozessen). Die Datei aufs Handy schicken und hier wählen.</div>
+    <button class="primary" data-act="oprof-file">Datei wählen …</button>
+    <input type="file" id="oprof-input" hidden>
+    <div class="small muted">Zurück zum PC: <button class="linkish" data-act="oprof-export">alle eigenen Profile als ZIP</button> – in OrcaSlicer über <b>Datei › Importieren › Konfigurationen importieren</b>.</div>
+  </details>
+  <div id="oprof-result"></div>
+</div></div>
+<div id="modal-help" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>💡 Tipps: Ziel → Einstellung</b><button class="ghost" data-act="help-close">✕</button></div>
+  <div class="small muted">Tippe auf dein Ziel oder Problem. „Prozess ›“ / „Filament ›“ öffnet genau die passenden Einstellungen.</div>
+  <div id="help-list"></div>
 </div></div>
 <div id="modal-shapes" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
