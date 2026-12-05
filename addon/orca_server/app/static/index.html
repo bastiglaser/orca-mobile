@@ -29,6 +29,15 @@
         <button data-act="view-iso" title="3D-Ansicht">◈</button>
         <button data-act="calib" title="Kalibrieren">🧪</button>
       </div>
+      <div id="paint-bar" class="paint-bar hidden">
+        <div class="row space" style="margin:0"><div class="ext-chips p-slots"></div>
+          <div class="seg seg-sm"><button data-ptool="brush" class="on" title="Pinsel">🖌</button><button data-ptool="fill" title="Fläche füllen">🪣</button><button data-ptool="erase" title="Radierer">⌫</button></div></div>
+        <div class="row" style="margin:0"><input type="range" id="p-size" min="1" max="30" step="1" value="4"><span id="p-size-l" class="small" style="min-width:42px">4 mm</span>
+          <button class="small-btn" data-act="paint-sub" title="Feiner unterteilen für kleine Bereiche">▦ feiner</button>
+          <button class="small-btn ghost" data-act="paint-cancel">✕</button>
+          <button class="small-btn primary" data-act="paint-done">✔ Fertig</button></div>
+        <div class="muted small">🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen</div>
+      </div>
       <input type="file" id="file-input" accept=".stl,.3mf,.obj,model/stl,application/vnd.ms-pki.stl,application/octet-stream" multiple hidden>
       <div id="drop-hint" class="hint">Tippe auf ＋ und wähle STL, 3MF oder OBJ</div>
     </div>
@@ -50,6 +59,7 @@
         <button data-act="rot-z">⟳ 90°</button>
         <button data-act="lay-flat">Auf Fläche legen</button>
         <button data-act="dup">Duplizieren</button>
+        <button data-act="paint">🎨 Bemalen</button>
         <button class="danger" data-act="del">Löschen</button>
       </div>
       <details class="obj-more"><summary>Objekt-Einstellungen (nur für dieses Teil)</summary>

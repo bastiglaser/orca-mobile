@@ -159,6 +159,161 @@ function colorObject(o) {
   m.needsUpdate = true;
 }
 
+// ---------------------------------------------------------------- Malmodus (Bemalen wie in Orca)
+export const paint = { on: false, obj: null, ext: 1, tool: 'brush', size: 4, dirty: false, backup: null };
+
+function ensurePaintData(geo, objExt) {
+  const nf = geo.attributes.position.count / 3;
+  if (!geo.userData.faceExt) geo.userData.faceExt = new Uint8Array(nf);
+  if (!geo.userData.centroids) {
+    const p = geo.attributes.position.array, c = new Float32Array(nf * 3);
+    for (let f = 0; f < nf; f++)
+      for (let k = 0; k < 3; k++) c[f * 3 + k] = (p[f * 9 + k] + p[f * 9 + 3 + k] + p[f * 9 + 6 + k]) / 3;
+    geo.userData.centroids = c;
+  }
+  paintGeometry(geo, objExt);
+}
+
+function faceColor(geo, f, objExt) {
+  const col = geo.attributes.color, e = geo.userData.faceExt[f] || objExt;
+  const c = new THREE.Color(slotColors[(e - 1) % slotColors.length] || '#00a896');
+  for (let k = 0; k < 3; k++) col.setXYZ(f * 3 + k, c.r, c.g, c.b);
+}
+
+function adjacency(geo) {
+  if (geo.userData.adj) return geo.userData.adj;
+  const p = geo.attributes.position.array, nf = p.length / 9;
+  const key = i => `${Math.round(p[i] * 1e3)},${Math.round(p[i + 1] * 1e3)},${Math.round(p[i + 2] * 1e3)}`;
+  const edges = new Map(), adj = Array.from({ length: nf }, () => []);
+  for (let f = 0; f < nf; f++) {
+    const ks = [key(f * 9), key(f * 9 + 3), key(f * 9 + 6)];
+    for (let k = 0; k < 3; k++) {
+      const a = ks[k], b = ks[(k + 1) % 3], e = a < b ? a + '|' + b : b + '|' + a;
+      const o = edges.get(e);
+      if (o === undefined) edges.set(e, f); else { adj[f].push(o); adj[o].push(f); }
+    }
+  }
+  const n = new Float32Array(nf * 3), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (let f = 0; f < nf; f++) {
+    A.fromArray(p, f * 9); B.fromArray(p, f * 9 + 3); C.fromArray(p, f * 9 + 6);
+    C.sub(B).cross(A.sub(B)).normalize();
+    n.set([C.x, C.y, C.z], f * 3);
+  }
+  geo.userData.adj = adj;
+  geo.userData.fnorm = n;
+  return adj;
+}
+
+export function startPaint(o = selected) {
+  if (!o) return;
+  paint.on = true; paint.obj = o; paint.dirty = false;
+  ensurePaintData(o.mesh.geometry, o.extruder);
+  paint.backup = o.mesh.geometry.userData.faceExt.slice();
+  o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.needsUpdate = true;
+  objects.forEach(x => { if (x !== o) x.mesh.visible = false; });
+  clearGroup.visible = false;
+  // Kamera auf das Objekt
+  const c = o.bbox.getCenter(new THREE.Vector3()), sz = o.bbox.getSize(new THREE.Vector3()).length();
+  controls.target.copy(c);
+  camera.position.set(c.x - sz * 0.6, c.y - sz * 1.4, c.z + sz * 0.9);
+  controls.update();
+  renderPaintBar();
+  document.body.classList.add('painting');
+  $('#paint-bar').classList.remove('hidden');
+  setTimeout(() => { resize(); }, 50);
+  $('#object-panel').classList.add('hidden');
+}
+
+export async function stopPaint(save) {
+  const o = paint.obj;
+  if (!o) return;
+  const geo = o.mesh.geometry;
+  if (save && paint.dirty) {
+    try {
+      await fetch(`api/models/${o.id}/paint`, { method: 'PUT', body: geo.userData.faceExt, headers: { 'Content-Type': 'application/octet-stream' } })
+        .then(r => { if (!r.ok) throw new Error('Speichern fehlgeschlagen'); });
+      toast('Bemalung gespeichert');
+    } catch (e) { toast(e.message, true); return; }
+  } else if (!save && paint.backup) {
+    geo.userData.faceExt = paint.backup;
+  }
+  if (!geo.userData.faceExt.some(v => v)) geo.userData.faceExt = null;
+  paint.on = false; paint.obj = null;
+  $('#paint-bar').classList.add('hidden');
+  document.body.classList.remove('painting');
+  setTimeout(() => { resize(); }, 50);
+  clearGroup.visible = true;
+  objects.forEach(colorObject);
+  showPlate();
+  setView('iso');
+  select(o);
+}
+
+function renderPaintBar() {
+  const bar = $('#paint-bar');
+  bar.querySelector('.p-slots').innerHTML = slotColors.map((c, i) =>
+    `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+  bar.querySelectorAll('[data-pext]').forEach(b => b.onclick = () => { paint.ext = +b.dataset.pext; if (paint.tool === 'erase') paint.tool = 'brush'; renderPaintBar(); });
+  bar.querySelectorAll('[data-ptool]').forEach(b => {
+    b.classList.toggle('on', b.dataset.ptool === paint.tool);
+    b.onclick = () => { paint.tool = b.dataset.ptool; renderPaintBar(); };
+  });
+  $('#p-size').value = paint.size;
+  $('#p-size-l').textContent = `${paint.size} mm`;
+}
+
+function paintAt(hit) {
+  const o = paint.obj, geo = o.mesh.geometry, fe = geo.userData.faceExt;
+  const val = paint.tool === 'erase' ? 0 : (paint.ext === o.extruder ? (paint.ext) : paint.ext);
+  const changed = [];
+  const set = f => { if (fe[f] !== val) { fe[f] = val; changed.push(f); } };
+  if (paint.tool === 'fill') {
+    // zusammenhängende Fläche mit ähnlicher Ausrichtung füllen (wie „Intelligentes Füllen“)
+    const adj = adjacency(geo), n = geo.userData.fnorm, cos = Math.cos(30 * DEG);
+    const seen = new Uint8Array(fe.length), stack = [hit.faceIndex];
+    seen[hit.faceIndex] = 1;
+    while (stack.length) {
+      const f = stack.pop();
+      set(f);
+      for (const g of adj[f]) {
+        if (seen[g]) continue;
+        const d = n[f * 3] * n[g * 3] + n[f * 3 + 1] * n[g * 3 + 1] + n[f * 3 + 2] * n[g * 3 + 2];
+        if (d >= cos) { seen[g] = 1; stack.push(g); }
+      }
+    }
+  } else {
+    const lp = o.mesh.worldToLocal(hit.point.clone());
+    const r = paint.size / 2 / (o.s / 100), r2 = r * r, c = geo.userData.centroids;
+    set(hit.faceIndex);
+    for (let f = 0; f < fe.length; f++) {
+      const dx = c[f * 3] - lp.x, dy = c[f * 3 + 1] - lp.y, dz = c[f * 3 + 2] - lp.z;
+      if (dx * dx + dy * dy + dz * dz <= r2) set(f);
+    }
+  }
+  if (!changed.length) return;
+  for (const f of changed) faceColor(geo, f, o.extruder);
+  geo.attributes.color.needsUpdate = true;
+  paint.dirty = true;
+}
+
+export async function subdividePaintObj() {
+  const o = paint.obj;
+  if (!o) return;
+  if (paint.dirty) await stopPaint(true);
+  toast('Unterteile …');
+  try {
+    const info = await api(`models/${o.id}/subdivide`, { method: 'POST', json: { max_edge: Math.max(0.8, paint.size / 2) } });
+    o.id = info.id;
+    o.mesh.geometry = await geometry(info.id);
+    updateObject(o);
+    persist();
+    toast(`Feiner unterteilt: ${info.triangles.toLocaleString('de-DE')} Dreiecke`);
+    startPaint(o);
+  } catch (e) { toast(e.message, true); if (!paint.on) startPaint(o); }
+}
+
+export function setPaintSize(v) { paint.size = v; $('#p-size-l').textContent = `${v} mm`; }
+
 export function setSlots(colors) {
   slotColors = colors.length ? colors : ['#00a896'];
   objects.forEach(o => { if (o.extruder > slotColors.length) o.extruder = 1; colorObject(o); });
@@ -499,9 +654,20 @@ function setupPointer(canvas) {
     const r = canvas.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
+  let painting = false;
+  const paintHit = e => {
+    ray.setFromCamera(ndc(e), camera);
+    return ray.intersectObject(paint.obj.mesh)[0];
+  };
   canvas.addEventListener('pointerdown', e => {
     touches++;
     downAt = { x: e.clientX, y: e.clientY };
+    if (paint.on) {
+      if (touches > 1) { painting = false; controls.enabled = true; return; }
+      const h = paintHit(e);
+      if (h) { painting = true; controls.enabled = false; paintAt(h); }
+      return;
+    }
     if (touches > 1) { drag = null; controls.enabled = true; return; }
     ray.setFromCamera(ndc(e), camera);
     const hit = ray.intersectObjects(onPlate().map(o => o.mesh))[0];
@@ -515,6 +681,10 @@ function setupPointer(canvas) {
     }
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
+    if (paint.on) {
+      if (painting && paint.tool !== 'fill') { const h = paintHit(e); if (h) paintAt(h); }
+      return;
+    }
     if (!drag) return;
     ray.setFromCamera(ndc(e), camera);
     const p = new THREE.Vector3();
@@ -524,6 +694,7 @@ function setupPointer(canvas) {
   });
   const up = e => {
     touches = Math.max(0, touches - 1);
+    if (paint.on) { painting = false; controls.enabled = true; return; }
     if (drag && drag.moved) persist();
     const wasDrag = !!drag;
     drag = null;

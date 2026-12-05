@@ -177,3 +177,12 @@ select:disabled { opacity: .55; }
 .q-status.druckt { background: #0b3d38; color: #6fe3d5; }
 .q-status.fertig { background: #1f3a1f; color: #9be39b; }
 .q-status.abgebrochen { background: #4a1f1d; color: #f0a39e; }
+
+.paint-bar { position: absolute; left: 8px; right: 66px; top: 8px; background: rgba(30,33,36,.96); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.paint-bar .seg button { min-height: 36px; font-size: 13px; }
+
+body.painting #slice-panel, body.painting #object-panel, body.painting .plate-tabs, body.painting .floating-tools { display: none !important; }
+body.painting .paint-bar { right: 8px; }
+.seg-sm { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg-sm button { border: 0; border-radius: 0; min-height: 36px; padding: 0 12px; background: transparent; }
+.seg-sm button.on { background: var(--accent); }

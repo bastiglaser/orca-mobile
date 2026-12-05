@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -212,6 +212,47 @@ def model_colors(mid: str):
     if not m:
         raise HTTPException(404)
     return Response(m.face_extruders().tobytes(), media_type="application/octet-stream")
+
+
+@app.put("/api/models/{mid}/paint")
+async def model_paint(mid: str, request: Request):
+    """Bemalung aus der App: je Dreieck die Filament-Nummer (0 = Objekt-Filament)."""
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    data = np.frombuffer(await request.body(), dtype=np.uint8)
+    if len(data) != len(m.faces):
+        raise HTTPException(400, f"Falsche Anzahl Dreiecke ({len(data)} statt {len(m.faces)})")
+    old = m.paint or [""] * len(m.faces)
+    # unveränderte Dreiecke behalten ihre (evtl. fein unterteilte) Original-Bemalung
+    m.paint = [old[i] if meshes.paint_extruder(old[i]) == int(e) else meshes.paint_code(int(e)) for i, e in enumerate(data)]
+    if m.painted:
+        (MODELS / f"{mid}.paint").write_text(json.dumps(m.paint))
+    else:
+        m.paint = None
+        (MODELS / f"{mid}.paint").unlink(missing_ok=True)
+    meta_p = MODELS / f"{mid}.json"
+    meta_d = json.loads(meta_p.read_text(encoding="utf-8"))
+    meta_d["painted"] = m.painted
+    meta_d["colors_used"] = sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []
+    meta_p.write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+    return meta_d
+
+
+@app.post("/api/models/{mid}/subdivide")
+async def model_subdivide(mid: str, body: dict = Body(default={})):
+    """Feiner unterteilen, damit sich kleine Bereiche bemalen lassen. Ergibt ein neues Modell."""
+    m = models.get(mid)
+    if not m:
+        raise HTTPException(404, "Modell fehlt")
+    n = await asyncio.to_thread(meshes.subdivide, m, float(body.get("max_edge", 2.0)))
+    if len(n.faces) == len(m.faces):
+        raise HTTPException(400, "Das Modell ist bereits fein genug unterteilt.")
+    n.extruder = m.extruder
+    mn, mx = m.bbox
+    info = store_model(n)
+    info["center_shift"] = [0, 0]
+    return info
 
 
 @app.get("/api/models/{mid}/info")

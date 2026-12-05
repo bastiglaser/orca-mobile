@@ -139,6 +139,26 @@ if REAL:
     assert cube and tetra, "Objekte liegen nicht an der gewählten Position"
     print("Positionen bestätigt")
     extra()
+    # Bemalung: Würfel unterteilen, obere Hälfte mit Filament 2 bemalen -> beide Werkzeuge im G-Code
+    sub = ok(c.post(f"/api/models/{m1['id']}/subdivide", json={"max_edge": 3}))
+    stl = ok(c.get(f"/api/models/{sub['id']}/mesh")).content
+    n = struct.unpack("<I", stl[80:84])[0]
+    arr = bytearray(n)
+    for i in range(n):
+        vals = struct.unpack("<12f", stl[84 + i * 50: 84 + i * 50 + 48])
+        zc = (vals[5] + vals[8] + vals[11]) / 3
+        arr[i] = 2 if zc > 10 else 0
+    ok(c.put(f"/api/models/{sub['id']}/paint", content=bytes(arr), headers={"Content-Type": "application/octet-stream"}))
+    jb = ok(c.post("/api/slice", json={"objects": [{"id": sub["id"], "matrix": mat(128, 128), "extruder": 1}],
+                                      "machine": st["machine"], "process": proc, "filament": fil,
+                                      "filaments": [{"name": fil, "color": "#FFFFFF"}, {"name": fil, "color": "#FF0000"}]}))
+    for _ in range(600):
+        jbb = ok(c.get(f"/api/jobs/{jb['id']}"))
+        if jbb["status"] in ("fertig", "fehler"): break
+        time.sleep(0.5)
+    assert jbb["status"] == "fertig", jbb["error"]
+    print("Bemalter Würfel: Werkzeuge", jbb["result"].get("used_tools"), "Gramm", jbb["result"].get("grams"))
+    assert jbb["result"].get("used_tools") == [0, 1], "Bemalung wurde nicht übernommen"
     # Fluss-Test: Extrusion je Plättchen muss skaliert sein (Objekt-Beschriftung im echten G-Code)
     calf = ok(c.post("/api/calib/flow", json={"machine": st["machine"], "process": proc, "filament": fil}))
     for _ in range(600):

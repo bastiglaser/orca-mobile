@@ -85,6 +85,38 @@ class Mesh:
         return b"\0" * 80 + struct.pack("<I", len(tri)) + rec.tobytes()
 
 
+def subdivide(m: "Mesh", max_edge: float = 2.0, max_tris: int = 400_000) -> "Mesh":
+    """Gleichmäßig unterteilen (jedes Dreieck -> 4), bis alle Kanten kürzer als max_edge sind.
+    Gemeinsame Kanten bekommen denselben Mittelpunkt -> Netz bleibt geschlossen. Bemalung wird vererbt."""
+    v, f = m.vertices.copy(), m.faces.copy()
+    paint = list(m.paint) if m.painted else None
+    while len(f) * 4 <= max_tris:
+        e = np.linalg.norm(v[f[:, [1, 2, 0]]] - v[f], axis=2).max()
+        if e <= max_edge:
+            break
+        mids, newv = {}, [v]
+        nv = len(v)
+
+        def mid(a, b):
+            nonlocal nv
+            k = (a, b) if a < b else (b, a)
+            if k not in mids:
+                mids[k] = nv
+                newv.append(((v[a] + v[b]) / 2)[None, :])
+                nv += 1
+            return mids[k]
+
+        nf, npaint = [], [] if paint is not None else None
+        for i, (a, b, c) in enumerate(f):
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            nf += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+            if npaint is not None:
+                code = paint_code(paint_extruder(paint[i])) if paint[i] else ""
+                npaint += [code] * 4
+        v, f, paint = np.vstack(newv), np.array(nf, dtype=np.int64), npaint
+    return Mesh(m.name, v, f, paint, m.extruder)
+
+
 # ---------------------------------------------------------------- Laden
 def _merge_vertices(tris: np.ndarray):
     flat = tris.reshape(-1, 3)

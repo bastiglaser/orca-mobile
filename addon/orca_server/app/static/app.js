@@ -57,7 +57,11 @@ function bindUi() {
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
-    else if (['rot-z', 'lay-flat', 'dup', 'del'].includes(a)) plate.objectAction(a);
+    else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut'].includes(a)) plate.objectAction(a);
+    else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Slots (Canvas) anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
+    else if (a === 'paint-done') plate.stopPaint(true);
+    else if (a === 'paint-cancel') plate.stopPaint(false);
+    else if (a === 'paint-sub') plate.subdividePaintObj();
     else if (a === 'slice') slice();
     else if (a === 'slice-all') sliceAll();
     else if (a === 'slot-add') addSlot();
@@ -74,6 +78,7 @@ function bindUi() {
     else if (a.startsWith('dev-') || a === 'cam') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
+  $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';
