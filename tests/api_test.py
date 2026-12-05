@@ -97,7 +97,12 @@ if j["status"] != "fertig":
     raise SystemExit(1)
 prev = ok(c.get(f"/api/jobs/{job['id']}/preview")).content
 nseg, nlay = struct.unpack("<II", prev[:8])
-assert nseg > 0 and nlay > 0 and len(prev) == 8 + nlay * 8 + nseg * 22, (nseg, nlay, len(prev))
+base = 8 + nlay * 8 + nseg * 22
+assert nseg > 0 and nlay > 0 and len(prev) == base + 4 + nseg * 20 and prev[base:base + 4] == b"EXT1", (nseg, nlay, len(prev))
+_ext = struct.unpack(f"<{nseg * 5}f", prev[base + 4:])
+_speed, _width = _ext[:nseg], _ext[nseg:2 * nseg]
+print("Vorschau-Werte: Geschw.", round(min(_speed)), "–", round(max(_speed)), "mm/s, Breite", round(min(_width), 2), "–", round(max(_width), 2), "mm")
+assert max(_speed) > 0 and max(_width) > 0
 g = ok(c.get(f"/api/jobs/{job['id']}/gcode")).text
 print("G-Code:", len(g), "Zeichen; Vorschau:", nseg, "Segmente,", nlay, "Schichten")
 import time as _t
