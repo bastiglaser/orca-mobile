@@ -1,0 +1,59 @@
+# Handbuch Orca Mobile
+
+Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
+
+## Wo fange ich an?
+
+| Ich möchte … | Lies … |
+|---|---|
+| Orca Mobile zum ersten Mal einrichten und drucken | **[Schnellstart](schnellstart.md)** (10 Minuten) |
+| eine bestimmte Funktion finden („Wo ist Spiegeln?“) | **[Wo finde ich …?](wo-finde-ich.md)** – alle Funktionen von A bis Z mit Weg |
+| wissen, wie ein Druck Schritt für Schritt abläuft | **[Bedienungsanleitung](bedienung.md)** – nach Arbeitsschritten geordnet |
+| eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
+| eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
+
+## Die App auf einen Blick
+
+Unten hat die App fünf Reiter. Sie entsprechen der Reihenfolge, in der du arbeitest:
+
+| Reiter | Wofür | Wichtigste Knöpfe |
+|---|---|---|
+| **▣ Vorbereiten** | Modelle laden, anordnen, bearbeiten, Qualität wählen, slicen | ＋ Hinzufügen · ▦ Anordnen · 🧪 Kalibrieren · **Platte slicen** |
+| **≋ Vorschau** | Ergebnis Schicht für Schicht ansehen, drucken | ▶ Drucken · ＋ Warteschlange · G-Code laden |
+| **☰ Aufträge** | Warteschlange, Verbrauch, alte Slices, Speicher | ▶ Platte prüfen & nächsten Druck starten |
+| **⎙ Gerät** | Drucker überwachen und steuern, Kamera, Dateien | ⏸ Pause · ■ Stopp · ⇄ Drucker wechseln |
+| **⚙ Einstellungen** | alle 632 Orca-Einstellungen, eigene Profile | Modus Einfach … Entwickler · 🔍 Suche · 💡 Tipps · ⇅ PC/Cloud |
+
+Oben rechts steht immer der **Druckerstatus**. Ein Tipp darauf wechselt den Drucker oder legt einen neuen an. In der Android-App führt ein Tipp **oben links auf das Logo** zur Server-Adresse.
+
+## „Einfach“ und „Experte“ – was ändert sich?
+
+Der Modus (Einfach / Erweitert / Experte / Entwickler) gilt **nur im Reiter Einstellungen**. Er blendet dort seltene Optionen aus. **Alle anderen Reiter zeigen immer alle Funktionen**, egal welcher Modus eingestellt ist.
+
+- Standard ist **Erweitert**.
+- Die **Suche** findet jede Einstellung, auch wenn der Modus sie gerade ausblendet.
+- Steht dort „Keine Einstellungen gefunden“, den Modus auf **Experte** stellen.
+
+Manche Knöpfe erscheinen nur, wenn sie gerade Sinn ergeben, z. B. „Alle Platten“ erst ab zwei Platten oder „Spülmenge“ erst ab zwei Filamenten. Welche das sind, steht in der Spalte „Sichtbar“ unter [Wo finde ich …?](wo-finde-ich.md).
+
+## Wichtigste Regel: Es wird nie automatisch gedruckt
+
+Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Druckplatte leer?“** Erst nach dem Haken **„Ich habe geprüft: Die Platte ist leer und sauber“** geht es weiter. Das gilt auch für die Warteschlange, für Dateien auf dem Drucker und für Kalibrier-Drucke. Der Server lehnt jeden Start ohne diese Bestätigung ab. Mehr dazu: [Warteschlange & Sicherheit](warteschlange.md).
+
+## Alle Kapitel
+
+| Kapitel | Inhalt |
+|---|---|
+| [Schnellstart](schnellstart.md) | Installieren, Drucker einrichten, erster Druck |
+| [Installation & Einrichtung](installation.md) | Add-on, App, Drucker, Benachrichtigungen, Updates |
+| [Fernzugriff](fernzugriff.md) | Von unterwegs: Tailscale, Nabu Casa, Android-App |
+| [Bedienungsanleitung](bedienung.md) | Alle Arbeitsschritte vom Modell bis zum fertigen Druck |
+| [Wo finde ich …?](wo-finde-ich.md) | Funktionsindex A–Z mit Weg in der App |
+| [Einstellungen & Profile](einstellungen.md) | Profile, Modi, eigene Profile, empfohlene Werte |
+| [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md) | Filamente, Bemalen, Spülmengen |
+| [Warteschlange & Sicherheit](warteschlange.md) | „Platte ist leer“, Kamera-Prüfung, Benachrichtigungen |
+| [Kalibrierung](kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
+| [Häufige Fragen](faq.md) | Kurze Antworten auf typische Fragen |
+| [Fehlerbehebung](fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
+| [Technik & Entwicklung](technik.md) | Aufbau, API, Tests, eigene Builds |
+| [Entstehung](entstehung.md) | Die ursprünglichen Wünsche und wie sie umgesetzt wurden |

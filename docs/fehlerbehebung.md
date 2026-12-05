@@ -4,10 +4,10 @@
 
 | Problem | Ursache / Lösung |
 |---|---|
-| Repo hinzugefügt, aber **Orca Server erscheint nicht** | Store neu laden: *⋮ → Nach Updates suchen*. Hilft das nicht: unter *Einstellungen → System → Protokolle → Supervisor* nach „orca“ suchen. Ein ARM-Gerät (Raspberry Pi, HA Green) wird nicht unterstützt. |
+| Repo hinzugefügt, aber **Orca Server erscheint nicht** | Store neu laden: *⋮ → Nach Updates suchen*. Hilft das nicht: unter *Einstellungen → System → Protokolle → Supervisor* nach „orca“ suchen. Unterstützt werden amd64 und aarch64 (Raspberry Pi 4/5 mit 64-Bit-HA-OS, mind. 4 GB RAM). 32-Bit-Systeme und Geräte mit 2 GB RAM (z. B. HA Green) reichen nicht. |
 | Build bricht ab mit **`apt-get: not found`** | Das betraf eine alte Version (0.1.1). Aktualisieren, das Basis-Image ist jetzt fest Ubuntu 24.04. |
 | **Kein „Aktualisieren“** sichtbar | Repository unter *⋮ → Repositorys* entfernen und neu hinzufügen. Die Daten bleiben erhalten. |
-| App: **„Server nicht erreichbar“** | Adresse prüfen (`http://<HA-IP>:8765`, mit `http://` und Port). Läuft das Add-on? Ist das Handy im selben Netz bzw. per VPN verbunden? Ist ein Token gesetzt, muss er in der App eingetragen sein. |
+| App: **„Server nicht erreichbar“** | Adresse prüfen (`http://<HA-IP>:8765`, mit `http://` und Port). Läuft das Add-on? Ist das Handy im selben Netz bzw. per VPN verbunden? Ist ein Token gesetzt, muss er in der App eingetragen sein. Von unterwegs: [Fernzugriff](fernzugriff.md). |
 
 ## Slicen – Fehlermeldungen von OrcaSlicer
 
