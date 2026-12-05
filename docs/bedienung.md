@@ -40,7 +40,7 @@ Tippe ein Objekt an, dann öffnet sich das Objekt-Feld:
 - **X / Y**: Position in mm, **Skalierung** in %, **Drehen X/Y/Z** in Grad.
 - **Größe** mit Warnungen: „außerhalb der Platte“, „Kollision“.
 - **Filament**: Wähle, mit welchem Filament-Slot das Teil gedruckt wird (bei Canvas).
-- **⟳ 90°** dreht um die Hochachse. **Auf Fläche legen** dreht die größte ebene Fläche nach unten.
+- **⟳ 90°** dreht um die Hochachse. **Auf Fläche legen** dreht die größte ebene Fläche nach unten. **🧭 Ausrichten** sucht die beste Lage für dieses Teil (siehe unten).
 - **Duplizieren**, **🎨 Bemalen** (siehe [Canvas](canvas-mehrfarbig.md)), **Löschen**.
 - **Objekt-Einstellungen (nur für dieses Teil)**: Wände, Füllung %, obere Schichten, Füllmuster, Stützen, Rand. Ein leeres Feld bedeutet „wie im Profil“.
 - **Schneiden**: Höhe in mm ab Platte eingeben und **✂ Schneiden** antippen. Das Modell wird geteilt und die Schnittflächen werden geschlossen. Auf Wunsch wird das Oberteil umgedreht, damit es mit der flachen Seite unten liegt. Das funktioniert nur bei geschlossenen (wasserdichten) Modellen.
@@ -63,7 +63,7 @@ Darunter gibt es: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf 
 - **Prozess**: dein Prozessprofil. Ist ein Schnellwahl-Modus aktiv, ist das Feld ausgegraut.
 - **Druckplatte**: Plattentyp, z. B. „Texturierte PEI-Platte“. Danach richtet sich die Betttemperatur.
 - **⚙ Prozess / ⚙ Filament** springen direkt in die Einstellungen.
-- **Auto-Ausrichtung** lässt OrcaSlicer die beste Lage der Teile suchen.
+- **🧭 Auto-Ausrichten** sucht für jedes Teil der Platte die beste Lage – möglichst wenig Überhang (weniger Stützen), große Auflagefläche, flach statt hoch – und dreht es danach so um die Hochachse, dass es am wenigsten Grundfläche braucht. Anschließend wird automatisch angeordnet (5 mm Abstand zum Rand für Brim/Skirt); was nicht passt, kommt auf die nächste Platte. Du siehst das Ergebnis sofort und kannst einzelne Teile noch ändern – beim Slicen dreht Orca nichts mehr nachträglich.
 
 ### Slicen
 - **Platte slicen** slict die aktive Platte, nur die Teile, die ganz auf der Platte liegen. Danach wechselt die App in die Vorschau.

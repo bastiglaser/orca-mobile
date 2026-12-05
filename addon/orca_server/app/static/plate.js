@@ -345,10 +345,10 @@ function updateObject(o) {
   m.scale.setScalar(o.s / 100);
   m.position.set(o.x, o.y, 0);
   m.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(m);
+  const bb = new THREE.Box3().setFromObject(m, true); // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
   m.position.z = -bb.min.z; // immer auf der Platte
   m.updateMatrixWorld(true);
-  bb.setFromObject(m);
+  bb.setFromObject(m, true);
   o.bbox = bb;
   const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
@@ -446,9 +446,10 @@ function findFreeSpot(o) {
 export function arrange() {
   if (!objects.length) return;
   const gap = clear.on ? clear.r + 2 : 4;
-  const bx = bed.minx || 0, by = bed.miny || 0;
+  const edge = 5; // Abstand zum Plattenrand, damit Rand (Brim) und Skirt nicht über die Platte ragen
+  const bx = (bed.minx || 0) + edge, by = (bed.miny || 0) + edge;
   // freie Flächen; die Sperrfläche (bed_exclude_area) wird als Hindernis behandelt
-  let free = [[bx, by, bed.w, bed.d]];
+  let free = [[bx, by, bed.w - 2 * edge, bed.d - 2 * edge]];
   const cut = (x, y, w, h) => {
     const nf = [];
     for (const f of free) {
@@ -603,6 +604,7 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
   if (act === 'lay-flat') layFlat(o);
+  if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Ausgerichtet'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings } }); findFreeSpot(c); select(c); showPlate(); }
   if (act === 'cut') {
@@ -621,6 +623,103 @@ export async function objectAction(act) {
   }
   $('#drop-hint').classList.toggle('hidden', objects.length > 0);
   persist();
+}
+
+// ---------------------------------------------------------------- Auto-Ausrichtung (wie Orca, aber vor dem Anordnen)
+// Bewertet Lagen nach Überhang (schlecht), Auflagefläche (gut), Grundfläche und Höhe; nur Lagen, die auf die Platte passen.
+function orientScore(tri, q, scale) {
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  let zmin = Infinity, zmax = -Infinity, xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  const rot = [];
+  for (const t of tri) {
+    const pts = t.p.map(p => v.copy(p).applyQuaternion(q).multiplyScalar(scale).clone());
+    for (const p of pts) {
+      zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x);
+      ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y);
+    }
+    rot.push({ pts, nz: n.copy(t.n).applyQuaternion(q).z, a: t.a * scale * scale });
+  }
+  let over = 0, contact = 0, total = 0;
+  for (const r of rot) {
+    total += r.a;
+    const cz = (r.pts[0].z + r.pts[1].z + r.pts[2].z) / 3;
+    if (r.nz < -0.97 && cz - zmin < 0.3) contact += r.a;          // liegt auf der Platte
+    else if (r.nz < -0.707 && cz - zmin > 0.3) over += r.a * (-r.nz); // Überhang steiler als 45° → braucht Stützen
+  }
+  const w = xmax - xmin, d = ymax - ymin, h = zmax - zmin;
+  const fits = (w <= bed.w - 10 && d <= bed.d - 10) || (d <= bed.w - 10 && w <= bed.d - 10);
+  if (!fits || h > bed.h) return { score: Infinity };
+  const T = Math.max(total, 1e-6);
+  return { score: over / T * 1.0 - contact / T * 0.6 + (w * d) / (bed.w * bed.d) * 0.15 + h / bed.h * 0.1 };
+}
+
+function triangles(o, maxTri = 20000) {
+  const pos = o.mesh.geometry.attributes.position;
+  const step = Math.max(1, Math.floor(pos.count / 3 / maxTri));
+  const out = [];
+  for (let i = 0; i + 2 < pos.count; i += 3 * step) {
+    const p = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i + k));
+    const n = new THREE.Vector3().subVectors(p[2], p[1]).cross(new THREE.Vector3().subVectors(p[0], p[1]));
+    const a = n.length() / 2;
+    if (a < 1e-9) continue;
+    out.push({ p, n: n.normalize(), a: a * step });
+  }
+  return out;
+}
+
+export function autoOrient(o) {
+  const tri = triangles(o);
+  if (!tri.length) return false;
+  const scale = o.s / 100, down = new THREE.Vector3(0, 0, -1);
+  // Kandidaten: aktuelle Lage, die 6 Achsrichtungen und die größten ebenen Flächen
+  const areas = new Map();
+  for (const t of tri) {
+    const key = `${t.n.x.toFixed(2)},${t.n.y.toFixed(2)},${t.n.z.toFixed(2)}`;
+    const e = areas.get(key) || { n: t.n.clone(), a: 0 };
+    e.a += t.a;
+    areas.set(key, e);
+  }
+  const cands = [new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'))];
+  const dirs = [...[...areas.values()].sort((p, q) => q.a - p.a).slice(0, 14).map(e => e.n),
+    ...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a))];
+  for (const d of dirs) cands.push(new THREE.Quaternion().setFromUnitVectors(d.clone().normalize(), down));
+  let best = null;
+  for (const q of cands) {
+    const r = orientScore(tri, q, scale);
+    if (!best || r.score < best.score - 1e-4) best = { ...r, q };
+  }
+  if (!best || best.score === Infinity) return false;
+  // um die Hochachse drehen, bis die Grundfläche (Bounding-Box) am kleinsten ist → mehr Teile pro Platte
+  const pts = tri.flatMap(t => t.p).filter((_, i) => i % 3 === 0 || tri.length < 4000).map(p => p.clone().applyQuaternion(best.q));
+  let bestZ = 0, bestA = Infinity;
+  for (let ang = 0; ang < 180; ang += 3) {
+    const c = Math.cos(ang * DEG), sn = Math.sin(ang * DEG);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) {
+      const x = p.x * c - p.y * sn, y = p.x * sn + p.y * c;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const a = (x1 - x0) * (y1 - y0);
+    if (a < bestA - 1e-6) { bestA = a; bestZ = ang; }
+  }
+  const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bestZ * DEG);
+  const eu = new THREE.Euler().setFromQuaternion(qz.multiply(best.q), 'XYZ');
+  o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
+  updateObject(o);
+  return true;
+}
+
+// Alle Teile der aktuellen Platte ausrichten und danach anordnen (Überzählige kommen auf die nächste Platte)
+export async function orientAll() {
+  const list = onPlate();
+  if (!list.length) return toast('Keine Teile auf der Platte', true);
+  toast(`Richte ${list.length} Teil(e) aus …`);
+  await new Promise(r => setTimeout(r, 30));
+  let n = 0;
+  for (const o of list) { if (autoOrient(o)) n++; await new Promise(r => setTimeout(r, 0)); }
+  arrange();
+  const extra = plates.count > 1 ? ` – verteilt auf ${plates.count} Platten` : '';
+  toast(`${n} Teil(e) ausgerichtet und angeordnet${extra}`);
 }
 
 function layFlat(o) {

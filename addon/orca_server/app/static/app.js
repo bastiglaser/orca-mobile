@@ -59,7 +59,8 @@ function bindUi() {
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
-    else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut'].includes(a)) plate.objectAction(a);
+    else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient'].includes(a)) plate.objectAction(a);
+    else if (a === 'orient-all') plate.orientAll();
     else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Filamente anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
     else if (a === 'paint-done') plate.stopPaint(true);
     else if (a === 'paint-cancel') plate.stopPaint(false);
@@ -347,7 +348,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
       name: plate.plates.count > 1 ? `Platte ${plateIdx + 1}` + (objs.length ? '' : '') : undefined,
-      bed_type: S.state.bed_type, orient: $('#opt-orient').checked,
+      bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
         process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },

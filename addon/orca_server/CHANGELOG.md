@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.1
+- **Auto-Ausrichten** neu: beste Lage je Teil (wenig Überhang, große Auflage, flach) plus Drehung auf kleinste Grundfläche,
+  danach automatisch anordnen – sichtbar vor dem Slicen. Behebt „Ein Objekt ragt über den Rand der Druckplatte“, das entstand,
+  weil Orca die Teile beim Slicen nachträglich gedreht hat
+- Anordnen hält 5 mm Abstand zum Plattenrand (Brim/Skirt)
+- Gedrehte Teile werden exakt vermessen (vorher zu groß → verschenkter Platz beim Anordnen)
+
 ## 0.3.0
 - **Raspberry Pi**: läuft jetzt auch auf aarch64 (Pi 4/5, 64-Bit-HA-OS, mind. 4 GB RAM)
 - **Alle Drucker, die OrcaSlicer kennt** (70+ Hersteller): Einrichtungsassistent beim ersten Start
