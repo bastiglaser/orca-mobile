@@ -564,6 +564,7 @@ export function showPlate(idx = plates.active) {
   if (selected && selected.plate !== plates.active) select(null);
   refreshClearance();
   drawModifiers();
+  document.dispatchEvent(new Event('plate-shown'));
   const tabs = $('#plate-tabs');
   if (!tabs) return;
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);

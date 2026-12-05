@@ -28,6 +28,7 @@ async function boot() {
   bindQuick();
   bindShapes();
   bindOrcaProfiles();
+  bindSliceName();
   fillBedTypes();
   await loadPresets(true);
   renderQuick();
@@ -97,6 +98,9 @@ function bindUi() {
     else if (a.startsWith('cal-')) jobs.calibAction(a);
     else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-') || a.startsWith('sl-') || a.startsWith('st-')) jobs.jobsAction(a);
     else if (a === 'pv-del') deleteCurrentJob();
+    else if (a === 'pv-ren' && S.currentJob) {
+      jobs.renameJob(S.currentJob, $('#pv-name').textContent).then(ok => ok && preview.refreshJobs(S.currentJob));
+    }
     else if (a === 'to-queue') preview.queueCurrent();
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
@@ -361,6 +365,19 @@ function bindQuick() {
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// ---------------------------------------------------------------- Name am Drucker (je Platte)
+function bindSliceName() {
+  const inp = $('#slice-name');
+  const show = () => { inp.value = (S.state.plate_names || {})[plate.plates.active] || ''; };
+  let t;
+  inp.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
+  });
+  document.addEventListener('plate-shown', show);
+  show();
+}
+
 // ---------------------------------------------------------------- Slicen
 async function slice(plateIdx = plate.plates.active, quiet = false) {
   const objs = plate.plateForSlicing(plateIdx);
@@ -377,7 +394,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     const body = {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
-      name: plate.plates.count > 1 ? `Platte ${plateIdx + 1}` + (objs.length ? '' : '') : undefined,
+      name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
       bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf

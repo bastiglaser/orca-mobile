@@ -264,6 +264,34 @@ with sync_playwright() as p:
             click_if_visible("[data-act=set-discard]")
             time.sleep(0.5)
 
+        @step(f"{dev}: Slice-Name eingeben, slicen, in der Vorschau umbenennen")
+        def _():
+            pg.click("#bottomnav [data-view=prepare]")
+            if pg.evaluate("__om.plate.objects.length") == 0:
+                pg.set_input_files("#file-input", FILES[0])
+                time.sleep(2)
+            pg.evaluate("__om.plate.select(null)")
+            pg.fill("#slice-name", "Mein Teil für Test")
+            time.sleep(0.8)
+            pg.click("[data-act=slice]")
+            res = wait_slice()
+            assert "Fehler" not in res, res
+            time.sleep(1)
+            f = pg.inner_text("#pv-file")
+            assert "Mein Teil fuer Test.gcode" in f, f
+            pg.once("dialog", lambda d: d.accept())
+            pg.click("[data-act=pv-ren]")
+            pg.fill("#dlg-input", "Umbenannt")
+            pg.click("#dlg button[value=ok]")
+            time.sleep(1.2)
+            assert "Umbenannt.gcode" in pg.inner_text("#pv-file"), pg.inner_text("#pv-file")
+            pg.reload()
+            pg.wait_for_selector("#sel-process option", state="attached", timeout=30000)
+            time.sleep(1)
+            assert pg.input_value("#slice-name") == "Mein Teil für Test", "Name nach Neuladen weg"
+            pg.fill("#slice-name", "")
+            time.sleep(0.8)
+
         @step(f"{dev}: Hilfe-Tipps: jeder Knopf zeigt passende Einstellungen")
         def _():
             pg.click("#bottomnav [data-view=prepare]")

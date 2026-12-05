@@ -225,3 +225,5 @@ body.painting .paint-bar { right: 8px; }
 #modal-oprof .tip > :not(summary) { margin-bottom: 10px; }
 .badge-beta { font-size: 10px; background: var(--accent); color: #fff; border-radius: 6px; padding: 1px 5px; vertical-align: middle; }
 #oprof-result .list div { padding: 3px 0; font-size: 13px; }
+.slice-name { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+.slice-name input { margin-top: 3px; }

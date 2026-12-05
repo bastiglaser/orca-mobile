@@ -391,6 +391,29 @@ def _():
     user_error(c.post("/api/profiles/import", files={"file": ("leer.zip", b"")}), "leere Datei")
 
 
+@check("Slice-Namen: eigener Name (Umlaute), automatischer Name, Umbenennen → Dateiname am Drucker")
+def _():
+    m = next(iter(models.values()))
+    r = wait(j(c.post("/api/slice", json={**BASE_REQ, "name": "Kühlschrank-Halter für Oma #2", "objects": [{"id": m["id"], "matrix": mat(128, 128)}]}))["id"])
+    assert r["status"] == "fertig", r.get("error")
+    assert r["name"] == "Kühlschrank-Halter für Oma #2" and r["file"] == "Kuehlschrank-Halter fuer Oma_2.gcode", (r["name"], r["file"])
+    cd = c.get(f"/api/jobs/{r['id']}/gcode").headers.get("content-disposition", "")
+    assert "Kuehlschrank-Halter" in cd, cd
+    a = wait(j(c.post("/api/slice", json={**BASE_REQ, "objects": [{"id": m["id"], "matrix": mat(128, 128)}]}))["id"])
+    assert "_PLA_" in a["name"] and a["name"].startswith(m["name"]), a["name"]
+    print("   automatisch:", a["name"], "→", a["file"])
+    pl = wait(j(c.post("/api/slice", json={**BASE_REQ, "plate": 1, "plates": 3, "objects": [{"id": m["id"], "matrix": mat(128, 128)}]}))["id"])
+    assert " P2_" in pl["name"], pl["name"]
+    rn = j(c.patch(f"/api/jobs/{a['id']}", json={"name": "  Ersatzteil   Spülmaschine  "}))
+    assert rn["name"] == "Ersatzteil Spülmaschine" and rn["file"] == "Ersatzteil Spuelmaschine.gcode", rn["file"]
+    assert j(c.get(f"/api/jobs/{a['id']}"))["name"] == "Ersatzteil Spülmaschine"
+    user_error(c.patch(f"/api/jobs/{a['id']}", json={"name": "   "}), "leerer Name")
+    user_error(c.patch(f"/api/jobs/{a['id']}", json={"name": "x" * 81}), "zu langer Name")
+    user_error(c.patch("/api/jobs/gibtsnicht", json={"name": "a"}), "unbekannter Job")
+    odd = j(c.patch(f"/api/jobs/{a['id']}", json={"name": "../../etc/passwd"}))
+    assert "/" not in odd["file"] and not odd["file"].startswith("."), odd["file"]
+
+
 @check("Orca Cloud (Simulator): Anmeldung, Fehlbedienung, Cloud → Handy, Handy → Cloud mit Konfliktschutz")
 def _():
     if not CLOUD_MOCK:

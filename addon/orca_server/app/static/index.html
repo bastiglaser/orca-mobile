@@ -172,6 +172,7 @@
       </div>
       <div id="dirty-note" class="note hidden"></div>
       <div id="clear-note" class="note hidden"></div>
+      <label class="slice-name">Name am Drucker<input id="slice-name" maxlength="80" placeholder="automatisch, z. B. Halter_PLA_1h23m"></label>
       <div class="row">
         <button id="btn-slice" class="primary big" data-act="slice">Platte slicen</button>
         <button id="btn-slice-all" class="big hidden" data-act="slice-all">Alle Platten</button>
@@ -196,7 +197,8 @@
     <div class="sheet">
       <div id="pv-empty" class="note">Noch nichts gesliced. Gehe zu „Vorbereiten“ und tippe auf „Platte slicen“.</div>
       <div id="pv-content" class="hidden">
-        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
+        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost" data-act="pv-ren" title="Umbenennen (Dateiname am Drucker)">✏️</button><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
+        <div class="small muted" id="pv-file"></div>
         <div class="stats" id="pv-stats"></div>
         <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
         <label class="range-row">Bewegung <input type="range" id="move-pos" min="0" max="0" value="0"></label>

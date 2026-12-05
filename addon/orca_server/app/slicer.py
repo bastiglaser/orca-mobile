@@ -41,6 +41,34 @@ CLI_ERRORS = {
 }
 
 
+def safe_filename(name: str) -> str:
+    """Dateiname, den jeder Drucker versteht: Umlaute umschreiben, Sonderzeichen ersetzen, max. 80 Zeichen."""
+    t = str(name).translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss", "°": "", "³": "3", "²": "2"}))
+    t = re.sub(r"[^A-Za-z0-9 _.+-]+", "_", t)
+    t = re.sub(r"\s*_[\s_]*", "_", re.sub(r"\s{2,}", " ", t)).strip(" ._")
+    return t[:80].rstrip(" ._") or "druck"
+
+
+def auto_name(base: str, slots: list, stats: dict, store) -> str:
+    """Sprechender Name wie in OrcaSlicer ({Modell}_{Filamenttyp}_{Druckzeit}) – wird zum Dateinamen am Drucker."""
+    types = []
+    for x in slots:
+        try:
+            t = store.resolve("filament", x["name"]).get("filament_type", [""])
+            t = (t[0] if isinstance(t, list) else t) or ""
+        except KeyError:
+            t = ""
+        if t and t not in types:
+            types.append(t)
+    tm = re.sub(r"\s*\d+s$", "", str(stats.get("estimated printing time (normal mode)", "")).strip()).replace(" ", "")
+    parts = [base, "+".join(types[:3])]
+    if len(slots) > 1:
+        parts.append(f"{len(slots)}farbig")
+    if tm:
+        parts.append(tm)
+    return "_".join(p for p in parts if p)[:80]
+
+
 def bed_check(parts: list, machine: dict):
     """Vor dem Slicen: Liegt jedes Teil auf der Platte und passt in die Höhe? Nennt das betroffene Teil beim Namen."""
     try:
@@ -258,7 +286,7 @@ class Job:
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
-                "created": self.created, "result": self.result, "log": self.log[-6000:]}
+                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode"}
 
     def save(self):
         (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
@@ -294,7 +322,11 @@ class Slicer:
         folder = self.jobs_dir / jid
         folder.mkdir()
         names = [models[o["id"]].name for o in req["objects"]]
-        name = req.get("name") or (names[0] if len(names) == 1 else f"{names[0]} +{len(names) - 1}")
+        custom = str(req.get("name") or "").strip()[:80]
+        name = custom or (names[0] if len(names) == 1 else f"{names[0]} +{len(names) - 1}")
+        if not custom and int(req.get("plates") or 1) > 1 and req.get("plate") is not None:
+            name += f" P{int(req['plate']) + 1}"
+        req["_auto_name"] = not custom
         job = Job(jid, folder, name)
         self.jobs[jid] = job
         job.save()
@@ -484,4 +516,6 @@ class Slicer:
         except (ValueError, KeyError):
             pass
         info["bed_type"] = req.get("bed_type", "")
+        if req.get("_auto_name") and not req.get("calib"):
+            job.name = auto_name(job.name, slots, info.get("stats") or {}, self.store)
         job.result = info

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.1
+- **Name am Drucker**: eigener Name je Platte vor dem Slicen, Umbenennen fertiger Slices (Vorschau und Aufträge). Ohne eigenen Namen ein sprechender wie in Orca: `Modell_PLA_1h23m`
+- Druckerfreundliche Dateinamen (Umlaute umgeschrieben, Sonderzeichen ersetzt, max. 80 Zeichen)
+
 ## 0.8.0
 - **Eigene Orca-Profile übernehmen**: Preset-Bundle (`.orca_printer`/`.orca_filament`), ZIP, JSON oder Orca-Projekt (3MF) importieren; fehlende Hersteller werden automatisch geladen; „Jetzt auswählen“. Export aller eigenen Profile als ZIP für Orca am PC
 - **Orca Cloud (Beta, inoffiziell)**: Anmelden (E-Mail/Passwort oder Google/Apple/GitHub), Profile holen und hochladen – ohne Löschen, mit Schutz vor dem Überschreiben neuerer Cloud-Stände

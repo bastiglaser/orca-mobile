@@ -183,3 +183,9 @@ Hinweis: Änderungen am Prozessprofil wirken nur, wenn die Schnellwahl auf *Prof
   - **☁ → Handy** holt alle eigenen Profile (gleichnamige Profile in Orca Mobile werden aktualisiert).
   - **Handy → ☁** lädt neue oder in Orca Mobile geänderte Profile hoch. Es wird nie etwas in der Cloud gelöscht. Wurde ein Profil inzwischen am PC geändert, wird es nicht überschrieben – erst „☁ → Handy“.
   - Orca Cloud hat keine offizielle Schnittstelle für andere Programme. Orca Mobile nutzt denselben Weg wie OrcaSlicer am PC; ändert Orca daran etwas, kann der Abgleich ausfallen – der Datei-Import funktioniert immer. Die Anmeldung (Token, kein Passwort) liegt nur auf deinem Home-Assistant-Rechner (`/data/orca_cloud.json`).
+
+### Name am Drucker
+
+Über dem Knopf *Platte slicen* steht das Feld **Name am Drucker**, und zwar je Platte. So erscheint die Datei später in der Dateiliste des Druckers. Bleibt es leer, vergibt der Server einen sprechenden Namen wie OrcaSlicer: `Modell_Filamenttyp_Druckzeit`, z. B. `Halter_PLA_1h23m` oder `Benchy_PETG+PLA_2farbig_2h05m`. Bei mehreren Platten kommt `P2`, `P3` … dazu.
+
+Fertige Slices lassen sich umbenennen: ✏️ in der *Vorschau* oder in *Aufträge → Geslicte Dateien*. Darunter steht, wie die Datei am Drucker heißt. Umlaute werden dabei umgeschrieben (ü → ue), Sonderzeichen ersetzt, damit jeder Drucker die Datei annimmt. Der Name gilt auch für Aufträge, die schon in der Warteschlange stehen.

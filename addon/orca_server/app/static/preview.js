@@ -139,6 +139,7 @@ export async function showJob(id) {
   $('#pv-empty').classList.add('hidden');
   $('#pv-content').classList.remove('hidden');
   $('#pv-name').textContent = j.name;
+  $('#pv-file').textContent = j.file ? `Datei am Drucker: ${j.file}` : '';
   $('#pv-download').href = `api/jobs/${id}/gcode`;
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';

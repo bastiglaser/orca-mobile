@@ -127,14 +127,29 @@ export async function loadSlices() {
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${j.id}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
         · ${j.status === 'fertig' ? ((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
-        ${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
+        <button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {
         try { await api('jobs/' + el.dataset.id, { method: 'DELETE' }); el.remove(); toast('Slice gelöscht'); emit('jobs-changed'); loadStorage(); loadSlices(); } catch (e) { toast(e.message, true); }
       });
       el.querySelector('[data-open]')?.addEventListener('click', () => emit('show-job', el.dataset.id));
+      el.querySelector('[data-ren]')?.addEventListener('click', async () => {
+        if (await renameJob(el.dataset.id, el.querySelector('b').textContent)) loadSlices();
+      });
     });
   } catch (_) { /* ignore */ }
+}
+
+/** Slice umbenennen – der Name wird zum Dateinamen am Drucker. */
+export async function renameJob(id, current) {
+  const name = await dialog('Name für den Drucker (so erscheint die Datei dort):', { input: current || '', okText: 'Umbenennen' });
+  if (!name) return false;
+  try {
+    const r = await api('jobs/' + id, { method: 'PATCH', json: { name } });
+    toast(`Umbenannt – am Drucker: ${r.file}`);
+    emit('jobs-changed');
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
 }
 
 async function clearSlices() {

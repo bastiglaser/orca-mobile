@@ -24,7 +24,7 @@ from . import calib, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
-from .slicer import Slicer
+from .slicer import Slicer, safe_filename
 
 APP_DIR = Path(__file__).parent
 log = logging.getLogger("orca")
@@ -55,7 +55,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
                  "slots": [], "flush_factor": 1.0, "plates": 1,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
-                 "printers": [], "active_printer": None, "printer_sel": {}}
+                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
@@ -879,6 +879,20 @@ def delete_job(jid: str):
     return {"ok": True}
 
 
+@app.patch("/api/jobs/{jid}")
+def rename_job(jid: str, body: dict = Body(...)):
+    """Slice umbenennen – der Name wird zum Dateinamen am Drucker."""
+    j = _job(jid)
+    name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()
+    if not name:
+        raise HTTPException(400, "Bitte einen Namen eingeben")
+    if len(name) > 80:
+        raise HTTPException(400, "Name zu lang (max. 80 Zeichen)")
+    j.name = name
+    j.save()
+    return {**j.to_dict(), "file": _gcode_name(j)}
+
+
 @app.post("/api/jobs/delete")
 def delete_jobs(body: dict = Body(default={})):
     """Mehrere oder alle Slices löschen – Aufträge in der Warteschlange und laufende Slices bleiben erhalten."""
@@ -919,8 +933,7 @@ def job_preview(jid: str):
 
 
 def _gcode_name(j) -> str:
-    base = re.sub(r"[^\w\-. ]", "_", j.name).strip() or "druck"
-    return f"{base}.gcode"
+    return f"{safe_filename(j.name)}.gcode"
 
 
 # ---------------------------------------------------------------- Drucker
