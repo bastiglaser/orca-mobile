@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Add-on-Image bauen (wie Home Assistant es tut)
-        run: docker build --build-arg BUILD_FROM=ubuntu:24.04 -t orca-server addon/orca_server
+        run: docker build -t orca-server addon/orca_server
       - name: Orca-Version im Image
         run: docker run --rm orca-server sh -c "ls /opt/orca; ls /opt/orca-profiles | head; /usr/local/bin/orca-cli --help | head -20"
       - name: Server starten

@@ -1,5 +1,5 @@
-ARG BUILD_FROM=ubuntu:24.04
-FROM ${BUILD_FROM}
+# Fest Ubuntu 24.04: OrcaSlicer braucht glibc/GTK (das HA-Standard-Image ist Alpine)
+FROM ubuntu:24.04
 
 ARG ORCA_VERSION=v2.5.3
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
