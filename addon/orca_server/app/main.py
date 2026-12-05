@@ -555,7 +555,8 @@ async def printer_test(body: dict = Body(...)):
     dev.cfg, dev.ip, dev.data, dev.code, dev._task = body, body.get("host"), {}, 0, None
     try:
         await dev.poll()
-        return {"ok": True, "text": f"Verbunden ✔ – {dev.data.get('name') or ''} Zustand: {dev.code}"}
+        from .printers import STATE_TEXT
+        return {"ok": True, "text": f"Verbunden ✔ – {dev.data.get('name') or 'Drucker'}: {STATE_TEXT.get(dev.code, dev.code)}"}
     except Exception as ex:  # noqa: BLE001
         return {"ok": False, "text": f"Keine Verbindung: {ex}"}
 

@@ -1,6 +1,6 @@
 # Orca Server
 
-Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es ist für den **Elegoo Centauri Carbon** gedacht (mit und ohne Canvas).
+Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint und PrusaLink. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
 
 Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/docs
 
@@ -14,7 +14,8 @@ Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/do
 
 | Option | Bedeutung |
 |---|---|
-| **Drucker-IP** | IP des Centauri Carbon. Lässt sich auch in der App unter *Gerät* setzen, dort gibt es auch eine Suche. |
+| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `none`), `host`, ggf. `api_key` bzw. `user`/`password`, optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
+| **Drucker-IP** | veraltet – nur ein einzelner Centauri Carbon (Version 0.2) |
 | **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8765 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
 | **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
 | **Benachrichtigung** | HA-Dienst für „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_mein_handy`. Standard: `persistent_notification.create` |
@@ -23,7 +24,7 @@ Nach einer Änderung das Add-on neu starten.
 
 ## Sicherheit
 
-Orca Mobile startet **niemals automatisch** einen Druck. Jeder Start, auch aus der Warteschlange, braucht deine Bestätigung, dass die Platte laut Kamerabild leer ist. Der Server erzwingt das.
+Orca Mobile startet **niemals automatisch** einen Druck – bei keinem Drucker. Jeder Start, auch aus der Warteschlange, braucht deine Bestätigung, dass die Platte leer ist (mit Kamerabild, wenn der Drucker eine Kamera hat). Der Server erzwingt das.
 
 ## Ressourcen
 
@@ -38,7 +39,7 @@ Eigene Profile, Modelle, Slice-Ergebnisse, Warteschlange und Statistik liegen un
 
 ## Netzwerk
 
-Das Add-on nutzt das Host-Netzwerk, damit die Drucker-Suche (UDP-Broadcast, Port 3000) funktioniert. Zum Drucker werden die Ports 3030 (Steuerung/Upload) und 3031 (Kamera) genutzt.
+Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80.
 
 ## Hinweis
 

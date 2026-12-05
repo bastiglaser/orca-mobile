@@ -13,7 +13,7 @@
 <body>
 <header id="topbar">
   <div class="brand"><img src="icon.svg" alt=""><span>Orca Mobile</span></div>
-  <div id="printer-pill" class="pill">Drucker: –</div>
+  <div id="printer-pill" class="pill tap" data-act="pr-switch" title="Drucker wechseln">Drucker: –</div>
 </header>
 
 <main>
@@ -104,7 +104,7 @@
         <div id="quick-note" class="note"></div>
       </div>
       <div class="slots-head row space"><b class="small">Filamente <span class="muted" id="slots-hint"></span></b>
-        <button class="ghost small-btn" data-act="slot-add">＋ Slot (Canvas)</button></div>
+        <button class="ghost small-btn" data-act="slot-add">＋ Filament</button></div>
       <div id="slots" class="slots"></div>
       <div id="flush-row" class="row hidden"><label>Spülmenge (Farbwechsel)<select id="flush-factor">
         <option value="0.7">Wenig (70 %)</option><option value="1">Normal</option><option value="1.3">Viel (130 %)</option><option value="1.6">Sehr viel (160 %)</option></select></label></div>
@@ -199,13 +199,13 @@
   <!-- ======================= GERÄT ======================= -->
   <section id="view-device" class="view">
     <div class="sheet">
-      <div class="row space"><b id="dev-name">Centauri Carbon</b><span id="dev-conn" class="pill">getrennt</span></div>
-      <div class="row">
-        <input id="dev-ip" placeholder="IP-Adresse, z. B. 192.168.1.50" inputmode="decimal">
-        <button data-act="dev-save">Verbinden</button>
-        <button class="ghost" data-act="dev-discover">Suchen</button>
+      <div class="row space"><b id="dev-name">–</b><span id="dev-conn" class="pill">getrennt</span></div>
+      <div class="note" id="dev-conninfo"></div>
+      <div class="row wrap">
+        <button data-act="pr-switch">⇄ Drucker wechseln</button>
+        <button data-act="pr-edit">✎ Verbindung</button>
+        <button data-act="pr-add">＋ Drucker</button>
       </div>
-      <div id="dev-found" class="list"></div>
     </div>
     <div class="sheet">
       <div class="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button></div>
@@ -221,7 +221,7 @@
         <button data-act="dev-pause">⏸ Pause</button>
         <button data-act="dev-resume">▶ Weiter</button>
         <button class="danger" data-act="dev-stop">■ Stopp</button>
-        <button data-act="dev-light">💡 Licht</button>
+        <button data-act="dev-light" data-cap="light">💡 Licht</button>
       </div>
       <details>
         <summary>Steuerung (experimentell)</summary>
@@ -230,7 +230,7 @@
           <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
           <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
         </div>
-        <div class="row wrap">
+        <div class="row wrap" data-cap="fans">
           <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
           <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
           <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
@@ -291,6 +291,7 @@
 <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
 <div id="tooltip" class="hidden"></div>
 
+<div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
 <div id="modal-check" class="modal hidden">
   <div class="modal-box">
     <b id="mc-title">Ist die Druckplatte leer?</b>

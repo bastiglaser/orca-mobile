@@ -20,5 +20,11 @@ Orca Mobile wurde Schritt für Schritt nach den Wünschen eines Elegoo-Centauri-
 | 14 | Einstellungen und Komfortfunktionen für das Elegoo-Canvas-System. | Bis zu 4 Filament-Slots, Farben, Filament pro Objekt, Spülmatrix, Verbrauch je Filament |
 | 15 | Bemalen in der App. | Pinsel, Fläche füllen, Radierer, feinere Unterteilung. Bemalte 3MF bleiben erhalten. |
 | 16 | Ausführliche Dokumentation, öffentlich für andere. | Dieses Verzeichnis 🙂 |
+| 17 | Neues Erklärvideo zu den neuen Funktionen. | 7-minütiges Video, Branch `videos` |
+| 18 | Schnellwahl soll sichtbar sein. | Anzeige im Prozessfeld, in Vorschau, Aufträgen und Warteschlange |
+| 19 | Slice-Fortschritt und Warnungen (z. B. fehlende Stützen) anzeigen. | Orca meldet beides über `--pipe`, übersetzt mit Orcas eigenen deutschen Texten |
+| 20 | Auf Dauer Arbeitsspeicher und Festplatte schonen. | Orca nur beim Slicen, Modell-Cache, Zwischendateien löschen, automatisches Aufräumen |
+| 21 | Version für den Raspberry Pi (ARM) und andere Drucker als Elegoo. | aarch64-Build, alle Orca-Hersteller, Einrichtungsassistent, Klipper/OctoPrint/PrusaLink |
+| 22 | Drucker in der HA-Konfiguration auswählen, auch mehrere. | Liste „Drucker“ in der Konfiguration, Druckerwechsel in der App, Warteschlange je Drucker |
 
 Getestet wurde mit Mock-Drucker und echter OrcaSlicer-CLI in GitHub Actions. Einige druckerseitige Funktionen (Kamera, Erkennung des Druckendes, Canvas-Slotreihenfolge, `SET_PRESSURE_ADVANCE`) sind auf echter Hardware noch wenig erprobt. Rückmeldungen sind als Issues willkommen.

@@ -193,3 +193,7 @@ body.painting .paint-bar { right: 8px; }
 #btn-slice .bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.18); transition: width .5s; }
 #btn-slice { position: relative; overflow: hidden; }
 .stats small { display: block; font-size: 11px; color: var(--muted); }
+.tap { cursor: pointer; }
+.item.tap:active, .item.on { border-color: var(--accent); }
+#printer-pill.tap { cursor: pointer; }
+.note.ok { color: var(--accent2); }

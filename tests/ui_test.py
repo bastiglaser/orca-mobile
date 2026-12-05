@@ -45,6 +45,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on("console", lambda m: m.type in ("error",) and errors.append(m.text))
     pg.on("pageerror", lambda e: errors.append(str(e)))
+    ctx.request.put(BASE.rstrip("/") + "/api/state", data={"setup_done": True})
     pg.goto(BASE)
     pg.wait_for_selector("#sel-process option", state="attached", timeout=20000)
     time.sleep(1.5)

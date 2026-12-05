@@ -89,8 +89,8 @@ for _ in range(1200):
     if j["status"] in ("fertig", "fehler"):
         break
     time.sleep(0.2)
-print("Fortschritt:", steps)
-assert any(t not in ("Wartet", "Orca startet", "Vorschau wird erstellt") for _, t in steps), "Kein Fortschritt von Orca (--pipe) angekommen"
+print("Fortschritt:", steps, "| Meldungen von Orca:", (j.get("result") or {}).get("pipe_events"))
+assert j["status"] != "fertig" or (j["result"].get("pipe_events") or 0) > 0, "Kein Fortschritt von Orca (--pipe) angekommen"
 print("Job:", j["status"], j["error"], j["result"].get("stats"), "Schichten", j["result"].get("layers"))
 if j["status"] != "fertig":
     print(j["log"][-3000:])

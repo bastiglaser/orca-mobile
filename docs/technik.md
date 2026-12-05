@@ -23,7 +23,9 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `app/slicer.py` | Aufträge, CLI-Aufruf, Spülmatrix, Fehlercodes |
 | `app/meshes.py` | STL/OBJ/3MF lesen, Orca-3MF schreiben, Bemalung |
 | `app/gcode.py` | G-Code → Vorschau & Statistik |
-| `app/sdcp.py` | Drucker-Protokoll (Status, Upload, Start, Kamera, Suche) |
+| `app/sdcp.py` | Elegoo-Protokoll SDCP (Status, Upload, Start, Kamera, Suche) |
+| `app/printers.py` | Drucker-Anbindungen (Elegoo, Moonraker, OctoPrint, PrusaLink, keine) mit einheitlichen Zustandscodes; `PrinterHub` für mehrere Drucker |
+| `app/housekeeping.py` | Modell-Cache, automatisches Aufräumen, Speicheranzeige |
 | `app/printqueue.py` | Warteschlange, Plattenprüfung, Benachrichtigung |
 | `app/calib.py` | Kalibriermodelle + G-Code-Nachbearbeitung |
 | `app/cut.py` | Schneiden (manifold3d) |
@@ -44,6 +46,9 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `GET /api/printer/snapshot` | Kamerabild |
 | `GET/POST /api/queue`, `POST /api/queue/confirm` | Warteschlange, Start nach Bestätigung |
 | `POST /api/calib/{kind}`, `POST /api/calib-apply` | Kalibrierung |
+| `GET /api/setup/vendors`, `GET /api/setup/printers/{vendor}` | Hersteller und Druckerprofile für den Assistenten |
+| `GET /api/printer/types`, `POST /api/printer/test` | Verbindungsarten, Verbindung testen |
+| `GET /api/storage`, `POST /api/storage/cleanup` | Speicherbelegung, Aufräumen |
 
 Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`, Cookie oder `?token=` erwartet. Zugriffe über HA-Ingress sind davon ausgenommen.
 
@@ -63,7 +68,7 @@ ORCA_BIN=/pfad/zur/orca-cli ORCA_PROFILES=/pfad/zu/OrcaSlicer/resources/profiles
 ```
 
 Tests:
-- `python tests/api_test.py` mit Mock-Drucker (`tests/mock_printer.py`) und Fake-Orca
+- `python tests/api_test.py` mit Mock-Druckern (`tests/mock_printer.py` = Elegoo, `tests/mock_moonraker.py` = Klipper) und Fake-Orca
 - `python tests/api_test.py --real` mit echter Orca-CLI (läuft in GitHub Actions im Docker-Image)
 - `python tests/ui_test.py` als Playwright-Test der Oberfläche
 
@@ -80,7 +85,7 @@ Danach Version im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen
 
 | Workflow | macht |
 |---|---|
-| `addon.yml` | baut das Docker-Image und führt die Tests mit echter Orca-CLI aus |
+| `addon.yml` | baut das Docker-Image für **amd64 und aarch64** (ARM-Runner) und führt die Tests mit echter Orca-CLI aus |
 | `android.yml` | baut das APK und veröffentlicht es als Release `android-latest` |
 
 ### Eigener Signaturschlüssel (empfohlen für Forks)

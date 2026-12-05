@@ -1,11 +1,17 @@
-// Gerät: Status, Kamera, Steuerung und Dateien des Centauri Carbon
-import { $, api, S, saveState, toast, dialog, fmtTime } from './core.js';
+// Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
+import { $, api, S, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
+import { activePrinter } from './printersetup.js';
+
+const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', none: 'nur slicen' };
 
 let timer = null, camOn = false, light = false;
 
 export function initDevice() {
-  $('#dev-ip').value = S.state.printer_ip || '';
+  const p = activePrinter();
+  $('#dev-conninfo').textContent = p ? `${p.machine || p.vendor || ''} · ${TYPE_NAME[p.type] || p.type}${p.host ? ' · ' + p.host : ''}${p.source === 'ha' ? ' · aus HA-Konfiguration' : ''}`
+    : 'Noch kein Drucker eingerichtet – tippe auf „＋ Drucker“.';
+  if (p) $('#dev-name').textContent = p.name;
   poll();
   timer = setInterval(poll, 2000);
 }
@@ -14,13 +20,18 @@ async function poll() {
   let s;
   try { s = await api('printer/status'); } catch (_) { return; }
   const pill = $('#printer-pill'), conn = $('#dev-conn');
-  const txt = !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
-  pill.textContent = `Drucker: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}`;
+  const p = activePrinter();
+  const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
+  const multi = (S.state.printer_list || []).length > 1;
+  pill.textContent = `${p ? p.name : 'Drucker'}: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}${multi ? ' ▾' : ''}`;
+  const caps = s.caps || {};
+  document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
+  $('#cam-btn').classList.toggle('hidden', caps.camera === false);
   pill.classList.toggle('on', !!s.connected);
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
   conn.title = s.error || '';
-  if (s.name) $('#dev-name').textContent = s.name + (s.firmware ? ` (${s.firmware})` : '');
+  if (p) $('#dev-name').textContent = p.name + (s.connected && s.firmware ? ` (${s.firmware})` : '');
   $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
   $('#dev-file').textContent = s.filename || '';
   $('#dev-progress').style.width = `${s.progress || 0}%`;
@@ -36,20 +47,7 @@ async function poll() {
 
 export async function deviceAction(act) {
   try {
-    if (act === 'dev-save') {
-      await saveState({ printer_ip: $('#dev-ip').value.trim() });
-      toast('Verbinde …');
-    } else if (act === 'dev-discover') {
-      $('#dev-found').innerHTML = '<div class="muted">Suche im Netzwerk …</div>';
-      const list = await api('printer/discover');
-      $('#dev-found').innerHTML = list.length ? '' : '<div class="muted">Kein Drucker gefunden. IP bitte manuell eintragen.</div>';
-      for (const p of list) {
-        const el = document.createElement('div');
-        el.className = 'item';
-        el.innerHTML = `<span class="grow">${p.name || p.model || 'Drucker'} – ${p.ip}</span><button>Übernehmen</button>`;
-        el.querySelector('button').onclick = async () => { $('#dev-ip').value = p.ip; await saveState({ printer_ip: p.ip }); $('#dev-found').innerHTML = ''; };
-        $('#dev-found').append(el);
-      }
+    if (false) {
     } else if (act === 'dev-pause') await api('printer/action/pause', { method: 'POST', json: {} });
     else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
     else if (act === 'dev-stop') {

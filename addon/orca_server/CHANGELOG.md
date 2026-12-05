@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.0
+- **Raspberry Pi**: läuft jetzt auch auf aarch64 (Pi 4/5, 64-Bit-HA-OS, mind. 4 GB RAM)
+- **Alle Drucker, die OrcaSlicer kennt** (70+ Hersteller): Einrichtungsassistent beim ersten Start
+- **Mehrere Drucker**: in der App oder in der Add-on-Konfiguration („Drucker“); Wechsel oben über den Druckernamen;
+  jeder Drucker mit eigenen Profilen, eigener Warteschlange und Plattenprüfung
+- **Neue Verbindungen**: Klipper/Moonraker, OctoPrint, PrusaLink, „nur slicen“ (z. B. Bambu Lab) – zusätzlich zu Elegoo SDCP
+- Bestehende Installationen: der bisherige Centauri Carbon wird automatisch als Drucker übernommen
+
 ## 0.2.5
 - Slice-Fortschritt: Balken mit Prozent und aktuellem Arbeitsschritt (deutsch, wie in Orca), auch im Slice-Knopf
 - Slice-Warnungen (z. B. schwebende Bereiche / fehlende Stützen) werden angezeigt: nach dem Slicen, in der Vorschau und in der Warteschlange

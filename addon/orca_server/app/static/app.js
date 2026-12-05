@@ -5,6 +5,7 @@ import * as preview from './preview.js';
 import * as device from './device.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
+import * as psetup from './printersetup.js';
 
 async function boot() {
   try {
@@ -30,6 +31,7 @@ async function boot() {
   $('#opt-timelapse').checked = !!S.state.timelapse;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
+  if (!S.state.setup_done) psetup.startWizard(null, true);
 }
 
 // ---------------------------------------------------------------- Navigation
@@ -58,7 +60,7 @@ function bindUi() {
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
     else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut'].includes(a)) plate.objectAction(a);
-    else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Slots (Canvas) anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
+    else if (a === 'paint') { if ((S.state.slots || []).length < 2) toast('Tipp: Unter „Filamente“ weitere Filamente anlegen, um mehrere Farben zu malen.'); plate.startPaint(); }
     else if (a === 'paint-done') plate.stopPaint(true);
     else if (a === 'paint-cancel') plate.stopPaint(false);
     else if (a === 'paint-sub') plate.subdividePaintObj();
@@ -75,6 +77,9 @@ function bindUi() {
     else if (a === 'pv-iso') preview.view('iso');
     else if (a === 'print') preview.sendToPrinter(true);
     else if (a === 'upload-only') preview.sendToPrinter(false);
+    else if (a === 'pr-switch') psetup.openSwitcher();
+    else if (a === 'pr-add') psetup.startWizard();
+    else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
     else if (a.startsWith('dev-') || a === 'cam') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
@@ -178,7 +183,8 @@ function renderSlots() {
   });
   $('#add-slot-btn');
   document.querySelector('[data-act=slot-add]').classList.toggle('hidden', sl.length >= 4);
-  $('#slots-hint').textContent = sl.length > 1 ? `· ${sl.length} Farben – Canvas` : '';
+  const mm = /elegoo/i.test(S.state.machine || '') ? 'Canvas' : /bambu/i.test(S.state.machine || '') ? 'AMS' : /prusa/i.test(S.state.machine || '') ? 'MMU' : 'Mehrfarbig';
+  $('#slots-hint').textContent = sl.length > 1 ? `· ${sl.length} Farben – ${mm}` : '';
   $('#flush-row').classList.toggle('hidden', sl.length < 2);
   $('#flush-factor').value = String(S.state.flush_factor || 1);
   plate.setSlots(sl.map(x => x.color || '#00a896'));

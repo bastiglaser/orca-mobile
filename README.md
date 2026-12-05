@@ -1,12 +1,12 @@
 # Orca Mobile
 
-**OrcaSlicer fürs Handy: slicen, bemalen und drucken auf dem Elegoo Centauri Carbon, gesteuert über Home Assistant.**
+**OrcaSlicer fürs Handy: slicen, bemalen und drucken – für den Elegoo Centauri Carbon und alle anderen Drucker, die OrcaSlicer kennt, gesteuert über Home Assistant.**
 
 Orca Mobile besteht aus zwei Teilen:
 
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
-| **Orca Server** (`addon/orca_server`) | Home-Assistant-Add-on (amd64, z. B. Intel NUC oder Mini-PC) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profilverwaltung, Druck-Warteschlange und Steuerung des Druckers über das lokale Netzwerk (SDCP, wie ElegooLink in OrcaSlicer) |
+| **Orca Server** (`addon/orca_server`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 
 Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
@@ -20,7 +20,10 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 ## Funktionen
 
-- **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den abgestimmten Elegoo-Profilen für den Centauri Carbon.
+- **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den Original-Profilen der Hersteller.
+- **Jeder Drucker, den Orca kennt**: Einrichtungsassistent beim ersten Start (Hersteller → Modell/Düse → Verbindung). **Mehrere Drucker** gleichzeitig, jeder mit eigenen Profilen, eigener Warteschlange und Plattenprüfung – anlegen in der App oder in der HA-Konfiguration.
+- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink – oder „nur slicen“ mit G-Code-Download (z. B. Bambu Lab).
+- **Läuft auch auf dem Raspberry Pi** (4/5 mit 64-Bit-HA-OS).
 - **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
 - **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
 - **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
@@ -31,14 +34,16 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 - **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.
 - **Druck-Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild, gestartet wird erst nach deiner Bestätigung „Platte ist leer“. Optional gibt es einen Bildvergleich mit der leeren Platte und eine HA-Benachrichtigung bei Druckende.
 - **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil.
-- **Gerät**: Status, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht, Dateien auf dem Drucker, Drucker im Netzwerk suchen.
+- **Gerät**: Status, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht (je nach Drucker), Dateien auf dem Drucker.
+- **Slice-Fortschritt und Warnungen** (z. B. „schwebende Bereiche – Stützen einschalten“) auf Deutsch, wie in Orca.
+- **Ressourcen-schonend**: Orca läuft nur beim Slicen (niedrige Priorität), alte Aufträge werden automatisch aufgeräumt.
 - **Verbrauch & Kosten** pro Druck und gesamt, aufgeteilt nach Filament.
 
 ## Schnellstart
 
 1. **Add-on installieren**: In Home Assistant *Einstellungen → Apps (Add-ons) → App-Store → ⋮ → Repositorys* öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen. Dann **Orca Server** installieren und starten. Der erste Build dauert 5–10 Minuten.
 2. **App installieren**: Unter [Releases → „Orca Mobile App (neuester Build)“](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim Start `http://<HA-IP>:8765` eintragen.
-3. **Drucker verbinden**: In der App unter *Gerät* die IP des Centauri Carbon eintragen oder auf *Suchen* tippen.
+3. **Drucker einrichten**: Beim ersten Start führt ein Assistent durch Hersteller, Modell und Verbindung. Weitere Drucker: oben auf den Druckernamen tippen → *＋ Drucker hinzufügen*, oder in der HA-Konfiguration unter *Drucker*.
 
 Ausführlich: **[Installation](docs/installation.md)**
 
@@ -68,6 +73,6 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 ## Hinweise
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
-- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Die Druckersteuerung ist mit einem Simulator getestet. Am echten Centauri Carbon laufen Verbindung, Upload und Start, einige Funktionen (Kamera-Vergleich, Druckende-Erkennung, Canvas) sind dort noch wenig erprobt.
+- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper, OctoPrint und PrusaLink sind nach deren offizieller API gebaut, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
 - **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.

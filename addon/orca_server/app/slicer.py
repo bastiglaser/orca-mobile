@@ -169,6 +169,7 @@ async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
                     m = json.loads(ln.decode("utf-8", errors="replace"))
                 except ValueError:
                     continue
+                job.pipe_events += 1
                 if "warning" in m:
                     w = orca_de(str(m["warning"]))
                     if w and w not in job.warnings:
@@ -195,6 +196,7 @@ class Job:
         self.result: dict = {}
         self.progress = {"percent": 0, "text": "Wartet"}
         self.warnings: list[str] = []
+        self.pipe_events = 0  # Anzahl Fortschrittsmeldungen von Orca (--pipe)
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
@@ -364,6 +366,7 @@ class Slicer:
         info["plate"] = req.get("plate")
         info["quick"] = req.get("quick") or ""
         info["warnings"] = job.warnings[:20]
+        info["pipe_events"] = job.pipe_events
         info["calib"] = req.get("calib")
         # Kosten aus den Filamentprofilen (€/kg)
         try:

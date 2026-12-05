@@ -5,9 +5,9 @@
 | Was | Anforderung |
 |---|---|
 | Home Assistant | **Home Assistant OS** oder Supervised (Add-ons/Apps müssen verfügbar sein) |
-| Hardware | **amd64 / x86-64** (Intel NUC, Mini-PC, VM). Raspberry Pi und HA Green (ARM) werden **nicht** unterstützt, weil OrcaSlicer für Linux nur für x86-64 erscheint. |
-| Speicher | ca. 2 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle |
-| Drucker | Elegoo Centauri Carbon (CC1) im selben Netzwerk, optional mit Canvas |
+| Hardware | **amd64 / x86-64** (Intel NUC, Mini-PC, VM) **oder aarch64**: Raspberry Pi 4/5 mit **64-Bit**-HA-OS und mind. **4 GB RAM** (8 GB empfohlen). Nicht unterstützt: 32-Bit-Systeme, Pi 3 und kleiner, HA Green/Yellow mit 2 GB. |
+| Speicher | ca. 2,5 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle |
+| Drucker | Jeder Drucker, den OrcaSlicer kennt. Direkt ansteuerbar: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker, OctoPrint, PrusaLink. Andere (z. B. Bambu Lab): slicen + G-Code herunterladen. |
 | Handy | Android 8 oder neuer (für die App). Alternativ jeder Browser. |
 
 ## 1. Add-on „Orca Server“ installieren
@@ -15,7 +15,7 @@
 1. In Home Assistant: **Einstellungen → Apps** (ältere Versionen: *Add-ons*) → **App-Store**.
 2. Oben rechts **⋮ → Repositorys** öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen.
 3. Zurück im Store **⋮ → Nach Updates suchen**. Unter „Orca Mobile Add-ons“ erscheint **Orca Server**.
-4. **Installieren** antippen. Home Assistant baut das Add-on jetzt auf deinem Rechner. Dabei werden Ubuntu-Pakete, OrcaSlicer 2.5.3 und die Profile geladen. Das dauert **5–10 Minuten**, auch wenn sich zwischendurch nichts bewegt.
+4. **Installieren** antippen. Home Assistant baut das Add-on jetzt auf deinem Rechner. Dabei werden Ubuntu-Pakete, OrcaSlicer 2.5.3 (passend für Intel/AMD oder ARM) und die Profile aller Hersteller geladen. Das dauert **5–10 Minuten**, auf dem Raspberry Pi auch **20–30 Minuten**, selbst wenn sich zwischendurch nichts bewegt.
 5. **Starten**. Optional „Beim Booten starten“ und „In Seitenleiste anzeigen“ aktivieren.
 
 Die Oberfläche ist danach erreichbar:
@@ -26,11 +26,55 @@ Die Oberfläche ist danach erreichbar:
 
 | Option | Bedeutung |
 |---|---|
-| **Drucker-IP** | IP-Adresse des Centauri Carbon. Kann auch in der App gesetzt werden. |
+| **Drucker** | Liste deiner Drucker (beliebig viele, siehe unten). Drucker lassen sich auch in der App anlegen. |
+| **Drucker-IP** | Veraltet (Version 0.2). Nur für einen einzelnen Centauri Carbon – bitte „Drucker“ verwenden. |
+| **Aufträge aufbewahren (Tage)** | Ältere Slice-Ergebnisse werden automatisch gelöscht (Standard 14 Tage). |
 | **Zugangs-Token** | Optional. Wenn gesetzt, braucht jeder Zugriff über Port 8765 diesen Token (in der App beim Einrichten eintragen). Der Zugriff über die HA-Seitenleiste funktioniert immer. **Empfohlen**, wenn andere Personen in deinem Netzwerk sind. |
 | **Benachrichtigung** | HA-Dienst für Meldungen wie „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_pixel_9_pro`. Standard: `persistent_notification.create` (Meldung erscheint in HA unter Benachrichtigungen). |
 
 > **Tipp:** Den Namen deines Handy-Dienstes findest du unter *Entwicklerwerkzeuge → Aktionen*. Suche dort nach „notify.mobile_app“.
+
+#### Drucker in der Konfiguration eintragen
+
+Unter *Konfiguration → Drucker* (bzw. *⋮ → Als YAML bearbeiten*):
+
+```yaml
+printers:
+  - name: Centauri Carbon
+    type: sdcp                 # Elegoo Centauri Carbon
+    host: 192.168.1.50
+    vendor: Elegoo
+    profile: Elegoo Centauri Carbon 0.4 nozzle
+  - name: Voron
+    type: moonraker            # Klipper
+    host: 192.168.1.60         # Port 7125 wird ergänzt
+    api_key: ""                # nur falls in Moonraker aktiviert
+    vendor: Voron
+    profile: Voron 2.4 350 0.4 nozzle
+  - name: Prusa MK4
+    type: prusalink
+    host: 192.168.1.70
+    user: maker
+    password: "PASSWORT"       # am Drucker: Einstellungen → Netzwerk → PrusaLink
+    vendor: Prusa
+    profile: Prusa MK4 0.4 nozzle
+  - name: Bambu X1C
+    type: none                 # nur slicen, G-Code herunterladen
+    vendor: BBL
+    profile: Bambu Lab X1 Carbon 0.4 nozzle
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `name` | frei wählbar, erscheint in der App |
+| `type` | `sdcp` (Elegoo Centauri Carbon), `moonraker` (Klipper), `octoprint`, `prusalink`, `none` (nur slicen) |
+| `host` | IP oder Adresse (bei OctoPrint gern mit `http://…`) |
+| `api_key` | Moonraker (falls aktiviert) / OctoPrint (*Einstellungen → API*) |
+| `user`, `password` | PrusaLink |
+| `vendor` | Hersteller wie in OrcaSlicer: `Elegoo`, `BBL` (Bambu Lab), `Prusa`, `Creality`, `Voron`, `Qidi`, `Sovol`, `Anycubic` … |
+| `profile` | Name des Orca-Druckerprofils – am einfachsten im Assistenten der App nachsehen |
+
+Drucker aus der Konfiguration sind in der App mit „aus HA-Konfiguration“ markiert und dort nicht änderbar.
 
 ## 2. Android-App installieren
 
@@ -41,11 +85,15 @@ Die Oberfläche ist danach erreichbar:
 
 **Ohne App:** Die Oberfläche funktioniert auch im Handy-Browser (Chrome: *⋮ → Zum Startbildschirm hinzufügen*).
 
-## 3. Drucker verbinden
+## 3. Drucker einrichten
 
-1. In der App unten auf **Gerät** tippen.
-2. Die IP-Adresse eintragen und **Verbinden** antippen, oder auf **Suchen** tippen. Die Suche findet Drucker per Broadcast im selben Netzwerk.
-3. Oben rechts erscheint „verbunden“ mit dem Druckerstatus.
+Beim **ersten Start** erscheint der Einrichtungsassistent:
+
+1. **Hersteller** wählen (die beliebtesten stehen oben, alle anderen darunter, mit Suche).
+2. **Modell und Düse** wählen, z. B. „Voron 2.4 350 · 0.4 mm“.
+3. **Verbindung**: Elegoo (mit Netzwerksuche), Klipper/Moonraker, OctoPrint, PrusaLink oder „nur slicen“. Mit **Verbindung testen** prüfst du die Angaben, dann **Fertig**.
+
+Weitere Drucker: oben rechts auf den **Druckernamen** tippen → **＋ Drucker hinzufügen**. Dort wechselst du auch zwischen deinen Druckern. Jeder Drucker merkt sich seine Profile, Filamente und seine Warteschlange.
 
 > Dem Drucker in deinem Router am besten eine **feste IP** geben (DHCP-Reservierung).
 
