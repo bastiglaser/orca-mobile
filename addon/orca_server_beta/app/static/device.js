@@ -1,0 +1,104 @@
+// Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
+import { $, api, S, toast, dialog, fmtTime } from './core.js';
+import { confirmPlateEmpty } from './jobs.js';
+import { activePrinter } from './printersetup.js';
+
+const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', none: 'nur slicen' };
+
+let timer = null, camOn = false, light = false;
+
+export function initDevice() {
+  const p = activePrinter();
+  $('#dev-conninfo').textContent = p ? `${p.machine || p.vendor || ''} · ${TYPE_NAME[p.type] || p.type}${p.host ? ' · ' + p.host : ''}${p.source === 'ha' ? ' · aus HA-Konfiguration' : ''}`
+    : 'Noch kein Drucker eingerichtet – tippe auf „＋ Drucker“.';
+  if (p) $('#dev-name').textContent = p.name;
+  poll();
+  timer = setInterval(poll, 2000);
+}
+
+async function poll() {
+  let s;
+  try { s = await api('printer/status'); } catch (_) { return; }
+  const pill = $('#printer-pill'), conn = $('#dev-conn');
+  const p = activePrinter();
+  const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
+  const multi = (S.state.printer_list || []).length > 1;
+  pill.textContent = `${p ? p.name : 'Drucker'}: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}${multi ? ' ▾' : ''}`;
+  const caps = s.caps || {};
+  document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
+  $('#cam-btn').classList.toggle('hidden', caps.camera === false);
+  pill.classList.toggle('on', !!s.connected);
+  conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
+  conn.classList.toggle('on', !!s.connected);
+  conn.title = s.error || '';
+  if (p) $('#dev-name').textContent = p.name + (s.connected && s.firmware ? ` (${s.firmware})` : '');
+  $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
+  $('#dev-file').textContent = s.filename || '';
+  $('#dev-progress').style.width = `${s.progress || 0}%`;
+  $('#dev-layers').textContent = s.layers ? `Schicht ${s.layer} / ${s.layers}` : '';
+  const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
+  $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
+  const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
+  $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
+  $('#t-bed').textContent = t(s.bed, s.bed_target);
+  $('#t-box').textContent = t(s.chamber);
+  light = !!s.light;
+}
+
+export async function deviceAction(act) {
+  try {
+    if (false) {
+    } else if (act === 'dev-pause') await api('printer/action/pause', { method: 'POST', json: {} });
+    else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
+    else if (act === 'dev-stop') {
+      if (await dialog('Druck wirklich abbrechen?', { okText: 'Abbrechen des Drucks' })) await api('printer/action/stop', { method: 'POST', json: {} });
+    } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
+    else if (act === 'dev-apply') {
+      const body = {};
+      const n = id => { const v = $(id).value; return v === '' ? null : Number(v); };
+      body.PrintSpeedPct = Number($('#dev-speed').value);
+      if (n('#dev-tnoz') != null) body.TargetTempNozzle = n('#dev-tnoz');
+      if (n('#dev-tbed') != null) body.TargetTempHotbed = n('#dev-tbed');
+      const fans = {};
+      if (n('#dev-fan-model') != null) fans.ModelFan = n('#dev-fan-model');
+      if (n('#dev-fan-aux') != null) fans.AuxiliaryFan = n('#dev-fan-aux');
+      if (n('#dev-fan-box') != null) fans.BoxFan = n('#dev-fan-box');
+      if (Object.keys(fans).length) body.TargetFanSpeed = fans;
+      await api('printer/action/control', { method: 'POST', json: body });
+      toast('Gesendet');
+    } else if (act === 'cam') {
+      camOn = !camOn;
+      $('#dev-cam').src = camOn ? `api/printer/camera?t=${Date.now()}` : '';
+      $('#cam-btn').textContent = camOn ? '✕' : '📷 Kamera an';
+      $('#cam-btn').style.cssText = camOn ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+    } else if (act === 'dev-files') await loadFiles();
+    setTimeout(poll, 400);
+  } catch (e) { toast(e.message, true); }
+}
+
+export async function loadFiles() {
+  const box = $('#dev-files');
+  const p = activePrinter();
+  if (!p || p.type === 'none') { box.innerHTML = '<div class="muted">Kein Drucker verbunden – Dateien gibt es nur bei einem eingerichteten Drucker.</div>'; return; }
+  box.innerHTML = '<div class="muted">Lade …</div>';
+  try {
+    const files = await api('printer/files');
+    box.innerHTML = files.length ? '' : '<div class="muted">Keine Dateien</div>';
+    for (const f of files.filter(f => f.type !== 0)) {
+      const name = String(f.name).split('/').pop();
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
+      const [bp, bd] = el.querySelectorAll('button');
+      bp.onclick = async () => {
+        if (!(await confirmPlateEmpty(`„${name}“ drucken – ist die Platte leer?`))) return;
+        try { await api('printer/files/print', { method: 'POST', json: { name, plate_checked: true } }); toast('Druck gestartet'); } catch (e) { toast(e.message, true); }
+      };
+      bd.onclick = async () => {
+        if (!(await dialog(`„${name}“ vom Drucker löschen?`, { okText: 'Löschen' }))) return;
+        try { await api('printer/files/delete', { method: 'POST', json: { names: [f.name] } }); loadFiles(); } catch (e) { toast(e.message, true); }
+      };
+      box.append(el);
+    }
+  } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+}

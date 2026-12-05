@@ -1,0 +1,37 @@
+name: Orca Server (Beta)
+version: "0.8.3-beta.1"
+slug: orca_server_beta
+description: "BETA – neueste Funktionen zuerst (kann Fehler enthalten). Für den Alltag: „Orca Server“."
+url: https://github.com/bastiglaser/orca-mobile
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+host_network: true
+ingress: true
+ingress_port: 8766
+panel_icon: mdi:printer-3d-nozzle
+panel_title: Orca Beta
+homeassistant_api: true
+options:
+  printers: []
+  printer_ip: ""
+  access_token: ""
+  notify_service: "persistent_notification.create"
+  keep_days: 14
+schema:
+  printers:
+    - name: str
+      type: list(sdcp|moonraker|octoprint|prusalink|none)
+      host: str?
+      api_key: password?
+      user: str?
+      password: password?
+      vendor: str?
+      profile: str?
+  printer_ip: str?
+  access_token: password?
+  notify_service: str?
+  keep_days: int(1,365)?

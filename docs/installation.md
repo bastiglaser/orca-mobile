@@ -14,7 +14,7 @@
 
 1. In Home Assistant: **Einstellungen → Apps** (ältere Versionen: *Add-ons*) → **App-Store**.
 2. Oben rechts **⋮ → Repositorys** öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen.
-3. Zurück im Store **⋮ → Nach Updates suchen**. Unter „Orca Mobile Add-ons“ erscheint **Orca Server**.
+3. Zurück im Store **⋮ → Nach Updates suchen**. Unter „Orca Mobile Add-ons“ erscheinen **Orca Server** (stabil, empfohlen) und **Orca Server (Beta)** (neueste Funktionen, häufige Updates, Port 8766). Für den Alltag „Orca Server“ wählen.
 4. **Installieren** antippen. Home Assistant baut das Add-on jetzt auf deinem Rechner. Dabei werden Ubuntu-Pakete, OrcaSlicer 2.5.3 (passend für Intel/AMD oder ARM) und die Profile aller Hersteller geladen. Das dauert **5–10 Minuten**, auf dem Raspberry Pi auch **20–30 Minuten**, selbst wenn sich zwischendurch nichts bewegt.
 5. **Starten**. Optional „Beim Booten starten“ und „In Seitenleiste anzeigen“ aktivieren.
 
@@ -105,6 +105,8 @@ Weitere Drucker: oben rechts auf den **Druckernamen** tippen → **＋ Drucker h
 4. Für jedes Filament einmal **Fluss und Pressure Advance kalibrieren** (siehe [Kalibrierung](kalibrierung.md)).
 
 ## Updates
+
+Die stabile Version „Orca Server“ bekommt nur gesammelte, getestete Updates. Wer neue Funktionen sofort möchte, installiert zusätzlich „Orca Server (Beta)“ – sie läuft auf Port 8766 mit eigenen Daten, ohne die stabile Version zu stören.
 
 **Add-on:** *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen*, dann *Orca Server → Aktualisieren*. Deine Profile, Modelle, Aufträge und Einstellungen bleiben erhalten, weil sie unter `/data` liegen. Sie sind auch in HA-Backups enthalten.
 

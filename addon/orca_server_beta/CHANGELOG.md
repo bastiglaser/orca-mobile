@@ -1,0 +1,126 @@
+# Änderungen
+
+## 0.8.3-beta.1
+- Neu: getrennte **Beta** (dieses Add-on, Port 8766) und **stabile** Version (Orca Server, Port 8765). Neue Funktionen kommen zuerst hier, die stabile Version nur nach Freigabe
+
+## 0.8.2
+- Platten als kleine Kacheln oben links über der 3D-Ansicht – auf dem Tablet im Querformat keine breite Spalte mehr, das Bild bleibt groß
+- Plattenänderungen gehen nicht mehr verloren, wenn die App direkt danach neu geladen, geschlossen oder in den Hintergrund geschickt wird; fehlgeschlagenes Speichern (WLAN weg) wird wiederholt
+
+## 0.8.1
+- **Name am Drucker**: eigener Name je Platte vor dem Slicen, Umbenennen fertiger Slices (Vorschau und Aufträge). Ohne eigenen Namen ein sprechender wie in Orca: `Modell_PLA_1h23m`
+- Druckerfreundliche Dateinamen (Umlaute umgeschrieben, Sonderzeichen ersetzt, max. 80 Zeichen)
+
+## 0.8.0
+- **Eigene Orca-Profile übernehmen**: Preset-Bundle (`.orca_printer`/`.orca_filament`), ZIP, JSON oder Orca-Projekt (3MF) importieren; fehlende Hersteller werden automatisch geladen; „Jetzt auswählen“. Export aller eigenen Profile als ZIP für Orca am PC
+- **Orca Cloud (Beta, inoffiziell)**: Anmelden (E-Mail/Passwort oder Google/Apple/GitHub), Profile holen und hochladen – ohne Löschen, mit Schutz vor dem Überschreiben neuerer Cloud-Stände
+- **💡 Hilfe-Tipps**: 13 Ziele/Probleme mit Richtwerten, Sprung direkt zu den passenden Einstellungen
+- Belastungs- und Fehlbedienungstests (Server und Oberfläche); dabei behoben:
+  - Teile nah am linken/vorderen Plattenrand wurden von Orca verworfen („Nichts zu slicen“) – betraf u. a. „Anordnen“
+  - Nach einem internen Fehler scheiterte die nächste Anfrage mit „Failed to fetch“
+  - Verständliche Meldungen: Teil zu groß / ragt über den Rand / liegt in der Sperrfläche / Teile überlappen (statt Fehlercode)
+  - Leere/kaputte Dateien, falsche Einstellungs-Daten, unbekannte Filamentnummer werden sauber abgefangen
+  - Sicherheit: Projektnamen und Modell-IDs können keine Dateien außerhalb ihres Ordners mehr ansprechen
+  - Kurzer Netzaussetzer beim Abschicken eines Slices wird automatisch wiederholt
+
+## 0.7.1
+- Neuer Kalibriertest **Max. Fluss** (Volumenstrom-Vase): ermittelt, wie viel mm³/s dein Hotend schafft, und übernimmt den Wert ins Filamentprofil
+
+## 0.7.0
+- **Variable Schichthöhe** (automatisch fein/ausgewogen/schnell), **Höhenbereiche** und **Modifier** (Quader/Zylinder/Kugel mit
+  eigenen Einstellungen, in 3D sichtbar) – im Orca-Format, mit echter OrcaSlicer-CLI nachgeprüft
+- **Projekte** speichern/öffnen (alle Platten, Bemalung, Einstellungen), **3MF für OrcaSlicer am PC** (mit Profilen) und **STL exportieren**
+
+## 0.6.0
+- **Vorschau wie in Orca**: „Farbe nach“ Geschwindigkeit, Volumenstrom, Linienbreite, Schichthöhe, Lüfter, Temperatur, Schichtzeit
+  (mit Farbskala) – zusätzlich zu Linientyp/Filament/Höhe
+- **Bewegungsregler**: oberste Schicht Linie für Linie, mit Düsenmarke und Werten an dieser Stelle
+- ＋ öffnet ein kleines Menü (Datei laden / Form & Text), damit die Werkzeugleiste das Objektfenster nicht verdeckt
+
+## 0.5.0
+- **Objekt-Werkzeuge** wie in Orca: Spiegeln, Größe X/Y/Z einzeln (mm), In Teile trennen, Boolesche Operationen
+  (Vereinigen/Abziehen/Schnittmenge, zweites Teil oben/unten ausrichten), Netz prüfen & reparieren, Vereinfachen
+- **Grundformen** (Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe) und **Text** (mehrzeilig, 6 Schriften) hinzufügen
+- Netzinfo im Objektfenster: Dreiecke, geschlossen/offene Kanten, Volumen
+
+## 0.4.0
+- **Stützen und Naht malen** wie in Orca: erzwingen/blockieren; sind Stützen aus, gibt es automatisch „manuelle“ Stützen nur an den
+  gemalten Stellen; wird aus 3MF übernommen und ins 3MF für Orca geschrieben
+- **Stift-Unterstützung** (Tablet): nur der Stift malt, Finger drehen/zoomen (Handballen wird ignoriert), Druck = Pinselgröße,
+  Stifttaste/Radierer-Ende radiert, Vorschaukreis beim Schweben, lückenlose Linien (alle Stiftpunkte)
+
+## 0.3.4
+- Slices löschen: 🗑 in der Vorschau, neue Liste „Geslicte Dateien“ unter *Aufträge* (einzeln oder alle);
+  Aufträge in der Warteschlange sind geschützt
+- „Verlauf und Verbrauch leeren“ unter *Aufträge → Verbrauch → Verlauf*
+
+## 0.3.3
+- Slicen bricht nicht mehr mit „Failed to fetch“ ab, wenn die Verbindung kurz weg ist (Display aus, App im Hintergrund,
+  WLAN-Wechsel) – die App verbindet neu, der Server slict weiter
+- Verständliche Meldung, wenn Orca wegen zu wenig Arbeitsspeicher beendet wird oder der Server nicht erreichbar ist
+
+## 0.3.2
+- **Auto-Ausrichten** neu: dreht die Teile nur um die Hochachse auf kleinste Grundfläche (Lage stehend/liegend bleibt,
+  damit die Oberflächen gleich aussehen) und ordnet danach an – sichtbar vor dem Slicen. „Beste Lage“ (nach Überhang/
+  Auflage, kann hinlegen) gibt es gezielt pro Teil im Objektfenster. Behebt „Ein Objekt ragt über den Rand der Druckplatte“, das entstand,
+  weil Orca die Teile beim Slicen nachträglich gedreht hat
+- Anordnen hält 5 mm Abstand zum Plattenrand (Brim/Skirt)
+- Gedrehte Teile werden exakt vermessen (vorher zu groß → verschenkter Platz beim Anordnen)
+
+## 0.3.0
+- **Raspberry Pi**: läuft jetzt auch auf aarch64 (Pi 4/5, 64-Bit-HA-OS, mind. 4 GB RAM)
+- **Alle Drucker, die OrcaSlicer kennt** (70+ Hersteller): Einrichtungsassistent beim ersten Start
+- **Mehrere Drucker**: in der App oder in der Add-on-Konfiguration („Drucker“); Wechsel oben über den Druckernamen;
+  jeder Drucker mit eigenen Profilen, eigener Warteschlange und Plattenprüfung
+- **Neue Verbindungen**: Klipper/Moonraker, OctoPrint, PrusaLink, „nur slicen“ (z. B. Bambu Lab) – zusätzlich zu Elegoo SDCP
+- Bestehende Installationen: der bisherige Centauri Carbon wird automatisch als Drucker übernommen
+
+## 0.2.5
+- Slice-Fortschritt: Balken mit Prozent und aktuellem Arbeitsschritt (deutsch, wie in Orca), auch im Slice-Knopf
+- Slice-Warnungen (z. B. schwebende Bereiche / fehlende Stützen) werden angezeigt: nach dem Slicen, in der Vorschau und in der Warteschlange
+- Genauere Fehlermeldungen aus der Orca-Ergebnisdatei
+- Ressourcen schonen: Modelle nur bei Bedarf im Arbeitsspeicher, Zwischendateien werden nach dem Slicen gelöscht,
+  alte Aufträge/unbenutzte Modelle automatisch aufgeräumt (Option „Aufträge aufbewahren“, Standard 14 Tage),
+  Orca läuft mit niedriger CPU-/IO-Priorität, Speicheranzeige + „Aufräumen“ unter *Aufträge*
+
+## 0.2.4
+- Schnellwahl sichtbar: Prozessfeld zeigt „⚡ Max. Qualität (…)“, Vorschau, Auftragsliste und Warteschlange zeigen den Modus
+- Einstellungen › Prozess: Hinweis, wenn eine Schnellwahl aktiv ist (Profiländerungen gelten dann nicht)
+
+## 0.2.3
+- Bemalen: Farben werden im Malmodus unverfälscht angezeigt (keine Auswahl-Tönung)
+
+## 0.2.2
+- Ausführliche Dokumentation, Links zu Quellcode und Anleitung unter *Gerät*
+
+## 0.2.1
+- Bemalen in der App: Pinsel, Fläche füllen, Radierer, feiner unterteilen
+- Schneiden-Knopf repariert
+
+## 0.2.0
+- Warteschlange mit Freigabe: kein automatischer Start, Kamera-Prüfung, Bildvergleich, HA-Benachrichtigung
+- Mehrere Platten, „Alle Platten slicen“
+- Canvas: bis zu 4 Filament-Slots, Filament pro Objekt, Spülmengen, Verbrauch je Filament
+- Kalibrierung: Temperatur, Fluss, Pressure Advance, Rückzug
+- Objekt-Einstellungen, Schneiden, Statistik
+
+## 0.1.7
+- Schnellwahl: Max. Qualität / Max. Speed / Stabil, Stützen, Rand, Glätten
+
+## 0.1.6
+- Anordnen mit Drehung, Überzählige neben die Platte; 3MF-Objektnamen
+
+## 0.1.5
+- Abstandsbereiche bei „Objekt für Objekt“; deutsche Fehlermeldungen der Orca-CLI
+
+## 0.1.4
+- Prozessliste bei eigenen Druckerprofilen repariert
+
+## 0.1.3
+- Rückzug/Z-Hop, Filament-Überschreibungen, Standardwerte
+
+## 0.1.2
+- Basis-Image fest auf Ubuntu 24.04
+
+## 0.1.0
+- Erste Version: OrcaSlicer-Server, Einstellungen, Vorschau, Drucker-Anbindung

@@ -1,4 +1,4 @@
-name: HA-Add-on testen
+name: HA-Add-on testen (Beta)
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Add-on-Image bauen (wie Home Assistant es tut)
-        run: docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-server addon/orca_server
+        run: docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-server addon/orca_server_beta
       - name: Orca-Version im Image
         run: docker run --rm orca-server sh -c "uname -m; file /opt/orca/bin/orca-slicer 2>/dev/null || ls /opt/orca/bin; ls /opt/orca-profiles | wc -l; du -sh /opt/orca /opt/orca-profiles; /usr/local/bin/orca-cli --help | head -5"
       - name: Server starten
@@ -30,7 +30,7 @@ jobs:
           mkdir -p /tmp/data
           # Orca-Cloud-Simulator (nur für den Test; im echten Add-on gelten die echten Orca-Adressen)
           nohup python3 tests/mock_orca_cloud.py 8799 > /tmp/mockcloud.log 2>&1 &
-          docker run -d --name orca -p 8765:8765 -v /tmp/data:/data --add-host=host.docker.internal:host-gateway \
+          docker run -d --name orca -p 8765:8766 -v /tmp/data:/data --add-host=host.docker.internal:host-gateway \
             -e ORCA_CLOUD_API=http://host.docker.internal:8799 -e ORCA_CLOUD_AUTH=http://host.docker.internal:8799 orca-server
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/info && break; sleep 2; done
       - name: End-to-End-Test mit echter Orca-CLI

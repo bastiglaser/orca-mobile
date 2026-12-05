@@ -10,7 +10,7 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
                                           └─ SDCP ──▶ Elegoo Centauri Carbon (ws://IP:3030, Upload, Kamera)
 ```
 
-- Die **Oberfläche** (three.js-SPA unter `addon/orca_server/app/static/`) liefert der Server aus. Die App ist nur eine Hülle: Sie bringt Einrichtung, Dateiauswahl, „Teilen mit“ und Downloads mit. Updates der Oberfläche kommen daher mit dem Add-on, ein neues APK braucht es dafür nicht.
+- Die **Oberfläche** (three.js-SPA unter `addon/orca_server_beta/app/static/`) liefert der Server aus. Die App ist nur eine Hülle: Sie bringt Einrichtung, Dateiauswahl, „Teilen mit“ und Downloads mit. Updates der Oberfläche kommen daher mit dem Add-on, ein neues APK braucht es dafür nicht.
 - **Slicen** übernimmt die unveränderte OrcaSlicer-CLI. Modelle werden als Orca-3MF geschrieben (Objekt-Extruder, Objekt-Einstellungen, `paint_color`), Profile werden vorher aufgelöst („flattened“).
 - **Vorschau**: Den G-Code wandelt der Server in ein kompaktes Binärformat um (`preview.bin`, 22 Byte je Segment: Start/Ende, Typ, Werkzeug, Schicht-Index).
 
@@ -61,7 +61,7 @@ Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`
 ## Lokal entwickeln
 
 ```bash
-cd addon/orca_server/app
+cd addon/orca_server_beta/app
 pip install fastapi uvicorn python-multipart httpx websockets numpy manifold3d pillow
 ORCA_BIN=/pfad/zur/orca-cli ORCA_PROFILES=/pfad/zu/OrcaSlicer/resources/profiles \
   DATA_DIR=/tmp/om uvicorn main:app --port 8765
@@ -76,7 +76,7 @@ Tests:
 
 ```bash
 git clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer src/orca
-python tools/extract_settings.py src/orca addon/orca_server/app/data/settings_meta.json
+python tools/extract_settings.py src/orca addon/orca_server_beta/app/data/settings_meta.json
 ```
 
 Danach Version im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen.

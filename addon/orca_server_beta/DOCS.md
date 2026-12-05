@@ -1,0 +1,52 @@
+> **Beta-Version**: bekommt neue Funktionen zuerst und wird öfter aktualisiert. Sie läuft auf **Port 8766** mit eigenen Daten und kann parallel zur stabilen Version „Orca Server“ (Port 8765) installiert sein. Für den Alltag die stabile Version nehmen.
+
+# Orca Server
+
+Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint und PrusaLink. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
+
+Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/docs
+
+## Zugriff
+
+- HA-Seitenleiste **„Orca“** (Ingress, ohne Token)
+- Browser oder Android-App: `http://<HA-IP>:8766`
+- Android-App: APK unter https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest
+
+## Konfiguration
+
+| Option | Bedeutung |
+|---|---|
+| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `none`), `host`, ggf. `api_key` bzw. `user`/`password`, optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
+| **Drucker-IP** | veraltet – nur ein einzelner Centauri Carbon (Version 0.2) |
+| **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8766 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
+| **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
+| **Benachrichtigung** | HA-Dienst für „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_mein_handy`. Standard: `persistent_notification.create` |
+
+Nach einer Änderung das Add-on neu starten.
+
+## Sicherheit
+
+Orca Mobile startet **niemals automatisch** einen Druck – bei keinem Drucker. Jeder Start, auch aus der Warteschlange, braucht deine Bestätigung, dass die Platte leer ist (mit Kamerabild, wenn der Drucker eine Kamera hat). Der Server erzwingt das.
+
+## Ressourcen
+
+- OrcaSlicer läuft **nur während des Slicens** (mit niedriger CPU-/IO-Priorität) und beendet sich danach; immer nur ein Slice gleichzeitig.
+- Im Leerlauf braucht der Server etwa 100 MB RAM. Modelle werden nur bei Bedarf geladen (höchstens 6 gleichzeitig im Speicher).
+- Nach dem Slicen bleiben nur G-Code, Vorschau und Auftragsdaten; Zwischendateien werden gelöscht.
+- Speicherbelegung und „Aufräumen“: in der App unter *Aufträge → Speicher*.
+
+## Orca Cloud (Beta)
+
+In der App unter *Einstellungen → ⇅ PC/Cloud* kannst du dich mit deinem Orca-Cloud-Konto anmelden und eigene Profile abgleichen. Gespeichert wird nur das Anmelde-Token in `/data/orca_cloud.json` (nicht das Passwort). Inoffiziell – nutzt denselben Weg wie OrcaSlicer am PC.
+
+## Daten
+
+Eigene Profile, Modelle, Slice-Ergebnisse, Warteschlange und Statistik liegen unter `/data` und sind in HA-Backups enthalten.
+
+## Netzwerk
+
+Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80.
+
+## Hinweis
+
+Inoffizielles Projekt, weder mit OrcaSlicer noch mit Elegoo verbunden. Lizenz: AGPL-3.0, Quellcode: https://github.com/bastiglaser/orca-mobile

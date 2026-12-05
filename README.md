@@ -6,7 +6,7 @@ Orca Mobile besteht aus zwei Teilen:
 
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
-| **Orca Server** (`addon/orca_server`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
+| **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 
 Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
@@ -49,6 +49,17 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 Ausführlich: **[Installation](docs/installation.md)**
 
+## Stabil oder Beta?
+
+Im Add-on-Store erscheinen zwei Add-ons:
+
+| Add-on | Für wen | Updates | Port |
+|---|---|---|---|
+| **Orca Server** | Alltag – empfohlen | gesammelt und getestet, nur nach Freigabe | 8765 |
+| **Orca Server (Beta)** | Wer Neues sofort ausprobieren will | häufig, kann Fehler enthalten | 8766 |
+
+Beide können parallel installiert sein (eigene Daten, eigener Port). In der App trägst du einfach die passende Adresse ein (`http://<HA-IP>:8765` oder `:8766`).
+
 ## Erklärvideos
 
 Beide Videos als Download: [Release „Erklärvideos“](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
@@ -73,6 +84,10 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 | [Fehlerbehebung](docs/fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
 | [Technik & Entwicklung](docs/technik.md) | Aufbau, API, Protokoll, Tests, eigene Builds |
 | [Entstehung](docs/entstehung.md) | Die ursprünglichen Wünsche und wie sie umgesetzt wurden |
+
+## Entwicklung & Freigabe
+
+Entwickelt wird in `addon/orca_server_beta`. Jeder Push baut und testet die Beta mit der echten OrcaSlicer-CLI (amd64 + aarch64). Freigegeben wird über **Actions → „Stabile Version freigeben“ → Run workflow** (Versionsnummer optional): Die Aktion testet die Beta noch einmal und kopiert sie dann als stabile Version nach `addon/orca_server` (`tools/release_stable.py`).
 
 ## Hinweise
 

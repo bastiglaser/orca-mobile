@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1e2124">
+<title>Orca Mobile</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><img src="icon.svg" alt=""><span>Orca Mobile</span></div>
+  <div id="printer-pill" class="pill tap" data-act="pr-switch" title="Drucker wechseln">Drucker: –</div>
+</header>
+
+<main>
+  <!-- ======================= VORBEREITEN ======================= -->
+  <section id="view-prepare" class="view active">
+    <div id="plate-wrap">
+      <canvas id="plate-canvas"></canvas>
+      <div class="plate-tabs" id="plate-tabs"></div>
+      <div class="floating-tools">
+        <button data-act="add" title="Modell hinzufügen">＋</button>
+        <button data-act="arrange" title="Anordnen">▦</button>
+        <button data-act="view-top" title="Draufsicht">⬒</button>
+        <button data-act="view-iso" title="3D-Ansicht">◈</button>
+        <button data-act="calib" title="Kalibrieren">🧪</button>
+      </div>
+      <div id="paint-bar" class="paint-bar hidden">
+        <div class="seg seg-sm" style="margin-bottom:6px"><button data-player="color" class="on">🎨 Farbe</button><button data-player="supports">🛟 Stützen</button><button data-player="seam">🧵 Naht</button></div>
+        <div class="row space" style="margin:0"><div class="ext-chips p-slots"></div>
+          <div class="seg seg-sm"><button data-ptool="brush" class="on" title="Pinsel">🖌</button><button data-ptool="fill" title="Fläche füllen">🪣</button><button data-ptool="erase" title="Radierer">⌫</button></div></div>
+        <div class="row" style="margin:0"><input type="range" id="p-size" min="1" max="30" step="1" value="4"><span id="p-size-l" class="small" style="min-width:42px">4 mm</span>
+          <label id="p-pen" class="check small hidden" title="Pinselgröße folgt dem Stiftdruck"><input type="checkbox" id="p-pressure" checked> ✏️ Druck</label>
+          <button class="small-btn" data-act="paint-sub" title="Feiner unterteilen für kleine Bereiche">▦ feiner</button>
+          <button class="small-btn ghost" data-act="paint-cancel">✕</button>
+          <button class="small-btn primary" data-act="paint-done">✔ Fertig</button></div>
+        <div class="muted small" id="p-hint">🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen</div>
+      </div>
+      <input type="file" id="file-input" accept=".stl,.3mf,.obj,model/stl,application/vnd.ms-pki.stl,application/octet-stream" multiple hidden>
+      <div id="drop-hint" class="hint">Tippe auf ＋ und wähle STL, 3MF oder OBJ</div>
+    </div>
+
+    <div id="object-panel" class="sheet hidden">
+      <div class="sheet-head"><b id="obj-name">Objekt</b><button class="ghost" data-act="deselect">✕</button></div>
+      <div class="grid3">
+        <label>X<input type="number" step="1" id="obj-x"></label>
+        <label>Y<input type="number" step="1" id="obj-y"></label>
+        <label>Skalierung %<input type="number" step="1" id="obj-s"></label>
+        <label>Drehen X°<input type="number" step="15" id="obj-rx"></label>
+        <label>Drehen Y°<input type="number" step="15" id="obj-ry"></label>
+        <label>Drehen Z°<input type="number" step="15" id="obj-rz"></label>
+      </div>
+      <div class="obj-size" id="obj-size"></div>
+      <div class="row wrap"><span class="muted small">Filament</span><div class="ext-chips" id="obj-ext"></div>
+        <span id="obj-painted" class="pill hidden" title="Farben aus der Datei (bemalt) bleiben erhalten">🎨 bemalt</span>
+        <span id="obj-painted-sup" class="pill hidden" title="Stützen erzwungen/blockiert">🛟 Stützen gemalt</span>
+        <span id="obj-painted-seam" class="pill hidden" title="Naht gemalt">🧵 Naht gemalt</span></div>
+      <div class="row wrap">
+        <button data-act="rot-z">⟳ 90°</button>
+        <button data-act="lay-flat">Auf Fläche legen</button>
+        <button data-act="orient" title="Beste Lage nach Überhang und Auflage – kann das Teil hinlegen">🧭 Beste Lage</button>
+        <button data-act="dup">Duplizieren</button>
+        <button data-act="paint">🎨 Malen</button>
+        <button class="danger" data-act="del">Löschen</button>
+      </div>
+      <div class="small muted" id="obj-mesh"></div>
+      <details class="obj-more"><summary>Größe &amp; Spiegeln</summary>
+        <div class="grid3">
+          <label>X mm<input type="number" step="0.1" id="obj-mx" inputmode="decimal"></label>
+          <label>Y mm<input type="number" step="0.1" id="obj-my" inputmode="decimal"></label>
+          <label>Z mm<input type="number" step="0.1" id="obj-mz" inputmode="decimal"></label>
+        </div>
+        <div class="row wrap">
+          <label class="check"><input type="checkbox" id="obj-lock" checked> 🔒 gleichmäßig</label>
+          <button data-act="mirror-x">⇋ Spiegeln X</button><button data-act="mirror-y">⇋ Y</button><button data-act="mirror-z">⇋ Z</button>
+          <button class="ghost" data-act="scale-reset">↺ 100 %</button>
+        </div>
+      </details>
+      <details class="obj-more"><summary>Werkzeuge</summary>
+        <div class="row wrap">
+          <button data-act="split" title="Getrennte Netzteile werden einzelne Objekte">⧉ In Teile trennen</button>
+          <button data-act="repair">🔧 Netz prüfen &amp; reparieren</button>
+        </div>
+        <div class="row">
+          <label>Vereinfachen<select id="obj-simp"><option value="0.02">leicht (0,02 mm)</option><option value="0.05" selected>mittel (0,05 mm)</option><option value="0.2">stark (0,2 mm)</option></select></label>
+          <button data-act="simplify" style="align-self:flex-end">📉 Vereinfachen</button>
+        </div>
+        <div class="row wrap">
+          <label>Mit Teil<select id="obj-bool-b"></select></label>
+          <label>Operation<select id="obj-bool-op"><option value="union">∪ Vereinigen</option><option value="difference">− Abziehen</option><option value="intersection">∩ Schnittmenge</option></select></label>
+          <button data-act="boolean" style="align-self:flex-end">Anwenden</button>
+        </div>
+        <div class="row wrap">
+          <label>Zweites Teil<select id="obj-bool-align"><option value="top">oben (einprägen / aufsetzen)</option><option value="placed">wie platziert</option><option value="bottom">unten (von unten einprägen)</option></select></label>
+          <label class="check small" style="align-self:flex-end"><input type="checkbox" id="obj-bool-keep"> behalten</label>
+        </div>
+      </details>
+      <details class="obj-more"><summary>Schichthöhe &amp; Höhenbereiche</summary>
+        <label>Variable Schichthöhe<select id="obj-vlh">
+          <option value="">aus (Profil)</option><option value="0.8">automatisch – fein</option><option value="0.5">automatisch – ausgewogen</option><option value="0.2">automatisch – schnell</option>
+        </select></label>
+        <div class="note">Dünne Schichten an flachen Schrägen und Rundungen, dicke an senkrechten Wänden – wie „Adaptiv“ in Orca.</div>
+        <div id="obj-ranges" class="list"></div>
+        <button class="ghost small-btn" data-act="range-add">＋ Höhenbereich (andere Einstellungen ab einer Höhe)</button>
+      </details>
+      <details class="obj-more"><summary>Modifier</summary>
+        <div id="obj-mods" class="list"></div>
+        <button class="ghost small-btn" data-act="mod-add">＋ Modifier (Bereich mit anderen Einstellungen)</button>
+        <div class="note">Ein Modifier ist ein unsichtbarer Körper: Alles darin wird mit seinen Einstellungen gedruckt, z. B. dichtere Füllung an einer Schraubstelle.</div>
+      </details>
+      <details class="obj-more"><summary>Objekt-Einstellungen (nur für dieses Teil)</summary>
+        <div class="grid3">
+          <label>Wände<input type="number" min="1" max="20" data-oset="wall_loops" placeholder="Profil"></label>
+          <label>Füllung %<input type="text" inputmode="decimal" data-oset="sparse_infill_density" placeholder="Profil"></label>
+          <label>Obere Schichten<input type="number" min="0" max="30" data-oset="top_shell_layers" placeholder="Profil"></label>
+          <label>Füllmuster<select data-oset="sparse_infill_pattern"><option value="">Profil</option><option value="gyroid">Gyroid</option><option value="grid">Gitter</option><option value="cubic">Kubisch</option><option value="honeycomb">Wabe</option><option value="lightning">Blitz</option><option value="crosshatch">Kreuzschraffur</option></select></label>
+          <label>Stützen<select data-oset="enable_support"><option value="">Profil</option><option value="1">An</option><option value="0">Aus</option></select></label>
+          <label>Rand<select data-oset="brim_type"><option value="">Profil</option><option value="outer_only">Außen</option><option value="brim_ears">Mausohren</option><option value="no_brim">Aus</option></select></label>
+        </div>
+        <div class="row"><label>Auf Platte<select id="obj-plate"></select></label></div>
+      </details>
+      <details class="obj-more"><summary>Schneiden</summary>
+        <div class="row">
+          <label>Höhe (mm ab Platte)<input type="number" id="obj-cut" step="0.5" inputmode="decimal"></label>
+          <label class="check" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="obj-cut-flip" checked> Oberteil umdrehen</label>
+          <button data-act="cut" style="align-self:flex-end">✂ Schneiden</button>
+        </div>
+      </details>
+    </div>
+
+    <div id="slice-panel" class="sheet">
+      <div class="quick">
+        <div class="seg4" id="quick-mode">
+          <button data-mode="profile" class="on"><b>Profil</b><small>wie gewählt</small></button>
+          <button data-mode="quality"><b>Max. Qualität</b><small>0,12 mm</small></button>
+          <button data-mode="speed"><b>Max. Speed</b><small>0,28 mm</small></button>
+          <button data-mode="strong"><b>Stabil</b><small>Funktionsteil</small></button>
+        </div>
+        <div class="row">
+          <label>Stützen<select id="quick-supports">
+            <option value="profile">wie Profil</option><option value="off">Aus</option>
+            <option value="tree">Baum, überall</option><option value="tree_plate">Baum, nur auf Platte</option>
+          </select></label>
+          <label>Rand (Brim)<select id="quick-brim">
+            <option value="profile">wie Profil</option><option value="off">Aus</option>
+            <option value="auto">Automatisch</option><option value="outer">Außen 5 mm</option><option value="ears">Mausohren</option>
+          </select></label>
+          <label class="check" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="quick-ironing"> Glätten</label>
+        </div>
+        <div id="quick-note" class="note"></div>
+        <button class="linkish" data-act="help">💡 Tipps: Welche Einstellung für welches Ergebnis?</button>
+      </div>
+      <div class="slots-head row space"><b class="small">Filamente <span class="muted" id="slots-hint"></span></b>
+        <button class="ghost small-btn" data-act="slot-add">＋ Filament</button></div>
+      <div id="slots" class="slots"></div>
+      <div id="flush-row" class="row hidden"><label>Spülmenge (Farbwechsel)<select id="flush-factor">
+        <option value="0.7">Wenig (70 %)</option><option value="1">Normal</option><option value="1.3">Viel (130 %)</option><option value="1.6">Sehr viel (160 %)</option></select></label></div>
+      <div class="presets">
+        <label>Drucker<select id="sel-machine"></select></label>
+        <label class="hidden">Filament<select id="sel-filament"></select></label>
+        <label>Prozess<select id="sel-process"></select></label>
+        <label>Druckplatte<select id="sel-bed"></select></label>
+      </div>
+      <div class="row">
+        <button class="ghost" data-act="edit-process">⚙ Prozess</button>
+        <button class="ghost" data-act="edit-filament">⚙ Filament</button>
+        <button data-act="orient-all" title="Teile platzsparend um die Hochachse drehen (Lage bleibt), dann anordnen">🧭 Auto-Ausrichten</button>
+      </div>
+      <div id="dirty-note" class="note hidden"></div>
+      <div id="clear-note" class="note hidden"></div>
+      <label class="slice-name">Name am Drucker<input id="slice-name" maxlength="80" placeholder="automatisch, z. B. Halter_PLA_1h23m"></label>
+      <div class="row">
+        <button id="btn-slice" class="primary big" data-act="slice">Platte slicen</button>
+        <button id="btn-slice-all" class="big hidden" data-act="slice-all">Alle Platten</button>
+      </div>
+      <div id="slice-status" class="note"></div>
+    </div>
+  </section>
+
+  <!-- ======================= VORSCHAU ======================= -->
+  <section id="view-preview" class="view">
+    <div id="preview-wrap">
+      <canvas id="preview-canvas"></canvas>
+      <div class="floating-tools">
+        <button data-act="pv-top">⬒</button>
+        <button data-act="pv-iso">◈</button>
+      </div>
+      <div id="layer-slider">
+        <input type="range" id="layer-max" min="0" max="0" value="0" orient="vertical">
+        <div id="layer-label">–</div>
+      </div>
+    </div>
+    <div class="sheet">
+      <div id="pv-empty" class="note">Noch nichts gesliced. Gehe zu „Vorbereiten“ und tippe auf „Platte slicen“.</div>
+      <div id="pv-content" class="hidden">
+        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost" data-act="pv-ren" title="Umbenennen (Dateiname am Drucker)">✏️</button><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
+        <div class="small muted" id="pv-file"></div>
+        <div class="stats" id="pv-stats"></div>
+        <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
+        <label class="range-row">Bewegung <input type="range" id="move-pos" min="0" max="0" value="0"></label>
+        <div class="small muted" id="move-info"></div>
+        <label class="range-row">Farbe nach <select id="pv-mode">
+          <option value="type">Linientyp</option><option value="tool">Filament</option><option value="height">Höhe</option>
+          <option value="speed">Geschwindigkeit</option><option value="flow">Volumenstrom</option><option value="width">Linienbreite</option>
+          <option value="lh">Schichthöhe</option><option value="fan">Lüfter</option><option value="temp">Temperatur</option><option value="layertime">Schichtzeit</option>
+        </select></label>
+        <div id="pv-scale" class="pv-scale hidden"><span id="pv-scale-min"></span><i></i><span id="pv-scale-max"></span></div>
+        <details open><summary>Legende</summary><div id="pv-legend" class="legend"></div></details>
+        <div class="row wrap">
+          <button class="primary" data-act="print">▶ Drucken</button>
+          <button data-act="upload-only">Nur hochladen</button>
+          <button data-act="to-queue">＋ Warteschlange</button>
+          <a id="pv-download" class="button" download>G-Code laden</a>
+        </div>
+        <div class="row wrap">
+          <label class="check"><input type="checkbox" id="opt-leveling"> Bett nivellieren</label>
+          <label class="check"><input type="checkbox" id="opt-timelapse"> Zeitraffer</label>
+        </div>
+        <div id="send-status" class="note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= AUFTRÄGE ======================= -->
+  <section id="view-jobs" class="view">
+    <div class="sheet" id="q-banner-wrap">
+      <div id="q-banner" class="banner hidden"></div>
+      <div class="row space"><b>Warteschlange</b><button class="ghost" data-act="q-refresh">↻</button></div>
+      <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Weiter“.</div>
+      <div id="q-list" class="list"></div>
+      <button class="primary big" data-act="q-next" id="q-next">▶ Platte prüfen & nächsten Druck starten</button>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Verbrauch</b><span class="muted small" id="st-sum"></span></div>
+      <div class="stats" id="st-boxes"></div>
+      <div id="st-fil" class="list"></div>
+      <details><summary>Verlauf</summary><div id="st-hist" class="list"></div>
+        <button class="ghost danger" data-act="st-clear">Verlauf und Verbrauch leeren</button></details>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Geslicte Dateien</b><span class="small muted" id="sl-sum"></span></div>
+      <div id="sl-list" class="list"></div>
+      <div class="row wrap"><button class="danger" data-act="sl-clear">Alle Slices löschen</button></div>
+      <div class="note">Aufträge in der Warteschlange bleiben beim Löschen erhalten. Antippen öffnet den Slice in der Vorschau.</div>
+    </div>
+    <div class="sheet">
+      <b>Kamera-Prüfung</b>
+      <div class="note">Speichere einmal ein Bild der <b>leeren</b> Platte. Danach zeigt dir die App vor jedem Start, ob das aktuelle Bild ähnlich aussieht – nur als Hinweis, die Entscheidung triffst du.</div>
+      <button data-act="q-reference">📷 Aktuelles Bild als „leere Platte“ speichern</button>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Speicher</b><span class="small muted" id="sto-total"></span></div>
+      <div class="stats" id="sto-boxes"></div>
+      <div class="note" id="sto-note"></div>
+      <div class="row wrap">
+        <button data-act="sto-clean">🧹 Alte Aufträge aufräumen</button>
+        <button class="danger" data-act="sto-clean-all">Alles außer Warteschlange löschen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= GERÄT ======================= -->
+  <section id="view-device" class="view">
+    <div class="sheet">
+      <div class="row space"><b id="dev-name">–</b><span id="dev-conn" class="pill">getrennt</span></div>
+      <div class="note" id="dev-conninfo"></div>
+      <div class="row wrap">
+        <button data-act="pr-switch">⇄ Drucker wechseln</button>
+        <button data-act="pr-edit">✎ Verbindung</button>
+        <button data-act="pr-add">＋ Drucker</button>
+      </div>
+    </div>
+    <div class="sheet">
+      <div class="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button></div>
+      <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
+      <div class="progress"><div id="dev-progress"></div></div>
+      <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
+      <div class="temps">
+        <div><span>Düse</span><b id="t-noz">–</b></div>
+        <div><span>Bett</span><b id="t-bed">–</b></div>
+        <div><span>Bauraum</span><b id="t-box">–</b></div>
+      </div>
+      <div class="row wrap">
+        <button data-act="dev-pause">⏸ Pause</button>
+        <button data-act="dev-resume">▶ Weiter</button>
+        <button class="danger" data-act="dev-stop">■ Stopp</button>
+        <button data-act="dev-light" data-cap="light">💡 Licht</button>
+      </div>
+      <details>
+        <summary>Steuerung (experimentell)</summary>
+        <div class="row wrap">
+          <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
+          <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
+          <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
+        </div>
+        <div class="row wrap" data-cap="fans">
+          <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
+          <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
+          <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
+        </div>
+        <button data-act="dev-apply">Übernehmen</button>
+      </details>
+    </div>
+    <div class="sheet">
+      <div class="row space"><b>Dateien auf dem Drucker</b><button class="ghost" data-act="dev-files">↻</button></div>
+      <div id="dev-files" class="list"></div>
+    </div>
+    <p class="hint" style="text-align:center;margin:16px 0">Orca Mobile – inoffiziell, nutzt OrcaSlicer · Lizenz AGPL-3.0 ·
+      <a href="https://github.com/bastiglaser/orca-mobile" target="_blank" rel="noopener">Quellcode</a> ·
+      <a href="https://github.com/bastiglaser/orca-mobile/tree/main/docs" target="_blank" rel="noopener">Anleitung</a></p>
+  </section>
+
+  <!-- ======================= EINSTELLUNGEN ======================= -->
+  <section id="view-settings" class="view">
+    <div class="sheet sticky">
+      <div class="seg" id="set-type">
+        <button data-type="process" class="on">Prozess</button>
+        <button data-type="filament">Filament</button>
+        <button data-type="machine">Drucker</button>
+      </div>
+      <div class="row">
+        <select id="set-preset"></select>
+        <button class="ghost" data-act="oprof" title="Eigene Profile aus OrcaSlicer (PC, Orca Cloud) übernehmen">⇅ PC/Cloud</button>
+      </div>
+      <div id="set-quick-note" class="note warn hidden"></div>
+      <div class="row">
+        <input id="set-search" type="search" placeholder="Einstellung suchen …">
+        <button class="ghost" data-act="help" title="Tipps: welche Einstellung für welches Ergebnis">💡</button>
+        <select id="set-mode">
+          <option value="simple">Einfach</option>
+          <option value="advanced" selected>Erweitert</option>
+          <option value="expert">Experte</option><option value="develop">Entwickler</option>
+        </select>
+      </div>
+      <div class="tabs" id="set-pages"></div>
+    </div>
+    <div id="set-groups"></div>
+    <div class="savebar" id="set-savebar">
+      <span id="set-dirty">Keine Änderungen</span>
+      <button class="ghost" data-act="set-discard">Verwerfen</button>
+      <button class="primary" data-act="set-save">Speichern</button>
+      <button class="ghost danger" data-act="set-delete">Löschen</button>
+    </div>
+  </section>
+</main>
+
+<nav id="bottomnav">
+  <button data-view="prepare" class="on"><span>▣</span>Vorbereiten</button>
+  <button data-view="preview"><span>≋</span>Vorschau</button>
+  <button data-view="jobs"><span>☰</span>Aufträge<i id="nav-badge" class="badge hidden"></i></button>
+  <button data-view="device"><span>⎙</span>Gerät</button>
+  <button data-view="settings"><span>⚙</span>Einstellungen</button>
+</nav>
+
+<div id="toast"></div>
+<dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
+<div id="tooltip" class="hidden"></div>
+
+<div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
+<div id="modal-add" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>
+  <button class="primary" data-act="add-file">📂 Datei laden (STL, 3MF, OBJ)</button>
+  <button data-act="shapes">⬚ Form oder Text</button>
+  <button data-act="projects">📁 Projekte &amp; Export</button>
+</div></div>
+<div id="modal-projects" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Projekte &amp; Export</b><button class="ghost" data-act="projects-close">✕</button></div>
+  <div class="row"><input id="proj-name" placeholder="Projektname, z. B. Riser Werkstatt"><button class="primary" data-act="proj-save">💾 Speichern</button></div>
+  <div class="note">Speichert alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Filamenten und Profilen auf dem Server.</div>
+  <div id="proj-list" class="list"></div>
+  <b class="small" style="margin-top:6px">Exportieren (aktuelle Platte)</b>
+  <div class="row wrap">
+    <button data-act="exp-3mf">⬇ 3MF für OrcaSlicer am PC</button>
+    <button data-act="exp-stl">⬇ STL</button>
+  </div>
+  <div class="note">Das 3MF enthält Drucker-, Prozess- und Filamentprofile, Objekt-Einstellungen, Bemalung, Modifier, Höhenbereiche und variable Schichthöhe – es lässt sich in OrcaSlicer am PC direkt weiterbearbeiten.</div>
+</div></div>
+<div id="modal-oprof" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>⇅ Eigene Profile (OrcaSlicer am PC)</b><button class="ghost" data-act="oprof-close">✕</button></div>
+  <details class="tip" open id="cl-box"><summary><span class="tip-ic">☁️</span><span><b>Orca Cloud <span class="badge-beta">Beta</span></b><small id="cl-sub">Profile mit deinem Orca-Konto abgleichen</small></span></summary>
+    <div id="cl-out">
+      <div class="col" id="cl-login">
+        <input id="cl-email" type="email" placeholder="E-Mail (Orca-Cloud-Konto)" autocomplete="username">
+        <input id="cl-pass" type="password" placeholder="Passwort" autocomplete="current-password">
+        <button class="primary" data-act="cl-login">Anmelden</button>
+        <div class="small muted">Mit Google, Apple oder GitHub registriert?</div>
+        <div class="row"><button class="ghost" data-act="cl-oauth" data-p="google">Google</button><button class="ghost" data-act="cl-oauth" data-p="apple">Apple</button><button class="ghost" data-act="cl-oauth" data-p="github">GitHub</button></div>
+        <div id="cl-paste" class="hidden col">
+          <div class="note small">Nach der Anmeldung zeigt der Browser „localhost – Seite nicht erreichbar“. Das ist richtig so: <b>Adresse aus der Adresszeile kopieren</b> und hier einfügen.</div>
+          <input id="cl-url" placeholder="http://localhost:41172/callback?code=…">
+          <button class="primary" data-act="cl-finish">Anmeldung abschließen</button>
+        </div>
+      </div>
+      <div class="col hidden" id="cl-in">
+        <div id="cl-who" class="small"></div>
+        <div class="row"><button class="primary" data-act="cl-pull">☁ → Handy</button><button data-act="cl-push">Handy → ☁</button></div>
+        <button class="ghost small-btn" data-act="cl-logout">Abmelden</button>
+      </div>
+      <div class="small muted">Inoffiziell: Orca Mobile nutzt denselben Weg wie OrcaSlicer am PC. Es wird nie etwas in der Cloud gelöscht, und neuere Cloud-Stände werden nicht überschrieben.</div>
+    </div>
+  </details>
+  <details class="tip"><summary><span class="tip-ic">📦</span><span><b>Datei übernehmen</b><small>Preset-Bundle, ZIP, JSON oder Orca-Projekt (3MF)</small></span></summary>
+    <div class="small">In OrcaSlicer am PC: <b>Datei › Exportieren › Preset-Bundle exportieren</b> → „Drucker-Konfigurationsbündel (.orca_printer)“ (Drucker mit Filamenten und Prozessen). Die Datei aufs Handy schicken und hier wählen.</div>
+    <button class="primary" data-act="oprof-file">Datei wählen …</button>
+    <input type="file" id="oprof-input" hidden>
+    <div class="small muted">Zurück zum PC: <button class="linkish" data-act="oprof-export">alle eigenen Profile als ZIP</button> – in OrcaSlicer über <b>Datei › Importieren › Konfigurationen importieren</b>.</div>
+  </details>
+  <div id="oprof-result"></div>
+</div></div>
+<div id="modal-help" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>💡 Tipps: Ziel → Einstellung</b><button class="ghost" data-act="help-close">✕</button></div>
+  <div class="small muted">Tippe auf dein Ziel oder Problem. „Prozess ›“ / „Filament ›“ öffnet genau die passenden Einstellungen.</div>
+  <div id="help-list"></div>
+</div></div>
+<div id="modal-shapes" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
+  <div class="seg4" id="shape-kind">
+    <button data-kind="cube" class="on"><b>⬛</b><small>Würfel</small></button><button data-kind="cylinder"><b>⬤</b><small>Zylinder</small></button>
+    <button data-kind="sphere"><b>●</b><small>Kugel</small></button><button data-kind="cone"><b>▲</b><small>Kegel</small></button>
+    <button data-kind="tube"><b>◎</b><small>Rohr</small></button><button data-kind="torus"><b>⭘</b><small>Torus</small></button>
+    <button data-kind="disc"><b>▬</b><small>Scheibe</small></button><button data-kind="text"><b>Aa</b><small>Text</small></button>
+  </div>
+  <div id="shape-dims" class="grid3">
+    <label>X mm<input type="number" id="shape-x" value="20" step="1"></label>
+    <label>Y mm<input type="number" id="shape-y" value="20" step="1"></label>
+    <label>Z mm<input type="number" id="shape-z" value="20" step="1"></label>
+  </div>
+  <div id="shape-text" class="hidden">
+    <label>Text (mehrere Zeilen möglich)<textarea id="shape-txt" rows="2">Orca</textarea></label>
+    <div class="grid3">
+      <label>Schrifthöhe mm<input type="number" id="shape-th" value="10" step="1"></label>
+      <label>Dicke mm<input type="number" id="shape-td" value="2" step="0.2"></label>
+      <label>Schrift<select id="shape-font"><option value="sans-bold">Sans fett</option><option value="sans">Sans</option><option value="condensed">Schmal fett</option><option value="serif-bold">Serif fett</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+    </div>
+    <div class="note">Tipp: Text auf ein Teil schieben und dann im Objektfenster mit <b>− Abziehen</b> einprägen oder mit <b>∪ Vereinigen</b> aufsetzen – oder als zweite Farbe drucken.</div>
+  </div>
+  <button class="primary" data-act="shapes-add">Hinzufügen</button>
+</div></div>
+<div id="modal-check" class="modal hidden">
+  <div class="modal-box">
+    <b id="mc-title">Ist die Druckplatte leer?</b>
+    <div class="cam-wrap"><img id="mc-img" alt=""><span id="mc-loading" class="muted">Lade Kamerabild …</span></div>
+    <div id="mc-hint" class="note"></div>
+    <label class="check"><input type="checkbox" id="mc-ok"> Ich habe geprüft: Die Platte ist leer und sauber.</label>
+    <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>Weiter</button></div>
+  </div>
+</div>
+
+<div id="modal-calib" class="modal hidden">
+  <div class="modal-box">
+    <div class="row space"><b>Kalibrierung</b><button class="ghost" data-act="cal-close">✕</button></div>
+    <div class="note">Für das Filament: <b id="cal-fil"></b></div>
+    <div class="seg4" id="cal-kind">
+      <button data-kind="temp"><b>Temperatur</b><small>Turm</small></button>
+      <button data-kind="flow"><b>Fluss</b><small>Plättchen</small></button>
+      <button data-kind="pa"><b>Pressure Adv.</b><small>Ecken</small></button>
+      <button data-kind="retract"><b>Rückzug</b><small>Fäden</small></button>
+      <button data-kind="maxflow"><b>Max. Fluss</b><small>Vase</small></button>
+    </div>
+    <div id="cal-body" class="note">Test auswählen. Die App erzeugt das Testmodell, slict es mit deinen Profilen und zeigt dir danach, welcher Wert wohin kommt.</div>
+    <div id="cal-result" class="hidden">
+      <div id="cal-legend" class="list"></div>
+      <div class="row wrap">
+        <button class="primary" data-act="cal-print">▶ Drucken</button>
+        <button data-act="cal-queue">＋ Warteschlange</button>
+        <button data-act="cal-preview">Vorschau</button>
+      </div>
+      <b class="small" id="cal-ask"></b>
+      <div class="row"><select id="cal-choice"></select><input id="cal-height" type="number" step="0.5" placeholder="Höhe in mm" class="hidden"></div>
+      <button data-act="cal-apply">✔ Wert ins Filamentprofil übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

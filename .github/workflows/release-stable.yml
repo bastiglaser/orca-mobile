@@ -1,0 +1,56 @@
+name: Stabile Version freigeben
+
+# Manuell starten (Actions → „Stabile Version freigeben“ → Run workflow).
+# Testet die Beta mit echter OrcaSlicer-CLI und kopiert sie danach als stabile Version „Orca Server“.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versionsnummer der stabilen Version (leer = Beta-Version ohne -beta, z. B. 0.9.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-stable
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Beta bauen
+        run: docker build --build-arg BUILD_ARCH=amd64 -t orca-beta addon/orca_server_beta
+      - name: Beta starten (mit Orca-Cloud-Simulator)
+        run: |
+          mkdir -p /tmp/data
+          nohup python3 tests/mock_orca_cloud.py 8799 > /tmp/mockcloud.log 2>&1 &
+          docker run -d --name orca -p 8765:8766 -v /tmp/data:/data --add-host=host.docker.internal:host-gateway \
+            -e ORCA_CLOUD_API=http://host.docker.internal:8799 -e ORCA_CLOUD_AUTH=http://host.docker.internal:8799 orca-beta
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/info && break; sleep 2; done
+      - name: Gesamttest mit echter Orca-CLI
+        run: |
+          pip install httpx
+          python3 tests/api_test.py http://127.0.0.1:8765 --real
+          python3 tests/stress_test.py http://127.0.0.1:8765 --cloud-mock=http://127.0.0.1:8799
+      - name: Logs
+        if: failure()
+        run: docker logs orca | tail -100
+      - name: Beta → stabile Version
+        run: python3 tools/release_stable.py "${{ inputs.version }}"
+      - name: Prüfen, dass die stabile Version baut
+        run: docker build --build-arg BUILD_ARCH=amd64 -t orca-stable addon/orca_server
+      - name: Einchecken
+        run: |
+          v=$(grep -m1 '^version:' addon/orca_server/config.yaml | sed 's/version: *"\(.*\)"/\1/')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add addon/orca_server
+          git commit -m "Stabile Version $v freigegeben"
+          git push
+          echo "### Stabile Version $v freigegeben ✅" >> "$GITHUB_STEP_SUMMARY"

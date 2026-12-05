@@ -1,0 +1,16 @@
+configuration:
+  printers:
+    name: Printers
+    description: Any number of printers. Per entry: name, type (sdcp = Elegoo Centauri Carbon, moonraker = Klipper, octoprint, prusalink, none = slice only), host, api_key (Moonraker/OctoPrint), user + password (PrusaLink), optional vendor (as in Orca, e.g. Elegoo, Voron, Prusa, BBL) and profile (Orca printer profile). Printers can also be added in the app.
+  printer_ip:
+    name: Printer IP
+    description: IP address of the Centauri Carbon (can also be set in the app)
+  access_token:
+    name: Access token
+    description: Optional. If set, the Android app must send this token (HA sidebar access always works).
+  notify_service:
+    name: Notification
+    description: HA service for messages (print done, clear the plate), e.g. notify.mobile_app_phone
+  keep_days:
+    name: Keep jobs (days)
+    description: Older slice results are deleted automatically (unless queued). Unused models not on a plate as well – after 7 days at the earliest.

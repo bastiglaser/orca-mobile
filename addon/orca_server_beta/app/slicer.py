@@ -1,0 +1,521 @@
+"""Slice-Jobs mit der echten OrcaSlicer-CLI."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import os
+import shutil
+import time
+import uuid
+from pathlib import Path
+
+import numpy as np
+
+from . import gcode, meshes
+
+ORCA_BIN = os.environ.get("ORCA_BIN", "/opt/orca/AppRun")
+
+# Rückgabecodes der Orca-CLI (src/libslic3r/Utils.hpp) -> verständliche Meldung
+CLI_ERRORS = {
+    -2: "Ungültige Parameter für den Slicer.",
+    -3: "Eingabedatei nicht gefunden.",
+    -5: "Ein Profil ist ungültig und konnte nicht gelesen werden.",
+    -6: "Das Modell konnte nicht gelesen werden.",
+    -14: "Zu wenig Arbeitsspeicher beim Slicen – Modell vereinfachen.",
+    -21: "Fehler beim automatischen Anordnen.",
+    -22: "Fehler bei der Auto-Ausrichtung.",
+    -50: "Nichts zu slicen: Kein Objekt liegt vollständig auf der Druckplatte.",
+    -51: "Einige Slice-Einstellungen sind ungültig bzw. passen nicht zusammen.",
+    -52: "Ein Objekt ragt über den Rand der Druckplatte.",
+    -61: "Das Filament passt nicht zur gewählten Druckplatte (Betttemperatur für diese Platte ist 0).",
+    -62: "Die Temperaturen der Filamente liegen zu weit auseinander.",
+    -63: "Objektkollision bei „Objekt für Objekt“: Die Teile stehen zu nah beieinander oder sind höher als der "
+         "Freiraum des Extruders. Objekte weiter auseinanderschieben oder unter Prozess › Sonstiges › "
+         "Druckreihenfolge wieder „Nach Ebene“ wählen.",
+    -64: "Objekte überschneiden sich – bitte auseinanderschieben.",
+    -65: "Einige Einstellungen sind im Vasenmodus nicht erlaubt.",
+    -100: "Das Slicen ist fehlgeschlagen (Modell oder Einstellungen prüfen).",
+    -101: "Druckwege verschiedener Teile kommen sich in die Quere – meist überlappen sich zwei Teile oder stehen "
+          "zu dicht beieinander. Teile auseinanderschieben oder „Anordnen“ tippen.",
+}
+
+
+def safe_filename(name: str) -> str:
+    """Dateiname, den jeder Drucker versteht: Umlaute umschreiben, Sonderzeichen ersetzen, max. 80 Zeichen."""
+    t = str(name).translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss", "°": "", "³": "3", "²": "2"}))
+    t = re.sub(r"[^A-Za-z0-9 _.+-]+", "_", t)
+    t = re.sub(r"\s*_[\s_]*", "_", re.sub(r"\s{2,}", " ", t)).strip(" ._")
+    return t[:80].rstrip(" ._") or "druck"
+
+
+def auto_name(base: str, slots: list, stats: dict, store) -> str:
+    """Sprechender Name wie in OrcaSlicer ({Modell}_{Filamenttyp}_{Druckzeit}) – wird zum Dateinamen am Drucker."""
+    types = []
+    for x in slots:
+        try:
+            t = store.resolve("filament", x["name"]).get("filament_type", [""])
+            t = (t[0] if isinstance(t, list) else t) or ""
+        except KeyError:
+            t = ""
+        if t and t not in types:
+            types.append(t)
+    tm = re.sub(r"\s*\d+s$", "", str(stats.get("estimated printing time (normal mode)", "")).strip()).replace(" ", "")
+    parts = [base, "+".join(types[:3])]
+    if len(slots) > 1:
+        parts.append(f"{len(slots)}farbig")
+    if tm:
+        parts.append(tm)
+    return "_".join(p for p in parts if p)[:80]
+
+
+def bed_check(parts: list, machine: dict):
+    """Vor dem Slicen: Liegt jedes Teil auf der Platte und passt in die Höhe? Nennt das betroffene Teil beim Namen."""
+    try:
+        pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
+        x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        ex = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("bed_exclude_area") or [] if "x" in str(p_)]
+        hv = machine.get("printable_height")
+        zmax = float(hv[0] if isinstance(hv, list) else hv or 0) or None
+    except (ValueError, TypeError):
+        return
+    for prt in parts:
+        m, mat = prt["mesh"], prt["matrix"]
+        if not np.all(np.isfinite(mat)) or abs(np.linalg.det(mat[:3, :3])) < 1e-9:
+            raise ValueError(f"„{m.name}“ hat eine ungültige Größe/Drehung – bitte Größe zurücksetzen.")
+        v = m.vertices @ mat[:3, :3].T + mat[:3, 3]
+        mn, mx = v.min(axis=0), v.max(axis=0)
+        size = mx - mn
+        if size[0] > x1 - x0 + 0.5 or size[1] > y1 - y0 + 0.5:
+            raise ValueError(f"„{m.name}“ ist mit {size[0]:.0f} × {size[1]:.0f} mm größer als die Druckplatte "
+                             f"({x1 - x0:.0f} × {y1 - y0:.0f} mm). Bitte verkleinern oder drehen.")
+        if zmax and size[2] > zmax + 0.5:
+            raise ValueError(f"„{m.name}“ ist {size[2]:.0f} mm hoch, der Drucker schafft {zmax:.0f} mm. Bitte verkleinern oder hinlegen.")
+        if mn[0] < x0 - 0.5 or mx[0] > x1 + 0.5 or mn[1] < y0 - 0.5 or mx[1] > y1 + 0.5:
+            raise ValueError(f"„{m.name}“ ragt über den Rand der Druckplatte. Bitte verschieben oder „Anordnen“ tippen.")
+        if len(ex) >= 3:
+            ex0, ex1 = min(p[0] for p in ex), max(p[0] for p in ex)
+            ey0, ey1 = min(p[1] for p in ex), max(p[1] for p in ex)
+            if ex1 - ex0 > 0.1 and ey1 - ey0 > 0.1 and mn[0] < ex1 - 0.3 and mx[0] > ex0 + 0.3 and mn[1] < ey1 - 0.3 and mx[1] > ey0 + 0.3:
+                raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht grau markiert). "
+                                 "Bitte verschieben oder „Anordnen“ tippen.")
+
+
+def _rgb(hexcol: str):
+    h = hexcol.lstrip("#")[:6].ljust(6, "0")
+    return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def flush_matrix(colors: list[str], factor: float = 1.0) -> list[str]:
+    """Spülmengen (mm³) zwischen den Filamenten – angelehnt an Orcas Farbheuristik:
+    von dunkel nach hell braucht es deutlich mehr Material als umgekehrt."""
+    n = len(colors)
+    out = []
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                out.append("0")
+                continue
+            a, b = _rgb(colors[i]), _rgb(colors[j])
+            la = 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]
+            lb = 0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2]
+            dist = sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 / 3 ** 0.5
+            vol = 140 + 380 * max(0.0, lb - la) + 160 * dist
+            out.append(str(int(round(min(800, vol) * factor))))
+    return out
+
+
+def cli_error(code: int) -> str:
+    if code in (-9, 137, -119):  # SIGKILL: meist vom System beendet, weil der Arbeitsspeicher nicht reicht
+        return ("Orca wurde beim Slicen beendet – vermutlich reicht der Arbeitsspeicher nicht. Tipp: weniger Teile pro Platte, "
+                "„Normale“ statt Baum-Stützen oder anderen Programmen auf dem Home-Assistant-Rechner Speicher freigeben.")
+    neg = code - 256 if code > 127 else code
+    return CLI_ERRORS.get(neg, f"Orca-CLI fehlgeschlagen (Code {code} / {neg}).")
+
+
+# Arbeitsschritte, die die Orca-CLI über --pipe meldet (englisch) -> deutsche Anzeige
+STEP_DE = [
+    ("slicing begins", "Slicen startet"), ("slicing mesh", "Modell in Schichten schneiden"),
+    ("perimeter", "Wände erzeugen"), ("overhang", "Überhänge erkennen"), ("ironing", "Glätten berechnen"),
+    ("infill", "Füllung erzeugen"), ("support", "Stützen erzeugen"), ("skirt", "Skirt & Rand erzeugen"),
+    ("brim", "Skirt & Rand erzeugen"), ("wipe tower", "Reinigungsturm"), ("prime tower", "Reinigungsturm"),
+    ("seam", "Naht berechnen"), ("optimiz", "Wege optimieren"), ("g-code", "G-Code schreiben"),
+    ("gcode", "G-Code schreiben"), ("export", "G-Code schreiben"), ("slicing", "Modell in Schichten schneiden"),
+    ("done", "Fertig"), ("finish", "Fertig"),
+]
+
+
+_MSG: dict | None = None
+_MSG_RX: list | None = None
+_PH = re.compile(r"%(\d+)%|%[sd]|%\.\d+f|%%")
+
+
+def _messages():
+    """Deutsche Texte aus OrcaSlicer_de.po (tools/extract_messages.py), Vorlagen mit Platzhaltern als Regex."""
+    global _MSG, _MSG_RX
+    if _MSG is None:
+        try:
+            _MSG = json.loads((Path(__file__).parent / "data" / "orca_messages_de.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _MSG = {}
+        _MSG_RX = []
+        for en, de in _MSG.items():
+            if not _PH.search(en):
+                continue
+            order, pat, pos, seq = [], "", 0, 0
+            for m in _PH.finditer(en):
+                pat += re.escape(en[pos:m.start()])
+                if m.group(0) == "%%":
+                    pat += "%"
+                else:
+                    pat += "(.+?)"
+                    seq += 1
+                    order.append(int(m.group(1)) if m.group(1) else seq)
+                pos = m.end()
+            pat += re.escape(en[pos:])
+            try:
+                _MSG_RX.append((re.compile("^" + pat + "$", re.S), de, order))
+            except re.error:
+                pass
+    return _MSG, _MSG_RX
+
+
+def orca_de(text: str) -> str:
+    """Übersetzt eine englische Orca-Meldung ins Deutsche (wie in der Orca-Oberfläche); sonst unverändert."""
+    t = (text or "").strip()
+    if not t:
+        return t
+    msg, rx = _messages()
+    if t in msg:
+        return msg[t]
+    for r, de, order in rx:
+        m = r.match(t)
+        if not m:
+            continue
+        vals = dict(zip(order, m.groups()))
+        seq = iter(m.groups())
+
+        def sub(mm):
+            if mm.group(0) == "%%":
+                return "%"
+            if mm.group(1):
+                return vals.get(int(mm.group(1)), "")
+            return next(seq, "")
+        return _PH.sub(sub, de)
+    return t
+
+
+def step_de(text: str) -> str:
+    de = orca_de(text)
+    if de != (text or "").strip():
+        return de
+    t = (text or "").lower()
+    for k, v in STEP_DE:
+        if k in t:
+            return v
+    return text or "Slice läuft"
+
+
+async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
+    """Liest die JSON-Zeilen der Orca-CLI (--pipe) und aktualisiert job.progress."""
+    buf = b""
+    while True:
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            data = b""
+        except OSError:
+            return
+        if data:
+            buf += data
+            *lines, buf = buf.split(b"\n")
+            for ln in lines:
+                try:
+                    m = json.loads(ln.decode("utf-8", errors="replace"))
+                except ValueError:
+                    continue
+                job.pipe_events += 1
+                if "warning" in m:
+                    w = orca_de(str(m["warning"]))
+                    if w and w not in job.warnings:
+                        job.warnings.append(w)
+                    continue
+                pct = m.get("total_percent", m.get("plate_percent"))
+                if isinstance(pct, (int, float)) and pct >= 0:
+                    # 0–95 % für Orca, der Rest für G-Code-Auswertung und Vorschau
+                    job.progress = {"percent": max(job.progress["percent"], min(95, int(pct * 0.95))),
+                                    "text": step_de(m.get("message", ""))}
+        elif stop.is_set():
+            return
+        else:
+            await asyncio.sleep(0.25)
+
+
+def project_config(machine: dict, process: dict, filaments: list[dict], req: dict) -> dict:
+    """Projekteinstellungen wie in einem Orca-3MF: Drucker + Prozess + Filamente (Filamentwerte als Liste je Slot)."""
+    cfg = {}
+    skip = {"type", "from", "inherits", "name", "compatible_printers", "compatible_printers_condition",
+            "compatible_prints", "compatible_prints_condition", "instantiation"}
+    for d in (machine, process):
+        cfg.update({k: v for k, v in d.items() if k not in skip})
+    keys = set().union(*[fd.keys() for fd in filaments]) - skip if filaments else set()
+    for k in keys:
+        vals = []
+        for fd in filaments:
+            v = fd.get(k, "")
+            vals += v if isinstance(v, list) else [v]
+        cfg[k] = vals
+    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.3.0",
+                "printer_settings_id": req.get("machine"), "print_settings_id": req.get("process"),
+                "filament_settings_id": [s_.get("name") if isinstance(s_, dict) else s_ for s_ in (req.get("filaments") or [{"name": req.get("filament")}])]})
+    return cfg
+
+
+class Job:
+    def __init__(self, jid: str, folder: Path, name: str):
+        self.id, self.folder, self.name = jid, folder, name
+        self.status = "wartend"
+        self.log = ""
+        self.error = ""
+        self.created = time.time()
+        self.result: dict = {}
+        self.progress = {"percent": 0, "text": "Wartet"}
+        self.warnings: list[str] = []
+        self.pipe_events = 0  # Anzahl Fortschrittsmeldungen von Orca (--pipe)
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
+                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode"}
+
+    def save(self):
+        (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
+
+
+class Slicer:
+    def __init__(self, store, jobs_dir: Path):
+        self.store = store
+        self.jobs_dir = Path(jobs_dir)
+        self.jobs_dir.mkdir(parents=True, exist_ok=True)
+        self.jobs: dict[str, Job] = {}
+        self._lock = asyncio.Lock()
+        for f in sorted(self.jobs_dir.glob("*/job.json")):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                j = Job(d["id"], f.parent, d["name"])
+                j.status, j.error, j.created, j.result, j.log = d["status"], d.get("error", ""), d["created"], d.get("result", {}), d.get("log", "")
+                if j.status in ("wartend", "slicen"):
+                    j.status, j.error = "fehler", "Server wurde neu gestartet"
+                self.jobs[j.id] = j
+            except Exception:
+                pass
+
+    def list(self):
+        return [j.to_dict() | {"log": ""} for j in sorted(self.jobs.values(), key=lambda j: -j.created)]
+
+    def delete(self, jid: str):
+        j = self.jobs.pop(jid)
+        shutil.rmtree(j.folder, ignore_errors=True)
+
+    def start(self, req: dict, models: dict) -> Job:
+        jid = uuid.uuid4().hex[:12]
+        folder = self.jobs_dir / jid
+        folder.mkdir()
+        names = [models[o["id"]].name for o in req["objects"]]
+        custom = str(req.get("name") or "").strip()[:80]
+        name = custom or (names[0] if len(names) == 1 else f"{names[0]} +{len(names) - 1}")
+        if not custom and int(req.get("plates") or 1) > 1 and req.get("plate") is not None:
+            name += f" P{int(req['plate']) + 1}"
+        req["_auto_name"] = not custom
+        job = Job(jid, folder, name)
+        self.jobs[jid] = job
+        job.save()
+        asyncio.create_task(self._run(job, req, models))
+        return job
+
+    async def _run(self, job: Job, req: dict, models: dict):
+        async with self._lock:  # immer nur ein Slice gleichzeitig (CPU/RAM vom NUC)
+            job.status = "slicen"
+            job.save()
+            try:
+                await self._slice(job, req, models)
+                job.status = "fertig"
+                from .housekeeping import slim_job
+                slim_job(job.folder)
+            except Exception as ex:  # noqa: BLE001
+                job.status, job.error = "fehler", str(ex)
+            job.save()
+            from .housekeeping import release_memory
+            release_memory()
+
+    def prepare(self, req: dict, models: dict, f: Path, warnings: list, for_export: bool = False) -> dict:
+        """Teile, Profile und 3MF vorbereiten (fürs Slicen oder als Projekt-Export für OrcaSlicer am PC)."""
+        from . import mesh_ops
+        ov = req.get("overrides", {})
+        machine = self.store.flattened("machine", req["machine"], ov.get("machine"))
+        process = self.store.flattened("process", req["process"], ov.get("process"))
+        first = lambda v: v[0] if isinstance(v, list) and v else v
+        try:
+            min_h = float(first(machine.get("min_layer_height")) or 0.08)
+            max_h = float(first(machine.get("max_layer_height")) or 0.28)
+        except (TypeError, ValueError):
+            min_h, max_h = 0.08, 0.28
+        parts = []
+        for o in req["objects"]:
+            mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T  # three.js: column-major
+            prt = {"mesh": models[o["id"]], "matrix": mat, "extruder": o.get("extruder"), "settings": o.get("settings") or {}}
+            # Modifier: Quader/Zylinder/Kugel mit eigenen Einstellungen (Mitte + Größe in Plattenkoordinaten)
+            mods = []
+            for md in o.get("modifiers") or []:
+                mm = mesh_ops.primitive(md.get("shape", "cube"), *[float(x) for x in md.get("size", [10, 10, 10])])
+                mm.vertices = mm.vertices + np.array([float(x) for x in md.get("center", [0, 0, 0])])
+                mods.append({"mesh": mm, "settings": md.get("settings") or {}, "name": md.get("name")})
+            prt["modifiers"] = mods
+            prt["ranges"] = [r for r in (o.get("ranges") or []) if float(r.get("max_z", 0)) > float(r.get("min_z", 0))]
+            if o.get("variable_layer"):
+                try:
+                    first_h = float(first(process.get("initial_layer_print_height")) or 0.2)
+                except (TypeError, ValueError):
+                    first_h = 0.2
+                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
+            parts.append(prt)
+        if not for_export:
+            bed_check(parts, machine)
+        shift = (0.0, 0.0)  # Projekteinstellungen im 3MF: Orca übernimmt die Platzierung direkt
+        # Gemalte Stützen gelten in Orca nur bei eingeschalteten Stützen. Sind sie aus, bekommt das Teil
+        # Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie Orcas Nachfrage im Programm).
+        off = lambda v: str(v[0] if isinstance(v, list) and v else v).lower() in ("0", "false", "")
+        for prt in parts:
+            m = prt["mesh"]
+            st = prt.get("settings") or {}
+            if m.supports and any(meshes.paint_extruder(c) == 1 for c in m.supports) and off(st.get("enable_support", process.get("enable_support", "0"))):
+                base = str(st.get("support_type") or process.get("support_type") or "")
+                prt["settings"] = {**st, "enable_support": "1", "support_type": "tree(manual)" if base.startswith("tree") else "normal(manual)"}
+                note = f"„{m.name}“: Stützen nur an den gemalten Stellen (Stützentyp manuell)."
+                if note not in warnings:
+                    warnings.append(note)
+        # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
+        slots = req.get("filaments") or [{"name": req["filament"]}]
+        slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
+        for prt in parts:
+            try:
+                e = int(prt.get("extruder") or getattr(prt["mesh"], "extruder", None) or 1)
+            except (TypeError, ValueError):
+                e = 1
+            if not 1 <= e <= len(slots):
+                warnings.append(f"„{prt['mesh'].name}“ war Filament {e} zugeordnet, das es nicht gibt – nutzt jetzt Filament 1.")
+                e = 1
+            prt["extruder"] = e
+        fil_files, fil_dicts = [], []
+        for k, slot in enumerate(slots):
+            fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else {}
+            if slot.get("color"):
+                fo["filament_colour"] = [slot["color"]]
+            fd = self.store.flattened("filament", slot["name"], fo)
+            fil_dicts.append(fd)
+            p = f / f"filament_{k + 1}.json"
+            p.write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
+            fil_files.append(str(p))
+        if len(slots) > 1:
+            process["flush_volumes_matrix"] = flush_matrix([s_.get("color") or "#808080" for s_ in slots],
+                                                           float(req.get("flush_factor") or 1.0))
+            process["flush_multiplier"] = "1"
+        if req.get("bed_type"):
+            process["curr_bed_type"] = req["bed_type"]
+        for n, d in (("machine", machine), ("process", process)):
+            (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
+        # (Ohne sie nimmt Orca eine 200er-Standardplatte an und verliert Teile nah am linken/vorderen Rand.)
+        project = project_config(machine, process, fil_dicts, req)
+        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift, project))
+        return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
+
+    async def _slice(self, job: Job, req: dict, models: dict):
+        f = job.folder
+        prep = await asyncio.to_thread(self.prepare, req, models, f, job.warnings)
+        machine, process, fil_files, slots = prep["machine"], prep["process"], prep["fil_files"], prep["slots"]
+
+        out = f / "out"
+        out.mkdir(exist_ok=True)
+        # Niedrige CPU-/IO-Priorität: Home Assistant bleibt beim Slicen flüssig
+        nice = (["nice", "-n", "10"] if shutil.which("nice") else []) + (["ionice", "-c", "2", "-n", "7"] if shutil.which("ionice") else [])
+        cmd = nice + [ORCA_BIN, "--load-settings", f"{f / 'machine.json'};{f / 'process.json'}",
+               "--load-filaments", ";".join(fil_files),
+               "--orient", "1" if req.get("orient") else "0",
+               "--arrange", "1" if req.get("arrange") else "0",
+               "--slice", "0", "--outputdir", str(out)]
+        # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
+        fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
+        try:
+            fifo.unlink(missing_ok=True)
+            os.mkfifo(fifo)
+            pfd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+            cmd += ["--pipe", str(fifo)]
+            watcher = asyncio.create_task(watch_pipe(pfd, job, stop))
+        except (OSError, AttributeError):
+            pass
+        cmd.append(str(f / "plate.3mf"))
+        job.progress = {"percent": 1, "text": "Orca startet"}
+        env = dict(os.environ)
+        try:
+            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env,
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=1800)
+        finally:
+            stop.set()
+            if watcher:
+                try:
+                    await asyncio.wait_for(watcher, 2)
+                except asyncio.TimeoutError:
+                    watcher.cancel()
+            if pfd is not None:
+                os.close(pfd)
+            fifo.unlink(missing_ok=True)
+        job.log = stdout.decode("utf-8", errors="ignore")
+        res = {}
+        try:
+            res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        for w in [x.get("text") for x in res.get("warnings", []) if isinstance(x, dict)] + \
+                 [p_.get("warning_message") for p_ in res.get("sliced_plates", [])]:
+            w = orca_de(str(w or ""))
+            if w and w not in job.warnings:
+                job.warnings.append(w)
+        gfiles = sorted(out.glob("*.gcode"))
+        if proc.returncode != 0 or not gfiles:
+            msg = cli_error(proc.returncode or 0)
+            detail = orca_de(str(res.get("error_string") or ""))
+            if detail and detail not in msg:
+                msg += f"\nOrca: {detail}"
+            raise RuntimeError(msg)
+        gpath = f / "result.gcode"
+        shutil.move(str(gfiles[0]), gpath)
+        if req.get("calib"):
+            from . import calib
+            await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
+        job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
+        info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
+        info["size"] = gpath.stat().st_size
+        info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
+        info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
+        info["plate"] = req.get("plate")
+        info["quick"] = req.get("quick") or ""
+        info["warnings"] = job.warnings[:20]
+        info["pipe_events"] = job.pipe_events
+        info["calib"] = req.get("calib")
+        # Kosten aus den Filamentprofilen (€/kg)
+        try:
+            grams = [float(x) for x in str(info["stats"].get("filament used [g]", "0")).split(",")]
+            costs = []
+            for k, x in enumerate(slots):
+                c = self.store.resolve("filament", x["name"]).get("filament_cost", ["0"])
+                costs.append(float(c[0] if isinstance(c, list) else c or 0))
+            info["grams"] = [round(g, 2) for g in grams]
+            info["cost"] = round(sum(g / 1000 * costs[min(k, len(costs) - 1)] for k, g in enumerate(grams)), 2)
+        except (ValueError, KeyError):
+            pass
+        info["bed_type"] = req.get("bed_type", "")
+        if req.get("_auto_name") and not req.get("calib"):
+            job.name = auto_name(job.name, slots, info.get("stats") or {}, self.store)
+        job.result = info

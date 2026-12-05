@@ -1,0 +1,5 @@
+#!/bin/sh
+# OrcaSlicer-CLI ohne Bildschirm: virtueller X-Server per xvfb-run
+export LIBGL_ALWAYS_SOFTWARE=1
+export HOME="${HOME:-/root}"
+exec xvfb-run -a -s "-screen 0 1280x1024x24" /opt/orca/AppRun "$@"
