@@ -94,6 +94,20 @@ print("G-Code:", len(g), "Zeichen; Vorschau:", nseg, "Segmente,", nlay, "Schicht
 if REAL:
     assert "; layer_height = 0.16" in g or "layer_height = 0.16" in g, "eigene Schichthöhe nicht im G-Code"
     print("Schichthöhe 0.16 im G-Code bestätigt")
+    # Positionen: Würfel bei (128,128) ±10, Tetraeder um (80,80) – Orca darf nicht umsortieren
+    import re as _re
+    xs, ys = [], []
+    for line in g.splitlines():
+        if line.startswith("G1") and " E" in line and "X" in line and "Y" in line:
+            mx, my = _re.search(r"X([-\d.]+)", line), _re.search(r"Y([-\d.]+)", line)
+            if mx and my:
+                xs.append(float(mx.group(1))); ys.append(float(my.group(1)))
+    cube = [(x, y) for x, y in zip(xs, ys) if 110 < x < 146 and 110 < y < 146]
+    tetra = [(x, y) for x, y in zip(xs, ys) if 66 < x < 94 and 66 < y < 94]
+    print(f"Extrusionen gesamt {len(xs)}, im Würfelbereich {len(cube)}, im Tetraederbereich {len(tetra)}; "
+          f"X {min(xs):.1f}..{max(xs):.1f} Y {min(ys):.1f}..{max(ys):.1f}")
+    assert cube and tetra, "Objekte liegen nicht an der gewählten Position"
+    print("Positionen bestätigt")
     sys.exit(0)
 
 # Drucker (Mock)
