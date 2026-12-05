@@ -306,7 +306,11 @@ class Slicer:
             prt["modifiers"] = mods
             prt["ranges"] = [r for r in (o.get("ranges") or []) if float(r.get("max_z", 0)) > float(r.get("min_z", 0))]
             if o.get("variable_layer"):
-                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5))}
+                try:
+                    first_h = float(first(process.get("initial_layer_print_height")) or 0.2)
+                except (TypeError, ValueError):
+                    first_h = 0.2
+                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
             parts.append(prt)
         # Orca lädt ein 3MF ohne Projekteinstellungen mit der Standardplatte 200×200 und verschiebt dann
         # auf die Mitte der echten Platte -> Versatz vorab abziehen, damit die Teile genau dort landen

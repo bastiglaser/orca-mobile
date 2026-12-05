@@ -208,6 +208,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
         return res
 
     part_ext: dict[str, int] = {}
+    part_type: dict[str, str] = {}  # Modifier/Negativteile nicht als Geometrie übernehmen
 
     def collect(path, oid, mat, out_v, out_f, out_p, ext=0):
         obj = objects(path).get(oid)
@@ -233,6 +234,8 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
         comps = obj.find(f"{{{NS3MF}}}components")
         if comps is not None:
             for c in comps:
+                if part_type.get(c.get("objectid"), "normal_part") != "normal_part":
+                    continue
                 p = c.get("{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path") or path
                 p = "/" + p.lstrip("/")
                 collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f, out_p, ext)
@@ -249,6 +252,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
                 if meta.get("extruder", "").isdigit():
                     obj_ext[o.get("id")] = int(meta["extruder"])
                 for part in o.findall("part"):
+                    part_type[part.get("id")] = part.get("subtype") or "normal_part"
                     pm = {m.get("key"): m.get("value") for m in part.findall("metadata")}
                     if pm.get("extruder", "").isdigit():
                         part_ext[part.get("id")] = int(pm["extruder"])
@@ -291,7 +295,7 @@ def load_any(data: bytes, filename: str) -> list[Mesh]:
 
 
 # ---------------------------------------------------------------- 3MF schreiben
-def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, quality: float = 0.5) -> list[float]:
+def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, quality: float = 0.5, first_h: float = 0.2) -> list[float]:
     """Variable Schichthöhe (wie Orcas „Adaptiv“): flache Schrägen → dünne Schichten, steile Wände → dicke.
     Ergebnis: Orca-Profil [z0, h0, z1, h1, …] ab Objektunterseite."""
     tri = v[f]
@@ -321,18 +325,20 @@ def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, q
         np.add.at(cov, np.clip((zhi[sel] / step).astype(int) + 1, 0, nb), -1)
         hit = np.cumsum(cov)[:nb] > 0
         req[hit] = np.minimum(req[hit], levels[lv])
-    prof, z = [], 0.0
+    # Orca verlangt: erster Eintrag = Höhe der ersten Schicht, letzter Eintrag genau an der Oberkante
+    prof, z = [(0.0, float(first_h))], float(first_h)
     while z < top - 1e-6:
         i0 = int(z / step)
         h = float(req[i0:i0 + max(1, int(max_h / step))].min())  # über die ganze Schicht schauen
         h = max(min_h, min(max_h, h, top - z if top - z >= min_h else h))
         prof.append((z, h))
         z += h
-    if len(prof) >= 3:                       # sanft glätten, damit keine harten Sprünge entstehen
-        hs = np.array([p[1] for p in prof])
+    if len(prof) >= 4:                       # sanft glätten (ohne die erste Schicht), damit keine harten Sprünge entstehen
+        hs = np.array([p[1] for p in prof[1:]])
         hs = np.convolve(np.pad(hs, 2, mode="edge"), np.ones(5) / 5, mode="valid")
-        prof = [(p[0], float(min(max_h, max(min_h, h)))) for p, h in zip(prof, hs)]
-    return [x for zh in prof for x in (round(zh[0], 4), round(zh[1], 4))]
+        prof = prof[:1] + [(p[0], float(min(max_h, max(min_h, h)))) for p, h in zip(prof[1:], hs)]
+    prof.append((top, prof[-1][1]))
+    return [x for zh in prof for x in (round(zh[0], 5), round(zh[1], 5))]
 
 
 def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None) -> bytes:
@@ -361,27 +367,32 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
         attrs = [(key, lst) for key, lst in (("paint_color", m.paint if m.painted else None),
                                              ("paint_supports", m.supports if m.layer_painted("supports") else None),
                                              ("paint_seam", m.seam if m.layer_painted("seam") else None)) if lst]
-        # Modifier: weitere Netze im selben Objekt (Plattenkoordinaten → Objektkoordinaten), eigener Teil mit Einstellungen
-        mods = []
-        for md in part.get("modifiers") or []:
-            mm = md["mesh"]
-            mods.append((mm.vertices - off, mm.faces, md))
-        allv = np.vstack([v] + [mv for mv, _, _ in mods]) if mods else v
-        out.append(f'<object id="{i}" name="{name}" type="model"><mesh><vertices>')
-        out.append("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in allv))
-        out.append("</vertices><triangles>")
-        if attrs:
-            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
-                               for k, (a, b, c) in enumerate(f)))
+        # Modifier: wie Orca jedes Teil als eigenes Netz; das Objekt verweist per <components> auf die Teile
+        mods = [(md["mesh"].vertices - off, md["mesh"].faces, md) for md in part.get("modifiers") or []]
+
+        def mesh_xml(oid, vv, ff, with_attrs):
+            o_ = [f'<object id="{oid}" name="{name}" type="model"><mesh><vertices>',
+                  "".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in vv), "</vertices><triangles>"]
+            if with_attrs and attrs:
+                o_.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
+                                  for k, (a, b, c) in enumerate(ff)))
+            else:
+                o_.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in ff))
+            o_.append("</triangles></mesh></object>")
+            return "".join(o_)
+        sub_ids = []
+        if mods:
+            main_id = 10000 + i * 100
+            out.append(mesh_xml(main_id, v, f, True))
+            sub_ids.append((main_id, "normal_part", None))
+            for k, (mv, mf, md) in enumerate(mods, start=1):
+                out.append(mesh_xml(main_id + k, mv, mf, False))
+                sub_ids.append((main_id + k, "modifier_part", md))
+            out.append(f'<object id="{i}" name="{name}" type="model"><components>' +
+                       "".join(f'<component objectid="{sid}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>' for sid, _, _ in sub_ids) +
+                       '</components></object>')
         else:
-            out.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f))
-        vbase, ranges_parts, tbase = len(v), [], len(f)
-        for mv, mf, md in mods:
-            out.append("".join(f'<triangle v1="{a + vbase}" v2="{b + vbase}" v3="{c + vbase}"/>' for a, b, c in mf))
-            ranges_parts.append((tbase, tbase + len(mf) - 1, md))
-            vbase += len(mv)
-            tbase += len(mf)
-        out.append("</triangles></mesh></object>")
+            out.append(mesh_xml(i, v, f, True))
         tx, ty = off[0] - bed_shift[0], off[1] - bed_shift[1]
         build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} {off[2]:.5f}" printable="1"/>')
         ext = int(part.get("extruder") or m.extruder or 1)
@@ -390,14 +401,13 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
             if isinstance(val, list):
                 val = ",".join(str(x) for x in val)
             cfg.append(f'<metadata key={quoteattr(str(k))} value={quoteattr(str(val))}/>')
-        rng = f' firstid="0" lastid="{len(f) - 1}"' if mods else ""
-        cfg.append(f'<part id="{i}" subtype="normal_part"{rng}><metadata key="name" value={quoteattr(name)}/>'
-                   '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part>')
-        for k, (t0, t1, md) in enumerate(ranges_parts, start=1):
-            mname = quoteattr(md.get("name") or f"Modifier {k}")
-            cfg.append(f'<part id="{i * 100 + k}" subtype="modifier_part" firstid="{t0}" lastid="{t1}"><metadata key="name" value={mname}/>'
+        if not sub_ids:
+            sub_ids = [(i, "normal_part", None)]
+        for sid, sub, md in sub_ids:
+            pname = quoteattr(name if md is None else (md.get("name") or "Modifier"))
+            cfg.append(f'<part id="{sid}" subtype="{sub}"><metadata key="name" value={pname}/>'
                        '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>')
-            for key, val in (md.get("settings") or {}).items():
+            for key, val in ((md or {}).get("settings") or {}).items():
                 cfg.append(f'<metadata key={quoteattr(str(key))} value={quoteattr(str(val))}/>')
             cfg.append('</part>')
         cfg.append('</object>')
@@ -413,7 +423,8 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
             ranges_xml += r
         vl = part.get("variable_layer")
         if vl:
-            prof = adaptive_profile(v, f, float(vl.get("min", 0.08)), float(vl.get("max", 0.28)), float(vl.get("quality", 0.5)))
+            prof = adaptive_profile(v, f, float(vl.get("min", 0.08)), float(vl.get("max", 0.28)), float(vl.get("quality", 0.5)),
+                                    float(vl.get("first", 0.2)))
             if len(prof) >= 4:
                 lh_profiles.append(f"object_id={i}|" + ";".join(f"{x:f}" for x in prof))
     out.append("</resources><build>" + "".join(build) + "</build></model>")
