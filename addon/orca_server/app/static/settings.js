@@ -47,6 +47,12 @@ export async function loadPresetList() {
     (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
     `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
   if (cur) $('#set-preset').value = cur;
+  if (!list.length) {
+    detail = null;
+    $('#set-pages').innerHTML = '';
+    $('#set-groups').innerHTML = '<div class="sheet note err">Keine passenden Profile für den gewählten Drucker gefunden. Bitte unter „Vorbereiten“ das Druckerprofil prüfen.</div>';
+    return;
+  }
   await loadDetail($('#set-preset').value);
 }
 

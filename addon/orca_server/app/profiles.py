@@ -71,22 +71,34 @@ class ProfileStore:
         return out
 
     # ------------------------------------------------------------ Listen
+    def machine_chain(self, name: str) -> list[str]:
+        """Druckerprofil + alle Elternprofile (eigene Profile erben die Kompatibilität wie in Orca)."""
+        chain, cur = [], name
+        while cur and cur not in chain:
+            chain.append(cur)
+            try:
+                cur = self.raw("machine", cur)[0].get("inherits", "")
+            except KeyError:
+                break
+        return chain
+
     def list(self, t: str, machine: str | None = None) -> list[dict]:
         res = []
+        chain = self.machine_chain(machine) if machine else []
         for name, path in self._index[t].items():
             d = self._read(path)
             if d.get("instantiation") != "true":
                 continue
             if t == "machine" and "Elegoo" not in name:
                 continue
-            if t != "machine" and machine and not self._compatible(d, machine, name, t):
+            if t != "machine" and machine and not self._compatible(d, chain, name, t):
                 continue
             res.append({"name": name, "system": True})
         for f in sorted((self.user_dir / t).glob("*.json")):
             d = json.loads(f.read_text(encoding="utf-8"))
             if t != "machine" and machine:
                 base_machine = d.get("_machine")
-                if base_machine and base_machine != machine:
+                if base_machine and not set(self.machine_chain(base_machine)) & set(chain):
                     continue
             res.append({"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")})
         return res
@@ -103,10 +115,10 @@ class ProfileStore:
             d = self._read(self._index[t][parent])
         return None
 
-    def _compatible(self, d: dict, machine: str, name: str, t: str) -> bool:
+    def _compatible(self, d: dict, chain: list[str], name: str, t: str) -> bool:
         cp = self._inherited(t, d, "compatible_printers")
         if cp:
-            return machine in cp
+            return any(m in cp for m in chain)
         if t == "filament":
             # Bibliothek: nur generische Filamente anbieten, sonst wird die Liste riesig
             return name.startswith("Generic") or name.startswith("Elegoo")
