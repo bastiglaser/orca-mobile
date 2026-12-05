@@ -14,10 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # OrcaSlicer holen (Asset-Name wird über die GitHub-API ermittelt)
 RUN set -eux; \
-    api="https://api.github.com/repos/SoftFever/OrcaSlicer/releases/tags/${ORCA_VERSION}"; \
+    api="https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/tags/${ORCA_VERSION}"; \
     curl -fsSL "$api" -o /tmp/rel.json; \
-    url=$(jq -r '[.assets[] | select(.name | test("Linux.*Ubuntu2404.*AppImage$"))][0].browser_download_url // empty' /tmp/rel.json); \
-    if [ -z "$url" ]; then url=$(jq -r '[.assets[] | select(.name | test("Linux.*AppImage$"))][0].browser_download_url' /tmp/rel.json); fi; \
+    url=$(jq -r '[.assets[] | select((.name | test("Linux.*Ubuntu2404.*AppImage$")) and (.name | test("aarch64|arm64") | not))][0].browser_download_url // empty' /tmp/rel.json); \
+    if [ -z "$url" ]; then url=$(jq -r '[.assets[] | select((.name | test("Linux.*AppImage$")) and (.name | test("aarch64|arm64") | not))][0].browser_download_url' /tmp/rel.json); fi; \
     echo "Lade $url"; \
     curl -fsSL "$url" -o /tmp/orca.AppImage; \
     chmod +x /tmp/orca.AppImage; \
