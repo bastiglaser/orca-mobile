@@ -32,9 +32,22 @@ Objekt antippen → **🎨 Bemalen**. Die übrigen Bereiche werden ausgeblendet,
 | ✕ / ✔ **Fertig** | verwerfen / speichern |
 
 - Mit **zwei Fingern** drehst und zoomst du die Ansicht während des Malens.
+- **Stift (Tablet, S Pen, Wacom …):** Sobald du mit dem Stift malst, malt **nur noch der Stift** – Finger drehen und zoomen, der Handballen stört nicht. Fester Druck = breiter Strich (abschaltbar über „✏️ Druck“), Stifttaste bzw. Radierer-Ende radiert. Schwebt der Stift über dem Modell, zeigt ein Kreis die Pinselgröße.
 - **Grobe Modelle** (z. B. ein Würfel aus 12 Dreiecken) lassen sich nur dreiecksweise bemalen. Tippe dann zuerst auf **▦ feiner**.
 - Die Bemalung wird im Modell gespeichert und gilt für alle Kopien dieses Modells auf der Platte.
 - **Bemalte 3MF-Dateien** (z. B. von MakerWorld, Printables, Bambu Studio oder OrcaSlicer) behalten ihre Farben. Auch fein bemalte Bereiche bleiben beim Slicen exakt erhalten.
+
+## Stützen und Naht malen
+
+Oben in der Malleiste zwischen **🎨 Farbe**, **🛟 Stützen** und **🧵 Naht** umschalten:
+
+| Ebene | Blau/Gelb = Erzwingen | Rot/Lila = Blockieren |
+|---|---|---|
+| 🛟 Stützen | hier Stützen erzeugen | hier keine Stützen, auch wenn Stützen an sind |
+| 🧵 Naht | die Naht bevorzugt hierhin legen (z. B. an eine Kante) | hier keine Naht (z. B. Sichtseite) |
+
+- Sind Stützen im Profil **aus**, aber an einem Teil Stützen gemalt, bekommt **nur dieses Teil** Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie in Orca). Die App zeigt dazu einen Hinweis.
+- Gemalte Stützen und Nähte stecken im Modell, gehen beim „feiner unterteilen“ nicht verloren und werden aus 3MF-Dateien von Orca/Bambu Studio/PrusaSlicer übernommen.
 
 ## Vorschau & Verbrauch
 

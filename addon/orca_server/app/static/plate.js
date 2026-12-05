@@ -181,7 +181,10 @@ function colorObject(o) {
 }
 
 // ---------------------------------------------------------------- Malmodus (Bemalen wie in Orca)
-export const paint = { on: false, obj: null, ext: 1, tool: 'brush', size: 4, dirty: false, backup: null, layer: 'color', mark: 1 };
+export const paint = { on: false, obj: null, ext: 1, tool: 'brush', size: 4, dirty: false, backup: null, layer: 'color', mark: 1,
+  pen: false,        // Stift erkannt → nur der Stift malt, Finger drehen/zoomen (Handballen wird ignoriert)
+  pressure: true };  // Druckempfindlichkeit des Stifts für die Pinselgröße
+try { paint.pressure = localStorage.getItem('orca_pen_pressure') !== '0'; } catch (_) { /* ohne Speicher */ }
 
 function ensurePaintData(geo, objExt) {
   const nf = geo.attributes.position.count / 3;
@@ -292,7 +295,11 @@ function renderPaintBar() {
       `<button data-pmark="2" class="${paint.mark === 2 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${cb}"><i></i>Blockieren</button>`;
   }
   bar.querySelectorAll('[data-pmark]').forEach(b => b.onclick = () => { paint.mark = +b.dataset.pmark; if (paint.tool === 'erase') paint.tool = 'brush'; renderPaintBar(); });
-  $('#p-hint').textContent = { color: '🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen',
+  $('#p-pen').classList.toggle('hidden', !paint.pen);
+  $('#p-pressure').checked = paint.pressure;
+  if (paint.pen) {
+    $('#p-hint').textContent = '✏️ Stift erkannt: Der Stift malt (fester Druck = breiter), Stifttaste radiert · Finger drehen und zoomen';
+  } else $('#p-hint').textContent = { color: '🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen',
     supports: 'Blau = hier Stützen erzwingen · Rot = hier keine Stützen (auch wenn Stützen an sind) · 2 Finger drehen/zoomen',
     seam: 'Gelb = Naht bevorzugt hierhin · Lila = hier keine Naht · 2 Finger drehen/zoomen' }[paint.layer];
   bar.querySelectorAll('[data-pext]').forEach(b => b.onclick = () => { paint.ext = +b.dataset.pext; if (paint.tool === 'erase') paint.tool = 'brush'; renderPaintBar(); });
@@ -304,12 +311,12 @@ function renderPaintBar() {
   $('#p-size-l').textContent = `${paint.size} mm`;
 }
 
-function paintAt(hit) {
+function paintAt(hit, sizeScale = 1, erase = false) {
   const o = paint.obj, geo = o.mesh.geometry, fe = geo.userData[LAYER_KEY[paint.layer]];
-  const val = paint.tool === 'erase' ? 0 : (paint.layer === 'color' ? paint.ext : paint.mark);
+  const val = (erase || paint.tool === 'erase') ? 0 : (paint.layer === 'color' ? paint.ext : paint.mark);
   const changed = [];
   const set = f => { if (fe[f] !== val) { fe[f] = val; changed.push(f); } };
-  if (paint.tool === 'fill') {
+  if (paint.tool === 'fill' && !erase) {
     // zusammenhängende Fläche mit ähnlicher Ausrichtung füllen (wie „Intelligentes Füllen“)
     const adj = adjacency(geo), n = geo.userData.fnorm, cos = Math.cos(30 * DEG);
     const seen = new Uint8Array(fe.length), stack = [hit.faceIndex];
@@ -325,7 +332,7 @@ function paintAt(hit) {
     }
   } else {
     const lp = o.mesh.worldToLocal(hit.point.clone());
-    const r = paint.size / 2 / (o.s / 100), r2 = r * r, c = geo.userData.centroids;
+    const r = paint.size * sizeScale / 2 / (o.s / 100), r2 = r * r, c = geo.userData.centroids;
     set(hit.faceIndex);
     for (let f = 0; f < fe.length; f++) {
       const dx = c[f * 3] - lp.x, dy = c[f * 3 + 1] - lp.y, dz = c[f * 3 + 2] - lp.z;
@@ -355,6 +362,7 @@ export async function subdividePaintObj() {
 }
 
 export function setPaintSize(v) { paint.size = v; $('#p-size-l').textContent = `${v} mm`; }
+export function setPenPressure(on) { paint.pressure = on; try { localStorage.setItem('orca_pen_pressure', on ? '1' : '0'); } catch (_) { /* egal */ } }
 
 export function setSlots(colors) {
   slotColors = colors.length ? colors : ['#00a896'];
@@ -801,18 +809,37 @@ function setupPointer(canvas) {
     const r = canvas.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
-  let painting = false;
+  let painting = false, paintId = null;
   const paintHit = e => {
     ray.setFromCamera(ndc(e), camera);
     return ray.intersectObject(paint.obj.mesh)[0];
   };
+  // Stift: Druck → Pinselgröße, Stifttaste/Radierer-Ende → radieren
+  const penScale = e => (e.pointerType === 'pen' && paint.pressure && e.pressure > 0) ? 0.3 + 1.2 * e.pressure : 1;
+  const penErase = e => e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 32) || (e.buttons & 2));
+  // Vorschaukreis für die Pinselgröße (Stift schwebt über dem Modell)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
+  ring.renderOrder = 999; ring.visible = false; scene.add(ring);
+  const showRing = (h, e) => {
+    if (!h || paint.tool === 'fill') { ring.visible = false; return; }
+    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    ring.position.copy(h.point).addScaledVector(n, 0.05);
+    ring.lookAt(h.point.clone().add(n));
+    ring.scale.setScalar(paint.size * penScale(e));
+    ring.material.color.set(penErase(e) || paint.tool === 'erase' ? 0xff6b6b : 0xffffff);
+    ring.visible = true;
+  };
+  canvas.addEventListener('pointerleave', () => { ring.visible = false; });
   canvas.addEventListener('pointerdown', e => {
     touches++;
     downAt = { x: e.clientX, y: e.clientY };
     if (paint.on) {
-      if (touches > 1) { painting = false; controls.enabled = true; return; }
+      if (e.pointerType === 'pen' && !paint.pen) { paint.pen = true; renderPaintBar(); }
+      // mit Stift: Finger/Handballen malen nie, sie drehen und zoomen nur
+      if (paint.pen && e.pointerType !== 'pen') { if (!painting) controls.enabled = true; return; }
+      if (touches > 1 && e.pointerType !== 'pen') { painting = false; controls.enabled = true; return; }
       const h = paintHit(e);
-      if (h) { painting = true; controls.enabled = false; paintAt(h); }
+      if (h) { painting = true; paintId = e.pointerId; controls.enabled = false; paintAt(h, penScale(e), penErase(e)); }
       return;
     }
     if (touches > 1) { drag = null; controls.enabled = true; return; }
@@ -829,7 +856,12 @@ function setupPointer(canvas) {
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
     if (paint.on) {
-      if (painting && paint.tool !== 'fill') { const h = paintHit(e); if (h) paintAt(h); }
+      if (painting && e.pointerId === paintId && paint.tool !== 'fill') {
+        // Stift liefert viele Zwischenpunkte – alle nutzen, damit die Linie lückenlos wird
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        for (const ev of (evs.length ? evs : [e])) { const h = paintHit(ev); if (h) paintAt(h, penScale(ev), penErase(ev)); }
+        showRing(paintHit(e), e);
+      } else if (e.pointerType === 'pen' || e.pointerType === 'mouse') showRing(paintHit(e), e);
       return;
     }
     if (!drag) return;
@@ -841,7 +873,11 @@ function setupPointer(canvas) {
   });
   const up = e => {
     touches = Math.max(0, touches - 1);
-    if (paint.on) { painting = false; controls.enabled = true; return; }
+    if (paint.on) {
+      if (e.pointerId === paintId || !painting) { painting = false; paintId = null; controls.enabled = true; }
+      if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') ring.visible = false;
+      return;
+    }
     if (drag && drag.moved) persist();
     const wasDrag = !!drag;
     drag = null;

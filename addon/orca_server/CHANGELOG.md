@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.4.0
+- **Stützen und Naht malen** wie in Orca: erzwingen/blockieren; sind Stützen aus, gibt es automatisch „manuelle“ Stützen nur an den
+  gemalten Stellen; wird aus 3MF übernommen und ins 3MF für Orca geschrieben
+- **Stift-Unterstützung** (Tablet): nur der Stift malt, Finger drehen/zoomen (Handballen wird ignoriert), Druck = Pinselgröße,
+  Stifttaste/Radierer-Ende radiert, Vorschaukreis beim Schweben, lückenlose Linien (alle Stiftpunkte)
+
 ## 0.3.4
 - Slices löschen: 🗑 in der Vorschau, neue Liste „Geslicte Dateien“ unter *Aufträge* (einzeln oder alle);
   Aufträge in der Warteschlange sind geschützt

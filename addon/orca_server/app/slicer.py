@@ -279,8 +279,20 @@ class Slicer:
             shift = (cx - 100.0, cy - 100.0)
         except (ValueError, TypeError):
             shift = (0.0, 0.0)
-        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift))
         process = self.store.flattened("process", req["process"], ov.get("process"))
+        # Gemalte Stützen gelten in Orca nur bei eingeschalteten Stützen. Sind sie aus, bekommt das Teil
+        # Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie Orcas Nachfrage im Programm).
+        off = lambda v: str(v[0] if isinstance(v, list) and v else v).lower() in ("0", "false", "")
+        for prt in parts:
+            m = prt["mesh"]
+            st = prt.get("settings") or {}
+            if m.supports and any(meshes.paint_extruder(c) == 1 for c in m.supports) and off(st.get("enable_support", process.get("enable_support", "0"))):
+                base = str(st.get("support_type") or process.get("support_type") or "")
+                prt["settings"] = {**st, "enable_support": "1", "support_type": "tree(manual)" if base.startswith("tree") else "normal(manual)"}
+                note = f"„{m.name}“: Stützen nur an den gemalten Stellen (Stützentyp manuell)."
+                if note not in job.warnings:
+                    job.warnings.append(note)
+        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift))
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]
         slots = [x if isinstance(x, dict) else {"name": x} for x in slots]

@@ -86,6 +86,7 @@ function bindUi() {
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
+  $('#p-pressure').addEventListener('change', e => plate.setPenPressure(e.target.checked));
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';
