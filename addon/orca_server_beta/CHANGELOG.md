@@ -1,6 +1,7 @@
 # Änderungen
 
 ## 0.8.3-beta.15
+- **Behoben: 🔍 Drucker im Netzwerk suchen** brach im Add-on mit „Interner Fehler“ ab (die Suche nutzte eine Funktion, die der schnelle Server-Unterbau uvloop nicht kennt). Elegoo-Drucker werden wieder gefunden
 - Versionsnummer korrigiert: beta.14 war doppelt vergeben (Anordnen und App-Update). Diese Version enthält beides
 - App-Update ohne Play-Protect-Warnung: Die Android-App (ab 0.1.15) darf selbst keine Apps mehr installieren. Diese Berechtigung lässt Google vor einer „schädlichen App“ warnen. Ein Update lädt sie jetzt in „Downloads“ (**⬇ Laden**), installiert wird mit einem Tipp auf die Benachrichtigung
 
