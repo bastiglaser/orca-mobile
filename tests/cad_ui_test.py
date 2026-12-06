@@ -158,6 +158,7 @@ def run(device, size):
         wall_and_logo(page, device)
         flex_tools(page, device)
         gridfinity_folder(page, device)
+        construction(page, device)
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/{device}-ende.png")
         b.close()
@@ -183,7 +184,7 @@ def wall_and_logo(page, device):
     page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=text]")
     check(wait_meshes(page, 2), f"{device}: Text erscheint")
     page.click("[data-act=fit]"); page.wait_for_timeout(400)
-    page.click("#p-face")
+    page.click("#panel [data-act=tools]"); page.click("#p-face")
     check(page.is_visible("#face-bar"), f"{device}: Hinweis „Tippe auf die Fläche“ sichtbar")
     wx, wy, wz = wall["pos"]
     pt = page.evaluate(f"window.__cad.proj({wx}, {wy - 2}, {wz + 5})")  # Vorderseite der Wand (zur Kamera)
@@ -253,7 +254,7 @@ def flex_tools(page, device):
     page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=text]")
     wait_meshes(page, 2)
     page.click("[data-act=fit]"); page.wait_for_timeout(400)
-    page.click("#p-face")
+    page.click("#panel [data-act=tools]"); page.click("#p-face")
     wx, wy, wz = wall["pos"]
     pt = page.evaluate(f"window.__cad.proj({wx}, {wy - 2}, {wz})")
     page.mouse.click(pt["x"], pt["y"]); page.wait_for_timeout(800)
@@ -279,7 +280,7 @@ def flex_tools(page, device):
     page.evaluate("() => { const {S}=window.__cad; S.sel=[S.design.shapes[0].uid]; }")
     page.click("[data-act=floor]")  # Panel neu zeichnen
     page.fill("#p-x", "50"); page.locator("#p-x").blur(); page.wait_for_timeout(300)
-    page.click("[data-act=align1]")
+    page.click("#panel [data-act=tools]"); page.click("#m-tools [data-act=align-t]")
     check(page.is_hidden("#al-ref") and page.is_disabled("#m-align [data-al=z1]"), f"{device}: Ausrichten (ein Teil) nur an der Druckplatte")
     page.click("#m-align [data-al=x5]"); page.wait_for_timeout(300)
     check(abs(shapes(page)[0]["pos"][0]) < 0.01, f"{device}: mittig auf die Platte (x {shapes(page)[0]['pos'][0]})")
@@ -334,6 +335,89 @@ def gridfinity_folder(page, device):
     page.click("#bar [data-act=templates]")
     check(page.locator("#tpl-tiles [data-folder=Gridfinity]").count() == 1, f"{device}: Vorlagen öffnen wieder oben")
     page.click("#m-tpl [data-act=close]")
+
+
+def construction(page, device):
+    """Schraubloch, Muster (Reihe, Kreis), Spiegeln, Messen, Profil/Drehkörper, Druckspiel, Kanten."""
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=screw]")
+    check(wait_meshes(page, 1), f"{device}: Schraubloch erscheint")
+    s = shapes(page)[0]
+    check(s["kind"] == "screw" and s["hole"] and s["p"]["m"] == 3, f"{device}: Schraubloch M3 als Loch")
+    page.select_option("#pp-type", "3"); page.wait_for_timeout(300)
+    page.select_option("#pp-m", "5"); page.wait_for_timeout(500)
+    s = shapes(page)[0]
+    check(s["p"]["type"] == 3 and s["p"]["m"] == 5, f"{device}: Art Mutterfalle, Größe M5 gewählt")
+    # Muster: Reihe 3 × 25 mm
+    page.click("#panel [data-act=tools]"); page.click("#m-tools [data-act=pattern]")
+    page.fill("#pt-nx", "3"); page.fill("#pt-dx", "25"); page.click("[data-act=pt-go]"); page.wait_for_timeout(400)
+    xs = sorted(round(x["pos"][0] - shapes(page)[0]["pos"][0], 2) for x in shapes(page))
+    check(xs == [0, 25, 50], f"{device}: Reihe mit 25 mm Abstand ({xs})")
+    page.click("[data-act=undo]"); page.wait_for_timeout(300)
+    # Kreis: 6 Stück, Radius 30
+    page.evaluate("() => { const {S}=window.__cad; S.sel=[S.design.shapes[0].uid]; }")
+    page.click("[data-act=multi]"); page.click("[data-act=multi]")
+    page.evaluate("() => window.__cad.sync()")
+    page.click("#panel [data-act=tools]"); page.click("#m-tools [data-act=pattern]"); page.click("#pt-mode [data-pm=circle]")
+    page.fill("#pt-n", "6"); page.fill("#pt-r", "30"); page.click("[data-act=pt-go]"); page.wait_for_timeout(400)
+    sh = shapes(page)
+    x0 = sh[0]["pos"][0] - 30
+    rs = [round(((x["pos"][0] - x0) ** 2 + (x["pos"][1] - sh[0]["pos"][1]) ** 2) ** 0.5, 2) for x in sh]
+    check(len(sh) == 6 and all(abs(r - 30) < 0.01 for r in rs), f"{device}: Lochkreis 6 × r 30 ({rs})")
+    page.click("[data-act=multi]")
+    # Spiegeln: Keil als Kopie
+    page.click("[data-act=menu]"); page.click("[data-act=new]"); page.wait_for_timeout(400)
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=wedge]")
+    wait_meshes(page, 1)
+    page.click("#panel [data-act=tools]"); page.click("#m-tools [data-act=mirror]"); page.check("#mi-copy"); page.click("#m-mirror [data-mi='0']"); page.wait_for_timeout(500)
+    sh = shapes(page)
+    check(len(sh) == 2 and sh[1].get("mir") and abs((sh[1]["pos"][0] - sh[0]["pos"][0]) - 20) < 0.01, f"{device}: gespiegelte Kopie daneben ({sh[1].get('mir')}, dx {sh[1]['pos'][0] - sh[0]['pos'][0]})")
+    check(wait_meshes(page, 2), f"{device}: Spiegelbild wird angezeigt")
+    page.click("[data-act=multi]")
+    # Messen: zwei Punkte auf dem Boden, 50 mm auseinander
+    page.click("[data-act=menu]"); page.click("[data-act=new]"); page.wait_for_timeout(800)
+    page.click("[data-act=measure]")
+    a = page.evaluate("window.__cad.proj(-25, 0, 0)"); b2 = page.evaluate("window.__cad.proj(25, 0, 0)")
+    page.mouse.click(a["x"], a["y"]); page.mouse.click(b2["x"], b2["y"]); page.wait_for_timeout(200)
+    last = page.evaluate("window.__cad.S.measure && window.__cad.S.measure.last")
+    check(last and abs(last["d"] - 50) < 1.5, f"{device}: Messen Boden 50 mm ({last and round(last['d'], 2)})")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/{device}-messen.png")
+    page.click("[data-act=ms-done]")
+    check(page.is_hidden("#measure-bar") and len(shapes(page)) == 0, f"{device}: Messen beendet, nichts verändert")
+    # Profil mit Maßen: Drehkörper
+    page.click("[data-act=menu]"); page.click("[data-act=new]"); page.wait_for_timeout(400)
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=revolve]")
+    page.fill("#pf-pts", "0 ; 0\n10 ; 0\n10 ; 5\n4 ; 12\n0 ; 12"); page.click("[data-act=pf-go]")
+    check(wait_meshes(page, 1), f"{device}: Drehkörper erscheint")
+    s = shapes(page)[0]
+    check(s["kind"] == "revolve" and len(s["p"]["pts"]) == 5, f"{device}: Drehkörper aus 5 Profilpunkten")
+    page.fill("#pp-pts", "0 ; 0\n12,5 ; 0\n12,5 ; 12\n0 ; 12"); page.locator("#pp-pts").blur(); page.wait_for_timeout(600)
+    check(shapes(page)[0]["p"]["pts"][1] == [12.5, 0], f"{device}: Profil im Eigenschaften-Feld geändert (Komma als Dezimalzeichen)")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/{device}-drehkoerper.png")
+    # Profil hochziehen
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=prof]")
+    page.click("#pf-mode [data-pf=extrude]")
+    page.fill("#pf-pts", "0 ; 0\n30 ; 0\n30 ; 20\n0 ; 20"); page.fill("#pf-h", "5"); page.click("[data-act=pf-go]")
+    check(wait_meshes(page, 2), f"{device}: Profil hochgezogen")
+    s = shapes(page)[-1]
+    check(s["kind"] == "sketch" and s["p"]["sz"] == 5, f"{device}: Profil als Umriss mit 5 mm Höhe")
+    # Würfel mit Fase
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=box]")
+    wait_meshes(page, 3)
+    page.click("#p-adv summary")
+    page.fill("#pp-et", "2"); page.locator("#pp-et").blur(); page.wait_for_timeout(300)
+    page.select_option("#pp-ek", "1"); page.wait_for_timeout(500)
+    s = shapes(page)[-1]
+    check(s["p"]["et"] == 2 and s["p"]["ek"] == 1, f"{device}: Würfel mit Fase oben")
+    # Druckspiel
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=screw]"); wait_meshes(page, 4)
+    page.click("[data-act=menu]"); page.click("[data-act=fit-set]")
+    page.fill("#dlg-i", "0,3"); page.click("#dlg-ok"); page.wait_for_timeout(300)
+    check(shapes(page)[-1]["p"]["c"] == 0.3, f"{device}: Druckspiel 0,3 mm übernommen")
+    page.evaluate("localStorage.removeItem('orca_cad_fit')")
 
 
 def roundtrip():

@@ -18,7 +18,7 @@ Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installie
 
 Neue CAD-Funktionen kommen zuerst in das Add-on **Orca CAD Beta** (Port 8768, Icon mit orangem β). Es arbeitet mit **Orca Server (Beta)** zusammen: Ist die CAD Beta installiert, öffnet „🧱 Bauen“ in der Orca Beta die CAD Beta, sonst das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD. Beide CAD-Add-ons können gleichzeitig laufen, die Teile werden getrennt gespeichert. Bei einer stabilen Freigabe wandern die Neuerungen ins normale Orca CAD.
 
-**Gerade nur in der CAD Beta (0.3.0-beta.2):** die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, der Ordner **📁 Gridfinity** (Box mit allen Optionen, Grundplatte, Bit- und Werkzeughalter), die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
+**Gerade nur in der CAD Beta (0.3.0-beta.3):** die Werkzeuge zum [Konstruieren](#konstruieren-cad-beta) (Schraublöcher nach Norm, Muster, Spiegeln, Messen, Profil mit Maßen, Drehkörper, Fasen und Rundungen, Druckspiel), das Menü **🛠 Werkzeuge**, die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, der Ordner **📁 Gridfinity** (Box mit allen Optionen, Grundplatte, Bit- und Werkzeughalter), die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
 
 Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen Gerät läuft als Orca Server, trägst du die Adresse in den Add-on-Optionen ein (Orca: *Orca-CAD-Adresse*, CAD: *orca_url*).
 
@@ -30,7 +30,7 @@ Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen G
 | **oben ↶ ↷ ☰** | Rückgängig, Wiederholen, Menü (Neues Teil, Meine Teile, STL hinzufügen/herunterladen, Hilfe) |
 | **rechts** | ☐ Mehrere auswählen · ◈ Ansicht (schräg/von oben) · ⤢ Alles zeigen · # Raster (1 / 0,5 / 5 / 10 mm / aus) · 👁 Ergebnis |
 | **unten** | ＋ Form · 📐 Vorlagen · ✏️ Umriss · ➜ An Orca |
-| **Eigenschaften** (erscheint beim Antippen eines Teils) | Körper/Loch, Farbe, Maße, Lage, Drehen, 📌 Auf Fläche |
+| **Eigenschaften** (erscheint beim Antippen eines Teils) | Körper/Loch, Farbe, Maße, Lage, Drehen, 📌 Auf Fläche (CAD Beta: unter **🛠 Werkzeuge**) |
 
 **Finger:** Ein Finger auf einem Teil verschiebt es, ein Finger auf der freien Fläche dreht die Ansicht, zwei Finger zoomen.
 
@@ -74,7 +74,7 @@ Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen G
 So kommt eine Beschriftung oder ein Firmenlogo auf eine **senkrechte Wand**, z. B. an eine Box oder ein Gehäuse:
 
 1. Text oder Logo einfügen und antippen.
-2. Unten bei der Lage **📌 Auf Fläche** drücken. Oben steht dann „Tippe jetzt auf die Fläche …“.
+2. Unten bei der Lage **📌 Auf Fläche** drücken (CAD Beta: **🛠 Werkzeuge → 📌 Auf Fläche**). Oben steht dann „Tippe jetzt auf die Fläche …“.
 3. Auf die Wand tippen. Das Teil stellt sich senkrecht auf diese Stelle, die Schrift steht aufrecht.
 4. Feinschliff (die Zeile **📌 Auf Fläche** erscheint unten):
    - **mit dem Finger ziehen**: das Teil gleitet über die Wand und bleibt daran haften (springt im Raster)
@@ -105,6 +105,25 @@ Das klappt auf jeder Fläche: Wand, Deckel, schräge Fläche oder auch auf einem
 Dazu bei mehreren Teilen:
 - **↔ Verteilen X / ↕ Verteilen Y** (ab 3 Teilen): die äußeren bleiben, dazwischen werden die Abstände gleich
 - **⬆ Stapeln**: die Teile werden mittig aufeinander gesetzt, das unterste bleibt stehen
+
+## Konstruieren (CAD Beta)
+
+Für Halter, Gehäuse und Ersatzteile gibt es in der CAD Beta diese Werkzeuge. Damit es übersichtlich bleibt, liegen sie an wenigen Stellen:
+
+| Was | Wo | Wofür |
+|---|---|---|
+| 🔩 **Schraubloch M2–M8** | ＋ Form → *Löcher & Schrauben* | Normloch, Art wählbar: **Durchgang**, **Senkkopf**, **Zylinderkopf** (versenkt), **Mutterfalle** (Sechskant oben) oder **Einschmelzmutter**. Größe und Art im Auswahlfeld, die Kopfseite zeigt nach oben |
+| ⚙ **Druckspiel** | ☰ Menü | wird auf alle Schraubloch-Durchmesser addiert (Standard 0,2 mm). Passt eine Schraube zu stramm, hier erhöhen – gilt für alle Schraublöcher im Teil |
+| ▦ **Muster** | Teil antippen → 🛠 Werkzeuge | **Reihe** (Anzahl, Abstand), **Raster** (X und Y) oder **Kreis** (z. B. Lochkreis: Anzahl, Radius, mitdrehen). Abstand = Mitte zu Mitte |
+| ⇋ **Spiegeln** | 🛠 Werkzeuge | links/rechts, vorne/hinten, oben/unten. Mit **Als Kopie** entsteht das Spiegelbild direkt daneben – praktisch für symmetrische Teile |
+| 📏 **Messen** | rechts am Rand | zwei Punkte antippen, angezeigt werden Abstand und X/Y/Z. Ecken rasten ein |
+| 📐 **Profil hochziehen** | ＋ Form → *Mit Maßen zeichnen* | Umriss als Punktliste eingeben, je Zeile `x ; y` in mm (Komma erlaubt), dann auf eine Höhe ziehen |
+| ◍ **Drehkörper** | ＋ Form → *Mit Maßen zeichnen* | Profil (je Zeile `Abstand zur Achse ; Höhe`) wird um die senkrechte Achse gedreht: Knöpfe, Rollen, Flansche, Vasen |
+| **Kanten abrunden oder fasen** | Würfel/Zylinder antippen → aufklappen | Rundung oder 45°-Fase an der oberen und unteren Kante |
+
+Die Punktliste von Profil und Drehkörper lässt sich danach im Eigenschaften-Bereich ändern.
+
+**Grenzen:** Das CAD rechnet mit Dreiecksnetzen. Es gibt deshalb keinen STEP-Export, keine Rundung an beliebigen Kanten und keine Skizzen mit Bedingungen wie in Fusion oder FreeCAD. Fürs Drucken reicht es fast immer.
 
 ## Bild oder Logo als Relief
 
