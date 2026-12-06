@@ -7,6 +7,7 @@ Orca Mobile besteht aus zwei Teilen:
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
 | **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
+| **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text, eigener Umriss, Vorlagen mit Schiebereglern. Schickt fertige Teile direkt auf die Platte in Orca Server |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 
 Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
@@ -51,14 +52,15 @@ Ausführlich: **[Installation](docs/installation.md)**
 
 ## Stabil oder Beta?
 
-Im Add-on-Store erscheinen zwei Add-ons:
+Im Add-on-Store erscheinen drei Add-ons:
 
 | Add-on | Für wen | Updates | Port |
 |---|---|---|---|
 | **Orca Server** | Alltag – empfohlen | gesammelt und getestet, nur nach Freigabe | 8765 |
 | **Orca Server (Beta)** | Wer Neues sofort ausprobieren will | häufig, kann Fehler enthalten | 8766 |
+| **Orca CAD** (optional) | Wer am Handy eigene Teile bauen will | eigene Versionen | 8767 |
 
-Beide können parallel installiert sein (eigene Daten, eigener Port). In der App trägst du einfach die passende Adresse ein (`http://<HA-IP>:8765` oder `:8766`).
+Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port). Orca CAD ist ein Zusatz: Ist es installiert, erscheint in Orca Mobile unter **＋** der Eintrag **🧱 Bauen (Orca CAD)**, sonst ändert sich nichts. In der App trägst du einfach die passende Adresse ein (`http://<HA-IP>:8765` oder `:8766`).
 
 ## Erklärvideos
 

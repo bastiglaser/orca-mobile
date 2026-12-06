@@ -38,7 +38,7 @@ def main():
     (tmp / "config.yaml").write_text(cfg, encoding="utf-8")
 
     df = (tmp / "Dockerfile").read_text(encoding="utf-8")
-    df = df.replace("EXPOSE 8766", "EXPOSE 8765").replace('"--port", "8766"', '"--port", "8765"')
+    df = df.replace("EXPOSE 8766", "EXPOSE 8765").replace('"--port", "8766"', '"--port", "8765"').replace("ORCA_PORT=8766", "ORCA_PORT=8765")
     (tmp / "Dockerfile").write_text(df, encoding="utf-8")
 
     docs = (tmp / "DOCS.md").read_text(encoding="utf-8")

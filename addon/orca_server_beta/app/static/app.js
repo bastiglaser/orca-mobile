@@ -8,6 +8,7 @@ import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
+import { initCad, openCad, editInCad } from './cadlink.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -39,6 +40,7 @@ async function boot() {
   $('#opt-timelapse').checked = !!S.state.timelapse;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
+  initCad();
   if (!S.state.setup_done) psetup.startWizard(null, true);
 }
 
@@ -73,6 +75,8 @@ function bindUi() {
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
     else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient', 'mirror-x', 'mirror-y', 'mirror-z', 'scale-reset', 'split', 'boolean', 'simplify', 'repair'].includes(a)) plate.objectAction(a);
+    else if (a === 'cad') { $('#modal-add').classList.add('hidden'); openCad(); }
+    else if (a === 'cad-edit') editInCad();
     else if (a === 'shapes') { $('#modal-add').classList.add('hidden'); $('#modal-shapes').classList.remove('hidden'); }
     else if (a === 'shapes-close') $('#modal-shapes').classList.add('hidden');
     else if (a === 'projects') { $('#modal-add').classList.add('hidden'); openProjects(); }

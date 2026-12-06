@@ -1,0 +1,43 @@
+> **Neu und optional**: Orca CAD ist ein eigenes Add-on. Wer kein CAD braucht, installiert es einfach nicht – Orca Server bleibt unverändert schlank.
+
+# Orca CAD
+
+Ein **einfacher Baukasten-Editor** fürs Handy und Tablet, gedacht für Einsteiger: Teile aus Grundformen zusammenstecken, Löcher hineinmachen, Text aufsetzen – und das fertige Teil mit einem Tipp an **Orca Server** schicken. Dort liegt es direkt auf der Druckplatte.
+
+## Zugriff
+
+- HA-Seitenleiste **„Orca CAD“** (auch über Nabu Casa / HA-App)
+- Aus Orca Mobile: **＋ → 🧱 Bauen (Orca CAD)** oder bei einem Teil **Werkzeuge → 🧱 Im CAD bearbeiten**. Der Eintrag erscheint nur, wenn dieses Add-on läuft.
+- Browser: `http://<HA-IP>:8767`
+
+## Bedienung in 5 Schritten
+
+1. **＋ Form** antippen (z. B. Würfel). Die Form erscheint auf der Arbeitsfläche.
+2. Mit dem **Finger verschieben** – sie rastet im Raster ein (**#** schaltet 0,5/1/5/10 mm/aus). Ansicht drehen: Finger auf freie Fläche, zoomen: zwei Finger.
+3. Unten **Maße in mm** eintippen. **Körper/Loch** umschalten – Löcher werden abgezogen. **Farbe** = Filament in Orca.
+4. Mehrere Teile: **☐ Mehrere** → Teile antippen → **⊕ Gruppieren** (ein Loch schneidet dann nur seine Gruppe). **⇹ Ausrichten** richtet Kanten bündig aus.
+5. **👁 Ergebnis** zeigt das fertige Teil, **➜ An Orca** legt es auf die Platte.
+
+Weitere Werkzeuge: **📐 Vorlagen** (Box mit Deckel, Schild, Wandhaken, Handyständer, Distanzhülse, Kabelclip – mit Schiebereglern), **✏️ Umriss** (Form mit dem Finger zeichnen, wird hochgezogen), **☰ → STL hinzufügen** (z. B. um in ein vorhandenes Modell ein Loch zu machen), **☰ → Als STL herunterladen**, **☰ → Meine Teile**.
+
+## Verknüpfung mit Orca Server
+
+- Beide Add-ons laufen im Host-Netz und finden sich automatisch (Orca Server Beta auf 8766, stabil auf 8765, Orca CAD auf 8767).
+- „An Orca senden“ schickt das verrechnete Teil direkt an den Orca Server; mehrere Farben kommen als Bemalung an.
+- Laufen die Add-ons auf verschiedenen Geräten: hier **Orca-Adresse** eintragen (und ggf. **Orca-Token**), in Orca Server die **Orca-CAD-Adresse**.
+
+## Konfiguration
+
+| Option | Bedeutung |
+|---|---|
+| **Zugangs-Token** | optional, schützt Port 8767 (Seitenleiste geht immer) |
+| **Orca-Adresse** | nur bei Orca Server auf einem anderen Gerät |
+| **Orca-Token** | nur wenn dieser Orca Server einen Token verlangt |
+
+## Sicherheit
+
+Orca CAD druckt nie. Gedruckt wird nur in Orca Mobile, wie immer mit Bestätigung „Platte ist leer“.
+
+## Ressourcen
+
+Im Leerlauf etwa 60–80 MB RAM, kein OrcaSlicer im Image. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5).
