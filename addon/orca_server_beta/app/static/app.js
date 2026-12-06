@@ -65,7 +65,7 @@ async function checkAppUpdate() {
   if (localStorage.getItem(key) === String(latest.code)) return;  // pro Version nur einmal fragen
   localStorage.setItem(key, String(latest.code));
   if (A.installUpdate) {
-    if (await dialog(`Neue Version der Orca-Mobile-App verfügbar (${latest.name}). Jetzt aktualisieren? Android fragt danach noch einmal nach.`, { okText: '⬇ Aktualisieren' }))
+    if (await dialog(`Neue Version der Orca-Mobile-App verfügbar (${latest.name}). Jetzt laden? Danach oben auf die Benachrichtigung tippen und installieren.`, { okText: '⬇ Laden' }))
       A.installUpdate(new URL('api/app/apk', location.href).href);
   } else if (await dialog('Neue Orca-Mobile-App verfügbar. Diese Version muss ein letztes Mal von Hand installiert werden – danach aktualisiert sich die App selbst.', { okText: 'Herunterladen' })) {
     location.href = 'https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest';
