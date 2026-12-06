@@ -111,7 +111,9 @@ Die stabile Version „Orca Server“ bekommt nur gesammelte, getestete Updates.
 
 **Add-on:** *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen*, dann *Orca Server → Aktualisieren*. Deine Profile, Modelle, Aufträge und Einstellungen bleiben erhalten, weil sie unter `/data` liegen. Sie sind auch in HA-Backups enthalten.
 
-**App:** Die Oberfläche kommt immer aktuell vom Add-on, auch alle neuen Funktionen. Ändert sich die App selbst (selten), **aktualisiert sie sich über das Add-on**: Beim Öffnen erscheint einmal „Neue Version der Orca-Mobile-App verfügbar“ → **⬇ Aktualisieren** → Android fragt „Diese App aktualisieren?“ → **Installieren**. Beim allerersten Mal fragt Android zusätzlich, ob Orca Mobile Apps installieren darf: einschalten und nochmal auf Aktualisieren tippen. Einstellungen und Anmeldung bleiben erhalten.
+**App:** Die Oberfläche kommt immer aktuell vom Add-on, auch alle neuen Funktionen. Ändert sich die App selbst (selten), **kommt das Update über das Add-on**: Beim Öffnen erscheint einmal „Neue Version der Orca-Mobile-App verfügbar“ → **⬇ Laden** → oben auf die Benachrichtigung **„Orca Mobile – neue Version“** tippen → **Aktualisieren/Installieren**. Einstellungen und Anmeldung bleiben erhalten.
+
+Die App selbst darf bewusst **keine** Apps installieren. Diese Berechtigung lässt Google Play Protect vor einer „schädlichen App“ warnen. Darum installierst du über die Download-Benachrichtigung. Kommt trotzdem eine Play-Protect-Warnung: Orca Mobile ist quelloffen und wird von GitHub aus diesem Repository gebaut. **„Trotzdem installieren“** ist unbedenklich.
 
 > ⚠ **Einmalig von Hand:** Das Selbst-Update gibt es ab der App, die mit **Orca Server Beta 0.8.3-beta.13** (bzw. der nächsten stabilen Version nach 0.8.2) erschienen ist. Ist bei dir eine ältere App installiert, meldet das Add-on „Neue Orca-Mobile-App verfügbar“ und führt dich zur [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest). Dort einmal **OrcaMobile.apk** laden und über die alte App installieren. Danach geht es immer von selbst.
 

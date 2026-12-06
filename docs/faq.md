@@ -60,7 +60,10 @@ Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespe
 Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben. Über Nabu Casa meldest du dich mit deinem HA-Konto an, auch mit Zwei-Faktor. Es muss ein Administrator-Konto sein.
 
 **Muss ich die Android-App neu installieren?**
-Nur noch ein letztes Mal, wenn deine App älter ist als die zu Orca Server Beta 0.8.3-beta.13 (bzw. zur nächsten stabilen Version). Danach meldet sich die App selbst, wenn es eine neue Version gibt: **⬇ Aktualisieren** tippen, Android fragt „Installieren?“, fertig. Neue Funktionen kommen meist sowieso mit dem Add-on-Update, ohne App-Update. Siehe [Updates](installation.md#updates).
+Nur noch ein letztes Mal, wenn deine App älter ist als die zu Orca Server Beta 0.8.3-beta.13 (bzw. zur nächsten stabilen Version). Danach meldet sich die App selbst, wenn es eine neue Version gibt: **⬇ Laden** tippen, dann auf die Download-Benachrichtigung und **Installieren**. Neue Funktionen kommen meist sowieso mit dem Add-on-Update, ohne App-Update. Siehe [Updates](installation.md#updates).
+
+**Google Play Protect warnt „Schädliche App blockiert“. Ist die App gefährlich?**
+Nein. Play Protect warnt oft bei Apps, die nicht aus dem Play Store kommen. Orca Mobile ist quelloffen und wird von GitHub aus diesem Repository gebaut. Tippe auf **„Trotzdem installieren“**. Ab App 0.1.14 fragt die App keine Installier-Berechtigung mehr ab, das war ein häufiger Auslöser der Warnung.
 
 **Wo ändere ich die Server-Adresse in der App?**
 Logo oben links antippen.
