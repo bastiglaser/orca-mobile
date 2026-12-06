@@ -39,6 +39,13 @@ export const KIND = {
   gear: { n: 'Zahnrad', i: '⚙️', p: { n: 20, m: 1.5, sz: 6, bore: 5 }, f: [['n', 'Zähne'], ['m', 'Modul'], ['sz', 'Dicke'], ['bore', 'Bohrung Ø']] },
   image: { n: 'Bild/Logo', i: '🖼️', p: { sx: 40, sz: 1.5 }, f: [['sx', 'Breite'], ['sz', 'Dicke']] },
   gridfinity: { n: 'Gridfinity', i: '🔲', p: { ux: 2, uy: 1, uh: 3, div: 1 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y'], ['uh', 'Höhe (×7)'], ['div', 'Fächer']] },
+  halfsphere: { n: 'Halbkugel', i: '◓', p: { sx: 20, sy: 20, sz: 10 }, f: D3 },
+  star: { n: 'Stern', i: '★', p: { sx: 30, sy: 30, sz: 5, n: 5, ri: 0.45 }, f: [...D3, ['n', 'Zacken'], ['ri', 'Innen (0,1–0,95)']] },
+  heart: { n: 'Herz', i: '♥', p: { sx: 30, sy: 27, sz: 5 }, f: D3 },
+  arrow: { n: 'Pfeil', i: '➜', p: { sx: 40, sy: 20, sz: 3, shaft: 0.4 }, f: [...D3, ['shaft', 'Schaft (0,1–0,9)']] },
+  slot: { n: 'Langloch', i: '⬭', p: { sx: 30, sy: 8, sz: 10 }, f: [['sx', 'Länge X'], ['sy', 'Breite Y'], ['sz', 'Höhe Z']] },
+  shell: { n: 'Schale', i: '⊔', p: { sx: 40, sy: 30, sz: 20, wall: 2, r: 2 }, f: [...D3, ['wall', 'Wand'], ['r', 'Ecken rund']] },
+  countersink: { n: 'Senkbohrung', i: '⌵', p: { d: 3.5, dk: 7, sz: 20 }, f: [['d', 'Schraube Ø'], ['dk', 'Kopf Ø'], ['sz', 'Länge']] },
   mesh: { n: 'Modell', i: '🧊', p: {}, f: D3 },
   group: { n: 'Gruppe', i: '⊕', f: [] },
 };
@@ -51,7 +58,7 @@ const S = { design: null, sel: [], multi: false, snap: 1, result: false, templat
 const hist = { undo: [], redo: [] };
 const rt = new Map();  // uid → {node, mesh, key, keepBottom, place}
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 12);
-window.__cad = { S, rt, KIND, screen: (id, top) => toScreen(id, top), proj: (x, y, z) => toScreen(null, false, new THREE.Vector3(x, y, z)) };  // für automatische Tests
+window.__cad = { S, rt, KIND, sync: () => sync(), screen: (id, top) => toScreen(id, top), proj: (x, y, z) => toScreen(null, false, new THREE.Vector3(x, y, z)) };  // für automatische Tests
 
 async function api(path, opts = {}) {
   const o = { ...opts };
@@ -260,6 +267,7 @@ function afterGeometry(s, r) {
     r.keepBottom = null;
   }
   if (r.place) { r.place = false; placeFree(s); }
+  if (s.face) { const before = s.pos.join(); orientOnFace(s); if (s.pos.join() !== before) { applyTransform(r.node, s); save(); } }
   if (S.sel.includes(s.uid)) renderPanel();
 }
 
@@ -375,16 +383,55 @@ function renderPanel() {
     const v = s.p[k] ?? KIND[s.kind].p?.[k] ?? '';
     if (type === 'text') return `<label style="grid-column:1/-1">${label}<input id="pp-${k}" data-k="${k}" value="${esc(v)}" maxlength="80"></label>`;
     if (type === 'font') return `<label>${label}<select id="pp-${k}" data-k="${k}">${FONTS.map(([f, n]) => `<option value="${f}" ${f === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-    return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${k === 'top' ? 0.05 : INT.includes(k) ? 1 : k === 'm' ? 0.1 : 0.5}" inputmode="decimal"></label>`;
+    return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${['top', 'ri', 'shaft'].includes(k) ? 0.05 : INT.includes(k) ? 1 : k === 'm' ? 0.1 : 0.5}" inputmode="decimal"></label>`;
   }).join('') + (s.kind === 'group' || s.kind === 'sketch' || s.kind === 'text' ? sizeNote(s) : '');
   $('#p-lock').parentElement.classList.toggle('hidden', !fieldsOf(s).some(([k]) => k === 'sy'));
-  $('#p-face').classList.toggle('on', S.facePick === s.uid);
+  $('#p-face').classList.toggle('on', S.facePick === s.uid || !!s.face);
+  renderHeight(s);
+  $('#p-facerow').classList.toggle('hidden', !s.face);
+  if (s.face && document.activeElement?.id !== 'p-foff') $('#p-foff').value = fmt(s.face.off || 0);
   renderTemplate(s);
   $('#p-x').value = fmt(s.pos[0]); $('#p-y').value = fmt(s.pos[1]);
   const b = bottom(s); $('#p-z').value = b == null ? '' : fmt(b);
   ['rx', 'ry', 'rz'].forEach((k, i) => { $('#p-' + k).value = fmt(s.rot[i]); });
   if (focusId && $('#' + focusId) && focusId.startsWith('pp-')) $('#' + focusId).focus();
 }
+// Höhe per Schieberegler (das Maß „Höhe Z“, bei Gridfinity die Höheneinheiten)
+const heightKey = s => fieldsOf(s).find(([k]) => k === 'sz' || k === 'uh')?.[0];
+function renderHeight(s) {
+  const k = heightKey(s), box = $('#p-hs');
+  box.classList.toggle('hidden', !k);
+  if (!k) return;
+  const r = $('#p-hr'), v = +(s.p[k] ?? KIND[s.kind].p?.[k] ?? 10);
+  $('#p-hl').textContent = (fieldsOf(s).find(f => f[0] === k)[1]) + (k === 'uh' ? '' : ' (mm)');
+  $('#p-hv').textContent = fmt(v);
+  if (document.activeElement === r) return;  // nicht umbauen, solange man daran zieht
+  if (k === 'uh') Object.assign(r, { min: 1, max: 20, step: 1 });
+  else Object.assign(r, { min: 0.5, max: Math.min(500, Math.max(50, Math.ceil(v * 2 / 10) * 10)), step: 0.5 });
+  r.value = v;
+}
+let hT = null, hBefore = null;
+function heightInput(final) {
+  const s = selShapes()[0], k = s && heightKey(s);
+  if (!k) return;
+  const v = parseFloat($('#p-hr').value);
+  if (!(v > 0)) return;
+  if (hBefore == null) hBefore = JSON.stringify(S.design.shapes);
+  const r = rt.get(s.uid), old = +s.p[k] || 0;
+  if (r && r.keepBottom == null && !s.face) r.keepBottom = bottom(s);
+  if (k === 'sz' && $('#p-lock').checked && old > 0) for (const q of ['sx', 'sy']) if (s.p[q] != null) s.p[q] = round(s.p[q] * v / old);
+  s.p[k] = v;
+  if (s.img) for (const c of s.children || []) c.p[k] = v;
+  if (s.face) orientOnFace(s);
+  $('#p-hv').textContent = fmt(v);
+  clearTimeout(hT);
+  hT = setTimeout(() => {
+    const before = hBefore;
+    if (final) { hBefore = null; if (before && before !== JSON.stringify(S.design.shapes)) { hist.undo.push(before); if (hist.undo.length > 60) hist.undo.shift(); hist.redo = []; } }
+    sync(); save();
+  }, final ? 0 : 120);
+}
+
 function maxColor(s) { return s.hole ? 0 : Math.max(s.color || 0, ...(s.kind === 'group' && !s.color ? (s.children || []).map(maxColor) : [0])); }
 function colorHint(s) { // Farbe gewählt, die es in Orca (noch) nicht gibt
   const c = maxColor(s);
@@ -527,19 +574,69 @@ function ungroup() {
   if (kids.length > 1) setMulti(true);
 }
 
+// Ausrichten: Bezug = gemeinsamer Rahmen, erstes ausgewähltes Teil (bleibt stehen) oder die Druckplatte
+function openAlign(single) {
+  S.alSingle = single;
+  if (single || !['box', 'first', 'plate'].includes(S.alRef)) S.alRef = single ? 'plate' : 'box';
+  renderAlign();
+  openModal('m-align');
+}
+function renderAlign() {
+  const single = S.alSingle || selShapes().length < 2, plate = single || S.alRef === 'plate';
+  if (single) S.alRef = 'plate';
+  $('#al-ref').classList.toggle('hidden', single);
+  $$('#al-ref button').forEach(b => b.classList.toggle('on', b.dataset.ref === S.alRef));
+  $$('#m-align [data-al="z5"], #m-align [data-al="z1"]').forEach(b => { b.disabled = plate; });
+  $('#al-dist').classList.toggle('hidden', single);
+  $('#m-align [data-al="dx"]').disabled = $('#m-align [data-al="dy"]').disabled = selShapes().length < 3;
+  $('#al-note').textContent = plate ? 'Richtet an der Druckplatte aus: „Mitte“ setzt das Teil mittig auf die Platte, „Unten“ auf den Boden.'
+    : S.alRef === 'first' ? 'Das zuerst angetippte Teil bleibt stehen, die anderen richten sich danach.'
+      : 'Richtet alle ausgewählten Teile am gemeinsamen Rahmen aus. Verteilen: gleiche Abstände (ab 3 Teilen). Stapeln: Teile mittig aufeinander.';
+}
 function align(how) {
   const list = selShapes();
   const boxes = list.map(boxOf);
-  if (boxes.some(b => !b)) return;
-  const all = boxes.reduce((a, b) => a.clone().union(b), boxes[0].clone());
+  if (!list.length || boxes.some(b => !b)) return toast('Einen Moment – Formen werden noch geladen', true);
+  if (how === 'dx' || how === 'dy') return distribute(list, boxes, how === 'dx' ? 0 : 1);
+  if (how === 'st') return stack(list, boxes);
+  const ref = list.length < 2 ? 'plate' : S.alRef;
+  const R = ref === 'plate' ? new THREE.Box3(new THREE.Vector3(-BED[0] / 2, -BED[1] / 2, 0), new THREE.Vector3(BED[0] / 2, BED[1] / 2, 0))
+    : ref === 'first' ? boxes[0] : boxes.reduce((a, b) => a.clone().union(b), boxes[0].clone());
   const ax = 'xyz'.indexOf(how[0]), mode = how[1];
   const key = 'xyz'[ax];
   change(() => list.forEach((s, i) => {
+    if (ref === 'first' && i === 0) return;
     const b = boxes[i];
-    const target = mode === '0' ? all.min[key] : mode === '1' ? all.max[key] : (all.min[key] + all.max[key]) / 2;
+    const target = mode === '0' ? R.min[key] : mode === '1' ? R.max[key] : (R.min[key] + R.max[key]) / 2;
     const cur = mode === '0' ? b.min[key] : mode === '1' ? b.max[key] : (b.min[key] + b.max[key]) / 2;
+    delete s.face;
     s.pos[ax] = round(s.pos[ax] + target - cur);
   }));
+}
+function distribute(list, boxes, ax) { // äußere Teile bleiben, dazwischen gleiche Lücken
+  if (list.length < 3) return toast('Zum Verteilen mindestens 3 Teile auswählen', true);
+  const key = 'xyz'[ax];
+  const o = list.map((s, i) => ({ s, b: boxes[i] })).sort((a, b) => (a.b.min[key] + a.b.max[key]) - (b.b.min[key] + b.b.max[key]));
+  const span = o[o.length - 1].b.max[key] - o[0].b.min[key];
+  const gap = (span - o.reduce((t, x) => t + x.b.max[key] - x.b.min[key], 0)) / (o.length - 1);
+  change(() => {
+    let at = o[0].b.max[key] + gap;
+    for (const x of o.slice(1, -1)) { delete x.s.face; x.s.pos[ax] = round(x.s.pos[ax] + at - x.b.min[key]); at += x.b.max[key] - x.b.min[key] + gap; }
+  });
+}
+function stack(list, boxes) { // in der Reihenfolge der Höhe mittig aufeinander, das unterste bleibt
+  const o = list.map((s, i) => ({ s, b: boxes[i] })).sort((a, b) => a.b.min.z - b.b.min.z);
+  const c = o[0].b.getCenter(new THREE.Vector3());
+  change(() => {
+    let top = o[0].b.max.z;
+    for (const x of o.slice(1)) {
+      const xc = x.b.getCenter(new THREE.Vector3());
+      delete x.s.face;
+      x.s.pos[0] = round(x.s.pos[0] + c.x - xc.x); x.s.pos[1] = round(x.s.pos[1] + c.y - xc.y);
+      x.s.pos[2] = round(x.s.pos[2] + top - x.b.min.z);
+      top += x.b.max.z - x.b.min.z;
+    }
+  });
 }
 
 function duplicate() {
@@ -586,7 +683,7 @@ function setupPointer() {
     if (e.target !== cv) return;
     pointers.add(e.pointerId);
     if (pointers.size > 1) { // zweiter Finger: Ziehen abbrechen, Ansicht zoomen
-      if (drag?.moved) { drag.list.forEach((s, i) => { s.pos = [...drag.start[i]]; applyTransform(rt.get(s.uid).node, s); }); }
+      if (drag?.moved) { const old = JSON.parse(drag.before); drag.list.forEach((s, i) => { s.pos = [...drag.start[i]]; const o = old.find(x => x.uid === s.uid); if (o?.face) s.face = o.face; applyTransform(rt.get(s.uid).node, s); }); }
       drag = null; controls.enabled = !sketch; return;
     }
     if (sketch) { e.preventDefault(); controls.enabled = false; sketchPoint(e, true); return; }
@@ -599,12 +696,29 @@ function setupPointer() {
     const moveIds = S.sel.includes(id) ? S.sel : [id];
     const list = moveIds.map(find).filter(Boolean);
     drag = { id, x: e.clientX, y: e.clientY, z: h.point.z, p0: h.point.clone(), list, start: list.map(s => [...s.pos]), before: JSON.stringify(S.design.shapes), moved: false };
+    const fs = list.length === 1 && list[0].face;
+    if (fs) { // angepinntes Teil: gleitet über seine Fläche statt über den Boden
+      const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...fs.n).normalize(), new THREE.Vector3(...fs.pt));
+      ray.setFromCamera(ndc(e), camera);
+      const q = ray.ray.intersectPlane(pl, new THREE.Vector3());
+      if (q) Object.assign(drag, { plane: pl, p0: q, fpt: [...fs.pt] });
+    }
   }, { capture: true });
   addEventListener('pointermove', e => {
     if (sketch && sketch.drawing) { sketchPoint(e, false); return; }
     if (!drag || drag.tap) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-    if (!drag.moved) { drag.moved = true; if (!S.sel.includes(drag.id)) select([drag.id]); drag.list.forEach(s => { delete s.face; }); }
+    if (!drag.moved) { drag.moved = true; if (!S.sel.includes(drag.id)) select([drag.id]); if (!drag.plane) drag.list.forEach(s => { delete s.face; }); }
+    if (drag.plane) {
+      ray.setFromCamera(ndc(e), camera);
+      const q = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
+      if (!q) return;
+      const s = drag.list[0], { x, y } = faceBasis(s.face), d = q.sub(drag.p0);
+      const u = snapV(d.dot(x)), v = snapV(d.dot(y));  // Raster gilt entlang der Fläche
+      s.face.pt = new THREE.Vector3(...drag.fpt).addScaledVector(x, u).addScaledVector(y, v).toArray().map(round);
+      orientOnFace(s); applyTransform(rt.get(s.uid).node, s);
+      return;
+    }
     const p = planeHit(e, drag.z);
     if (!p) return;
     const dx = snapV(p.x - drag.p0.x), dy = snapV(p.y - drag.p0.y);
@@ -650,16 +764,27 @@ function facePick(e) {
   change(() => { s.face = { pt: h.point.toArray().map(round), n: n.toArray().map(v => round(v)) }; orientOnFace(s); });
   toast(s.hole ? 'Eingraviert ✓' : 'Auf die Fläche gesetzt ✓');
 }
-function faceThick(s) { return +(s.p?.sz) || (KIND[s.kind]?.p?.sz) || 2; }
-function orientOnFace(s) { // lokale Z-Achse zeigt aus der Fläche heraus, Schrift steht aufrecht
-  const n = new THREE.Vector3(...s.face.n).normalize(), P = new THREE.Vector3(...s.face.pt);
+function faceExtent(s) { // Abstand der Unter- und Oberseite vom Bezugspunkt in lokaler Z-Richtung
+  const g = rt.get(s.uid)?.mesh?.geometry;
+  if (g?.boundingBox && rt.get(s.uid).key === geoKey(s)) return [-g.boundingBox.min.z, g.boundingBox.max.z];
+  const t = (+(s.p?.sz) || (KIND[s.kind]?.p?.sz) || 2) / 2;
+  return [t, t];
+}
+function faceBasis(f) { // x/y liegen in der Fläche (y zeigt nach oben bzw. hinten), n zeigt heraus
+  const n = new THREE.Vector3(...f.n).normalize();
   const up = Math.abs(n.z) > 0.95 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
-  const y = up.sub(n.clone().multiplyScalar(up.dot(n))).normalize();
-  const x = new THREE.Vector3().crossVectors(y, n);
+  let y = up.sub(n.clone().multiplyScalar(up.dot(n))).normalize();
+  let x = new THREE.Vector3().crossVectors(y, n);
+  const a = (f.spin || 0) * DEG;
+  if (a) { const x2 = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)); y = new THREE.Vector3().crossVectors(n, x2); x = x2; }
+  return { x, y, n };
+}
+function orientOnFace(s) { // lokale Z-Achse zeigt aus der Fläche heraus, Schrift steht aufrecht
+  const { x, y, n } = faceBasis(s.face), P = new THREE.Vector3(...s.face.pt);
   const eu = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n), 'XYZ');
-  const t = faceThick(s);
-  // Körper 0,2 mm einsinken lassen (sicher verbunden), Loch 0,1 mm herausstehen lassen (sauber geschnitten)
-  P.addScaledVector(n, s.hole ? -(t / 2 - 0.1) : t / 2 - 0.2);
+  const [lo, hi] = faceExtent(s);
+  // Körper 0,2 mm einsinken lassen (sicher verbunden), Loch 0,1 mm herausstehen lassen (sauber geschnitten); dazu der eigene Abstand
+  P.addScaledVector(n, (s.hole ? -(hi - 0.1) : lo - 0.2) + (+s.face.off || 0));
   s.pos = P.toArray().map(round);
   s.rot = [eu.x, eu.y, eu.z].map(a => round(((a / DEG) % 360 + 360) % 360));
 }
@@ -868,13 +993,14 @@ function openModal(id) { closeModals(); $('#' + id).classList.remove('hidden'); 
 function closeModals() { $$('.modal').forEach(m => m.classList.add('hidden')); }
 
 function bind() {
-  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity'].includes(k))
-    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="image"><b>🖼️</b>Bild/Logo</button>';
+  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity', 'countersink'].includes(k))
+    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="countersink"><b>⌵</b>Senkbohrung</button><button data-kind="image"><b>🖼️</b>Bild/Logo</button>';
   $('#add-tiles').onclick = e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
     closeModals();
     if (b.dataset.kind === 'image') $('#imgfile').click();
     else if (b.dataset.kind === 'hole-cyl') addShape('cylinder', { hole: true, p: { sx: 5, sy: 5, sz: 30 } });
+    else if (b.dataset.kind === 'countersink') addShape('countersink', { hole: true });
     else addShape(b.dataset.kind);
   };
   $('#tpl-tiles').onclick = e => {
@@ -919,7 +1045,13 @@ function bind() {
     else if (a === 'del') del();
     else if (a === 'group') groupSel();
     else if (a === 'ungroup') ungroup();
-    else if (a === 'align') openModal('m-align');
+    else if (a === 'align') openAlign(false);
+    else if (a === 'align1') openAlign(true);
+    else if (s?.face && a === 'face-off') { change(() => { delete s.face; }); toast('Gelöst – das Teil bewegt sich wieder frei'); }
+    else if (s?.face && (a === 'rot-l' || a === 'rot-r' || a === 'rot-90')) { // angepinnt: auf der Fläche drehen
+      const d = a === 'rot-l' ? -15 : a === 'rot-r' ? 15 : 90;
+      change(() => { s.face.spin = (((s.face.spin || 0) + d) % 360 + 360) % 360; orientOnFace(s); });
+    }
     else if (s && (a === 'rot-l' || a === 'rot-r' || a === 'rot-90')) {
       const d = a === 'rot-l' ? -15 : a === 'rot-r' ? 15 : 90;
       const r = rt.get(s.uid); const b0 = bottom(s);
@@ -930,7 +1062,17 @@ function bind() {
     else if (s && a === 'face') startFacePick(s);
     else if (a === 'face-cancel') { S.facePick = null; $('#face-bar').classList.add('hidden'); renderPanel(); }
   });
-  $('#m-align').addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (b) align(b.dataset.al); });
+  $('#m-align').addEventListener('click', e => {
+    const r = e.target.closest('[data-ref]');
+    if (r) { S.alRef = r.dataset.ref; renderAlign(); return; }
+    const b = e.target.closest('[data-al]'); if (b) align(b.dataset.al);
+  });
+  $('#p-hr').addEventListener('input', () => heightInput(false));
+  $('#p-hr').addEventListener('change', () => heightInput(true));
+  $('#p-foff').addEventListener('change', e => {
+    const s = selShapes()[0], v = parseFloat(e.target.value); if (!s?.face || isNaN(v)) return renderPanel();
+    change(() => { s.face.off = Math.max(-100, Math.min(100, v)); orientOnFace(s); });
+  });
   $$('#p-type button').forEach(b => b.addEventListener('click', () => {
     const s = selShapes()[0]; if (!s) return;
     change(() => { s.hole = b.dataset.type === 'hole'; if (s.face) orientOnFace(s); });

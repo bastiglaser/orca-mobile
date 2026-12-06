@@ -89,3 +89,10 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .colors .note { flex-basis: 100%; margin-top: 2px; color: #f5c211; }
 .sw { width: 32px; height: 32px; border-radius: 50%; background: var(--c); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; text-shadow: 0 0 3px #000; border: 1px solid var(--line); }
 #p-face.on { background: var(--accent); color: #000; }
+#al-ref { display: flex; width: 100%; }
+#al-ref button { flex: 1; padding: 6px 4px; font-size: 13px; }
+#p-hs { grid-template-columns: 1fr 54px; }
+#p-hs b { text-align: right; }
+#p-facerow { background: var(--panel2); border-radius: 10px; padding: 4px 8px 8px; margin-top: 8px; }
+#p-facerow .row { margin-top: 4px; }
+#p-facerow label.inl input { width: 70px; }

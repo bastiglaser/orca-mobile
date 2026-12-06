@@ -155,6 +155,7 @@ def run(device, size):
         page.wait_for_timeout(300)
         check(len(shapes(page)) == len(s) - 1, f"{device}: Löschen")
         wall_and_logo(page, device)
+        flex_tools(page, device)
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/{device}-ende.png")
         b.close()
@@ -217,6 +218,95 @@ def wall_and_logo(page, device):
     if SHOTS:
         page.wait_for_timeout(800)
         page.screenshot(path=f"{SHOTS}/{device}-logo.png")
+
+
+def flex_tools(page, device):
+    """Neue Formen, Höhe per Regler, angepinntes Teil über die Wand schieben/drehen/Abstand, Ausrichten, Verteilen, Stapeln."""
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    for k in ("star", "heart", "halfsphere", "slot", "shell", "arrow", "countersink"):
+        page.click("#bar [data-act=add]"); page.click(f"#add-tiles [data-kind={k}]")
+    check(wait_meshes(page, 7, 20), f"{device}: 7 neue Formen erscheinen")
+    s = shapes(page)
+    check([x["kind"] for x in s] == ["star", "heart", "halfsphere", "slot", "shell", "arrow", "countersink"] and s[-1]["hole"],
+          f"{device}: neue Formen angelegt, Senkbohrung ist Loch")
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=box]")
+    wait_meshes(page, 1)
+    for k, v in (("sx", 80), ("sy", 4), ("sz", 40)):
+        page.fill(f"#pp-{k}", str(v)); page.locator(f"#pp-{k}").blur(); page.wait_for_timeout(500)
+    page.wait_for_timeout(600)
+    # Höhe per Schieberegler: Unterkante bleibt auf dem Boden
+    check(page.is_visible("#p-hr"), f"{device}: Höhen-Regler sichtbar")
+    page.evaluate("""() => { const r = document.querySelector('#p-hr'); r.focus(); r.value = 30;
+      r.dispatchEvent(new Event('input', {bubbles: true})); r.dispatchEvent(new Event('change', {bubbles: true})); r.blur(); }""")
+    page.wait_for_timeout(1200)
+    w = shapes(page)[0]
+    check(w["p"]["sz"] == 30 and abs(w["pos"][2] - 15) < 0.01, f"{device}: Höhe per Regler 30 mm, steht auf dem Boden (z {w['pos'][2]})")
+    page.click("[data-act=undo]"); page.wait_for_timeout(800)
+    check(shapes(page)[0]["p"]["sz"] == 40, f"{device}: Regler-Änderung rückgängig")
+    wall = shapes(page)[0]
+    # Text an die Wand, dann über die Wand schieben
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=text]")
+    wait_meshes(page, 2)
+    page.click("[data-act=fit]"); page.wait_for_timeout(400)
+    page.click("#p-face")
+    wx, wy, wz = wall["pos"]
+    pt = page.evaluate(f"window.__cad.proj({wx}, {wy - 2}, {wz})")
+    page.mouse.click(pt["x"], pt["y"]); page.wait_for_timeout(800)
+    t0 = shapes(page)[1]
+    check(bool(t0.get("face")) and page.is_visible("#p-facerow"), f"{device}: angepinnt, Flächen-Zeile sichtbar")
+    a = page.evaluate(f"window.__cad.screen('{t0['uid']}')")
+    page.mouse.move(a["x"], a["y"]); page.mouse.down(); page.mouse.move(a["x"] + 50, a["y"] - 20, steps=8); page.mouse.up()
+    page.wait_for_timeout(400)
+    t1 = shapes(page)[1]
+    check(t1.get("face") and t1["pos"][0] > t0["pos"][0] + 3 and abs(t1["pos"][1] - t0["pos"][1]) < 0.01 and t1["pos"][2] > t0["pos"][2] + 1,
+          f"{device}: Text gleitet über die Wand (x {t0['pos'][0]}→{t1['pos'][0]}, z {t0['pos'][2]}→{t1['pos'][2]}, y bleibt)")
+    page.fill("#p-foff", "1"); page.locator("#p-foff").blur(); page.wait_for_timeout(300)
+    t2 = shapes(page)[1]
+    check(abs(t2["pos"][1] - (t1["pos"][1] - 1)) < 0.01, f"{device}: Abstand +1 mm (y {t1['pos'][1]}→{t2['pos'][1]})")
+    page.click("[data-act=rot-r]"); page.wait_for_timeout(300)
+    t3 = shapes(page)[1]
+    check(t3.get("face", {}).get("spin") == 15 and abs(t3["pos"][1] - t2["pos"][1]) < 0.01, f"{device}: auf der Wand gedreht (15°), bleibt an der Wand")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/{device}-flaeche.png")
+    page.click("[data-act=face-off]"); page.wait_for_timeout(200)
+    check(not shapes(page)[1].get("face"), f"{device}: Lösen")
+    # Ausrichten an der Druckplatte (ein Teil)
+    page.evaluate("() => { const {S}=window.__cad; S.sel=[S.design.shapes[0].uid]; }")
+    page.click("[data-act=floor]")  # Panel neu zeichnen
+    page.fill("#p-x", "50"); page.locator("#p-x").blur(); page.wait_for_timeout(300)
+    page.click("[data-act=align1]")
+    check(page.is_hidden("#al-ref") and page.is_disabled("#m-align [data-al=z1]"), f"{device}: Ausrichten (ein Teil) nur an der Druckplatte")
+    page.click("#m-align [data-al=x5]"); page.wait_for_timeout(300)
+    check(abs(shapes(page)[0]["pos"][0]) < 0.01, f"{device}: mittig auf die Platte (x {shapes(page)[0]['pos'][0]})")
+    page.click("#m-align [data-act=close]")
+    # Mehrere: Verteilen und Stapeln
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    for _ in range(3):
+        page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=cylinder]")
+    wait_meshes(page, 3)
+    page.wait_for_timeout(500)
+    page.evaluate("""() => { const {S}=window.__cad; const s=S.design.shapes; s[0].pos[0]=0; s[1].pos[0]=30; s[2].pos[0]=100; s.forEach(x=>x.pos[1]=0); window.__cad.sync(); }""")
+    page.click("[data-act=view]"); page.click("[data-act=view]"); page.click("[data-act=fit]"); page.wait_for_timeout(300)
+    page.click("[data-act=multi]")
+    for i in range(2):  # die anderen beiden dazu antippen (das letzte ist schon gewählt)
+        q = page.evaluate(f"window.__cad.screen(window.__cad.S.design.shapes[{i}].uid)")
+        page.mouse.click(q["x"], q["y"]); page.wait_for_timeout(150)
+    page.click("#multi-panel [data-act=align]")
+    check(page.is_visible("#al-ref") and page.is_visible("#al-dist"), f"{device}: Bezug und Verteilen bei mehreren")
+    page.click("#m-align [data-al=dx]"); page.wait_for_timeout(300)
+    check(abs(shapes(page)[1]["pos"][0] - 50) < 0.01, f"{device}: gleichmäßig verteilt (x {shapes(page)[1]['pos'][0]})")
+    page.click("#m-align [data-al=st]"); page.wait_for_timeout(300)
+    zs = sorted(x["pos"][2] for x in shapes(page))
+    xs = {round(x["pos"][0], 2) for x in shapes(page)}
+    check(zs == [10, 30, 50] and len(xs) == 1, f"{device}: gestapelt (z {zs}, x {xs})")
+    page.click("#m-align [data-ref=first]"); page.wait_for_timeout(100)
+    check("bleibt stehen" in page.inner_text("#al-note"), f"{device}: Bezug „Erstes Teil“ erklärt")
+    page.click("#m-align [data-act=close]")
+    page.click("[data-act=multi]")
 
 
 def roundtrip():

@@ -46,12 +46,21 @@ check(c.get(CAD + "/").status_code == 200, "Oberfläche wird ausgeliefert")
 KINDS = {"box": {"sx": 20, "sy": 10, "sz": 5, "r": 2}, "cylinder": {}, "cone": {"top": 0.5}, "sphere": {}, "tube": {"wall": 2},
          "torus": {}, "wedge": {}, "pyramid": {}, "polygon": {"n": 8}, "arc": {"angle": 270}, "text": {"text": "Orca äöü"},
          "sketch": {"pts": [[0, 0], [20, 0], [20, 10], [10, 15], [0, 10]], "sz": 4},
-         "gear": {"n": 24, "m": 1.5, "bore": 5}, "gridfinity": {"ux": 2, "uy": 1, "uh": 3, "div": 2}}
+         "gear": {"n": 24, "m": 1.5, "bore": 5}, "gridfinity": {"ux": 2, "uy": 1, "uh": 3, "div": 2},
+         "halfsphere": {}, "star": {"n": 6, "ri": 0.5}, "heart": {}, "slot": {}, "shell": {"wall": 2, "r": 3},
+         "countersink": {"d": 3.5, "dk": 7}, "arrow": {"shaft": 0.3}}
 for k, p in KINDS.items():
     r = c.post(CAD + "/api/shape", json={"kind": k, "p": p})
     ok = r.status_code == 200
     n, vol, _ = stl_info(r.content) if ok else (0, 0, 0)
     check(ok and n > 4 and vol > 1, f"Form {k}: {n} Dreiecke, {vol:.0f} mm³")
+
+# Halbkugel Ø20 h10 = halbe Kugel (2094 mm³), Schale 40×30×20 Wand 2 ohne Rundung
+r = c.post(CAD + "/api/shape", json={"kind": "halfsphere", "p": {"sx": 20, "sy": 20, "sz": 10}})
+check(abs(stl_info(r.content)[1] - 2094) < 40, f"Halbkugel-Volumen {stl_info(r.content)[1]:.0f} ≈ 2094 mm³")
+r = c.post(CAD + "/api/shape", json={"kind": "shell", "p": {"sx": 40, "sy": 30, "sz": 20, "wall": 2, "r": 0}})
+check(abs(stl_info(r.content)[1] - (24000 - 36 * 26 * 18)) < 5, f"Schalen-Volumen {stl_info(r.content)[1]:.0f} = {24000 - 36 * 26 * 18} mm³")
+bad("POST", "/api/shape", json={"kind": "shell", "p": {"sx": 10, "sy": 10, "sz": 10, "wall": 6}})
 
 # Würfel 20³ minus Bohrung Ø6 → Volumen
 r = c.post(CAD + "/api/preview", json={"shapes": [

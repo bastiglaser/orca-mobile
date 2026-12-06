@@ -33,11 +33,12 @@ Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen G
 | Schritt | Was tippen |
 |---|---|
 | Form einfügen | **＋ Form** → z. B. ⬛ Würfel. Neue Formen landen neben den vorhandenen, nicht hinein |
-| Maße eingeben | Teil antippen → unten **Breite X / Tiefe Y / Höhe Z** in mm |
+| Maße eingeben | Teil antippen → unten **Breite X / Tiefe Y / Höhe Z** in mm. Die Höhe geht auch mit dem **Schieberegler** darunter, die Unterkante bleibt dabei liegen |
 | Loch machen | ＋ Form → **⊘ Bohrung**, oder bei jedem Teil oben **Loch** wählen. Ein Loch schneidet alles weg, was es berührt |
 | Verschieben | Teil mit dem Finger ziehen (springt im Raster) oder **X / Y / Höhe über Boden** eintippen |
 | Drehen | **⟲ 15° / ⟳ 15° / ⟳ 90°** oder **Drehen X/Y/Z °** eintippen |
-| Ausrichten, Gruppieren | **☐ Mehrere** → Teile antippen → **Ausrichten** oder **Gruppieren** |
+| Ausrichten | Ein Teil: **⇹ Ausrichten** setzt es z. B. mittig auf die Druckplatte. Mehrere: **☐ Mehrere** → Teile antippen → **⇹ Ausrichten**, siehe [Ausrichten](#ausrichten-verteilen-stapeln) |
+| Gruppieren | **☐ Mehrere** → Teile antippen → **Gruppieren** |
 | Prüfen | **👁 Ergebnis** zeigt das fertig verrechnete Teil mit allen Löchern und Farben |
 | An Orca schicken | **➜ An Orca** → das Teil liegt auf der Platte in Orca Mobile |
 
@@ -51,6 +52,11 @@ Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen G
 | ◺ Keil · △ Pyramide · ⬢ Vieleck | Vieleck mit Anzahl Ecken |
 | Aa Text | Text, Schrifthöhe, Dicke, 6 Schriften |
 | ⚙️ Zahnrad | Zähne, Modul (Zahngröße), Dicke, Bohrung. Zwei Zahnräder mit gleichem Modul passen zusammen |
+| ◓ Halbkugel | flache Seite unten, z. B. für Kuppeln, Füße, Knöpfe |
+| ★ Stern · ♥ Herz · ➜ Pfeil | Schilder, Anhänger, Deko. Stern: Anzahl Zacken und wie tief die Zacken gehen; Pfeil: Schaftbreite |
+| ⬭ Langloch | Rechteck mit runden Enden. Als **Loch** ideal für verstellbare Schrauben oder Kabeldurchführungen |
+| ⊔ Schale | oben offene Box mit Wand und Boden (Wandstärke, runde Ecken) – schneller als Würfel minus Würfel |
+| ⌵ Senkbohrung | kommt gleich als Loch: Schraube Ø, Kopf Ø, Länge. Die 90°-Senkung ist oben, für Senkkopfschrauben |
 | 🖼️ Bild/Logo | siehe [Bild oder Logo](#bild-oder-logo-als-relief) |
 | ✏️ Umriss | mit dem Finger eine geschlossene Form zeichnen, wird hochgezogen |
 | 🧊 STL | ☰ → STL hinzufügen, z. B. um in ein vorhandenes Modell ein Loch zu schneiden |
@@ -64,7 +70,11 @@ So kommt eine Beschriftung oder ein Firmenlogo auf eine **senkrechte Wand**, z. 
 1. Text oder Logo einfügen und antippen.
 2. Unten bei der Lage **📌 Auf Fläche** drücken. Oben steht dann „Tippe jetzt auf die Fläche …“.
 3. Auf die Wand tippen. Das Teil stellt sich senkrecht auf diese Stelle, die Schrift steht aufrecht.
-4. Feinschliff: mit **X / Y / Höhe über Boden** verschieben.
+4. Feinschliff (die Zeile **📌 Auf Fläche** erscheint unten):
+   - **mit dem Finger ziehen**: das Teil gleitet über die Wand und bleibt daran haften (springt im Raster)
+   - **⟲ 15° / ⟳ 15° / ⟳ 90°** drehen das Teil auf der Wand, z. B. für schräge Schrift
+   - **Abstand mm**: + steht weiter heraus, − sinkt tiefer ein (z. B. tiefere Gravur)
+   - **Lösen**: das Teil bewegt sich wieder frei
 
 | Wie soll es aussehen? | Einstellung |
 |---|---|
@@ -72,9 +82,23 @@ So kommt eine Beschriftung oder ein Firmenlogo auf eine **senkrechte Wand**, z. 
 | **eingraviert** (vertieft) | **Loch** – das Teil springt von selbst in die Wand, Tiefe = Dicke |
 | andersfarbig | **Farbe** 2, 3 oder 4 wählen (siehe [Farben](#farben)) |
 
-Das klappt auf jeder Fläche: Wand, Deckel, schräge Fläche oder auch auf einem STL-Modell, das du hinzugefügt hast. Ändert man danach **Dicke** oder **Körper/Loch**, bleibt das Teil auf der Wand. Wer es von Hand verschiebt oder dreht, löst es von der Fläche.
+Das klappt auf jeder Fläche: Wand, Deckel, schräge Fläche oder auch auf einem STL-Modell, das du hinzugefügt hast. Und mit jedem Teil, nicht nur Text: z. B. einen Zylinder als Griff an eine Seitenwand oder eine Vorlage auf einen Deckel. Ändert man danach **Maße** oder **Körper/Loch**, bleibt das Teil auf der Wand. Wer X/Y/Höhe eintippt oder **Auf Boden** drückt, löst es von der Fläche.
 
 <br clear="right">
+
+## Ausrichten, verteilen, stapeln
+
+**⇹ Ausrichten** öffnet ein Fenster mit Links/Mitte/Rechts, Vorne/Mitte/Hinten und Unten/Mitte/Oben.
+
+| Bezug (oben im Fenster) | Was passiert |
+|---|---|
+| **Druckplatte** (bei einem Teil immer) | „Mitte X“ + „Mitte Y“ setzt das Teil mittig auf die Platte, „Links“ an den linken Rand, „Unten“ auf den Boden |
+| **Gemeinsam** | alle ausgewählten Teile an ihrem gemeinsamen Rahmen, z. B. alle unten bündig |
+| **Erstes Teil** | das zuerst angetippte Teil bleibt stehen, die anderen richten sich danach |
+
+Dazu bei mehreren Teilen:
+- **↔ Verteilen X / ↕ Verteilen Y** (ab 3 Teilen): die äußeren bleiben, dazwischen werden die Abstände gleich
+- **⬆ Stapeln**: die Teile werden mittig aufeinander gesetzt, das unterste bleibt stehen
 
 ## Bild oder Logo als Relief
 
