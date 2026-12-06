@@ -18,7 +18,7 @@ Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installie
 
 Neue CAD-Funktionen kommen zuerst in das Add-on **Orca CAD Beta** (Port 8768, Icon mit orangem β). Es arbeitet mit **Orca Server (Beta)** zusammen: Ist die CAD Beta installiert, öffnet „🧱 Bauen“ in der Orca Beta die CAD Beta, sonst das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD. Beide CAD-Add-ons können gleichzeitig laufen, die Teile werden getrennt gespeichert. Bei einer stabilen Freigabe wandern die Neuerungen ins normale Orca CAD.
 
-**Gerade nur in der CAD Beta (0.3.0-beta.3):** die Werkzeuge zum [Konstruieren](#konstruieren-cad-beta) (Schraublöcher nach Norm, Muster, Spiegeln, Messen, Profil mit Maßen, Drehkörper, Fasen und Rundungen, Druckspiel), das Menü **🛠 Werkzeuge**, die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, der Ordner **📁 Gridfinity** (Box mit allen Optionen, Grundplatte, Bit- und Werkzeughalter), die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
+**Gerade nur in der CAD Beta (0.3.0-beta.4):** das 🔖 Beschriftungsschild, die Werkzeuge zum [Konstruieren](#konstruieren-cad-beta) (Schraublöcher nach Norm, Muster, Spiegeln, Messen, Profil mit Maßen, Drehkörper, Fasen und Rundungen, Druckspiel), das Menü **🛠 Werkzeuge**, die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, der Ordner **📁 Gridfinity** (Box mit allen Optionen, Grundplatte, Bit- und Werkzeughalter), die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
 
 Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen Gerät läuft als Orca Server, trägst du die Adresse in den Add-on-Optionen ein (Orca: *Orca-CAD-Adresse*, CAD: *orca_url*).
 
@@ -164,6 +164,7 @@ Die **Farbe** eines Teils ist die **Filament-Nummer in Orca** (1 = Slot 1 …). 
 |---|---|
 | 📦 Box mit Deckel | Länge, Breite, Höhe, Wand, Ecken, Spiel und Rand des Deckels |
 | 🏷️ Schild mit Text | Text, Schrifthöhe, Rand, Dicke, Schrift erhaben, Ecken, Aufhängeloch, Schriftfarbe |
+| 🔖 Beschriftungsschild *(CAD Beta)* | schlicht, ohne Bohrungen: 1–2 Textzeilen (mittig), Schrifthöhe, Breite/Höhe (0 = passend zum Text), Rand, Dicke, Schrift erhaben, Ecken, Rahmen, Hintergrund- und Schriftfarbe |
 | 🪝 Wandhaken | Breite, Höhe, Hakenweite, Dicke, Spitze, Schraubloch |
 | 📱 Handyständer | Breite, Neigung, Gerätedicke, Standtiefe, Lehne, Materialstärke |
 | ⭕ Distanzhülse | Außen-Ø, Innen-Ø (0 = voll), Höhe |

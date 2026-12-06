@@ -80,6 +80,18 @@ tl = c.get(CAD + "/api/templates").json()
 check({t["id"] for t in tl if t.get("folder") == "Gridfinity"} == {"gridfinity", "gfbase", "gfbits", "gftools"}, "Gridfinity-Vorlagen im eigenen Ordner")
 bad("POST", "/api/templates/gftools", json={"params": {"uy": 1, "rows": 6, "pitch": 30}})
 
+# Beschriftungsschild: schlicht, keine Löcher, feste Größe, Rahmen, zwei Zeilen, zu klein = Fehler
+r = c.post(CAD + "/api/templates/label", json={"params": {"text": "Keller", "text2": "Regal 2", "W": 80, "H": 30, "frame": 1, "bc": 1, "tc": 3}})
+shp = r.json()["shapes"] if r.status_code == 200 else []
+def _holes(sh):
+    return sum(_holes(x.get("children", [])) + (1 if x.get("hole") and not x.get("children") and x.get("kind") != "box" else 0) for x in sh)
+pv = c.post(CAD + "/api/preview", json={"shapes": [{"kind": "group", "children": shp}]})
+n, vol, cols = stl_info(pv.content) if pv.status_code == 200 else (0, 0, set())
+check(r.status_code == 200 and shp[0]["p"]["sx"] == 80 and shp[0]["p"]["sy"] == 30 and _holes(shp) == 0 and cols == {1, 3},
+      f"Beschriftungsschild 80×30 mit Rahmen, 2 Zeilen, ohne Bohrung, Farben {sorted(cols)}")
+check(vol > 80 * 30 * 2 * 0.95, f"Schild-Volumen {vol:.0f} mm³ (Platte + Schrift + Rahmen)")
+bad("POST", "/api/templates/label", json={"params": {"text": "Sehr langer Text", "W": 20, "th": 10}})
+
 # Konstruktion: Schraublöcher (Volumen nach Norm), Drehkörper, Fase/Rundung, Spiegeln
 import math
 for typ in range(5):

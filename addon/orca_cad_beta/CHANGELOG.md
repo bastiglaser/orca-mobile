@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.3.0-beta.4
+- **🔖 Beschriftungsschild** (Vorlagen): schlichtes Schild mit Hintergrund und erhabenem Text, ohne Bohrungen. Eine oder zwei Zeilen (mittig), Größe passend zum Text oder fest, wahlweise mit Rahmen, Hintergrund- und Schriftfarbe frei wählbar
+
 ## 0.3.0-beta.3
 - **Konstruieren**:
   - **🔩 Schraubloch M2–M8** nach Norm: Durchgang, Senkkopf, Zylinderkopf, Mutterfalle oder Einschmelzmutter
