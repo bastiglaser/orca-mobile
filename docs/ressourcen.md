@@ -9,6 +9,7 @@ Diese Seite zeigt, wie viel Arbeitsspeicher (RAM), Speicherplatz und Rechenzeit 
 | **Orca Server** (stabil, Port 8765) | Home Assistant | ca. 80 MB | 1–2,5 GB beim Slicen (siehe unten) | ca. 2 GB Image + Daten |
 | **Orca Server (Beta)** (Port 8766) | Home Assistant | wie stabil | wie stabil | wie stabil, zusätzlich |
 | **Orca CAD** (optional, Port 8767) | Home Assistant | ca. 65 MB | ca. 130 MB (große Teile, Logos) | ca. 350 MB Image (geschätzt) + Entwürfe |
+| **Orca CAD Beta** (optional, Port 8768) | Home Assistant | wie Orca CAD | wie Orca CAD | wie Orca CAD, zusätzlich |
 | **Android-App** | Handy | – | wie ein Browser-Tab | unter 1 MB |
 
 **Faustregel:** Für Orca Server sollten **beim Slicen 2–4 GB RAM frei** sein. Orca CAD fällt daneben kaum ins Gewicht. Stabil und Beta zusammen brauchen nur doppelten Speicherplatz, aber nicht doppelten RAM, solange nicht beide gleichzeitig slicen.

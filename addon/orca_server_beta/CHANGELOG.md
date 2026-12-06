@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.1
+- Arbeitet mit dem neuen Add-on **Orca CAD Beta** (Port 8768) zusammen: Ist es installiert, öffnet „🧱 Bauen“ die CAD Beta, sonst wie bisher das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD
+
 ## 0.8.3-beta.15
 - **Behoben: 🔍 Drucker im Netzwerk suchen** brach im Add-on mit „Interner Fehler“ ab (die Suche nutzte eine Funktion, die der schnelle Server-Unterbau uvloop nicht kennt). Elegoo-Drucker werden wieder gefunden
 - Versionsnummer korrigiert: beta.14 war doppelt vergeben (Anordnen und App-Update). Diese Version enthält beides

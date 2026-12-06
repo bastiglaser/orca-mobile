@@ -52,15 +52,16 @@ Ausführlich: **[Schnellstart](docs/schnellstart.md)** und **[Installation](docs
 
 ## Stabil oder Beta?
 
-Im Add-on-Store erscheinen drei Add-ons:
+Im Add-on-Store erscheinen vier Add-ons:
 
 | Add-on | Für wen | Updates | Port |
 |---|---|---|---|
 | **Orca Server** | Alltag – empfohlen | gesammelt und getestet, nur nach Freigabe | 8765 |
 | **Orca Server (Beta)** | Wer Neues sofort ausprobieren will | häufig, kann Fehler enthalten | 8766 |
-| **Orca CAD** (optional) | Wer am Handy eigene Teile bauen will | eigene Versionen | 8767 |
+| **Orca CAD** (optional) | Wer am Handy eigene Teile bauen will | eigene Versionen, nur nach Freigabe | 8767 |
+| **Orca CAD Beta** (optional) | Wer neue CAD-Funktionen sofort testen will, zusammen mit Orca Server (Beta) | häufig, kann Fehler enthalten | 8768 |
 
-Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port). Orca CAD ist ein Zusatz: Ist es installiert, erscheint in Orca Mobile unter **＋** der Eintrag **🧱 Bauen (Orca CAD)**, sonst ändert sich nichts. In der App trägst du einfach die passende Adresse ein (`http://<HA-IP>:8765` oder `:8766`).
+Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port). Orca CAD ist ein Zusatz: Ist es installiert, erscheint in Orca Mobile unter **＋** der Eintrag **🧱 Bauen (Orca CAD)**, sonst ändert sich nichts. Orca Server (Beta) nimmt die CAD Beta, wenn sie installiert ist, sonst das normale Orca CAD. In der App trägst du einfach die passende Adresse ein (`http://<HA-IP>:8765` oder `:8766`).
 
 ## Erklärvideos
 
