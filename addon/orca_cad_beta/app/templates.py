@@ -39,6 +39,15 @@ TEMPLATES = {
         num("tr", "Schrift erhaben", 1, 0.2, 5, 0.2), num("r", "Eckenradius", 3, 0, 20, 0.5),
         num("hole", "Aufhängeloch Ø (0 = keins)", 4, 0, 10, 0.5),
         {"k": "tc", "label": "Schriftfarbe (Filament)", "type": "color", "v": 2}]},
+    "label": {"name": "Beschriftungsschild", "icon": "🔖", "params": [
+        {"k": "text", "label": "Text Zeile 1", "type": "text", "v": "Schrauben"},
+        {"k": "text2", "label": "Zeile 2 (leer = keine)", "type": "text", "v": ""},
+        num("th", "Schrifthöhe", 8, 3, 60, 0.5), num("W", "Breite (0 = passend zum Text)", 0, 0, 250, 1),
+        num("H", "Höhe (0 = passend zum Text)", 0, 0, 150, 1), num("pad", "Rand um den Text", 4, 1, 30, 0.5),
+        num("t", "Dicke", 2, 0.8, 10, 0.2), num("tr", "Schrift erhaben", 0.8, 0.2, 5, 0.2),
+        num("r", "Eckenradius", 2, 0, 20, 0.5), chk("frame", "Rahmen in Schriftfarbe"),
+        {"k": "bc", "label": "Hintergrundfarbe (Filament)", "type": "color", "v": 1},
+        {"k": "tc", "label": "Schriftfarbe (Filament)", "type": "color", "v": 2}]},
     "hook": {"name": "Wandhaken", "icon": "🪝", "params": [
         num("w", "Breite", 15, 5, 60), num("ph", "Höhe Rückwand", 50, 15, 200), num("D", "Hakenweite", 25, 8, 120),
         num("t", "Dicke", 5, 2, 15, 0.5), num("tip", "Spitze", 10, 0, 60), num("d", "Schraubloch Ø (0 = keins)", 4, 0, 10, 0.5)]},
@@ -160,6 +169,39 @@ def _sign(v):
            S("text", (extra / 2, 0, v["t"] + v["tr"] / 2), {"text": txt, "h": v["th"], "sz": v["tr"], "font": "sans-bold"}, color=v["tc"])]
     if hole > 0:
         out.append(S("cylinder", (-W / 2 + v["pad"] + hole / 2, 0, v["t"] / 2), {"sx": hole, "sy": hole, "sz": v["t"] + 2}, hole=True))
+    return out
+
+
+def _label(v):
+    """Schlichtes Schild: Hintergrundplatte + erhabener Text (optional zweite Zeile, beide mittig, und Rahmen), keine Löcher."""
+    lines = [x.strip() for x in (v["text"], v["text2"]) if x.strip()] or ["Text"]
+    th = v["th"]
+    sizes = []
+    for ln in lines:
+        b = geo._text_cs(ln, th, "sans-bold").bounds()
+        sizes.append((b[2] - b[0], b[3] - b[1]))
+    gap = th * 0.45
+    tw = max(w for w, _ in sizes)
+    tht = sum(h for _, h in sizes) + gap * (len(lines) - 1)
+    fw = 1.2 if v["frame"] else 0.0  # Rahmenbreite
+    W = v["W"] or tw + 2 * (v["pad"] + fw)
+    H = v["H"] or tht + 2 * (v["pad"] + fw)
+    if W < tw + 2 * fw + 1 or H < tht + 2 * fw + 1:
+        raise geo.ShapeError("Text passt nicht aufs Schild – Schild größer oder Schrift kleiner machen")
+    t, tr = v["t"], v["tr"]
+    out = [S("box", (0, 0, t / 2), {"sx": W, "sy": H, "sz": t, "r": v["r"]}, color=v["bc"])]
+    y = tht / 2
+    for ln, (_, h) in zip(lines, sizes):  # Zeilen von oben nach unten, jede mittig
+        out.append(S("text", (0, y - h / 2, t + tr / 2), {"text": ln, "h": th, "sz": tr, "font": "sans-bold"}, color=v["tc"]))
+        y -= h + gap
+    if fw:
+        m = min(2.0, max(0.8, min(W, H) * 0.06))  # Abstand Rahmen zum Rand
+        ow, oh = W - 2 * m, H - 2 * m
+        if ow - 2 * fw > tw and oh - 2 * fw > tht:
+            ro = max(0.0, v["r"] - m)
+            out.append(G([S("box", (0, 0, t + tr / 2), {"sx": ow, "sy": oh, "sz": tr, "r": ro}, color=v["tc"]),
+                          S("box", (0, 0, t + tr / 2), {"sx": ow - 2 * fw, "sy": oh - 2 * fw, "sz": tr + 1, "r": max(0.0, ro - fw)}, hole=True)],
+                         name="Rahmen", color=v["tc"]))
     return out
 
 
