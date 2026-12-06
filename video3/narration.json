@@ -1,0 +1,65 @@
+[
+ [
+  "Willkommen! In diesem Video zeige ich dir Orca CAD, den einfachen Baukasten für eigene 3D-Druck-Teile, direkt am Handy oder Tablet. Zum Schluss bauen wir zusammen ein Gehäuse für eine E S P 32 Platine."
+ ],
+ [
+  "Oben links geht es zurück zu Orca. In der Mitte steht der Name deines Teils, rechts findest du Rückgängig, Wiederholen und das Menü.",
+  "Rechts am Rand liegen die Ansicht-Knöpfe: mehrere auswählen, Ansicht wechseln, alles zeigen, das Raster, das fertige Ergebnis und das Messen.",
+  "Unten fügst du Formen und Vorlagen ein, zeichnest einen Umriss oder schickst das fertige Teil an Orca."
+ ],
+ [
+  "Tippe auf Form. Die Formen sind in Gruppen sortiert: Grundformen, Schrift und Deko, Löcher und Schrauben, und Formen mit Maßen.",
+  "Wir nehmen einen Würfel. Unten erscheinen seine Eigenschaften. Hier trägst du Breite, Tiefe und Höhe in Millimetern ein.",
+  "Die Höhe geht auch bequem mit dem Schieberegler. Die Unterkante bleibt dabei auf dem Boden.",
+  "Mit dem Finger verschiebst du das Teil, es rastet im Raster ein. Ein Finger auf der freien Fläche dreht die Ansicht, zwei Finger zoomen."
+ ],
+ [
+  "Jede Form kann Körper oder Loch sein. Ein Loch schneidet alles weg, was es berührt.",
+  "Wir fügen eine Bohrung ein und setzen sie mit den Lage-Feldern genau in die Mitte des Würfels.",
+  "Mit dem Auge siehst du das Ergebnis: Der Würfel hat jetzt ein Loch. Noch einmal tippen, und du baust weiter."
+ ],
+ [
+  "Bei Körpern wählst du die Farbe. Die Nummer entspricht dem Filament in Orca, so kommen mehrfarbige Teile fertig bemalt an.",
+  "Text fügst du genauso ein. Unter Werkzeuge findest du Auf Fläche: antippen, dann auf die Wand tippen, und der Text steht senkrecht daran.",
+  "Danach schiebst du ihn mit dem Finger über die Wand. Stellst du ihn auf Loch, wird er eingraviert."
+ ],
+ [
+  "Unter Vorlagen gibt es fertige Teile mit Schiebereglern, zum Beispiel eine Box mit Deckel, einen Wandhaken oder einen Handyständer.",
+  "Im Ordner Gridfinity liegen Boxen, Grundplatten und Werkzeughalter für das beliebte Sortiersystem.",
+  "Häkchen schalten Extras ein, etwa den Stapelrand oder Magnetlöcher. Jede Änderung baut die Vorlage sofort neu."
+ ],
+ [
+  "Unter Werkzeuge findest du außerdem Ausrichten, Muster und Spiegeln.",
+  "Mit Muster vervielfältigst du ein Teil als Reihe, als Raster oder im Kreis, zum Beispiel für einen Lochkreis.",
+  "Spiegeln klappt ein Teil um. Als Kopie entsteht direkt daneben ein symmetrisches Gegenstück.",
+  "Und mit dem Lineal misst du Abstände: einfach zwei Punkte antippen. Ecken rasten dabei ein."
+ ],
+ [
+  "Jetzt bauen wir etwas Echtes: ein Gehäuse für eine E S P 32 Platine, mit Schraubdomen, einer Öffnung für den U S B Stecker und einer Beschriftung."
+ ],
+ [
+  "Wir beginnen mit einer Schale, also einer oben offenen Box: 70 Millimeter breit, 45 tief und 25 hoch, mit 2 Millimetern Wand.",
+  "Die untere Kante runden wir ab. Das sieht schöner aus und druckt sauber."
+ ],
+ [
+  "Für die Platine brauchen wir vier Schraubdome. Wir nehmen einen Zylinder mit 7 Millimetern Durchmesser und 8 Millimetern Höhe und setzen ihn in eine Ecke.",
+  "Dazu kommt ein Schraubloch, Größe M 3, Art Einschmelzmutter. So hält die Schraube auch nach vielen Malen auf und zu.",
+  "Beide wählen wir zusammen aus und machen mit Muster ein Raster aus vier Domen, im Abstand von 52 mal 27 Millimetern, passend zur Platine."
+ ],
+ [
+  "Für den U S B Stecker nehmen wir ein Langloch und stellen es auf Loch.",
+  "Über die Lage-Felder drehen wir es hochkant und setzen es genau durch die vordere Wand."
+ ],
+ [
+  "Jetzt noch die Beschriftung: Text, mit Werkzeuge und Auf Fläche an die Seitenwand gesetzt.",
+  "Auf Loch gestellt, wird der Text in die Wand graviert."
+ ],
+ [
+  "Ein Blick auf das Ergebnis: Schale, Dome mit Löchern für die Einschmelzmuttern, die U S B Öffnung und die Gravur, alles in einem Teil.",
+  "Mit An Orca schickst du es direkt auf die Druckplatte in Orca Mobile. Dort bereitest du den Druck wie gewohnt vor. Gedruckt wird nie automatisch.",
+  "Dein Teil wird übrigens automatisch gespeichert. Du findest es im Menü unter Meine Teile."
+ ],
+ [
+  "Das war Orca CAD. Ausführliche Anleitungen mit Bildern findest du im Handbuch auf GitHub. Viel Spaß beim Bauen!"
+ ]
+]
