@@ -7,7 +7,7 @@ Orca Mobile besteht aus zwei Teilen:
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
 | **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
-| **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text, eigener Umriss, Vorlagen mit Schiebereglern. Schickt fertige Teile direkt auf die Platte in Orca Server |
+| **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text und Logos (auch an senkrechte Wände), eigener Umriss, 15 Vorlagen mit Schiebereglern. Schickt fertige Teile direkt auf die Platte in Orca Server |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 
 Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
@@ -87,6 +87,7 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 | Add-on, App und Drucker einrichten | [Installation & Einrichtung](docs/installation.md) |
 | Profile und Einstellungen verstehen | [Einstellungen & Profile](docs/einstellungen.md) |
 | mehrfarbig drucken | [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) |
+| eigene Teile bauen (Text, Logo, Vorlagen) | [Orca CAD](docs/cad.md) – optionales Add-on |
 | wissen, warum „Platte ist leer“ nötig ist | [Warteschlange & Sicherheit](docs/warteschlange.md) |
 | Filament kalibrieren | [Kalibrierung](docs/kalibrierung.md) |
 | eine Fehlermeldung verstehen | [Fehlerbehebung](docs/fehlerbehebung.md) |

@@ -53,7 +53,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
                  "leveling": True, "timelapse": False,
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
-                 "slots": [], "flush_factor": 1.0, "plates": 1,
+                 "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}}
 
@@ -723,7 +723,8 @@ def cad_hello():
 async def cad_status():
     """Ist das Add-on „Orca CAD“ da? Nur dann zeigt die Oberfläche „Bauen“ an."""
     import time
-    if _cad_cache["v"] is not None and time.time() - _cad_cache["t"] < 30:
+    v = _cad_cache["v"]
+    if v is not None and time.time() - _cad_cache["t"] < (30 if v.get("available") else 5):
         return _cad_cache["v"]
     url = _cad_url()
     res = {"available": False}

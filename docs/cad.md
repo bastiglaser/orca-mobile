@@ -1,0 +1,179 @@
+# Orca CAD – eigene Teile bauen
+
+**Orca CAD** ist ein einfacher Baukasten-Editor fürs Handy und Tablet. Du baust Teile aus Grundformen wie Würfel, Zylinder, Text oder Logo, schneidest Löcher hinein, passt Vorlagen mit Schiebereglern an und schickst das fertige Teil mit einem Tipp an Orca Mobile.
+
+Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installiert es nicht, und Orca Mobile bleibt schlank.
+
+<img src="bilder/cad-wand.jpg" width="200" alt="Logo und Text an einer Wand"> <img src="bilder/cad-ergebnis.jpg" width="200" alt="Ergebnis mit Farben"> <img src="bilder/cad-vorlage.jpg" width="200" alt="Vorlage Schlüsselanhänger">
+
+## Installieren (einmalig)
+
+1. Home Assistant: *Einstellungen → Apps (Add-ons) → App-Store*. Das Repository `https://github.com/bastiglaser/orca-mobile` ist schon da, wenn du Orca Server installiert hast.
+2. **Orca CAD** installieren und starten. Der erste Build dauert ein paar Minuten.
+3. Fertig. Orca Mobile findet das CAD von selbst. Es erscheint:
+   - unter **Vorbereiten → ＋ → 🧱 Bauen (Orca CAD)** (neues Teil) und
+   - im **Objektfenster → ▸ Werkzeuge → 🧱 Im CAD bearbeiten** (ein Teil aus dem CAD weiter bearbeiten).
+
+Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen Gerät läuft als Orca Server, trägst du die Adresse in den Add-on-Optionen ein (Orca: *Orca-CAD-Adresse*, CAD: *orca_url*).
+
+## Die Oberfläche auf einen Blick
+
+| Bereich | Wofür |
+|---|---|
+| **oben links ← Orca** | zurück zu Orca Mobile (fragt, was mit Änderungen passieren soll) |
+| **oben ↶ ↷ ☰** | Rückgängig, Wiederholen, Menü (Neues Teil, Meine Teile, STL hinzufügen/herunterladen, Hilfe) |
+| **rechts** | ☐ Mehrere auswählen · ◈ Ansicht (schräg/von oben) · ⤢ Alles zeigen · # Raster (1 / 0,5 / 5 / 10 mm / aus) · 👁 Ergebnis |
+| **unten** | ＋ Form · 📐 Vorlagen · ✏️ Umriss · ➜ An Orca |
+| **Eigenschaften** (erscheint beim Antippen eines Teils) | Körper/Loch, Farbe, Maße, Lage, Drehen, 📌 Auf Fläche |
+
+**Finger:** Ein Finger auf einem Teil verschiebt es, ein Finger auf der freien Fläche dreht die Ansicht, zwei Finger zoomen.
+
+## Ein Teil bauen – Schritt für Schritt
+
+| Schritt | Was tippen |
+|---|---|
+| Form einfügen | **＋ Form** → z. B. ⬛ Würfel. Neue Formen landen neben den vorhandenen, nicht hinein |
+| Maße eingeben | Teil antippen → unten **Breite X / Tiefe Y / Höhe Z** in mm |
+| Loch machen | ＋ Form → **⊘ Bohrung**, oder bei jedem Teil oben **Loch** wählen. Ein Loch schneidet alles weg, was es berührt |
+| Verschieben | Teil mit dem Finger ziehen (springt im Raster) oder **X / Y / Höhe über Boden** eintippen |
+| Drehen | **⟲ 15° / ⟳ 15° / ⟳ 90°** oder **Drehen X/Y/Z °** eintippen |
+| Ausrichten, Gruppieren | **☐ Mehrere** → Teile antippen → **Ausrichten** oder **Gruppieren** |
+| Prüfen | **👁 Ergebnis** zeigt das fertig verrechnete Teil mit allen Löchern und Farben |
+| An Orca schicken | **➜ An Orca** → das Teil liegt auf der Platte in Orca Mobile |
+
+## Formen
+
+| Form | Besonderheit |
+|---|---|
+| ⬛ Würfel | Ecken rund einstellbar |
+| ⬤ Zylinder · ▲ Kegel · ● Kugel | Kegel: Wert „Oben“ 0 = Spitze, 0,5 = Kegelstumpf |
+| ◎ Rohr · ⭘ Ring · ◠ Bogen | Wandstärke, Bogen mit Winkel |
+| ◺ Keil · △ Pyramide · ⬢ Vieleck | Vieleck mit Anzahl Ecken |
+| Aa Text | Text, Schrifthöhe, Dicke, 6 Schriften |
+| ⚙️ Zahnrad | Zähne, Modul (Zahngröße), Dicke, Bohrung. Zwei Zahnräder mit gleichem Modul passen zusammen |
+| 🖼️ Bild/Logo | siehe [Bild oder Logo](#bild-oder-logo-als-relief) |
+| ✏️ Umriss | mit dem Finger eine geschlossene Form zeichnen, wird hochgezogen |
+| 🧊 STL | ☰ → STL hinzufügen, z. B. um in ein vorhandenes Modell ein Loch zu schneiden |
+
+## Text oder Logo an eine Wand
+
+<img src="bilder/cad-flaeche-tippen.jpg" width="260" align="right" alt="Auf Fläche setzen">
+
+So kommt eine Beschriftung oder ein Firmenlogo auf eine **senkrechte Wand**, z. B. an eine Box oder ein Gehäuse:
+
+1. Text oder Logo einfügen und antippen.
+2. Unten bei der Lage **📌 Auf Fläche** drücken. Oben steht dann „Tippe jetzt auf die Fläche …“.
+3. Auf die Wand tippen. Das Teil stellt sich senkrecht auf diese Stelle, die Schrift steht aufrecht.
+4. Feinschliff: mit **X / Y / Höhe über Boden** verschieben.
+
+| Wie soll es aussehen? | Einstellung |
+|---|---|
+| **erhaben** (steht vor) | **Körper** – sinkt 0,2 mm ein, damit es fest verbunden ist |
+| **eingraviert** (vertieft) | **Loch** – das Teil springt von selbst in die Wand, Tiefe = Dicke |
+| andersfarbig | **Farbe** 2, 3 oder 4 wählen (siehe [Farben](#farben)) |
+
+Das klappt auf jeder Fläche: Wand, Deckel, schräge Fläche oder auch auf einem STL-Modell, das du hinzugefügt hast. Ändert man danach **Dicke** oder **Körper/Loch**, bleibt das Teil auf der Wand. Wer es von Hand verschiebt oder dreht, löst es von der Fläche.
+
+<br clear="right">
+
+## Bild oder Logo als Relief
+
+<img src="bilder/cad-logo.jpg" width="260" align="right" alt="Bild als Relief">
+
+1. **＋ Form → 🖼️ Bild/Logo** → Bild auswählen (PNG, JPG, WebP, GIF, BMP).
+2. Der **Hintergrund fällt weg**: Transparenz oder die Farbe am Bildrand. Das Bild wird auf das Motiv zugeschnitten.
+3. Die erkannten Farben werden angezeigt (höchstens 4). Dann wählen:
+   - **Mehrfarbig**: Jede Farbe wird ein eigenes Teil mit eigenem Filament (Farbe 1, 2, 3 …). Breite und Dicke gelten für alle Farben zusammen.
+   - **Einfarbig**: Das ganze Motiv in einer Farbe.
+4. **Breite** (mm) und **Dicke** einstellen, dann z. B. mit **📌 Auf Fläche** an eine Wand setzen.
+
+**Tipps für gute Ergebnisse**
+
+- Am besten eignen sich Logos mit klaren Flächen: ein PNG mit transparentem oder einfarbigem Hintergrund.
+- Fotos mit Farbverläufen werden zu groben Flächen, das ist normal.
+- Feine Linien unter etwa 0,8 mm druckt die Düse nicht sauber: Logo lieber größer machen.
+- Erhabene Logos und Schrift möglichst **oben** oder **senkrecht** anbringen. Nach unten zeigende Details brauchen Stützen.
+
+<br clear="right">
+
+## Farben
+
+Die **Farbe** eines Teils ist die **Filament-Nummer in Orca** (1 = Slot 1 …). Beim Senden kommen mehrere Farben als **Bemalung** in Orca an und werden mit dem Canvas gedruckt, siehe [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md).
+
+- Es sind **immer mindestens 4 Farben** wählbar. Wenn Orca die Filamente schon kennt, zeigen die Knöpfe deren echte Farben.
+- Hat Orca weniger Filamente angelegt als du benutzt, erscheint ein gelber Hinweis. Lege die fehlenden in Orca unter **Vorbereiten → Filamente → ＋ Filament** an, sonst druckt Orca alles in Farbe 1.
+- Bei einer **Gruppe** behält ◐ die Farben der einzelnen Teile, eine Zahl färbt die ganze Gruppe.
+- Überlappen sich zwei Farben, gewinnt die kleinere Nummer.
+
+## Vorlagen
+
+<img src="bilder/cad-vorlagen.jpg" width="260" align="right" alt="Vorlagen">
+
+**📐 Vorlagen** → Vorlage antippen. Danach im Eigenschaften-Bereich mit den **Schiebereglern** anpassen. Jede Änderung baut die Vorlage neu.
+
+| Vorlage | Einstellbar |
+|---|---|
+| 📦 Box mit Deckel | Länge, Breite, Höhe, Wand, Ecken, Spiel und Rand des Deckels |
+| 🏷️ Schild mit Text | Text, Schrifthöhe, Rand, Dicke, Schrift erhaben, Ecken, Aufhängeloch, Schriftfarbe |
+| 🪝 Wandhaken | Breite, Höhe, Hakenweite, Dicke, Spitze, Schraubloch |
+| 📱 Handyständer | Breite, Neigung, Gerätedicke, Standtiefe, Lehne, Materialstärke |
+| ⭕ Distanzhülse | Außen-Ø, Innen-Ø (0 = voll), Höhe |
+| 🔌 Kabelclip | Kabel-Ø, Breite, Wand, Schraubloch |
+| 🔑 Schlüsselanhänger | Text, Schrifthöhe, Dicke, Öse, Schriftfarbe |
+| ☕ Untersetzer | Durchmesser, rund oder eckig, Rand, Initiale, Farbe für Text und Rand |
+| 🗃️ Sortierbox mit Fächern | Größe, Fächer in X und Y, Wand, Ecken |
+| 🔲 Gridfinity-Box | Raster (42 mm), Höhe (7-mm-Schritte), Fächer, Wand. Passt in normale Gridfinity-Grundplatten |
+| ✏️ Stiftehalter | Durchmesser, Höhe, rund oder Vieleck, Wand, Boden |
+| ⚙️ Zahnrad | Zähne, Modul, Dicke, Bohrung |
+| 🧵 Kabelkamm | Kabel-Ø, Anzahl, Dicke, Schraublöcher |
+| 🎛️ Drehknopf | Durchmesser, Höhe, Riffeln, Achse mit D-Abflachung |
+| 🚪 Türstopper | Länge, Breite, Höhe, Griffloch |
+
+Eine Vorlage ist eine **Gruppe**. Mit **⊖ Gruppe auflösen** kannst du sie danach frei verändern (dann ohne Schieberegler).
+
+<br clear="right">
+
+## Zwischen Orca und CAD wechseln
+
+<img src="bilder/cad-zurueck.jpg" width="260" align="right" alt="Zurück zu Orca">
+
+- **Neues Teil:** Orca → **＋ → 🧱 Bauen**. Im CAD bauen → **➜ An Orca**. Das Teil liegt auf der Platte und ist ausgewählt.
+- **Teil ändern:** Orca → Teil antippen → **▸ Werkzeuge → 🧱 Im CAD bearbeiten**. Nach dem Senden **ersetzt** das neue Teil das alte an derselben Stelle.
+- **← Orca** oder die **Zurück-Taste** am Handy fragen:
+
+| Auswahl | Was passiert |
+|---|---|
+| **➜ An Orca senden und zurück** | Teil wird gesendet, Orca zeigt es |
+| **← Zurück, ohne zu senden** | Orca bleibt, wie es war. Im CAD bleibt alles erhalten, auch das Rückgängig |
+| **✕ Alle Änderungen verwerfen** | zurück auf den zuletzt gesendeten Stand |
+| **Weiter bauen** | bleibt im CAD |
+
+**Rückgängig (↶)** gilt für **alle Änderungen seit dem letzten Senden**, auch wenn du zwischendurch in Orca warst. Mit dem Senden beginnt der Verlauf von vorne.
+
+<br clear="right">
+
+## Meine Teile & Dateien
+
+| Funktion | Weg |
+|---|---|
+| Teil umbenennen | Name oben in der Mitte antippen |
+| Neues Teil | ☰ → Neues Teil |
+| Alte Teile öffnen oder löschen | ☰ → Meine Teile. Alles wird automatisch auf dem Server gespeichert |
+| STL einfügen | ☰ → STL hinzufügen |
+| Als STL herunterladen | ☰ → Als STL herunterladen (z. B. für Orca am PC) |
+
+## Häufige Fragen
+
+**Ich sehe nur eine Farbe.** Das war bis Orca CAD 0.1.x so: Es zeigte nur die Filamente, die Orca kennt. Ab 0.2.0 sind immer 4 Farben wählbar.
+
+**Der Menüpunkt „🧱 Bauen“ fehlt in Orca.** Das Add-on Orca CAD ist nicht installiert oder nicht gestartet. Orca prüft alle 30 Sekunden, ob es da ist.
+
+**Das Teil ist nach dem Senden nicht in Orca.** Orca Mobile muss geöffnet sein. Das Teil wartet sonst und erscheint beim nächsten Öffnen.
+
+**„Es bleibt nichts übrig“.** Ein Loch schneidet das ganze Teil weg. Loch kleiner machen oder auf **Körper** stellen.
+
+**Wie genau ist das?** Die Maße sind auf 0,01 mm genau. Für Passungen etwa 0,2–0,3 mm Spiel einplanen (z. B. Bohrung 5,3 mm für eine 5-mm-Achse).
+
+## Technik
+
+Orca CAD läuft als eigenes Add-on auf Port 8767, mit FastAPI und [manifold3d](https://github.com/elalish/manifold) für die Booleschen Operationen und Pillow für Bilder. Die Oberfläche nutzt three.js. Gesendet wird von Server zu Server an `/api/cad/inbox` von Orca Server. Mehr in [Technik & Entwicklung](technik.md).

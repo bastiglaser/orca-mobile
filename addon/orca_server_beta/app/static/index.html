@@ -22,6 +22,12 @@
     <div id="plate-wrap">
       <canvas id="plate-canvas"></canvas>
       <div class="plate-tabs" id="plate-tabs"></div>
+      <div id="plate-empty" class="plate-empty hidden">
+        <b>Diese Platte ist leer</b>
+        <button class="primary" data-act="add-file">📂 Datei laden</button>
+        <button data-act="cad" class="cad-only hidden">🧱 Neu bauen (CAD)</button>
+        <button data-act="shapes">⬚ Form oder Text</button>
+      </div>
       <div class="floating-tools">
         <button data-act="add" title="Modell hinzufügen">＋</button>
         <button data-act="arrange" title="Anordnen">▦</button>

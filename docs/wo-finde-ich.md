@@ -36,6 +36,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Filament pro Teil** | Objektfenster → Filament (Farbchips) | ab 2 Filamenten |
 | **Filament-Einstellungen** | Vorbereiten → ⚙ Filament · Einstellungen → Filament | immer |
 | **Form einfügen** (Würfel, Zylinder …) | Vorbereiten → ＋ → ⬚ Form oder Text | immer |
+| **Eigenes Teil bauen** (Orca CAD) | Vorbereiten → ＋ → 🧱 Bauen · Teil im CAD ändern: Objektfenster → ▸ Werkzeuge → 🧱 Im CAD bearbeiten. Anleitung: [Orca CAD](cad.md) | Add-on Orca CAD installiert |
 | **G-Code herunterladen** | Vorschau → G-Code laden | Slice vorhanden |
 | **Glätten** (Ironing) | Vorbereiten → Schnellwahl → ☐ Glätten | immer |
 | **Größe in mm** | Objektfenster → ▸ Größe & Spiegeln | Teil gewählt |
