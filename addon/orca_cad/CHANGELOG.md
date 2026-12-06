@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.1.1
+- **↶ Rückgängig bis zum letzten Senden**, auch wenn du zwischendurch in Orca warst: der Verlauf wird mit dem Teil gespeichert. Nach „An Orca senden“ beginnt er von vorne
+- „Verwerfen“ beim Zurückgehen setzt auf den zuletzt gesendeten Stand zurück
+
 ## 0.1.0
 - Erste Version: einfacher Baukasten-Editor fürs Handy und Tablet
   - 13 Formen (Würfel mit runden Ecken, Zylinder, Kegel, Kugel, Rohr, Ring, Keil, Pyramide, Vieleck, Bogen, Text, eigener Umriss, STL-Modell) und „Bohrung“

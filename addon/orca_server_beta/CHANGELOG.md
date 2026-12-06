@@ -4,9 +4,11 @@
 - **Anordnen hält bei Baumstützen genug Abstand:** Baumstützen wachsen nicht nur gerade nach unten, sondern wandern zur Seite. Standen hohe Teile mit Überhang dicht beieinander, brach das Slicen mit „G-code conflicts detected“ ab. Teile mit Überhang bekommen beim Anordnen jetzt zusätzlich etwa 20 % ihrer Höhe Abstand (mit echtem Orca 2.5.3 nachgemessen, z. B. 150 mm hoch → 30 mm), Teile ohne Überhang oder ohne Baumstützen bleiben eng wie bisher. Was nicht mehr passt, kommt auf die nächste Platte
 - Verständlichere Fehlermeldung bei diesem Konflikt
 
+## 0.8.3-beta.9
+- Orca CAD: **↶ Rückgängig** für ein Teil gibt es im CAD selbst, bis zum letzten Senden – auch nach einem Wechsel zu Orca (Orca CAD 0.1.1). Das kurze 8-Sekunden-Rückgängig in Orca entfällt
+
 ## 0.8.3-beta.8
 - **Verknüpfung mit dem neuen, optionalen Add-on „Orca CAD“** (einfacher Baukasten-Editor fürs Handy): Ist es installiert, gibt es unter **＋ → 🧱 Bauen (Orca CAD)** und bei einem Teil unter **Werkzeuge → 🧱 Im CAD bearbeiten** den Sprung dorthin – auch über Nabu Casa. „An Orca senden“ legt das fertige Teil direkt auf die Platte (mehrere Farben als Bemalung), ein bearbeitetes Teil ersetzt das alte an derselben Stelle. Ohne Orca CAD ändert sich nichts
-- Nach der Übernahme aus Orca CAD gibt es 8 Sekunden lang **↶ Rückgängig** (neues Teil wieder weg bzw. altes Teil zurück)
 - Neue Option **Orca-CAD-Adresse** (nur nötig, wenn Orca CAD auf einem anderen Gerät läuft)
 
 ## 0.8.3-beta.7
