@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.3-beta.5
+- **Neues Icon und Logo** im modernen dunklen Look (Düse über geschichtetem Würfel, Beta mit orangem β), passend zu Orca CAD und der Android-App
+
 ## 0.8.3-beta.3
 - **Weniger Arbeitsspeicher beim Slicen** (wichtig für Raspberry Pi): Der Server baut die Datei für Orca jetzt blockweise statt komplett im RAM und liest den G-Code für die 3D-Vorschau speichersparend ein. Server-Spitze bei einer vollen, bunten Platte (16 Modelle, 2,6 Mio. Dreiecke) 0,92 → 0,47 GB, bei 5,2 Mio. Dreiecken 1,8 → 0,58 GB. Ergebnis und Vorschau bleiben identisch
 
