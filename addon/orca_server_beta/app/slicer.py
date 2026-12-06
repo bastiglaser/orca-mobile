@@ -37,7 +37,8 @@ CLI_ERRORS = {
     -65: "Einige Einstellungen sind im Vasenmodus nicht erlaubt.",
     -100: "Das Slicen ist fehlgeschlagen (Modell oder Einstellungen prüfen).",
     -101: "Druckwege verschiedener Teile kommen sich in die Quere – meist überlappen sich zwei Teile oder stehen "
-          "zu dicht beieinander. Teile auseinanderschieben oder „Anordnen“ tippen.",
+          "zu dicht beieinander. Bei Baumstützen wandern die Stützen auch zur Seite und brauchen mehr Platz. "
+          "„Anordnen“ tippen (hält bei Baumstützen genug Abstand) oder Teile auseinanderschieben.",
 }
 
 

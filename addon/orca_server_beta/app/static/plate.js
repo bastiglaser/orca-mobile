@@ -13,7 +13,7 @@ export const plates = { count: 1, active: 0 };
 let slotColors = ['#00a896'];
 const onPlate = () => objects.filter(o => o.plate === plates.active);
 // Abstandsbereiche für "Objekt für Objekt" (wie OrcaSlicer: Freiraum-Radius und Höhe bis zur X-Achse)
-const clear = { on: false, r: 65, rod: 36, lid: 120 };
+const clear = { on: false, r: 65, rod: 36, lid: 120, support: '0', supportType: '' }; // support*: aus dem Prozess (für Anordnen)
 let clearGroup = null;
 const loader = new STLLoader();
 const geoCache = new Map();
@@ -503,6 +503,38 @@ function rotateWorldZ(o, deg) {
   updateObject(o);
 }
 
+// Hat das Teil (so wie es gerade liegt) Überhänge, unter die Stützen kommen? Flächen, die stärker als 30° nach unten
+// zeigen und nicht auf der Platte liegen. Ergebnis je Lage zwischengespeichert.
+function hasOverhang(o) {
+  const key = [o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+  if (o._ov && o._ov.key === key) return o._ov.v;
+  const pos = o.mesh.geometry.attributes.position, idx = o.mesh.geometry.index, m = o.mesh.matrixWorld;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  const z0 = o.bbox.min.z + 1, cnt = idx ? idx.count : pos.count;
+  let v = false;
+  for (let i = 0; i < cnt && !v; i += 3) {
+    const g = k => (idx ? idx.getX(i + k) : i + k);
+    a.fromBufferAttribute(pos, g(0)).applyMatrix4(m); b.fromBufferAttribute(pos, g(1)).applyMatrix4(m); c.fromBufferAttribute(pos, g(2)).applyMatrix4(m);
+    if (Math.min(a.z, b.z, c.z) < z0) continue;
+    n.subVectors(b, a).cross(e.subVectors(c, a));
+    const len = n.length();
+    if (len > 1e-9 && n.z < -0.5 * len) v = true;  // Normale mehr als 30° unter der Waagrechten → Überhang
+  }
+  o._ov = { key, v };
+  return v;
+}
+
+// Zusatzabstand je Teil: Baumstützen wachsen nicht nur senkrecht nach unten, sondern wandern zur Seite – Orca prüft
+// die Stützen eines Teils gegen die Wände der anderen und bricht sonst mit „G-code conflicts“ ab. Gemessen mit
+// Orca 2.5.3 (hohe Teile mit Überhang oben): nötig sind etwa 20 % der Teilhöhe.
+function supportExtra(o) {
+  const st = o.settings || {};
+  const on = String(st.enable_support ?? clear.support) === '1';
+  const tree = String(st.support_type ?? clear.supportType).startsWith('tree');
+  if (!on || !tree || !hasOverhang(o)) return 0;
+  return 0.2 * (o.bbox.max.z - o.bbox.min.z);
+}
+
 export function arrange() {
   if (!objects.length) return;
   const gap = clear.on ? clear.r + 2 : 4;
@@ -527,28 +559,32 @@ export function arrange() {
     const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
     cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
   }
-  const items = onPlate().map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()) }))
+  const items = onPlate().map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()), ex: supportExtra(o) }))
     .sort((p, q) => Math.max(q.s.x, q.s.y) * Math.min(q.s.x, q.s.y) - Math.max(p.s.x, p.s.y) * Math.min(p.s.x, p.s.y));
   const rest = [];
   for (const it of items) {
     let best = null;
+    // Zusatzabstand (Stützen) vor und hinter dem Teil; am Plattenrand braucht es davor keinen
+    const ex = it.ex;
     for (const rot of [0, 1]) {
-      const w = (rot ? it.s.y : it.s.x) + gap, h = (rot ? it.s.x : it.s.y) + gap;
       for (const f of free) {
-        if (w <= f[2] + gap + 0.01 && h <= f[3] + gap + 0.01) {
+        const lx = f[0] <= bx + 0.01 ? 0 : ex, ly = f[1] <= by + 0.01 ? 0 : ex;
+        const sx = rot ? it.s.y : it.s.x, sy = rot ? it.s.x : it.s.y;
+        const w = lx + sx + gap + ex, h = ly + sy + gap + ex;
+        if (lx + sx <= f[2] + 0.01 && ly + sy <= f[3] + 0.01) {
           const sc = Math.min(f[2] - w, f[3] - h);
-          if (!best || sc < best.sc) best = { sc, f, w, h, rot };
+          if (!best || sc < best.sc) best = { sc, f, w, h, rot, lx, ly };
         }
       }
     }
     if (!best) { rest.push(it); continue; }
     if (best.rot) rotateWorldZ(it.o, 90);
     const s2 = it.o.bbox.getSize(new THREE.Vector3()), c = it.o.bbox.getCenter(new THREE.Vector3());
-    it.o.x += best.f[0] + s2.x / 2 - c.x;
-    it.o.y += best.f[1] + s2.y / 2 - c.y;
+    it.o.x += best.f[0] + best.lx + s2.x / 2 - c.x;
+    it.o.y += best.f[1] + best.ly + s2.y / 2 - c.y;
     updateObject(it.o);
     // tatsächliche Grundfläche freigeben (nicht die geplante), damit sich nie etwas überlappt
-    cut(best.f[0], best.f[1], Math.max(best.w, s2.x + gap), Math.max(best.h, s2.y + gap));
+    cut(best.f[0], best.f[1], Math.max(best.w, best.lx + s2.x + gap + ex), Math.max(best.h, best.ly + s2.y + gap + ex));
   }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
   const placed = items.length - rest.length;
