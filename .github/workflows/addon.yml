@@ -31,6 +31,7 @@ jobs:
           # Orca-Cloud-Simulator (nur für den Test; im echten Add-on gelten die echten Orca-Adressen)
           nohup python3 tests/mock_orca_cloud.py 8799 > /tmp/mockcloud.log 2>&1 &
           docker run -d --name orca -p 8765:8766 -v /tmp/data:/data --add-host=host.docker.internal:host-gateway \
+            -e CAD_URL=http://host.docker.internal:8767 \
             -e ORCA_CLOUD_API=http://host.docker.internal:8799 -e ORCA_CLOUD_AUTH=http://host.docker.internal:8799 orca-server
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/info && break; sleep 2; done
       - name: End-to-End-Test mit echter Orca-CLI
@@ -39,8 +40,18 @@ jobs:
           python3 tests/api_test.py http://127.0.0.1:8765 --real
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)
         run: python3 tests/stress_test.py http://127.0.0.1:8765 --cloud-mock=http://127.0.0.1:8799
+      - name: Orca CAD bauen und starten (eigenes Add-on)
+        run: |
+          docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-cad addon/orca_cad
+          docker images orca-cad --format "Orca CAD Image: {{.Size}}"
+          docker run -d --name cad -p 8767:8767 --add-host=host.docker.internal:host-gateway \
+            -e ORCA_URLS=http://host.docker.internal:8765 orca-cad
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8767/api/info && break; sleep 2; done
+      - name: Orca CAD testen (Formen, Vorlagen, Fehlbedienung, Verknüpfung mit Orca Server)
+        run: python3 tests/cad_test.py http://127.0.0.1:8767 --orca http://127.0.0.1:8765
       - name: Logs
         if: always()
         run: |
+          docker logs cad 2>&1 | tail -40 || true
           docker logs orca | tail -100
           for f in /tmp/data/jobs/*/job.json; do echo "== $f"; python3 -c "import json,sys;d=json.load(open('$f'));print(d['status'],d['error']);print(d['log'][-4000:])"; done || true

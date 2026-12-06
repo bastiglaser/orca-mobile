@@ -84,6 +84,7 @@
         <div class="row wrap">
           <button data-act="split" title="Getrennte Netzteile werden einzelne Objekte">⧉ In Teile trennen</button>
           <button data-act="repair">🔧 Netz prüfen &amp; reparieren</button>
+          <button data-act="cad-edit" class="cad-only hidden" title="Im Add-on „Orca CAD“ bearbeiten (Löcher, Text, Formen)">🧱 Im CAD bearbeiten</button>
         </div>
         <div class="row">
           <label>Vereinfachen<select id="obj-simp"><option value="0.02">leicht (0,02 mm)</option><option value="0.05" selected>mittel (0,05 mm)</option><option value="0.2">stark (0,2 mm)</option></select></label>
@@ -365,6 +366,7 @@
   <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>
   <button class="primary" data-act="add-file">📂 Datei laden (STL, 3MF, OBJ)</button>
   <button data-act="shapes">⬚ Form oder Text</button>
+  <button data-act="cad" class="cad-only hidden">🧱 Bauen (Orca CAD)</button>
   <button data-act="projects">📁 Projekte &amp; Export</button>
 </div></div>
 <div id="modal-projects" class="modal hidden"><div class="modal-box">

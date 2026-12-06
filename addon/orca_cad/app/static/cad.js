@@ -1,0 +1,913 @@
+// Orca CAD – einfacher Baukasten-Editor für Handy und Tablet (Formen, Löcher, Gruppen, Vorlagen)
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { STLLoader } from './vendor/STLLoader.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const DEG = Math.PI / 180;
+const Q = new URLSearchParams(location.search);
+const BACK = safeBack(Q.get('back'));
+const ORCA = Q.get('orca') || '';
+const REPLACE = Q.get('replace') || '';
+const COLORS = (() => {
+  const c = (Q.get('colors') || '').split(',').filter(x => /^[0-9a-f]{6}$/i.test(x)).map(x => '#' + x);
+  return c.length ? c : ['#00a896', '#e5534b', '#f5c211', '#2f7cf6'];
+})();
+const BED = (() => { const m = /^(\d+)x(\d+)$/.exec(Q.get('bed') || ''); return m ? [+m[1], +m[2]] : [220, 220]; })();
+
+function safeBack(u) { // nur zurück zu einer http(s)-Adresse oder einem Pfad – keine javascript:-Links
+  if (!u) return '';
+  try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (_) { return ''; }
+}
+
+// ---------------------------------------------------------------- Formen
+const D3 = [['sx', 'Breite X'], ['sy', 'Tiefe Y'], ['sz', 'Höhe Z']];
+export const KIND = {
+  box: { n: 'Würfel', i: '⬛', p: { sx: 20, sy: 20, sz: 20, r: 0 }, f: [...D3, ['r', 'Ecken rund']] },
+  cylinder: { n: 'Zylinder', i: '⬤', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
+  cone: { n: 'Kegel', i: '▲', p: { sx: 20, sy: 20, sz: 20, top: 0 }, f: [...D3, ['top', 'Oben (0–0,98)']] },
+  sphere: { n: 'Kugel', i: '●', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
+  tube: { n: 'Rohr', i: '◎', p: { sx: 20, sy: 20, sz: 20, wall: 2 }, f: [...D3, ['wall', 'Wand']] },
+  torus: { n: 'Ring', i: '⭘', p: { sx: 30, sy: 30, sz: 6 }, f: [['sx', 'Ø X'], ['sy', 'Ø Y'], ['sz', 'Dicke']] },
+  wedge: { n: 'Keil', i: '◺', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
+  pyramid: { n: 'Pyramide', i: '△', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
+  polygon: { n: 'Vieleck', i: '⬢', p: { sx: 20, sy: 20, sz: 10, n: 6 }, f: [...D3, ['n', 'Ecken']] },
+  arc: { n: 'Bogen', i: '◠', p: { sx: 30, wall: 3, sz: 10, angle: 180 }, f: [['sx', 'Außen-Ø'], ['wall', 'Wand'], ['sz', 'Höhe'], ['angle', 'Winkel °']] },
+  text: { n: 'Text', i: 'Aa', p: { text: 'Text', h: 10, sz: 2, font: 'sans-bold' }, f: [['text', 'Text', 'text'], ['h', 'Schrifthöhe'], ['sz', 'Dicke'], ['font', 'Schrift', 'font']] },
+  sketch: { n: 'Umriss', i: '✏️', p: { sz: 10 }, f: [['sz', 'Höhe']] },
+  mesh: { n: 'Modell', i: '🧊', p: {}, f: D3 },
+  group: { n: 'Gruppe', i: '⊕', f: [] },
+};
+const FONTS = [['sans-bold', 'Sans fett'], ['sans', 'Sans'], ['condensed', 'Schmal fett'], ['serif-bold', 'Serif fett'], ['serif', 'Serif'], ['mono', 'Mono']];
+
+// ---------------------------------------------------------------- Zustand
+const S = { design: null, sel: [], multi: false, snap: 1, result: false, templates: [] };
+const hist = { undo: [], redo: [] };
+const rt = new Map();  // uid → {node, mesh, key, keepBottom, place}
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 12);
+window.__cad = { S, rt, KIND, screen: (id, top) => toScreen(id, top) };  // für automatische Tests
+
+async function api(path, opts = {}) {
+  const o = { ...opts };
+  if (o.json !== undefined) { o.body = JSON.stringify(o.json); o.headers = { 'Content-Type': 'application/json' }; delete o.json; }
+  const r = await fetch('api/' + path, o);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch (_) { /* egal */ }
+    throw new Error(msg);
+  }
+  return (r.headers.get('content-type') || '').includes('json') ? r.json() : r;
+}
+
+let toastT;
+function toast(msg, err = false) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.toggle('err', err); t.classList.remove('hidden');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), err ? 5000 : 2500);
+}
+function dialog(text, { input = null, okText = 'OK' } = {}) {
+  return new Promise(res => {
+    const d = $('#dlg');
+    $('#dlg-t').textContent = text; $('#dlg-ok').textContent = okText;
+    const i = $('#dlg-i'); i.classList.toggle('hidden', input === null); i.value = input ?? '';
+    d.onclose = () => res(d.returnValue === 'ok' ? (input === null ? true : i.value) : null);
+    d.showModal(); if (input !== null) i.select();
+  });
+}
+const busy = on => $('#busy').classList.toggle('hidden', !on);
+const find = id => S.design.shapes.find(s => s.uid === id);
+const selShapes = () => S.sel.map(find).filter(Boolean);
+
+// ---------------------------------------------------------------- 3D
+let renderer, scene, camera, controls, resultMesh = null, sketchLine = null;
+const loader = new STLLoader();
+const geoCache = new Map();
+
+function init3d() {
+  const cv = $('#cv');
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b1e21);
+  camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+  camera.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404850, 1.7));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(-150, -250, 400); scene.add(dl);
+  controls = new OrbitControls(camera, cv);
+  controls.enableDamping = true;
+  controls.screenSpacePanning = true;
+  // Arbeitsfläche: Druckplatte als Rahmen, Raster 10 mm
+  const [w, d] = BED;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 1 }));
+  plane.position.z = -0.05; scene.add(plane);
+  const g = new THREE.GridHelper(Math.max(w, d), Math.round(Math.max(w, d) / 10), 0x46505a, 0x353c43);
+  g.rotation.x = Math.PI / 2; scene.add(g);
+  const ax = (to, c) => scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), to]), new THREE.LineBasicMaterial({ color: c })));
+  ax(new THREE.Vector3(30, 0, 0.1), 0xe5534b); ax(new THREE.Vector3(0, 30, 0.1), 0x3fbf60);
+  setView('iso');
+  new ResizeObserver(resize).observe(cv.parentElement);
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+}
+
+function resize() {
+  const el = renderer.domElement.parentElement;
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+
+let viewMode = 'iso';
+function setView(v, box = null) {
+  viewMode = v;
+  const b = box || sceneBox();
+  const c = b ? b.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+  const r = b ? Math.max(40, b.getSize(new THREE.Vector3()).length() * 1.5) : 120;
+  controls.target.copy(c);
+  if (v === 'top') camera.position.set(c.x, c.y - 0.01, c.z + r * 1.8);
+  else camera.position.set(c.x - r * 0.5, c.y - r * 1.3, c.z + r * 1.0);
+  controls.update();
+}
+
+function toScreen(id, top = false) { // Bildschirmposition der Mitte (oder Oberseite) einer Form (für Tests)
+  const r = rt.get(id);
+  if (!r?.mesh) return null;
+  const bb = new THREE.Box3().setFromObject(r.node, true);
+  const c = bb.getCenter(new THREE.Vector3());
+  if (top) c.z = bb.max.z - 0.5;
+  c.project(camera);
+  const b = renderer.domElement.getBoundingClientRect();
+  return { x: b.left + (c.x + 1) / 2 * b.width, y: b.top + (1 - c.y) / 2 * b.height };
+}
+
+function inView(s) {
+  const b = boxOf(s);
+  if (!b) return true;
+  camera.updateMatrixWorld();
+  const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  return f.containsPoint(b.min) && f.containsPoint(b.max);
+}
+
+function sceneBox() {
+  const b = new THREE.Box3();
+  for (const r of rt.values()) if (r.mesh) b.expandByObject(r.node, true);
+  return b.isEmpty() ? null : b;
+}
+
+function parseStl(buf) {
+  const g = loader.parse(buf);
+  const dv = new DataView(buf);
+  const n = dv.getUint32(80, true);
+  const idx = new Uint8Array(n);
+  let multi = false;
+  for (let i = 0; i < n; i++) { idx[i] = dv.getUint16(84 + i * 50 + 48, true); if (idx[i] !== idx[0]) multi = true; }
+  if (multi) {
+    const col = new Float32Array(n * 9), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      c.set(COLORS[((idx[i] || 1) - 1) % COLORS.length]);
+      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], i * 9 + k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  g.userData.single = multi ? 0 : (idx[0] || 1);
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  return g;
+}
+
+const stripKey = list => list.map(s => ({ k: s.kind, p: s.p, pos: s.pos, rot: s.rot, h: !!s.hole, c: s.color, ch: s.children ? stripKey(s.children) : undefined }));
+const geoKey = s => s.kind === 'group' ? 'g' + JSON.stringify(stripKey(s.children || [])) : JSON.stringify([s.kind, s.p]);
+
+function fetchGeo(s) {
+  const key = geoKey(s);
+  if (!geoCache.has(key)) {
+    const body = s.kind === 'group' ? { shapes: s.children || [] } : { kind: s.kind, p: s.p };
+    geoCache.set(key, (async () => {
+      const r = await api(s.kind === 'group' ? 'preview' : 'shape', { method: 'POST', json: body });
+      return parseStl(await r.arrayBuffer());
+    })());
+    geoCache.get(key).catch(() => geoCache.delete(key));
+    if (geoCache.size > 300) geoCache.delete(geoCache.keys().next().value);
+  }
+  return geoCache.get(key);
+}
+
+const matCache = new Map();
+function material(s, geo, selected) {
+  const hole = !!s.hole;
+  const vc = !hole && s.kind === 'group' && !s.color && geo && !geo.userData.single;
+  const color = hole ? '#8a96a3' : COLORS[(((s.kind === 'group' && !s.color) ? (geo?.userData.single || 1) : (s.color || 1)) - 1) % COLORS.length];
+  const key = `${hole}|${vc}|${color}|${selected}`;
+  if (!matCache.has(key)) {
+    const m = new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : color, vertexColors: vc, roughness: .55, metalness: .05,
+      transparent: hole, opacity: hole ? (selected ? .55 : .35) : 1, depthWrite: !hole,
+      emissive: selected ? 0x1d5c55 : 0x000000 });
+    matCache.set(key, m);
+  }
+  return matCache.get(key);
+}
+
+function applyTransform(node, s) {
+  node.position.set(...s.pos);
+  node.rotation.set(s.rot[0] * DEG, s.rot[1] * DEG, s.rot[2] * DEG, 'XYZ');
+  node.updateMatrixWorld(true);
+}
+
+function sync() {
+  const live = new Set();
+  for (const s of S.design.shapes) {
+    live.add(s.uid);
+    let r = rt.get(s.uid);
+    if (!r) {
+      r = { node: new THREE.Group(), mesh: null, key: null };
+      r.node.userData.uid = s.uid;
+      scene.add(r.node);
+      rt.set(s.uid, r);
+    }
+    applyTransform(r.node, s);
+    const key = geoKey(s);
+    if (r.key !== key) {
+      r.key = key;
+      fetchGeo(s).then(geo => {
+        if (r.key !== key || !rt.has(s.uid)) return;
+        if (!r.mesh) { r.mesh = new THREE.Mesh(geo); r.mesh.userData.uid = s.uid; r.node.add(r.mesh); } else r.mesh.geometry = geo;
+        afterGeometry(s, r);
+      }).catch(e => { if (r.key === key) { r.key = null; toast(`${KIND[s.kind]?.n || 'Form'}: ${e.message}`, true); } });
+    }
+    if (r.mesh) r.mesh.material = material(s, r.mesh.geometry, S.sel.includes(s.uid));
+  }
+  for (const [id, r] of rt) if (!live.has(id)) { scene.remove(r.node); rt.delete(id); }
+  $('#hint').classList.toggle('hidden', S.design.shapes.length > 0);
+  $('#btn-undo').disabled = !hist.undo.length; $('#btn-redo').disabled = !hist.redo.length;
+  if (S.result) refreshResult();
+  renderPanel();
+}
+
+function afterGeometry(s, r) {
+  r.mesh.material = material(s, r.mesh.geometry, S.sel.includes(s.uid));
+  if (r.keepBottom != null) { // Maß geändert: Unterkante bleibt, wo sie war
+    const b = bottom(s);
+    if (b != null && Math.abs(b - r.keepBottom) > 1e-4) { s.pos[2] = round(s.pos[2] + r.keepBottom - b); applyTransform(r.node, s); save(); }
+    r.keepBottom = null;
+  }
+  if (r.place) { r.place = false; placeFree(s); }
+  if (S.sel.includes(s.uid)) renderPanel();
+}
+
+function boxOf(s) {
+  const r = rt.get(s.uid);
+  if (!r?.mesh) return null;
+  r.node.updateMatrixWorld(true);
+  return new THREE.Box3().setFromObject(r.node, true);
+}
+function bottom(s) { const b = boxOf(s); return b ? b.min.z : null; }
+const round = v => Math.round(v * 1000) / 1000;
+const snapV = v => S.snap > 0 ? Math.round(v / S.snap) * S.snap : v;
+
+function placeFree(s) { // neue Form neben die vorhandenen legen statt hinein
+  const b = boxOf(s);
+  if (!b) return;
+  const others = S.design.shapes.filter(x => x !== s).map(boxOf).filter(Boolean);
+  if (!others.length) { s.pos[0] = round(s.pos[0] - (b.min.x + b.max.x) / 2); s.pos[1] = round(s.pos[1] - (b.min.y + b.max.y) / 2); }
+  else {
+    const all = others.reduce((a, x) => a.union(x), new THREE.Box3());
+    if (b.intersectsBox(all)) {
+      s.pos[0] = round(snapV(s.pos[0] + all.max.x + 6 - b.min.x));
+      s.pos[1] = round(snapV(s.pos[1] + (all.min.y + all.max.y) / 2 - (b.min.y + b.max.y) / 2));
+    }
+  }
+  if (b.min.z < -0.001) s.pos[2] = round(s.pos[2] - b.min.z);
+  applyTransform(rt.get(s.uid).node, s);
+  save();
+  if (S.result) refreshResult();
+  if (!inView(s)) setView(viewMode);  // neue Form außerhalb des Bildes: alles zeigen
+}
+
+let resultSeq = 0;
+async function refreshResult() {
+  const seq = ++resultSeq;
+  for (const r of rt.values()) r.node.visible = false;
+  if (!S.design.shapes.length) { if (resultMesh) resultMesh.visible = false; return; }
+  busy(true);
+  try {
+    const r = await api('preview', { method: 'POST', json: { shapes: S.design.shapes } });
+    const geo = parseStl(await r.arrayBuffer());
+    if (seq !== resultSeq || !S.result) return;
+    if (!resultMesh) { resultMesh = new THREE.Mesh(); scene.add(resultMesh); }
+    resultMesh.geometry = geo;
+    resultMesh.material = material({ kind: 'group', color: 0 }, geo, false);
+    resultMesh.visible = true;
+  } catch (e) { toast(e.message, true); if (seq === resultSeq) setResult(false); } finally { if (seq === resultSeq) busy(false); }
+}
+function setResult(on) {
+  S.result = on;
+  $('#btn-result').classList.toggle('on', on);
+  if (on) { select([]); refreshResult(); } else { resultSeq++; busy(false); if (resultMesh) resultMesh.visible = false; for (const r of rt.values()) r.node.visible = true; }
+}
+
+// ---------------------------------------------------------------- Ändern, Rückgängig, Speichern
+function change(fn) {
+  const before = JSON.stringify(S.design.shapes);
+  fn();
+  if (JSON.stringify(S.design.shapes) === before) return;
+  hist.undo.push(before); if (hist.undo.length > 60) hist.undo.shift();
+  hist.redo = [];
+  sync(); save();
+}
+function undoRedo(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify(S.design.shapes));
+  S.design.shapes = JSON.parse(from.pop());
+  S.sel = S.sel.filter(find);
+  sync(); save();
+}
+
+let saveT = null;
+function save() { clearTimeout(saveT); saveT = setTimeout(flushSave, 700); }
+async function flushSave(keepalive = false) {
+  clearTimeout(saveT); saveT = null;
+  if (!S.design) return;
+  try {
+    await fetch('api/designs/' + S.design.id, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: S.design.name, shapes: S.design.shapes }) });
+  } catch (_) { saveT = setTimeout(flushSave, 3000); }
+}
+addEventListener('pagehide', () => { if (saveT) flushSave(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveT) flushSave(true); });
+
+// ---------------------------------------------------------------- Auswahl & Eigenschaften
+function select(ids) {
+  S.sel = ids.filter(find);
+  for (const s of S.design.shapes) { const r = rt.get(s.uid); if (r?.mesh) r.mesh.material = material(s, r.mesh.geometry, S.sel.includes(s.uid)); }
+  renderPanel();
+}
+
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = v => (Math.round(v * 100) / 100).toString();
+
+function renderPanel() {
+  const list = selShapes();
+  $('#panel').classList.toggle('hidden', list.length !== 1);
+  $('#multi-panel').classList.toggle('hidden', list.length < 2);
+  if (list.length >= 2) { $('#m-count').textContent = `${list.length} ausgewählt`; return; }
+  if (list.length !== 1) return;
+  const s = list[0], K = KIND[s.kind];
+  $('#p-title').textContent = `${K.i} ${s.tpl ? (S.templates.find(t => t.id === s.tpl.id)?.name || 'Vorlage') : (s.name || K.n)} ▾`;
+  $$('#p-type button').forEach(b => b.classList.toggle('on', (b.dataset.type === 'hole') === !!s.hole));
+  $('#p-ungroup').classList.toggle('hidden', s.kind !== 'group');
+  // Farben (Filament-Nummer wie in Orca)
+  const cols = COLORS.map((c, i) => `<button data-col="${i + 1}" style="--c:${c}" class="${(s.color || 0) === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('');
+  $('#p-colors').innerHTML = s.hole ? '<span>Löcher haben keine Farbe – sie werden abgezogen.</span>'
+    : `<span>Farbe</span>${cols}${s.kind === 'group' ? `<button data-col="0" style="--c:#555" class="${!s.color ? 'on' : ''}" title="Farben der Teile behalten">◐</button>` : ''}`;
+  // Maße
+  const focusId = document.activeElement?.id;
+  $('#p-params').innerHTML = K.f.map(([k, label, type]) => {
+    const v = s.p[k] ?? KIND[s.kind].p?.[k] ?? '';
+    if (type === 'text') return `<label style="grid-column:1/-1">${label}<input id="pp-${k}" data-k="${k}" value="${esc(v)}" maxlength="80"></label>`;
+    if (type === 'font') return `<label>${label}<select id="pp-${k}" data-k="${k}">${FONTS.map(([f, n]) => `<option value="${f}" ${f === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${k === 'top' ? 0.05 : k === 'n' ? 1 : 0.5}" inputmode="decimal"></label>`;
+  }).join('') + (s.kind === 'group' || s.kind === 'sketch' || s.kind === 'text' ? sizeNote(s) : '');
+  $('#p-lock').parentElement.classList.toggle('hidden', !K.f.some(([k]) => k === 'sy'));
+  renderTemplate(s);
+  $('#p-x').value = fmt(s.pos[0]); $('#p-y').value = fmt(s.pos[1]);
+  const b = bottom(s); $('#p-z').value = b == null ? '' : fmt(b);
+  ['rx', 'ry', 'rz'].forEach((k, i) => { $('#p-' + k).value = fmt(s.rot[i]); });
+  if (focusId && $('#' + focusId) && focusId.startsWith('pp-')) $('#' + focusId).focus();
+}
+function sizeNote(s) {
+  const b = boxOf(s);
+  if (!b) return '';
+  const z = b.getSize(new THREE.Vector3());
+  return `<div class="note" style="grid-column:1/-1">Größe: ${fmt(z.x)} × ${fmt(z.y)} × ${fmt(z.z)} mm</div>`;
+}
+
+function renderTemplate(s) {
+  const box = $('#p-tpl');
+  const t = s.tpl && S.templates.find(x => x.id === s.tpl.id);
+  box.classList.toggle('hidden', !t);
+  if (!t) { box.innerHTML = ''; return; }
+  if (box.dataset.for === s.uid && box.innerHTML) return; // Regler nicht neu aufbauen, solange man daran zieht
+  box.dataset.for = s.uid;
+  box.innerHTML = `<b>${t.icon} ${esc(t.name)} anpassen</b>` + t.params.map(d => {
+    const v = s.tpl.params[d.k] ?? d.v;
+    if (d.type === 'text') return `<div class="slider"><label>${esc(d.label)}</label><input data-tk="${d.k}" value="${esc(v)}" style="grid-column:1/-1" maxlength="80"></div>`;
+    if (d.type === 'color') return `<div class="slider"><label>${esc(d.label)}</label><div class="colors" style="grid-column:1/-1">${COLORS.map((c, i) => `<button data-tc="${d.k}" data-v="${i + 1}" style="--c:${c}" class="${+v === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div></div>`;
+    return `<div class="slider"><label>${esc(d.label)} (${d.unit})</label><input type="range" data-tk="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}"><input type="number" data-tn="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}" inputmode="decimal"></div>`;
+  }).join('') + '<div class="note">Regler ändern die ganze Vorlage neu.</div>';
+}
+
+let tplT = null, tplBefore = null;
+function templateInput(s, k, v, final) {
+  s.tpl.params[k] = v;
+  const box = $('#p-tpl');
+  const r = box.querySelector(`[data-tk="${k}"][type=range]`), n = box.querySelector(`[data-tn="${k}"]`);
+  if (r && document.activeElement !== r) r.value = v;
+  if (n && document.activeElement !== n) n.value = v;
+  if (tplBefore == null) tplBefore = JSON.stringify(S.design.shapes);
+  clearTimeout(tplT);
+  tplT = setTimeout(async () => {
+    try {
+      const res = await api('templates/' + s.tpl.id, { method: 'POST', json: { params: s.tpl.params } });
+      s.children = withUids(res.shapes);
+      const before = tplBefore; tplBefore = null;
+      if (before && before !== JSON.stringify(S.design.shapes)) { hist.undo.push(before); hist.redo = []; }
+      sync(); save();
+    } catch (e) { tplBefore = null; toast(e.message, true); }
+  }, final ? 0 : 220);
+}
+
+function withUids(list) { return list.map(s => ({ ...s, uid: uid(), rot: s.rot || [0, 0, 0], pos: s.pos || [0, 0, 0], children: s.children ? withUids(s.children) : undefined })); }
+
+function setParam(s, k, raw) {
+  const K = KIND[s.kind];
+  const def = K.f.find(f => f[0] === k);
+  const r = rt.get(s.uid);
+  change(() => {
+    if (def?.[2] === 'text' || def?.[2] === 'font') { s.p[k] = String(raw); }
+    else {
+      const v = parseFloat(raw);
+      if (!(v > 0) && !(k === 'top' && v === 0) && !(k === 'r' && v === 0)) return;
+      const old = +s.p[k] || 0;
+      if ($('#p-lock').checked && ['sx', 'sy', 'sz'].includes(k) && old > 0) {
+        const f = v / old;
+        for (const q of ['sx', 'sy', 'sz']) if (s.p[q] != null) s.p[q] = round(s.p[q] * f);
+      }
+      s.p[k] = v;
+    }
+    if (r) r.keepBottom = bottom(s);
+  });
+}
+
+// ---------------------------------------------------------------- Neue Formen
+function addShape(kind, extra = {}) {
+  const K = KIND[kind];
+  const p = { ...K.p, ...(extra.p || {}) };
+  const s = { uid: uid(), kind, hole: false, color: 1, pos: [0, 0, (p.sz || 10) / 2], rot: [0, 0, 0], p, ...extra, p };
+  change(() => { S.design.shapes.push(s); });
+  rt.get(s.uid).place = true;
+  select([s.uid]);
+  return s;
+}
+
+async function addTemplate(t) {
+  const params = Object.fromEntries(t.params.map(d => [d.k, d.v]));
+  try {
+    const res = await api('templates/' + t.id, { method: 'POST', json: { params } });
+    const g = { uid: uid(), kind: 'group', name: t.name, hole: false, color: 0, pos: [0, 0, 0], rot: [0, 0, 0],
+      tpl: { id: t.id, params }, children: withUids(res.shapes) };
+    change(() => { S.design.shapes.push(g); });
+    rt.get(g.uid).place = true;
+    select([g.uid]);
+    $('#panel').classList.remove('collapsed');
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------- Gruppen, Ausrichten, Matrizen
+function mat(s) {
+  return new THREE.Matrix4().compose(new THREE.Vector3(...s.pos),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rot[0] * DEG, s.rot[1] * DEG, s.rot[2] * DEG, 'XYZ')), new THREE.Vector3(1, 1, 1));
+}
+function setMat(s, m) {
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  m.decompose(p, q, sc);
+  const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  s.pos = [round(p.x), round(p.y), round(p.z)];
+  s.rot = [e.x, e.y, e.z].map(a => { const d = round(a / DEG); return Math.abs(d) < 1e-6 ? 0 : d; });
+}
+
+function groupSel() {
+  const list = selShapes();
+  if (list.length < 2) return;
+  const boxes = list.map(boxOf);
+  if (boxes.some(b => !b)) return toast('Einen Moment – Formen werden noch geladen', true);
+  const all = boxes.reduce((a, b) => a.union(b), new THREE.Box3());
+  const c = [round((all.min.x + all.max.x) / 2), round((all.min.y + all.max.y) / 2), round(all.min.z)];
+  const g = { uid: uid(), kind: 'group', name: 'Gruppe', hole: false, color: 0, pos: c, rot: [0, 0, 0], children: [] };
+  change(() => {
+    const idx = Math.min(...list.map(s => S.design.shapes.indexOf(s)));
+    for (const s of list) {
+      s.pos = [round(s.pos[0] - c[0]), round(s.pos[1] - c[1]), round(s.pos[2] - c[2])];
+      g.children.push(s);
+    }
+    S.design.shapes = S.design.shapes.filter(s => !list.includes(s));
+    S.design.shapes.splice(idx, 0, g);
+  });
+  setMulti(false);
+  select([g.uid]);
+  toast(list.some(s => s.hole) ? 'Gruppiert – die Löcher sind jetzt abgezogen' : 'Gruppiert');
+}
+
+function ungroup() {
+  const g = selShapes()[0];
+  if (!g || g.kind !== 'group') return;
+  const M = mat(g);
+  const kids = g.children.map(c => { const k = { ...c }; setMat(k, M.clone().multiply(mat(c))); return k; });
+  change(() => {
+    const idx = S.design.shapes.indexOf(g);
+    S.design.shapes.splice(idx, 1, ...kids);
+  });
+  select(kids.map(k => k.uid));
+  if (kids.length > 1) setMulti(true);
+}
+
+function align(how) {
+  const list = selShapes();
+  const boxes = list.map(boxOf);
+  if (boxes.some(b => !b)) return;
+  const all = boxes.reduce((a, b) => a.clone().union(b), boxes[0].clone());
+  const ax = 'xyz'.indexOf(how[0]), mode = how[1];
+  const key = 'xyz'[ax];
+  change(() => list.forEach((s, i) => {
+    const b = boxes[i];
+    const target = mode === '0' ? all.min[key] : mode === '1' ? all.max[key] : (all.min[key] + all.max[key]) / 2;
+    const cur = mode === '0' ? b.min[key] : mode === '1' ? b.max[key] : (b.min[key] + b.max[key]) / 2;
+    s.pos[ax] = round(s.pos[ax] + target - cur);
+  }));
+}
+
+function duplicate() {
+  const list = selShapes();
+  if (!list.length) return;
+  const copies = list.map(s => { const c = withUids([JSON.parse(JSON.stringify(s))])[0]; c.pos[0] = round(c.pos[0] + 10); c.pos[1] = round(c.pos[1] + 10); return c; });
+  change(() => S.design.shapes.push(...copies));
+  select(copies.map(c => c.uid));
+}
+
+function del() {
+  const ids = new Set(S.sel);
+  if (!ids.size) return;
+  change(() => { S.design.shapes = S.design.shapes.filter(s => !ids.has(s.uid)); });
+  select([]);
+}
+
+function setMulti(on) { S.multi = on; $('#btn-multi').classList.toggle('on', on); }
+
+// ---------------------------------------------------------------- Finger: auswählen, verschieben, Umriss zeichnen
+const ray = new THREE.Raycaster();
+function ndc(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+function hitShape(e) {
+  ray.setFromCamera(ndc(e), camera);
+  const meshes = [...rt.values()].filter(r => r.mesh && r.node.visible).map(r => r.mesh);
+  const h = ray.intersectObjects(meshes, false);
+  // Körper vor Löchern: ein Loch im Inneren eines Körpers soll trotzdem antippbar sein → erstes Ergebnis nehmen
+  return h[0] || null;
+}
+function planeHit(e, z) {
+  ray.setFromCamera(ndc(e), camera);
+  const p = new THREE.Vector3();
+  return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), p) ? p : null;
+}
+
+let drag = null, sketch = null;
+const pointers = new Set();
+function setupPointer() {
+  const stage = $('#stage'), cv = renderer.domElement;
+  stage.addEventListener('pointerdown', e => {
+    if (e.target !== cv) return;
+    pointers.add(e.pointerId);
+    if (pointers.size > 1) { // zweiter Finger: Ziehen abbrechen, Ansicht zoomen
+      if (drag?.moved) { drag.list.forEach((s, i) => { s.pos = [...drag.start[i]]; applyTransform(rt.get(s.uid).node, s); }); }
+      drag = null; controls.enabled = !sketch; return;
+    }
+    if (sketch) { e.preventDefault(); controls.enabled = false; sketchPoint(e, true); return; }
+    if (S.result) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
+    const h = hitShape(e);
+    if (!h) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
+    const id = h.object.userData.uid;
+    controls.enabled = false;
+    const moveIds = S.sel.includes(id) ? S.sel : [id];
+    const list = moveIds.map(find).filter(Boolean);
+    drag = { id, x: e.clientX, y: e.clientY, z: h.point.z, p0: h.point.clone(), list, start: list.map(s => [...s.pos]), before: JSON.stringify(S.design.shapes), moved: false };
+  }, { capture: true });
+  addEventListener('pointermove', e => {
+    if (sketch && sketch.drawing) { sketchPoint(e, false); return; }
+    if (!drag || drag.tap) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if (!drag.moved) { drag.moved = true; if (!S.sel.includes(drag.id)) select([drag.id]); }
+    const p = planeHit(e, drag.z);
+    if (!p) return;
+    const dx = snapV(p.x - drag.p0.x), dy = snapV(p.y - drag.p0.y);
+    drag.list.forEach((s, i) => {
+      s.pos[0] = round(drag.start[i][0] + dx); s.pos[1] = round(drag.start[i][1] + dy);
+      applyTransform(rt.get(s.uid).node, s);
+    });
+    $('#p-x').value = fmt(drag.list[0].pos[0]); $('#p-y').value = fmt(drag.list[0].pos[1]);
+  });
+  const up = e => {
+    pointers.delete(e.pointerId);
+    if (sketch) { if (sketch.drawing) sketch.drawing = false; return; }
+    const d = drag; drag = null;
+    controls.enabled = true;
+    if (!d) return;
+    if (d.tap) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7 && !S.multi) select([]); return; }
+    if (d.moved) {
+      if (d.before !== JSON.stringify(S.design.shapes)) { hist.undo.push(d.before); hist.redo = []; sync(); save(); }
+      return;
+    }
+    // Tippen auf eine Form
+    if (S.multi) select(S.sel.includes(d.id) ? S.sel.filter(x => x !== d.id) : [...S.sel, d.id]);
+    else select([d.id]);
+  };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
+function startSketch() {
+  setResult(false); select([]);
+  sketch = { pts: [], drawing: false };
+  controls.enabled = false;
+  setView('top');
+  $('#sketch-bar').classList.remove('hidden');
+  $('#bar').classList.add('hidden');
+}
+function stopSketch() {
+  sketch = null;
+  if (sketchLine) { scene.remove(sketchLine); sketchLine = null; }
+  controls.enabled = true;
+  $('#sketch-bar').classList.add('hidden');
+  $('#bar').classList.remove('hidden');
+}
+function sketchPoint(e, start) {
+  const p = planeHit(e, 0);
+  if (!p) return;
+  if (start) { sketch.pts = []; sketch.drawing = true; }
+  const last = sketch.pts[sketch.pts.length - 1];
+  if (last && Math.hypot(p.x - last[0], p.y - last[1]) < 0.8) return;
+  sketch.pts.push([p.x, p.y]);
+  if (sketchLine) scene.remove(sketchLine);
+  const pts = sketch.pts.map(([x, y]) => new THREE.Vector3(x, y, 0.3));
+  if (pts.length > 2) pts.push(pts[0]);
+  sketchLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf0a020 }));
+  scene.add(sketchLine);
+}
+function rdp(pts, eps) { // Linie vereinfachen (Ramer-Douglas-Peucker)
+  if (pts.length < 3) return pts;
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  let idx = 0, dmax = 0;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs((b[1] - a[1]) * pts[i][0] - (b[0] - a[0]) * pts[i][1] + b[0] * a[1] - b[1] * a[0]) / L;
+    if (d > dmax) { dmax = d; idx = i; }
+  }
+  if (dmax <= eps) return [a, b];
+  return [...rdp(pts.slice(0, idx + 1), eps).slice(0, -1), ...rdp(pts.slice(idx), eps)];
+}
+function finishSketch() {
+  const pts = rdp(sketch?.pts || [], 0.4);
+  if (pts.length < 3) return toast('Bitte einen Umriss zeichnen (Finger auf die Fläche und eine Form malen)', true);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const cx = round(snapV((Math.min(...xs) + Math.max(...xs)) / 2)), cy = round(snapV((Math.min(...ys) + Math.max(...ys)) / 2));
+  const h = Math.max(0.2, parseFloat($('#sk-h').value) || 10);
+  stopSketch();
+  const s = { uid: uid(), kind: 'sketch', hole: false, color: 1, pos: [cx, cy, h / 2], rot: [0, 0, 0],
+    p: { sz: h, pts: pts.map(([x, y]) => [round(x - cx), round(y - cy)]) } };
+  change(() => S.design.shapes.push(s));
+  select([s.uid]);
+  setView('iso');
+}
+
+// ---------------------------------------------------------------- Entwürfe, Senden, Export
+async function openDesign(id) {
+  const d = id ? await api('designs/' + id).catch(() => null) : null;
+  S.design = d || await api('designs', { method: 'POST', json: { name: 'Neues Teil', shapes: [] } });
+  S.design.shapes = withUidsKeep(S.design.shapes || []);
+  hist.undo = []; hist.redo = []; S.sel = [];
+  S.openSnap = JSON.stringify(S.design.shapes);
+  try { localStorage.setItem('orca_cad_last', S.design.id); } catch (_) { /* egal */ }
+  $('#d-name').textContent = S.design.name;
+  for (const r of rt.values()) scene.remove(r.node);
+  rt.clear();
+  setResult(false);
+  sync();
+  setTimeout(() => setView('iso'), 600);
+}
+function withUidsKeep(list) { return list.map(s => ({ ...s, uid: s.uid || uid(), pos: s.pos || [0, 0, 0], rot: s.rot || [0, 0, 0], p: s.p || {}, children: s.children ? withUidsKeep(s.children) : undefined })); }
+
+async function openDesigns() {
+  const list = await api('designs').catch(() => []);
+  $('#designs').innerHTML = list.map(d => `<div class="item" data-id="${esc(d.id)}"><span class="grow"><b>${esc(d.name)}</b><br><small class="note">${new Date(d.updated * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${d.shapes} Formen</small></span>
+    <button data-open>Öffnen</button><button class="ghost danger" data-del>🗑</button></div>`).join('') || '<div class="note">Noch keine Teile gespeichert.</div>';
+  $$('#designs .item').forEach(el => {
+    el.querySelector('[data-open]').onclick = async () => { await flushSave(); closeModals(); await openDesign(el.dataset.id); };
+    el.querySelector('[data-del]').onclick = async () => {
+      if (!(await dialog('Dieses Teil löschen?', { okText: 'Löschen' }))) return;
+      await api('designs/' + el.dataset.id, { method: 'DELETE' });
+      if (el.dataset.id === S.design.id) await openDesign(null);
+      openDesigns();
+    };
+  });
+  openModal('m-designs');
+}
+
+async function openSend() {
+  if (!S.design.shapes.length) return toast('Noch nichts gebaut', true);
+  $('#s-name').value = S.design.name;
+  const sel = $('#s-target');
+  if (ORCA) { sel.innerHTML = `<option value="${esc(ORCA)}">aus Orca geöffnet</option>`; $('#s-target-l').classList.add('hidden'); }
+  else {
+    sel.innerHTML = '<option value="">suche …</option>';
+    $('#s-target-l').classList.remove('hidden');
+    api('orca').then(list => {
+      sel.innerHTML = list.map(o => `<option value="${esc(o.url)}">${esc(o.name || o.url)}</option>`).join('') || '<option value="">kein Orca Server gefunden</option>';
+    }).catch(() => { sel.innerHTML = '<option value="">kein Orca Server gefunden</option>'; });
+  }
+  openModal('m-send');
+}
+async function sendGo() {
+  const name = $('#s-name').value.trim() || S.design.name;
+  const orca = $('#s-target').value;
+  if (!orca && !ORCA) return toast('Kein Orca Server gefunden – „Als STL herunterladen“ geht immer.', true);
+  busy(true);
+  try {
+    if (name !== S.design.name) { S.design.name = name; $('#d-name').textContent = name; }
+    await flushSave();
+    // ersetzt das Teil in Orca nur, wenn noch derselbe Entwurf offen ist, mit dem „Im CAD bearbeiten“ kam
+    const replace = S.design.id === Q.get('design') ? REPLACE : '';
+    const r = await api('send', { method: 'POST', json: { shapes: S.design.shapes, name, design: S.design.id, orca, replace } });
+    S.openSnap = JSON.stringify(S.design.shapes);
+    closeModals();
+    if (BACK) { toast('Gesendet – zurück zu Orca …'); setTimeout(goBack, 400); }
+    else toast(`Gesendet${r.colors.length > 1 ? ` (${r.colors.length} Farben)` : ''} – liegt jetzt in Orca auf der Platte`);
+  } catch (e) { toast(e.message, true); } finally { busy(false); }
+}
+// ---------------------------------------------------------------- Zurück zu Orca (Knopf und Zurück-Taste am Handy)
+// Verlauf: Orca → CAD (+ ein eigener Eintrag, damit die Zurück-Taste erst fragt statt einfach zu gehen)
+let atPushed = false;
+const cameFromOrca = () => { try { return !!document.referrer && document.referrer.split('#')[0].split('?')[0] === BACK; } catch (_) { return false; } };
+const dirty = () => JSON.stringify(S.design.shapes) !== S.openSnap;
+
+function leave() {
+  if (!BACK) return;
+  if (!dirty()) return goBack();
+  $('#lv-replace').classList.toggle('hidden', !(REPLACE && S.design.id === Q.get('design')));
+  openModal('m-leave');
+}
+async function goBack() {
+  await flushSave();
+  if (cameFromOrca()) history.go(atPushed ? -2 : -1);  // dieselbe Orca-Seite wie vorher, kein Hin-und-her im Verlauf
+  else location.replace(BACK);
+}
+function setupBack() {
+  if (!BACK) return;
+  history.pushState({ cad: 1 }, ''); atPushed = true;
+  addEventListener('popstate', () => {
+    atPushed = false;
+    if (sketch) { stopSketch(); history.pushState({ cad: 1 }, ''); atPushed = true; return; }
+    if ($$('.modal').some(m => !m.classList.contains('hidden'))) { closeModals(); history.pushState({ cad: 1 }, ''); atPushed = true; return; }
+    leave();
+  });
+}
+
+async function exportStl() {
+  if (!S.design.shapes.length) return toast('Noch nichts gebaut', true);
+  busy(true);
+  try {
+    const r = await api('export', { method: 'POST', json: { shapes: S.design.shapes, name: S.design.name } });
+    location.href = r.url;
+  } catch (e) { toast(e.message, true); } finally { busy(false); }
+}
+
+// ---------------------------------------------------------------- Bedienelemente
+function openModal(id) { closeModals(); $('#' + id).classList.remove('hidden'); }
+function closeModals() { $$('.modal').forEach(m => m.classList.add('hidden')); }
+
+function bind() {
+  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group'].includes(k))
+    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button>';
+  $('#add-tiles').onclick = e => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    closeModals();
+    if (b.dataset.kind === 'hole-cyl') addShape('cylinder', { hole: true, p: { sx: 5, sy: 5, sz: 30 } });
+    else addShape(b.dataset.kind);
+  };
+  $('#tpl-tiles').onclick = e => {
+    const b = e.target.closest('[data-tpl]'); if (!b) return;
+    closeModals();
+    addTemplate(S.templates.find(t => t.id === b.dataset.tpl));
+  };
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act, s = selShapes()[0];
+    if (a === 'close') closeModals();
+    else if (a === 'add') { setResult(false); openModal('m-add'); }
+    else if (a === 'templates') { setResult(false); openModal('m-tpl'); }
+    else if (a === 'sketch') startSketch();
+    else if (a === 'sk-cancel') stopSketch();
+    else if (a === 'sk-clear') { if (sketch) { sketch.pts = []; if (sketchLine) { scene.remove(sketchLine); sketchLine = null; } } }
+    else if (a === 'sk-done') finishSketch();
+    else if (a === 'send') openSend();
+    else if (a === 'send-go') sendGo();
+    else if (a === 'menu') openModal('m-menu');
+    else if (a === 'help') openModal('m-help');
+    else if (a === 'new') { await flushSave(); closeModals(); await openDesign(null); }
+    else if (a === 'designs') openDesigns();
+    else if (a === 'stl-in') { closeModals(); $('#file').click(); }
+    else if (a === 'stl-out') { closeModals(); exportStl(); }
+    else if (a === 'back') leave();
+    else if (a === 'lv-send') openSend();
+    else if (a === 'lv-keep') { closeModals(); goBack(); }
+    else if (a === 'lv-discard') { S.design.shapes = JSON.parse(S.openSnap); await flushSave(); closeModals(); goBack(); }
+    else if (a === 'lv-stay') { closeModals(); if (BACK && !atPushed) { history.pushState({ cad: 1 }, ''); atPushed = true; } }
+    else if (a === 'rename') { const n = await dialog('Name des Teils:', { input: S.design.name, okText: 'Umbenennen' }); if (n) { S.design.name = n.slice(0, 60); $('#d-name').textContent = S.design.name; save(); } }
+    else if (a === 'undo') undoRedo(hist.undo, hist.redo);
+    else if (a === 'redo') undoRedo(hist.redo, hist.undo);
+    else if (a === 'multi') { setMulti(!S.multi); if (!S.multi && S.sel.length > 1) select([S.sel[S.sel.length - 1]]); }
+    else if (a === 'view') setView(viewMode === 'iso' ? 'top' : 'iso');
+    else if (a === 'fit') setView(viewMode);
+    else if (a === 'snap') { const opts = [1, 0.5, 5, 10, 0]; S.snap = opts[(opts.indexOf(S.snap) + 1) % opts.length]; $('#snap-l').textContent = S.snap ? `${String(S.snap).replace('.', ',')} mm` : 'aus'; }
+    else if (a === 'result') setResult(!S.result);
+    else if (a === 'panel-toggle') $('#panel').classList.toggle('collapsed');
+    else if (a === 'dup') duplicate();
+    else if (a === 'del') del();
+    else if (a === 'group') groupSel();
+    else if (a === 'ungroup') ungroup();
+    else if (a === 'align') openModal('m-align');
+    else if (s && (a === 'rot-l' || a === 'rot-r' || a === 'rot-90')) {
+      const d = a === 'rot-l' ? -15 : a === 'rot-r' ? 15 : 90;
+      const r = rt.get(s.uid); const b0 = bottom(s);
+      change(() => { s.rot[2] = ((s.rot[2] + d) % 360 + 360) % 360; });
+      if (b0 != null && r) { applyTransform(r.node, s); const b1 = bottom(s); if (b1 != null) { s.pos[2] = round(s.pos[2] + b0 - b1); applyTransform(r.node, s); renderPanel(); } }
+    }
+    else if (s && a === 'floor') { const b0 = bottom(s); if (b0 != null) change(() => { s.pos[2] = round(s.pos[2] - b0); }); }
+  });
+  $('#m-align').addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (b) align(b.dataset.al); });
+  $$('#p-type button').forEach(b => b.addEventListener('click', () => {
+    const s = selShapes()[0]; if (!s) return;
+    change(() => { s.hole = b.dataset.type === 'hole'; });
+  }));
+  $('#p-colors').addEventListener('click', e => {
+    const b = e.target.closest('[data-col]'); const s = selShapes()[0]; if (!b || !s) return;
+    change(() => { s.color = +b.dataset.col; });
+  });
+  $('#p-params').addEventListener('change', e => {
+    const k = e.target.dataset.k; const s = selShapes()[0]; if (!k || !s) return;
+    setParam(s, k, e.target.value);
+  });
+  const posField = (id, fn) => $(id).addEventListener('change', e => {
+    const s = selShapes()[0]; const v = parseFloat(e.target.value); if (!s || isNaN(v)) return renderPanel();
+    change(() => fn(s, v));
+  });
+  posField('#p-x', (s, v) => { s.pos[0] = v; });
+  posField('#p-y', (s, v) => { s.pos[1] = v; });
+  posField('#p-z', (s, v) => { const b = bottom(s); if (b != null) s.pos[2] = round(s.pos[2] + v - b); });
+  ['rx', 'ry', 'rz'].forEach((k, i) => posField('#p-' + k, (s, v) => { s.rot[i] = ((v % 360) + 360) % 360; }));
+  // Vorlagen-Regler
+  const tpl = $('#p-tpl');
+  tpl.addEventListener('input', e => {
+    const s = selShapes()[0]; if (!s?.tpl) return;
+    const k = e.target.dataset.tk || e.target.dataset.tn; if (!k) return;
+    const d = S.templates.find(t => t.id === s.tpl.id).params.find(x => x.k === k);
+    if (d.type === 'text') { templateInput(s, k, e.target.value, false); return; }
+    const v = parseFloat(e.target.value); if (isNaN(v)) return;
+    templateInput(s, k, Math.min(d.max, Math.max(d.min, v)), false);
+  });
+  tpl.addEventListener('click', e => {
+    const b = e.target.closest('[data-tc]'); const s = selShapes()[0]; if (!b || !s?.tpl) return;
+    tpl.querySelectorAll(`[data-tc="${b.dataset.tc}"]`).forEach(x => x.classList.toggle('on', x === b));
+    templateInput(s, b.dataset.tc, +b.dataset.v, true);
+  });
+  $('#file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    busy(true);
+    try {
+      const fd = new FormData(); fd.append('file', f, f.name);
+      const r = await api('meshes', { method: 'POST', body: fd });
+      const s = { ...r.shape, uid: uid(), name: f.name.replace(/\.stl$/i, '') };
+      change(() => S.design.shapes.push(s));
+      rt.get(s.uid).place = true;
+      select([s.uid]);
+    } catch (err) { toast(err.message, true); } finally { busy(false); }
+  });
+  addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea, select')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undoRedo(hist.undo, hist.redo); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); undoRedo(hist.redo, hist.undo); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') del();
+  });
+  if (!BACK) $('#btn-back').classList.add('hidden');
+}
+
+async function boot() {
+  init3d();
+  bind();
+  setupPointer();
+  setupBack();
+  try {
+    const [info, tpls] = await Promise.all([api('info'), api('templates')]);
+    $('#ver').textContent = `Orca CAD ${info.version}`;
+    S.templates = tpls;
+    $('#tpl-tiles').innerHTML = tpls.map(t => `<button data-tpl="${t.id}"><b>${t.icon}</b>${esc(t.name)}</button>`).join('');
+  } catch (e) { toast('Server nicht erreichbar: ' + e.message, true); return; }
+  let last = null;
+  try { last = localStorage.getItem('orca_cad_last'); } catch (_) { /* egal */ }
+  await openDesign(Q.get('design') || last);
+  try { if (!localStorage.getItem('orca_cad_seen')) { openModal('m-help'); localStorage.setItem('orca_cad_seen', '1'); } } catch (_) { /* egal */ }
+}
+
+boot();

@@ -977,7 +977,7 @@ function setupPointer(canvas) {
 
 // ---------------------------------------------------------------- Speichern / Laden
 let persistT;
-const plateSnapshot = () => ({ plates: plates.count, plate: objects.map(({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
+const plateSnapshot = () => ({ plates: plates.count, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
 
 export function persist() {
   clearTimeout(persistT);
@@ -1124,3 +1124,20 @@ export function setVariableLayer(v) {
 }
 
 export function plateCount(idx) { return objects.filter(o => o.plate === idx).length; }
+
+// ---------------------------------------------------------------- Orca CAD (Verknüpfung)
+export const selectedObject = () => selected;
+export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
+export const colors = () => slotColors.slice();
+
+// Teil aus Orca CAD zurück: bearbeitetes Modell ersetzt das alte (Lage, Drehung, Größe bleiben)
+export async function replaceModel(uid, info) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return null;
+  o.id = info.id; o.name = info.name;
+  if (info.extruder) o.extruder = info.extruder;
+  o.mesh.geometry = await geometry(info.id);
+  updateObject(o);
+  persist();
+  return o;
+}

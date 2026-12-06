@@ -1,0 +1,10 @@
+configuration:
+  access_token:
+    name: Zugangs-Token
+    description: Optional. Wenn gesetzt, braucht jeder Zugriff über Port 8767 diesen Token (HA-Seitenleiste und Orca Server auf demselben Gerät gehen immer).
+  orca_url:
+    name: Orca-Adresse
+    description: Nur nötig, wenn Orca Server nicht auf demselben Gerät läuft, z. B. http://192.168.1.10:8766. Leer = automatisch (Beta 8766 und stabil 8765).
+  orca_token:
+    name: Orca-Token
+    description: Nur nötig, wenn Orca Server auf einem anderen Gerät läuft und dort ein Zugangs-Token gesetzt ist.

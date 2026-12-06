@@ -51,7 +51,7 @@ RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir \
       "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart httpx websockets numpy manifold3d pillow fonttools
 
 COPY app /srv/app
-ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca-profiles DATA_DIR=/data PYTHONUNBUFFERED=1
+ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca-profiles DATA_DIR=/data PYTHONUNBUFFERED=1 ORCA_PORT=8766
 
 WORKDIR /srv
 EXPOSE 8766
