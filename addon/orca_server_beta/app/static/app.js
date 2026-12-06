@@ -8,7 +8,7 @@ import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
-import { initCad, openCad, editInCad } from './cadlink.js';
+import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -34,8 +34,8 @@ async function boot() {
   await loadPresets(true);
   renderQuick();
   renderSlots();
-  await plate.restorePlate(S.state.plate, S.state.plates);
-  plate.showPlate(0);
+  await plate.restorePlate(S.state.plate, S.state.plates, S.state.plate_active);
+  plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
   preview.refreshJobs().catch(() => {});
@@ -67,7 +67,7 @@ function bindUi() {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = b.dataset.act;
-    if (a === 'add') $('#modal-add').classList.remove('hidden');
+    if (a === 'add') { $('#modal-add').classList.remove('hidden'); refreshCad(); }
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();

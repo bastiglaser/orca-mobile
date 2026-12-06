@@ -4,9 +4,13 @@ import * as plate from './plate.js';
 
 let cad = null;
 
-export async function initCad() {
+export async function refreshCad() { // beim Start und beim Öffnen von ＋ (CAD evtl. erst später gestartet)
   try { cad = await api('cad'); } catch (_) { cad = null; }
   $$('.cad-only').forEach(el => el.classList.toggle('hidden', !cad?.available));
+}
+
+export async function initCad() {
+  await refreshCad();
   await pullInbox();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullInbox(); });
   addEventListener('focus', pullInbox);
@@ -20,7 +24,8 @@ function cadBase() {
   return `${location.protocol}//${location.hostname}:${cad.port}/`;
 }
 
-export function openCad({ design = '', replace = '' } = {}) {
+export async function openCad({ design = '', replace = '' } = {}) {
+  if (!cad?.available) await refreshCad();
   if (!cad?.available) return toast('Das Add-on „Orca CAD“ ist nicht installiert oder läuft nicht.', true);
   const q = new URLSearchParams({ back: location.href.split('#')[0].split('?')[0], orca: cad.self_url,
     colors: plate.colors().map(c => c.replace('#', '')).join(','), bed: plate.bedSize().join('x') });
