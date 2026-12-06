@@ -473,6 +473,21 @@ class Slicer:
         # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
         # (Ohne sie nimmt Orca eine 200er-Standardplatte an und verliert Teile nah am linken/vorderen Rand.)
         project = project_config(machine, process, fil_dicts, req)
+        if not for_export:
+            # Die Orca-CLI bricht ab, sobald post_process in den Projekteinstellungen des 3MF nicht leer ist –
+            # auch bei [""] (z. B. aus der Orca Cloud): „post_process is not supported under CLI.“ (Code 237).
+            # Geprüft wird das fertige Projekt, denn der Wert kann aus jedem Profil stammen (auch aus Filamenten).
+            # Skripte könnten hier ohnehin nicht laufen; beim Export für den PC bleiben sie erhalten.
+            # (Fix von paeppi88, PR #1)
+            pp = project.get("post_process")
+            pp = pp if isinstance(pp, list) else [pp] if pp else []
+            if any(str(s_).strip() for s_ in pp):
+                note = "Post-Processing-Skripte aus dem Profil werden auf dem Server nicht ausgeführt."
+                if note not in warnings:
+                    warnings.append(note)
+            project["post_process"] = []
+            process["post_process"] = []
+            (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
         meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
         return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
 
@@ -489,7 +504,9 @@ class Slicer:
                "--load-filaments", ";".join(fil_files),
                "--orient", "1" if req.get("orient") else "0",
                "--arrange", "1" if req.get("arrange") else "0",
-               "--slice", "0", "--outputdir", str(out)]
+               "--slice", "0", "--outputdir", str(out),
+               # Zusätzlich: Orcas Projektprüfung (lehnt u. a. post_process ab) ist für den Server nicht nötig
+               "--normative-check=0"]
         # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
         fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
         try:
