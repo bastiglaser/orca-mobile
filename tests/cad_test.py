@@ -3,6 +3,7 @@ python3 tests/cad_test.py http://127.0.0.1:8767 [--orca http://127.0.0.1:8766]
 --orca: URL des Orca Servers, wie der Test ihn erreicht. Orca CAD selbst schickt an die Adresse, die es gefunden hat."""
 import struct
 import sys
+import zlib
 
 import httpx
 
@@ -44,7 +45,8 @@ check(c.get(CAD + "/").status_code == 200, "Oberfläche wird ausgeliefert")
 
 KINDS = {"box": {"sx": 20, "sy": 10, "sz": 5, "r": 2}, "cylinder": {}, "cone": {"top": 0.5}, "sphere": {}, "tube": {"wall": 2},
          "torus": {}, "wedge": {}, "pyramid": {}, "polygon": {"n": 8}, "arc": {"angle": 270}, "text": {"text": "Orca äöü"},
-         "sketch": {"pts": [[0, 0], [20, 0], [20, 10], [10, 15], [0, 10]], "sz": 4}}
+         "sketch": {"pts": [[0, 0], [20, 0], [20, 10], [10, 15], [0, 10]], "sz": 4},
+         "gear": {"n": 24, "m": 1.5, "bore": 5}, "gridfinity": {"ux": 2, "uy": 1, "uh": 3, "div": 2}}
 for k, p in KINDS.items():
     r = c.post(CAD + "/api/shape", json={"kind": k, "p": p})
     ok = r.status_code == 200
@@ -82,6 +84,48 @@ for t in tpls:
         if rr.status_code == 200:
             rr = c.post(CAD + "/api/preview", json={"shapes": [{"kind": "group", "children": rr.json()["shapes"]}]})
         check(rr.status_code in (200, 400) and (rr.status_code == 200 or "detail" in rr.json()), f"Vorlage {t['id']} Regler alle {side}: {rr.status_code}")
+
+# ---------------------------------------------------------------- Bild / Logo
+def png(w, h, px):  # kleines RGBA-PNG ohne Pillow bauen
+    raw = b"".join(b"\0" + b"".join(bytes(px(x, y)) for x in range(w)) for y in range(h))
+    ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+
+
+# weißer Hintergrund, rotes Quadrat links, blauer Ring rechts
+def logo(x, y):
+    if 10 <= x < 40 and 15 <= y < 45:
+        return (220, 30, 30, 255)
+    if 16 ** 2 < (x - 75) ** 2 + (y - 30) ** 2 < 24 ** 2:
+        return (30, 60, 220, 255)
+    return (255, 255, 255, 255)
+
+
+r = c.post(CAD + "/api/images", files={"file": ("logo.png", png(110, 60, logo), "image/png")})
+img = r.json() if r.status_code == 200 else {}
+check(r.status_code == 200 and len(img.get("colors", [])) == 2, f"Logo hochgeladen, Farben erkannt: {[x['hex'] for x in img.get('colors', [])]}")
+check(img.get("w") == 91, f"Logo auf das Motiv zugeschnitten: {img.get('w')} px breit (89 + Rand)")
+if img:
+    W = img["w"] * 0.5  # 0,5 mm pro Pixel
+    one = c.post(CAD + "/api/shape", json={"kind": "image", "p": {"ref": img["ref"], "layer": -1, "sx": W, "sz": 2}})
+    n, vol, _ = stl_info(one.content) if one.status_code == 200 else (0, 0, 0)
+    sq = (30 * 0.5) ** 2 * 2  # Quadrat 30 px bei 0,5 mm/px, 2 mm dick
+    ringv = 3.14159 * ((24 * 0.5) ** 2 - (16 * 0.5) ** 2) * 2
+    check(abs(vol - (sq + ringv)) < 0.12 * (sq + ringv), f"Logo einfarbig: {vol:.0f} mm³ (erwartet ≈ {sq + ringv:.0f})")
+    lay = [{"kind": "image", "color": i + 1, "p": {"ref": img["ref"], "layer": i, "sx": W, "sz": 2}} for i in range(2)]
+    g = {"kind": "group", "img": img["ref"], "p": {"sx": W, "sz": 2}, "color": 0, "pos": [0, 0, 1], "children": lay}
+    r = c.post(CAD + "/api/preview", json={"shapes": [g]})
+    n, vol2, cols = stl_info(r.content) if r.status_code == 200 else (0, 0, set())
+    check(cols == {1, 2} and abs(vol2 - vol) < 0.03 * vol, f"Logo mehrfarbig: Farben {sorted(cols)}, {vol2:.0f} mm³")
+    # Logo senkrecht an eine Wand (gedreht 90° um X), erhaben 0,2 mm eingesunken
+    wall = {"kind": "box", "p": {"sx": 80, "sy": 4, "sz": 50}, "pos": [0, 0, 25]}
+    on = {"kind": "image", "color": 2, "rot": [90, 0, 0], "pos": [0, -2 - 0.8, 25], "p": {"ref": img["ref"], "layer": -1, "sx": W, "sz": 2}}
+    r = c.post(CAD + "/api/preview", json={"shapes": [wall, on]})
+    n, vol3, cols = stl_info(r.content) if r.status_code == 200 else (0, 0, set())
+    check(cols == {1, 2} and abs(vol3 - (16000 + vol * 0.9)) < 0.05 * vol + 30, f"Logo an der Wand: Farben {sorted(cols)}, {vol3:.0f} mm³")
+bad("POST", "/api/images", files={"file": ("x.png", b"kein bild", "image/png")})
+bad("POST", "/api/images", files={"file": ("x.png", png(20, 20, lambda x, y: (255, 255, 255, 255)), "image/png")})
+bad("POST", "/api/shape", json={"kind": "image", "p": {"ref": "../../etc", "sx": 20}})
 
 # ---------------------------------------------------------------- Fehlbedienung
 bad("POST", "/api/shape", json={"kind": "dodekaeder", "p": {}})

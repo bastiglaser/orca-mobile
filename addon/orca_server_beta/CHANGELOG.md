@@ -1,8 +1,12 @@
 # Änderungen
 
-## 0.8.3-beta.10
+## 0.8.3-beta.12
 - **Anordnen hält bei Baumstützen genug Abstand:** Baumstützen wachsen nicht nur gerade nach unten, sondern wandern zur Seite. Standen hohe Teile mit Überhang dicht beieinander, brach das Slicen mit „G-code conflicts detected“ ab. Teile mit Überhang bekommen beim Anordnen jetzt zusätzlich etwa 20 % ihrer Höhe Abstand (mit echtem Orca 2.5.3 nachgemessen, z. B. 150 mm hoch → 30 mm), Teile ohne Überhang oder ohne Baumstützen bleiben eng wie bisher. Was nicht mehr passt, kommt auf die nächste Platte
 - Verständlichere Fehlermeldung bei diesem Konflikt
+
+## 0.8.3-beta.11
+- **Behoben: die obere Leiste lag am Handy unter der Statusleiste** (Uhrzeit, Akku). Gilt für Orca und Orca CAD; dazu auch die Android-App neu installieren (Rahmen um Status- und Navigationsleiste)
+- Orca CAD 0.2.0: Text und Logos an senkrechte Wände setzen, Bilder als Relief, 4 Farben immer wählbar, 9 neue Vorlagen
 
 ## 0.8.3-beta.9
 - Orca CAD: **↶ Rückgängig** für ein Teil gibt es im CAD selbst, bis zum letzten Senden – auch nach einem Wechsel zu Orca (Orca CAD 0.1.1). Das kurze 8-Sekunden-Rückgängig in Orca entfällt

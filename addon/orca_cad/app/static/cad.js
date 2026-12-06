@@ -10,10 +10,10 @@ const Q = new URLSearchParams(location.search);
 const BACK = safeBack(Q.get('back'));
 const ORCA = Q.get('orca') || '';
 const REPLACE = Q.get('replace') || '';
-const COLORS = (() => {
-  const c = (Q.get('colors') || '').split(',').filter(x => /^[0-9a-f]{6}$/i.test(x)).map(x => '#' + x);
-  return c.length ? c : ['#00a896', '#e5534b', '#f5c211', '#2f7cf6'];
-})();
+const ORCA_COLS = (Q.get('colors') || '').split(',').filter(x => /^[0-9a-f]{6}$/i.test(x)).map(x => '#' + x);
+const SLOTS = ORCA_COLS.length;  // so viele Filamente hat Orca gerade angelegt
+// Immer mindestens 4 Farben anbieten – fehlende legt man danach in Orca unter „Filamente“ an
+const COLORS = [...ORCA_COLS, ...['#00a896', '#e5534b', '#f5c211', '#2f7cf6'].slice(ORCA_COLS.length)];
 const BED = (() => { const m = /^(\d+)x(\d+)$/.exec(Q.get('bed') || ''); return m ? [+m[1], +m[2]] : [220, 220]; })();
 
 function safeBack(u) { // nur zurück zu einer http(s)-Adresse oder einem Pfad – keine javascript:-Links
@@ -36,9 +36,14 @@ export const KIND = {
   arc: { n: 'Bogen', i: '◠', p: { sx: 30, wall: 3, sz: 10, angle: 180 }, f: [['sx', 'Außen-Ø'], ['wall', 'Wand'], ['sz', 'Höhe'], ['angle', 'Winkel °']] },
   text: { n: 'Text', i: 'Aa', p: { text: 'Text', h: 10, sz: 2, font: 'sans-bold' }, f: [['text', 'Text', 'text'], ['h', 'Schrifthöhe'], ['sz', 'Dicke'], ['font', 'Schrift', 'font']] },
   sketch: { n: 'Umriss', i: '✏️', p: { sz: 10 }, f: [['sz', 'Höhe']] },
+  gear: { n: 'Zahnrad', i: '⚙️', p: { n: 20, m: 1.5, sz: 6, bore: 5 }, f: [['n', 'Zähne'], ['m', 'Modul'], ['sz', 'Dicke'], ['bore', 'Bohrung Ø']] },
+  image: { n: 'Bild/Logo', i: '🖼️', p: { sx: 40, sz: 1.5 }, f: [['sx', 'Breite'], ['sz', 'Dicke']] },
+  gridfinity: { n: 'Gridfinity', i: '🔲', p: { ux: 2, uy: 1, uh: 3, div: 1 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y'], ['uh', 'Höhe (×7)'], ['div', 'Fächer']] },
   mesh: { n: 'Modell', i: '🧊', p: {}, f: D3 },
   group: { n: 'Gruppe', i: '⊕', f: [] },
 };
+const INT = ['n', 'ux', 'uy', 'uh', 'div'];
+const fieldsOf = s => (s.img ? KIND.image : KIND[s.kind]).f;  // Logo-Gruppe: Breite/Dicke gelten für alle Farbschichten
 const FONTS = [['sans-bold', 'Sans fett'], ['sans', 'Sans'], ['condensed', 'Schmal fett'], ['serif-bold', 'Serif fett'], ['serif', 'Serif'], ['mono', 'Mono']];
 
 // ---------------------------------------------------------------- Zustand
@@ -46,7 +51,7 @@ const S = { design: null, sel: [], multi: false, snap: 1, result: false, templat
 const hist = { undo: [], redo: [] };
 const rt = new Map();  // uid → {node, mesh, key, keepBottom, place}
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 12);
-window.__cad = { S, rt, KIND, screen: (id, top) => toScreen(id, top) };  // für automatische Tests
+window.__cad = { S, rt, KIND, screen: (id, top) => toScreen(id, top), proj: (x, y, z) => toScreen(null, false, new THREE.Vector3(x, y, z)) };  // für automatische Tests
 
 async function api(path, opts = {}) {
   const o = { ...opts };
@@ -130,12 +135,15 @@ function setView(v, box = null) {
   controls.update();
 }
 
-function toScreen(id, top = false) { // Bildschirmposition der Mitte (oder Oberseite) einer Form (für Tests)
-  const r = rt.get(id);
-  if (!r?.mesh) return null;
-  const bb = new THREE.Box3().setFromObject(r.node, true);
-  const c = bb.getCenter(new THREE.Vector3());
-  if (top) c.z = bb.max.z - 0.5;
+function toScreen(id, top = false, pt = null) { // Bildschirmposition der Mitte (oder Oberseite) einer Form (für Tests)
+  let c = pt;
+  if (!c) {
+    const r = rt.get(id);
+    if (!r?.mesh) return null;
+    const bb = new THREE.Box3().setFromObject(r.node, true);
+    c = bb.getCenter(new THREE.Vector3());
+    if (top) c.z = bb.max.z - 0.5;
+  }
   c.project(camera);
   const b = renderer.domElement.getBoundingClientRect();
   return { x: b.left + (c.x + 1) / 2 * b.width, y: b.top + (1 - c.y) / 2 * b.height };
@@ -353,28 +361,35 @@ function renderPanel() {
   $('#multi-panel').classList.toggle('hidden', list.length < 2);
   if (list.length >= 2) { $('#m-count').textContent = `${list.length} ausgewählt`; return; }
   if (list.length !== 1) return;
-  const s = list[0], K = KIND[s.kind];
+  const s = list[0], K = s.img ? KIND.image : KIND[s.kind];
   $('#p-title').textContent = `${K.i} ${s.tpl ? (S.templates.find(t => t.id === s.tpl.id)?.name || 'Vorlage') : (s.name || K.n)} ▾`;
   $$('#p-type button').forEach(b => b.classList.toggle('on', (b.dataset.type === 'hole') === !!s.hole));
   $('#p-ungroup').classList.toggle('hidden', s.kind !== 'group');
   // Farben (Filament-Nummer wie in Orca)
   const cols = COLORS.map((c, i) => `<button data-col="${i + 1}" style="--c:${c}" class="${(s.color || 0) === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('');
   $('#p-colors').innerHTML = s.hole ? '<span>Löcher haben keine Farbe – sie werden abgezogen.</span>'
-    : `<span>Farbe</span>${cols}${s.kind === 'group' ? `<button data-col="0" style="--c:#555" class="${!s.color ? 'on' : ''}" title="Farben der Teile behalten">◐</button>` : ''}`;
+    : `<span>Farbe</span>${cols}${s.kind === 'group' ? `<button data-col="0" style="--c:#555" class="${!s.color ? 'on' : ''}" title="Farben der Teile behalten">◐</button>` : ''}${colorHint(s)}`;
   // Maße
   const focusId = document.activeElement?.id;
-  $('#p-params').innerHTML = K.f.map(([k, label, type]) => {
+  $('#p-params').innerHTML = fieldsOf(s).map(([k, label, type]) => {
     const v = s.p[k] ?? KIND[s.kind].p?.[k] ?? '';
     if (type === 'text') return `<label style="grid-column:1/-1">${label}<input id="pp-${k}" data-k="${k}" value="${esc(v)}" maxlength="80"></label>`;
     if (type === 'font') return `<label>${label}<select id="pp-${k}" data-k="${k}">${FONTS.map(([f, n]) => `<option value="${f}" ${f === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-    return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${k === 'top' ? 0.05 : k === 'n' ? 1 : 0.5}" inputmode="decimal"></label>`;
+    return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${k === 'top' ? 0.05 : INT.includes(k) ? 1 : k === 'm' ? 0.1 : 0.5}" inputmode="decimal"></label>`;
   }).join('') + (s.kind === 'group' || s.kind === 'sketch' || s.kind === 'text' ? sizeNote(s) : '');
-  $('#p-lock').parentElement.classList.toggle('hidden', !K.f.some(([k]) => k === 'sy'));
+  $('#p-lock').parentElement.classList.toggle('hidden', !fieldsOf(s).some(([k]) => k === 'sy'));
+  $('#p-face').classList.toggle('on', S.facePick === s.uid);
   renderTemplate(s);
   $('#p-x').value = fmt(s.pos[0]); $('#p-y').value = fmt(s.pos[1]);
   const b = bottom(s); $('#p-z').value = b == null ? '' : fmt(b);
   ['rx', 'ry', 'rz'].forEach((k, i) => { $('#p-' + k).value = fmt(s.rot[i]); });
   if (focusId && $('#' + focusId) && focusId.startsWith('pp-')) $('#' + focusId).focus();
+}
+function maxColor(s) { return s.hole ? 0 : Math.max(s.color || 0, ...(s.kind === 'group' && !s.color ? (s.children || []).map(maxColor) : [0])); }
+function colorHint(s) { // Farbe gewählt, die es in Orca (noch) nicht gibt
+  const c = maxColor(s);
+  if (!ORCA || !SLOTS || c <= SLOTS) return '';
+  return `<div class="note">Farbe ${c} gibt es in Orca noch nicht. Lege dort unter <b>Filamente</b> ein ${c}. Filament an – sonst druckt Orca alles in Farbe 1.</div>`;
 }
 function sizeNote(s) {
   const b = boxOf(s);
@@ -421,22 +436,22 @@ function templateInput(s, k, v, final) {
 function withUids(list) { return list.map(s => ({ ...s, uid: uid(), rot: s.rot || [0, 0, 0], pos: s.pos || [0, 0, 0], children: s.children ? withUids(s.children) : undefined })); }
 
 function setParam(s, k, raw) {
-  const K = KIND[s.kind];
-  const def = K.f.find(f => f[0] === k);
+  const def = fieldsOf(s).find(f => f[0] === k);
   const r = rt.get(s.uid);
   change(() => {
     if (def?.[2] === 'text' || def?.[2] === 'font') { s.p[k] = String(raw); }
     else {
       const v = parseFloat(raw);
-      if (!(v > 0) && !(k === 'top' && v === 0) && !(k === 'r' && v === 0)) return;
+      if (!(v > 0) && !(['top', 'r', 'bore'].includes(k) && v === 0)) return;
       const old = +s.p[k] || 0;
       if ($('#p-lock').checked && ['sx', 'sy', 'sz'].includes(k) && old > 0) {
         const f = v / old;
         for (const q of ['sx', 'sy', 'sz']) if (s.p[q] != null) s.p[q] = round(s.p[q] * f);
       }
-      s.p[k] = v;
+      s.p[k] = INT.includes(k) ? Math.round(v) : v;
+      if (s.img) for (const c of s.children || []) c.p[k] = s.p[k];
     }
-    if (r) r.keepBottom = bottom(s);
+    if (s.face) orientOnFace(s); else if (r) r.keepBottom = bottom(s);
   });
 }
 
@@ -550,9 +565,9 @@ function ndc(e) {
   const r = renderer.domElement.getBoundingClientRect();
   return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
 }
-function hitShape(e) {
+function hitShape(e, skip = null) {
   ray.setFromCamera(ndc(e), camera);
-  const meshes = [...rt.values()].filter(r => r.mesh && r.node.visible).map(r => r.mesh);
+  const meshes = [...rt.values()].filter(r => r.mesh && r.node.visible && r.node.userData.uid !== skip).map(r => r.mesh);
   const h = ray.intersectObjects(meshes, false);
   // Körper vor Löchern: ein Loch im Inneren eines Körpers soll trotzdem antippbar sein → erstes Ergebnis nehmen
   return h[0] || null;
@@ -575,6 +590,7 @@ function setupPointer() {
       drag = null; controls.enabled = !sketch; return;
     }
     if (sketch) { e.preventDefault(); controls.enabled = false; sketchPoint(e, true); return; }
+    if (S.facePick) { e.preventDefault(); e.stopPropagation(); facePick(e); return; }
     if (S.result) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
     const h = hitShape(e);
     if (!h) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
@@ -588,7 +604,7 @@ function setupPointer() {
     if (sketch && sketch.drawing) { sketchPoint(e, false); return; }
     if (!drag || drag.tap) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-    if (!drag.moved) { drag.moved = true; if (!S.sel.includes(drag.id)) select([drag.id]); }
+    if (!drag.moved) { drag.moved = true; if (!S.sel.includes(drag.id)) select([drag.id]); drag.list.forEach(s => { delete s.face; }); }
     const p = planeHit(e, drag.z);
     if (!p) return;
     const dx = snapV(p.x - drag.p0.x), dy = snapV(p.y - drag.p0.y);
@@ -615,6 +631,71 @@ function setupPointer() {
   };
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
+}
+
+// ---------------------------------------------------------------- Auf eine Fläche setzen (Text/Logo an die Wand)
+function startFacePick(s) {
+  if (S.facePick === s.uid) { S.facePick = null; $('#face-bar').classList.add('hidden'); renderPanel(); return; }
+  setResult(false);
+  S.facePick = s.uid;
+  $('#face-bar').classList.remove('hidden');
+  renderPanel();
+}
+function facePick(e) {
+  const s = find(S.facePick);
+  S.facePick = null; $('#face-bar').classList.add('hidden');
+  const h = s && hitShape(e, s.uid);
+  if (!h || !h.face) { renderPanel(); toast('Keine Fläche getroffen – nochmal 📌 drücken und genau auf die Wand tippen.', true); return; }
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+  change(() => { s.face = { pt: h.point.toArray().map(round), n: n.toArray().map(v => round(v)) }; orientOnFace(s); });
+  toast(s.hole ? 'Eingraviert ✓' : 'Auf die Fläche gesetzt ✓');
+}
+function faceThick(s) { return +(s.p?.sz) || (KIND[s.kind]?.p?.sz) || 2; }
+function orientOnFace(s) { // lokale Z-Achse zeigt aus der Fläche heraus, Schrift steht aufrecht
+  const n = new THREE.Vector3(...s.face.n).normalize(), P = new THREE.Vector3(...s.face.pt);
+  const up = Math.abs(n.z) > 0.95 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+  const y = up.sub(n.clone().multiplyScalar(up.dot(n))).normalize();
+  const x = new THREE.Vector3().crossVectors(y, n);
+  const eu = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n), 'XYZ');
+  const t = faceThick(s);
+  // Körper 0,2 mm einsinken lassen (sicher verbunden), Loch 0,1 mm herausstehen lassen (sauber geschnitten)
+  P.addScaledVector(n, s.hole ? -(t / 2 - 0.1) : t / 2 - 0.2);
+  s.pos = P.toArray().map(round);
+  s.rot = [eu.x, eu.y, eu.z].map(a => round(((a / DEG) % 360 + 360) % 360));
+}
+
+// ---------------------------------------------------------------- Bild / Logo
+async function addImage(f) {
+  busy(true);
+  let r;
+  try {
+    const fd = new FormData(); fd.append('file', f, f.name);
+    r = await api('images', { method: 'POST', body: fd });
+  } catch (err) { toast(err.message, true); return; } finally { busy(false); }
+  const name = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Logo';
+  const w = 40, sz = 1.5;
+  let multi = false;
+  if (r.colors.length > 1) multi = await chooseImageColors(r.colors);
+  if (multi === null) return;
+  let s;
+  if (multi) {
+    s = { uid: uid(), kind: 'group', name, img: r.ref, hole: false, color: 0, pos: [0, 0, sz / 2], rot: [0, 0, 0], p: { sx: w, sz },
+      children: r.colors.map((c, i) => ({ uid: uid(), kind: 'image', hole: false, color: Math.min(i + 1, COLORS.length), pos: [0, 0, 0], rot: [0, 0, 0], p: { ref: r.ref, layer: i, sx: w, sz } })) };
+  } else s = { uid: uid(), kind: 'image', name, hole: false, color: 1, pos: [0, 0, sz / 2], rot: [0, 0, 0], p: { ref: r.ref, layer: -1, sx: w, sz } };
+  change(() => S.design.shapes.push(s));
+  rt.get(s.uid).place = true;
+  select([s.uid]);
+  toast('Tipp: Mit 📌 setzt du das Logo an eine Wand.');
+}
+function chooseImageColors(colors) {
+  return new Promise(res => {
+    const m = $('#m-img');
+    $('#img-sw').innerHTML = colors.map((c, i) => `<span class="sw" style="--c:${c.hex}">${i + 1}</span>`).join('');
+    $('#img-multi').textContent = `Mehrfarbig (${colors.length} Farben)`;
+    const done = v => { m.onclick = null; m.classList.add('hidden'); res(v); };
+    m.onclick = e => { const b = e.target.closest('[data-img]'); if (b) done(b.dataset.img === 'multi' ? true : b.dataset.img === 'one' ? false : null); };
+    openModal('m-img');
+  });
 }
 
 function startSketch() {
@@ -787,12 +868,13 @@ function openModal(id) { closeModals(); $('#' + id).classList.remove('hidden'); 
 function closeModals() { $$('.modal').forEach(m => m.classList.add('hidden')); }
 
 function bind() {
-  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group'].includes(k))
-    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button>';
+  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity'].includes(k))
+    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="image"><b>🖼️</b>Bild/Logo</button>';
   $('#add-tiles').onclick = e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
     closeModals();
-    if (b.dataset.kind === 'hole-cyl') addShape('cylinder', { hole: true, p: { sx: 5, sy: 5, sz: 30 } });
+    if (b.dataset.kind === 'image') $('#imgfile').click();
+    else if (b.dataset.kind === 'hole-cyl') addShape('cylinder', { hole: true, p: { sx: 5, sy: 5, sz: 30 } });
     else addShape(b.dataset.kind);
   };
   $('#tpl-tiles').onclick = e => {
@@ -841,15 +923,17 @@ function bind() {
     else if (s && (a === 'rot-l' || a === 'rot-r' || a === 'rot-90')) {
       const d = a === 'rot-l' ? -15 : a === 'rot-r' ? 15 : 90;
       const r = rt.get(s.uid); const b0 = bottom(s);
-      change(() => { s.rot[2] = ((s.rot[2] + d) % 360 + 360) % 360; });
+      change(() => { delete s.face; s.rot[2] = ((s.rot[2] + d) % 360 + 360) % 360; });
       if (b0 != null && r) { applyTransform(r.node, s); const b1 = bottom(s); if (b1 != null) { s.pos[2] = round(s.pos[2] + b0 - b1); applyTransform(r.node, s); renderPanel(); } }
     }
-    else if (s && a === 'floor') { const b0 = bottom(s); if (b0 != null) change(() => { s.pos[2] = round(s.pos[2] - b0); }); }
+    else if (s && a === 'floor') { const b0 = bottom(s); if (b0 != null) change(() => { delete s.face; s.pos[2] = round(s.pos[2] - b0); }); }
+    else if (s && a === 'face') startFacePick(s);
+    else if (a === 'face-cancel') { S.facePick = null; $('#face-bar').classList.add('hidden'); renderPanel(); }
   });
   $('#m-align').addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (b) align(b.dataset.al); });
   $$('#p-type button').forEach(b => b.addEventListener('click', () => {
     const s = selShapes()[0]; if (!s) return;
-    change(() => { s.hole = b.dataset.type === 'hole'; });
+    change(() => { s.hole = b.dataset.type === 'hole'; if (s.face) orientOnFace(s); });
   }));
   $('#p-colors').addEventListener('click', e => {
     const b = e.target.closest('[data-col]'); const s = selShapes()[0]; if (!b || !s) return;
@@ -861,7 +945,7 @@ function bind() {
   });
   const posField = (id, fn) => $(id).addEventListener('change', e => {
     const s = selShapes()[0]; const v = parseFloat(e.target.value); if (!s || isNaN(v)) return renderPanel();
-    change(() => fn(s, v));
+    change(() => { delete s.face; fn(s, v); });
   });
   posField('#p-x', (s, v) => { s.pos[0] = v; });
   posField('#p-y', (s, v) => { s.pos[1] = v; });
@@ -882,6 +966,7 @@ function bind() {
     tpl.querySelectorAll(`[data-tc="${b.dataset.tc}"]`).forEach(x => x.classList.toggle('on', x === b));
     templateInput(s, b.dataset.tc, +b.dataset.v, true);
   });
+  $('#imgfile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) addImage(f); });
   $('#file').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;

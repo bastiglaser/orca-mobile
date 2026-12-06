@@ -154,9 +154,69 @@ def run(device, size):
         page.keyboard.press("Delete")
         page.wait_for_timeout(300)
         check(len(shapes(page)) == len(s) - 1, f"{device}: Löschen")
+        wall_and_logo(page, device)
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/{device}-ende.png")
         b.close()
+
+
+def png(w, h, px):
+    import struct, zlib
+    raw = b"".join(b"\0" + b"".join(bytes(px(x, y)) for x in range(w)) for y in range(h))
+    ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+
+
+def wall_and_logo(page, device):
+    """Text an eine senkrechte Wand setzen (📌), Loch-Umschalten graviert, Logo mehrfarbig einfügen."""
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=box]")
+    wait_meshes(page, 1)
+    for k, v in (("sx", 60), ("sy", 4), ("sz", 40)):
+        page.fill(f"#pp-{k}", str(v)); page.locator(f"#pp-{k}").blur(); page.wait_for_timeout(500)
+    page.wait_for_timeout(600)
+    wall = shapes(page)[0]
+    page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=text]")
+    check(wait_meshes(page, 2), f"{device}: Text erscheint")
+    page.click("[data-act=fit]"); page.wait_for_timeout(400)
+    page.click("#p-face")
+    check(page.is_visible("#face-bar"), f"{device}: Hinweis „Tippe auf die Fläche“ sichtbar")
+    wx, wy, wz = wall["pos"]
+    pt = page.evaluate(f"window.__cad.proj({wx}, {wy - 2}, {wz + 5})")  # Vorderseite der Wand (zur Kamera)
+    page.mouse.click(pt["x"], pt["y"])
+    page.wait_for_timeout(800)
+    t = shapes(page)[1]
+    ok = t.get("face") and abs(t["rot"][0] - 90) < 0.5 and abs(t["pos"][1] - (wy - 2 - 0.8)) < 0.05
+    check(bool(ok), f"{device}: Text steht senkrecht an der Wand (rot {t['rot']}, pos {t['pos']})")
+    check(page.is_hidden("#face-bar"), f"{device}: Hinweis wieder weg")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/{device}-wand-text.png")
+    page.click("#p-type [data-type=hole]"); page.wait_for_timeout(400)
+    t = shapes(page)[1]
+    check(t["hole"] and abs(t["pos"][1] - (wy - 2 + 0.9)) < 0.05, f"{device}: als Loch eingraviert (pos y {t['pos'][1]})")
+    page.click("[data-act=undo]"); page.wait_for_timeout(300)
+    # Farben: immer mindestens 4 zur Auswahl
+    check(page.locator("#p-colors [data-col]").count() >= 4, f"{device}: 4 Farben wählbar")
+    # Logo
+    def logo(x, y):
+        if 10 <= x < 40 and 15 <= y < 45:
+            return (220, 30, 30, 255)
+        return (30, 60, 220, 255) if 16 ** 2 < (x - 75) ** 2 + (y - 30) ** 2 < 24 ** 2 else (255, 255, 255, 255)
+    page.set_input_files("#imgfile", files=[{"name": "logo.png", "mimeType": "image/png", "buffer": png(110, 60, logo)}])
+    page.wait_for_selector("#m-img:not(.hidden)", timeout=10000)
+    check(page.locator("#img-sw .sw").count() == 2, f"{device}: Logo-Farben angezeigt")
+    page.click("#img-multi")
+    page.wait_for_timeout(300)
+    check(wait_meshes(page, 3), f"{device}: Logo erscheint")
+    g = shapes(page)[-1]
+    check(g["kind"] == "group" and g.get("img") and [c["color"] for c in g["children"]] == [1, 2], f"{device}: Logo mehrfarbig als Gruppe (Farbe 1 + 2)")
+    page.fill("#pp-sx", "30"); page.locator("#pp-sx").blur(); page.wait_for_timeout(800)
+    g = shapes(page)[-1]
+    check(all(c["p"]["sx"] == 30 for c in g["children"]), f"{device}: Logo-Breite gilt für alle Farben")
+    if SHOTS:
+        page.wait_for_timeout(800)
+        page.screenshot(path=f"{SHOTS}/{device}-logo.png")
 
 
 def roundtrip():
