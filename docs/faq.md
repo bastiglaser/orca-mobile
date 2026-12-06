@@ -1,0 +1,69 @@
+# Häufige Fragen
+
+## Bedienung
+
+**Ich finde eine Funktion nicht.**
+Schau in [Wo finde ich …?](wo-finde-ich.md). Viele Funktionen für ein einzelnes Teil stecken im **Objektfenster** (Teil antippen) in den zuklappbaren Bereichen ▸ Größe & Spiegeln, ▸ Werkzeuge, ▸ Schneiden usw.
+
+**Was ändert „Einfach“ oder „Experte“?**
+Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vorschau, Aufträge und Gerät zeigen immer alles. Die Suche in den Einstellungen findet jede Option, auch im Modus „Einfach“.
+
+**Ich habe eine Einstellung geändert, aber nichts passiert.**
+Steht die Schnellwahl auf *Max. Qualität*, *Max. Speed* oder *Stabil*? Dann gilt deren Basisprofil, und Änderungen am Prozessprofil werden ignoriert. Schnellwahl auf **Profil** stellen.
+
+**Muss ich nach einer Änderung „Speichern“ tippen?**
+Nein. Geänderte Werte (mit •) gelten sofort beim nächsten Slicen. Speichern brauchst du nur, um sie dauerhaft als eigenes Profil zu behalten.
+
+**Warum ist der Knopf „Alle Platten“ (oder „Spülmenge“) nicht da?**
+Manche Knöpfe erscheinen erst, wenn sie Sinn ergeben: „Alle Platten“ ab zwei Platten, „Spülmenge“ und die Filamentwahl pro Teil ab zwei Filamenten, 🗑 bei den Platten nur für eine leere Platte.
+
+**Wie drucke ich mehrfarbig?**
+*Vorbereiten → Filamente → ＋ Filament* (bis 4), dann Teil antippen und Filament wählen oder **🎨 Malen**. Siehe [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md).
+
+**Wie präge ich Text in ein Teil?**
+*＋ → ⬚ Form oder Text → Aa*, Text auf das Teil schieben, Teil antippen → *▸ Werkzeuge → Boolesch → − Abziehen*.
+
+**Welche Einstellung hilft gegen Fäden, Warping, schlechte Überhänge …?**
+**💡 Tipps** unter der Schnellwahl. Die Kachel nennt die Einstellungen, und „Prozess ›“ springt direkt hin.
+
+## Drucken und Sicherheit
+
+**Warum muss ich jedes Mal „Platte ist leer“ bestätigen?**
+Startet ein Druck auf einer belegten Platte, können Druckkopf, Platte und Teile kaputtgehen. Deshalb startet Orca Mobile **nie** automatisch, auch nicht aus der Warteschlange. Der Server lehnt jeden Start ohne die Bestätigung ab. Siehe [Warteschlange & Sicherheit](warteschlange.md).
+
+**Mein Drucker hat keine Kamera. Kann ich trotzdem drucken?**
+Ja. Das Fenster „Ist die Druckplatte leer?“ kommt trotzdem und zeigt „Kein Kamerabild – bitte direkt am Drucker prüfen“. Du schaust selbst nach und setzt den Haken.
+
+**Kann die App erkennen, ob die Platte leer ist?**
+Nur als Hinweis: Hast du unter *Aufträge → Kamera-Prüfung* ein Bild der leeren Platte gespeichert, vergleicht die App das aktuelle Bild damit. Die Entscheidung triffst immer du.
+
+**Wie drucke ich mehrere Teile nacheinander?**
+In der Vorschau jeweils **＋ Warteschlange**, oder nach **Alle Platten** alle einreihen. Nach jedem Druck: Platte abräumen → *Aufträge → ▶ Platte prüfen & nächsten Druck starten*.
+
+**Wie heißt die Datei am Drucker?**
+So, wie im Feld **Name am Drucker** steht. Leer ergibt einen automatischen Namen wie `Halter_PLA_1h23m`. Umbenennen geht auch später mit ✏️.
+
+**Mein Drucker wird nicht direkt unterstützt (z. B. Bambu Lab).**
+Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**.
+
+## Profile
+
+**Kann ich meine Profile vom PC nutzen?**
+Ja: *Einstellungen → ⇅ PC/Cloud*. Entweder als Datei (Preset-Bundle, ZIP, JSON, 3MF) oder über Orca Cloud.
+
+**Ist Orca Cloud sicher?**
+Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespeichert wird nur ein Anmelde-Token auf deinem Home-Assistant-Rechner, nicht das Passwort. In der Cloud wird nie etwas gelöscht.
+
+## Zugriff
+
+**Wie nutze ich Orca Mobile von unterwegs?**
+Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben.
+
+**Wo ändere ich die Server-Adresse in der App?**
+Logo oben links antippen.
+
+**Stabil oder Beta?**
+Für den Alltag „Orca Server“ (Port 8765). Die Beta (Port 8766) bekommt Neues zuerst und kann Fehler haben. Beide können parallel laufen.
+
+**Gehen meine Daten bei einem Update verloren?**
+Nein. Profile, Modelle, Aufträge und Projekte liegen unter `/data` und sind in HA-Backups enthalten.

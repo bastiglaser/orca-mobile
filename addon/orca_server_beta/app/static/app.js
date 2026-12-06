@@ -295,8 +295,9 @@ const QUICK = {
     wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
     info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
   strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
-    wall_loops: '5', sparse_infill_pattern: 'gyroid', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Gyroid' },
+    // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
+    wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
+    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
 };
 const SUPPORTS = {
   off: { enable_support: '0' },
