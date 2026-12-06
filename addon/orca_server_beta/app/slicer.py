@@ -457,7 +457,7 @@ class Slicer:
                "--arrange", "1" if req.get("arrange") else "0",
                "--slice", "0", "--outputdir", str(out),
                # Zusätzlich: Orcas Projektprüfung (lehnt u. a. post_process ab) ist für den Server nicht nötig
-               "--normative_check=0"]
+               "--normative-check=0"]
         # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
         fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
         try:
