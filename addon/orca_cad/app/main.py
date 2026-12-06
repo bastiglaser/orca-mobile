@@ -19,7 +19,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import geo, templates
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 APP_DIR = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DESIGNS = DATA / "designs"
@@ -217,13 +217,26 @@ def design_get(did: str):
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+MAX_HIST = 60
+
+
 @app.put("/api/designs/{did}")
 def design_put(did: str, body: dict = Body(...)):
+    """Speichert Formen plus Rückgängig-Verlauf und den zuletzt an Orca gesendeten Stand („base“).
+    So bleibt „Rückgängig“ beim Wechsel zwischen Orca und CAD erhalten – bis zum nächsten Senden."""
     shapes = _shapes(body)
     geo._count(shapes)
-    d = {"id": _did(did), "name": str(body.get("name") or "Neues Teil")[:60], "shapes": shapes}
     if len(json.dumps(shapes)) > 4_000_000:
         raise geo.ShapeError("Entwurf zu groß")
+    d = {"id": _did(did), "name": str(body.get("name") or "Neues Teil")[:60], "shapes": shapes}
+    hist = body.get("hist") if isinstance(body.get("hist"), dict) else {}
+    undo = [x for x in (hist.get("undo") or []) if isinstance(x, list)][-MAX_HIST:]
+    redo = [x for x in (hist.get("redo") or []) if isinstance(x, list)][-MAX_HIST:]
+    while undo and len(json.dumps(undo)) + len(json.dumps(redo)) > 12_000_000:  # sehr große Entwürfe: älteste Schritte weg
+        undo.pop(0)
+    d["hist"] = {"undo": undo, "redo": redo}
+    if isinstance(body.get("base"), list):
+        d["base"] = body["base"]
     return _save_design(d)
 
 
@@ -266,7 +279,8 @@ async def mesh_upload(file: UploadFile = File(...)):
 async def import_model(file: UploadFile = File(...), name: str = Form("Modell")):
     """Vom Orca Server: Teil der Platte zum Bearbeiten übernehmen → neuer Entwurf."""
     m = await asyncio.to_thread(_store_mesh, await file.read())
-    return _save_design({"id": uuid.uuid4().hex[:12], "name": name[:60] or "Modell", "shapes": [_mesh_shape(m)]})
+    shapes = [_mesh_shape(m)]
+    return _save_design({"id": uuid.uuid4().hex[:12], "name": name[:60] or "Modell", "shapes": shapes, "base": shapes})
 
 
 # ---------------------------------------------------------------- An Orca senden / Export

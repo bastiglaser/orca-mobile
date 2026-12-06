@@ -330,7 +330,8 @@ async function flushSave(keepalive = false) {
   if (!S.design) return;
   try {
     await fetch('api/designs/' + S.design.id, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: S.design.name, shapes: S.design.shapes }) });
+      body: JSON.stringify({ name: S.design.name, shapes: S.design.shapes, base: JSON.parse(S.openSnap || '[]'),
+        hist: { undo: hist.undo.map(x => JSON.parse(x)), redo: hist.redo.map(x => JSON.parse(x)) } }) });
   } catch (_) { saveT = setTimeout(flushSave, 3000); }
 }
 addEventListener('pagehide', () => { if (saveT) flushSave(true); });
@@ -674,9 +675,15 @@ function finishSketch() {
 async function openDesign(id) {
   const d = id ? await api('designs/' + id).catch(() => null) : null;
   S.design = d || await api('designs', { method: 'POST', json: { name: 'Neues Teil', shapes: [] } });
+  // Rückgängig-Verlauf und der zuletzt an Orca gesendete Stand kommen vom Server: sie überstehen den Wechsel zu Orca
+  const raw = JSON.stringify(S.design.shapes || []);
+  const base = S.design.base ? JSON.stringify(S.design.base) : raw;
   S.design.shapes = withUidsKeep(S.design.shapes || []);
-  hist.undo = []; hist.redo = []; S.sel = [];
-  S.openSnap = JSON.stringify(S.design.shapes);
+  S.openSnap = base === raw ? JSON.stringify(S.design.shapes) : base;
+  hist.undo = (S.design.hist?.undo || []).map(x => JSON.stringify(x));
+  hist.redo = (S.design.hist?.redo || []).map(x => JSON.stringify(x));
+  delete S.design.hist; delete S.design.base;
+  S.sel = [];
   try { localStorage.setItem('orca_cad_last', S.design.id); } catch (_) { /* egal */ }
   $('#d-name').textContent = S.design.name;
   for (const r of rt.values()) scene.remove(r.node);
@@ -728,7 +735,11 @@ async function sendGo() {
     // ersetzt das Teil in Orca nur, wenn noch derselbe Entwurf offen ist, mit dem „Im CAD bearbeiten“ kam
     const replace = S.design.id === Q.get('design') ? REPLACE : '';
     const r = await api('send', { method: 'POST', json: { shapes: S.design.shapes, name, design: S.design.id, orca, replace } });
+    // gesendet: dieser Stand ist jetzt in Orca – der Rückgängig-Verlauf beginnt beim nächsten Öffnen von vorne
     S.openSnap = JSON.stringify(S.design.shapes);
+    hist.undo = []; hist.redo = [];
+    $('#btn-undo').disabled = true; $('#btn-redo').disabled = true;
+    await flushSave();
     closeModals();
     if (BACK) { toast('Gesendet – zurück zu Orca …'); setTimeout(goBack, 400); }
     else toast(`Gesendet${r.colors.length > 1 ? ` (${r.colors.length} Farben)` : ''} – liegt jetzt in Orca auf der Platte`);
@@ -811,7 +822,7 @@ function bind() {
     else if (a === 'back') leave();
     else if (a === 'lv-send') openSend();
     else if (a === 'lv-keep') { closeModals(); goBack(); }
-    else if (a === 'lv-discard') { S.design.shapes = JSON.parse(S.openSnap); await flushSave(); closeModals(); goBack(); }
+    else if (a === 'lv-discard') { S.design.shapes = JSON.parse(S.openSnap); hist.undo = []; hist.redo = []; await flushSave(); closeModals(); goBack(); }
     else if (a === 'lv-stay') { closeModals(); if (BACK && !atPushed) { history.pushState({ cad: 1 }, ''); atPushed = true; } }
     else if (a === 'rename') { const n = await dialog('Name des Teils:', { input: S.design.name, okText: 'Umbenennen' }); if (n) { S.design.name = n.slice(0, 60); $('#d-name').textContent = S.design.name; save(); } }
     else if (a === 'undo') undoRedo(hist.undo, hist.redo);

@@ -107,6 +107,9 @@ d = c.post(CAD + "/api/designs", json={"name": "Test"}).json()
 shapes = [{"kind": "box", "p": {"sx": 20, "sy": 20, "sz": 20}, "pos": [0, 0, 10], "rot": [0, 0, 0], "color": 2}]
 check(c.put(f"{CAD}/api/designs/{d['id']}", json={"name": "Test 2", "shapes": shapes}).status_code == 200, "Entwurf speichern")
 check(c.get(f"{CAD}/api/designs/{d['id']}").json()["name"] == "Test 2", "Entwurf laden")
+c.put(f"{CAD}/api/designs/{d['id']}", json={"name": "Test 2", "shapes": shapes, "base": [], "hist": {"undo": [[], shapes], "redo": ["kaputt"]}})
+dd = c.get(f"{CAD}/api/designs/{d['id']}").json()
+check(dd["hist"]["undo"] == [[], shapes] and dd["hist"]["redo"] == [] and dd["base"] == [], "Rückgängig-Verlauf und gesendeter Stand werden gespeichert")
 check(any(x["id"] == d["id"] for x in c.get(CAD + "/api/designs").json()), "Entwurf in der Liste")
 cube = c.post(CAD + "/api/preview", json={"shapes": shapes}).content
 m = c.post(CAD + "/api/meshes", files={"file": ("w.stl", cube)})
