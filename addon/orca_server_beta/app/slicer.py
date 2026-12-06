@@ -126,6 +126,43 @@ def flush_matrix(colors: list[str], factor: float = 1.0) -> list[str]:
     return out
 
 
+class OrcaKilled(RuntimeError):
+    """Orca wurde vom System beendet (meist Arbeitsspeicher). gyroid: Gyroid-Füllung war im Spiel."""
+
+    def __init__(self, msg: str, gyroid: bool):
+        super().__init__(msg)
+        self.gyroid = gyroid
+
+
+GYROID_NOTE = ("Gyroid-Füllung braucht in OrcaSlicer 2.5.3 bei großen Teilen extrem viel Arbeitsspeicher (zig Millionen "
+               "Mini-Linien) – Orca wurde deshalb abgebrochen. Automatisch neu gesliced mit Füllmuster „Kubisch“ "
+               "(gleiche Dichte, ähnlich stabil).")
+
+
+def _uses_gyroid(process: dict, req: dict) -> bool:
+    if str(process.get("sparse_infill_pattern")) == "gyroid":
+        return True
+    for o in req.get("objects") or []:
+        sets = [o.get("settings") or {}] + [m.get("settings") or {} for m in o.get("modifiers") or []] + \
+               [r.get("settings") or {} for r in o.get("ranges") or []]
+        if any(str(st.get("sparse_infill_pattern")) == "gyroid" for st in sets):
+            return True
+    return False
+
+
+def _without_gyroid(req: dict) -> dict:
+    """Kopie des Auftrags, in der jede Gyroid-Füllung durch „Kubisch“ ersetzt ist (Profil, Objekte, Modifier, Höhenbereiche)."""
+    r = json.loads(json.dumps(req))
+    ov = r.setdefault("overrides", {})
+    ov["process"] = {**(ov.get("process") or {}), "sparse_infill_pattern": "cubic"}
+    for o in r.get("objects") or []:
+        for st in [o.get("settings")] + [m.get("settings") for m in o.get("modifiers") or []] + \
+                  [g.get("settings") for g in o.get("ranges") or []]:
+            if isinstance(st, dict) and str(st.get("sparse_infill_pattern")) == "gyroid":
+                st["sparse_infill_pattern"] = "cubic"
+    return r
+
+
 def cli_error(code: int) -> str:
     if code in (-9, 137, -119):  # SIGKILL: meist vom System beendet, weil der Arbeitsspeicher nicht reicht
         return ("Orca wurde beim Slicen beendet – vermutlich reicht der Arbeitsspeicher nicht. Tipp: weniger Teile pro Platte, "
@@ -338,7 +375,16 @@ class Slicer:
             job.status = "slicen"
             job.save()
             try:
-                await self._slice(job, req, models)
+                try:
+                    await self._slice(job, req, models)
+                except OrcaKilled as ex:
+                    if not ex.gyroid:
+                        raise
+                    # Bekanntes Problem von Orca 2.5.3: Gyroid erzeugt bei großen Teilen Millionen Mini-Linien
+                    # und sprengt den Arbeitsspeicher. Einmal automatisch mit „Kubisch“ neu slicen.
+                    job.warnings.append(GYROID_NOTE)
+                    job.progress = {"percent": 1, "text": "Neuer Versuch mit Füllung „Kubisch“"}
+                    await self._slice(job, _without_gyroid(req), models)
                 job.status = "fertig"
                 from .housekeeping import slim_job
                 slim_job(job.folder)
@@ -488,6 +534,8 @@ class Slicer:
             detail = orca_de(str(res.get("error_string") or ""))
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
+            if proc.returncode in (-9, 137, -119):
+                raise OrcaKilled(msg, _uses_gyroid(process, req))
             raise RuntimeError(msg)
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)

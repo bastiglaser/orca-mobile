@@ -47,7 +47,7 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 2. **App installieren**: Unter [Releases → „Orca Mobile App (neuester Build)“](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim Start `http://<HA-IP>:8765` eintragen.
 3. **Drucker einrichten**: Beim ersten Start führt ein Assistent durch Hersteller, Modell und Verbindung. Weitere Drucker: oben auf den Druckernamen tippen → *＋ Drucker hinzufügen*, oder in der HA-Konfiguration unter *Drucker*.
 
-Ausführlich: **[Installation](docs/installation.md)**
+Ausführlich: **[Schnellstart](docs/schnellstart.md)** und **[Installation](docs/installation.md)**
 
 ## Stabil oder Beta?
 
@@ -71,19 +71,24 @@ Beide Videos als Download: [Release „Erklärvideos“](https://github.com/bast
 
 Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. **Download** tippen.
 
-## Dokumentation
+## Handbuch
 
-| Thema | Inhalt |
+**[→ Zum Handbuch](docs/README.md)** – Startseite mit Überblick über die App.
+
+| Ich möchte … | Kapitel |
 |---|---|
-| [Installation & Einrichtung](docs/installation.md) | Add-on, App, Drucker, Benachrichtigungen, Updates |
-| [Bedienungsanleitung](docs/bedienung.md) | Alle Ansichten und Funktionen der App Schritt für Schritt |
-| [Einstellungen & Profile](docs/einstellungen.md) | Profile, Modi, Schnellwahl, empfohlene Werte |
-| [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) | Slots, Bemalen, Spülmengen, Vorschau |
-| [Warteschlange & Sicherheit](docs/warteschlange.md) | Freigabe-Prinzip, Kamera-Prüfung, Benachrichtigungen |
-| [Kalibrierung](docs/kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
-| [Fehlerbehebung](docs/fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
-| [Technik & Entwicklung](docs/technik.md) | Aufbau, API, Protokoll, Tests, eigene Builds |
-| [Entstehung](docs/entstehung.md) | Die ursprünglichen Wünsche und wie sie umgesetzt wurden |
+| zum ersten Mal drucken | [Schnellstart](docs/schnellstart.md) |
+| eine Funktion finden („Wo ist Spiegeln?“) | [Wo finde ich …?](docs/wo-finde-ich.md) – alle Funktionen A–Z mit Weg in der App |
+| den ganzen Ablauf verstehen | [Bedienungsanleitung](docs/bedienung.md) – nach Arbeitsschritten |
+| eine schnelle Antwort | [Häufige Fragen](docs/faq.md) |
+| von unterwegs drucken | [Fernzugriff](docs/fernzugriff.md) – Tailscale, Nabu Casa |
+| Add-on, App und Drucker einrichten | [Installation & Einrichtung](docs/installation.md) |
+| Profile und Einstellungen verstehen | [Einstellungen & Profile](docs/einstellungen.md) |
+| mehrfarbig drucken | [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) |
+| wissen, warum „Platte ist leer“ nötig ist | [Warteschlange & Sicherheit](docs/warteschlange.md) |
+| Filament kalibrieren | [Kalibrierung](docs/kalibrierung.md) |
+| eine Fehlermeldung verstehen | [Fehlerbehebung](docs/fehlerbehebung.md) |
+| am Projekt mitentwickeln | [Technik & Entwicklung](docs/technik.md) · [Entstehung](docs/entstehung.md) |
 
 ## Entwicklung & Freigabe
 

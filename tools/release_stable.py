@@ -27,6 +27,12 @@ def main():
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(BETA, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
+    # Icon/Logo der stabilen Version (ohne β-Abzeichen)
+    for name in ("icon.png", "logo.png"):
+        src = ROOT / "tools/assets" / name.replace(".png", "_stable.png")
+        if src.exists():
+            shutil.copy(src, tmp / name)
+
     cfg = (tmp / "config.yaml").read_text(encoding="utf-8")
     cfg = re.sub(r"^name:.*$", "name: Orca Server", cfg, count=1, flags=re.M)
     cfg = re.sub(r"^version:.*$", f'version: "{version}"', cfg, count=1, flags=re.M)

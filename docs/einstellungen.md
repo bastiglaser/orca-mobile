@@ -20,7 +20,9 @@ Die **Systemprofile** kommen direkt von Elegoo und OrcaSlicer (Version 2.5.3) un
 
 Das zuletzt gewählte Profil merkt sich der Server. Es ist auf jedem Gerät und auch in der HA-Seitenleiste vorausgewählt.
 
-## Modi
+## Modi (Einfach bis Entwickler)
+
+Der Modus steht in *Einstellungen* rechts neben der Suche. Er wirkt **nur in diesem Reiter** und blendet dort seltene Optionen aus. Vorbereiten, Vorschau, Aufträge und Gerät zeigen immer alle Funktionen.
 
 | Modus | zeigt |
 |---|---|
@@ -29,7 +31,9 @@ Das zuletzt gewählte Profil merkt sich der Server. Es ist auf jedem Gerät und 
 | Experte | alle Optionen für Fortgeschrittene |
 | Entwickler | wirklich jede Option |
 
-Die **Suche** findet Optionen unabhängig vom Modus, nach deutschem Namen, internem Schlüssel oder Text im Hilfetext.
+Die **Suche** findet Optionen unabhängig vom Modus, nach deutschem Namen, internem Schlüssel oder Text im Hilfetext. Zeigt eine Seite „Keine Einstellungen gefunden“, auf **Experte** stellen.
+
+**Eine Einstellung zu einem Problem finden:** 💡 neben der Suche (oder *Vorbereiten → 💡 Tipps*) öffnen, Kachel wählen, dann „Prozess ›“ oder „Filament ›“. Die Einstellungen zeigen dann nur die passenden Optionen, unabhängig vom Modus. Ein Seitenwechsel, die Suche oder „Alle Einstellungen“ heben den Filter auf.
 
 ## Woher kommen die Einstellungen?
 

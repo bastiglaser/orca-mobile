@@ -21,7 +21,7 @@ export const TIPS = [
     quick: 'Schnellwahl „Stabil“ setzt Wände, Füllung und Deckschichten passend.',
     steps: [
       { t: 'Mehr Wände: 3–5 (bringt mehr als mehr Füllung)', set: ['process', 'wall_loops'] },
-      { t: 'Füllung 25–40 %, Muster „Gyroid“ oder „Kubisch“', set: ['process', 'sparse_infill_density', 'sparse_infill_pattern'] },
+      { t: 'Füllung 25–40 %, Muster „Kubisch“ (Gyroid braucht bei großen Teilen sehr viel Arbeitsspeicher)', set: ['process', 'sparse_infill_density', 'sparse_infill_pattern'] },
       { t: 'Deck-/Bodenschichten 5–6', set: ['process', 'top_shell_layers', 'bottom_shell_layers'] },
       { t: 'Düse 5–10 °C wärmer → Schichten verbinden sich besser', set: ['filament', 'nozzle_temperature'] },
       { t: 'Teil so legen, dass die Kraft nicht zwischen den Schichten zieht (Schichten reißen am leichtesten auseinander)' },

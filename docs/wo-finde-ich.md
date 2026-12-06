@@ -1,0 +1,98 @@
+# Wo finde ich …?
+
+Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann antippen“.
+
+**Spalte „Sichtbar“:** „immer“ heißt, die Funktion ist da, egal welcher Modus. Der Modus **Einfach / Erweitert / Experte / Entwickler** wirkt **nur** im Reiter *Einstellungen*. Steht dort eine Bedingung, erscheint der Knopf erst, wenn sie erfüllt ist.
+
+**Objektfenster** = ein Teil in *Vorbereiten* antippen. Namen mit ▸ sind zuklappbare Bereiche.
+
+| Funktion | Weg | Sichtbar |
+|---|---|---|
+| **3MF für Orca am PC** | Vorbereiten → ＋ → 📁 Projekte & Export → ⬇ 3MF | immer |
+| **Alle Platten slicen** | Vorbereiten → Alle Platten | ab 2 Platten |
+| **Anordnen** (automatisch verteilen) | Vorbereiten → ▦ (rechts) | immer |
+| **Anleitung** (dieses Handbuch) | Gerät → ganz unten „Anleitung“ | immer |
+| **Auf Fläche legen** | Objektfenster → Auf Fläche legen | Teil gewählt |
+| **Auf andere Platte verschieben** | Objektfenster → ▸ Objekt-Einstellungen → Auf Platte | Teil gewählt |
+| **Auto-Ausrichten** (alle Teile drehen und anordnen) | Vorbereiten → 🧭 Auto-Ausrichten (unter den Profilen) | immer |
+| **Beste Lage** (ein Teil) | Objektfenster → 🧭 Beste Lage | Teil gewählt |
+| **Bemalen** (Farbe) | Objektfenster → 🎨 Malen → 🎨 Farbe | Teil gewählt; Farben ab 2 Filamenten |
+| **Bett nivellieren** beim Start | Vorschau → ☐ Bett nivellieren | Slice vorhanden |
+| **Boolesch** (Vereinigen, Abziehen, Schnittmenge) | Objektfenster → ▸ Werkzeuge | Teil gewählt, zweites Teil auf der Platte |
+| **Druckplatte** (Plattentyp) | Vorbereiten → Druckplatte | immer |
+| **Drucken** | Vorschau → ▶ Drucken | Slice vorhanden |
+| **Drucker hinzufügen** | Druckerstatus oben rechts → ＋ Drucker hinzufügen · oder Gerät → ＋ Drucker | immer |
+| **Drucker wechseln** | Druckerstatus oben rechts → Wählen · oder Gerät → ⇄ Drucker wechseln | immer |
+| **Drucker-Verbindung ändern** (IP, Schlüssel) | Gerät → ✎ Verbindung | immer (Drucker aus HA-Konfiguration nur dort) |
+| **Druckerprofil** | Vorbereiten → Drucker · Einstellungen → Drucker | immer |
+| **Dateien auf dem Drucker** | Gerät → Dateien auf dem Drucker (▶ / 🗑 / ↻) | Drucker verbunden |
+| **Druckername / Dateiname am Drucker** | Vorbereiten → Name am Drucker (vor dem Slicen) · Vorschau → ✏️ · Aufträge → Geslicte Dateien → ✏️ | immer |
+| **Duplizieren** | Objektfenster → Duplizieren | Teil gewählt |
+| **Eigenes Profil speichern** | Einstellungen → Wert ändern → Speichern | immer |
+| **Einstellung suchen** | Einstellungen → Feld „Einstellung suchen …“ | immer, findet auch ausgeblendete |
+| **Einstellungs-Modus** (Einfach … Entwickler) | Einstellungen → Auswahl rechts neben der Suche | immer |
+| **Filament wählen** | Vorbereiten → Filamente → Slot 1 | immer |
+| **Filament hinzufügen** (Canvas, bis 4) | Vorbereiten → Filamente → ＋ Filament | bis 4 Slots |
+| **Filament pro Teil** | Objektfenster → Filament (Farbchips) | ab 2 Filamenten |
+| **Filament-Einstellungen** | Vorbereiten → ⚙ Filament · Einstellungen → Filament | immer |
+| **Form einfügen** (Würfel, Zylinder …) | Vorbereiten → ＋ → ⬚ Form oder Text | immer |
+| **G-Code herunterladen** | Vorschau → G-Code laden | Slice vorhanden |
+| **Glätten** (Ironing) | Vorbereiten → Schnellwahl → ☐ Glätten | immer |
+| **Größe in mm** | Objektfenster → ▸ Größe & Spiegeln | Teil gewählt |
+| **Höhenbereiche** (ab Höhe X andere Werte) | Objektfenster → ▸ Schichthöhe & Höhenbereiche → ＋ Höhenbereich | Teil gewählt |
+| **In Teile trennen** | Objektfenster → ▸ Werkzeuge → ⧉ In Teile trennen | Teil gewählt |
+| **Kalibrierung** (Temperatur, Fluss, PA, Rückzug, Max. Fluss) | Vorbereiten → 🧪 (rechts) · oder 💡 Tipps → Test › | immer |
+| **Kamera live** | Gerät → 📷 Kamera an | Drucker mit Kamera |
+| **Kamerabild „leere Platte“ speichern** | Aufträge → Kamera-Prüfung → 📷 Aktuelles Bild … speichern | Drucker mit Kamera |
+| **Kollisionsanzeige** (Objekt für Objekt) | erscheint in Vorbereiten automatisch | Druckreihenfolge „Nach Objekt“ |
+| **Kosten und Verbrauch** | Vorschau → Kennzahlen · Aufträge → Verbrauch | immer |
+| **Licht** am Drucker | Gerät → 💡 Licht | Drucker mit Licht |
+| **Lüfter, Geschwindigkeitsstufe, Temperaturen** während des Drucks | Gerät → ▸ Steuerung (experimentell) | je nach Drucker |
+| **Löschen** (Teil) | Objektfenster → Löschen | Teil gewählt |
+| **Mehrere Platten** | Vorbereiten → Kacheln oben links → ＋ | immer |
+| **Modifier** (Bereich mit anderen Einstellungen) | Objektfenster → ▸ Modifier → ＋ Modifier | Teil gewählt |
+| **Naht malen** | Objektfenster → 🎨 Malen → 🧵 Naht | Teil gewählt |
+| **Netz reparieren** | Objektfenster → ▸ Werkzeuge → 🔧 Netz prüfen & reparieren | Teil gewählt |
+| **Nur hochladen** (ohne Start) | Vorschau → Nur hochladen | Slice vorhanden |
+| **Objekt-Einstellungen** (Wände, Füllung … nur für ein Teil) | Objektfenster → ▸ Objekt-Einstellungen | Teil gewählt |
+| **Orca Cloud** (Beta) | Einstellungen → ⇅ PC/Cloud → ☁️ Orca Cloud | immer |
+| **Pause / Weiter / Stopp** | Gerät → ⏸ / ▶ / ■ | Drucker verbunden |
+| **Platte entfernen** | Vorbereiten → Kacheln oben links → 🗑 | aktive Platte leer, mehr als 1 Platte |
+| **Platte prüfen & nächsten Druck starten** | Aufträge → ▶ Platte prüfen & nächsten Druck starten | Auftrag wartet |
+| **Position, Drehen, Skalieren** | Objektfenster → X / Y / Skalierung / Drehen | Teil gewählt |
+| **Profile vom PC übernehmen** | Einstellungen → ⇅ PC/Cloud → 📦 Datei übernehmen | immer |
+| **Profile zum PC exportieren** | Einstellungen → ⇅ PC/Cloud → 📦 → „alle eigenen Profile als ZIP“ | immer |
+| **Projekt speichern / öffnen** | Vorbereiten → ＋ → 📁 Projekte & Export | immer |
+| **Prozessprofil** | Vorbereiten → Prozess · Einstellungen → Prozess | immer (grau bei aktiver Schnellwahl) |
+| **Rand (Brim)** | Vorbereiten → Schnellwahl → Rand · für ein Teil: Objektfenster → ▸ Objekt-Einstellungen | immer |
+| **Schneiden** | Objektfenster → ▸ Schneiden | Teil gewählt |
+| **Schnellwahl** (Max. Qualität / Speed / Stabil) | Vorbereiten → vier Knöpfe unten | immer |
+| **Server-Adresse ändern** | Android-App → Logo oben links | nur Android-App |
+| **Slice löschen / umbenennen** | Vorschau → 🗑 / ✏️ · Aufträge → Geslicte Dateien | immer |
+| **Slicen** | Vorbereiten → Platte slicen | immer |
+| **Speicher aufräumen** | Aufträge → Speicher → 🧹 | immer |
+| **Spiegeln** | Objektfenster → ▸ Größe & Spiegeln → ⇋ | Teil gewählt |
+| **Spülmenge** (Farbwechsel) | Vorbereiten → Filamente → Spülmenge | ab 2 Filamenten |
+| **STL exportieren** | Vorbereiten → ＋ → 📁 Projekte & Export → ⬇ STL | immer |
+| **Stützen** an/aus | Vorbereiten → Schnellwahl → Stützen · für ein Teil: Objektfenster → ▸ Objekt-Einstellungen | immer |
+| **Stützen malen** | Objektfenster → 🎨 Malen → 🛟 Stützen | Teil gewählt |
+| **Text einfügen / einprägen** | Vorbereiten → ＋ → ⬚ Form oder Text → Aa · dann Objektfenster → ▸ Werkzeuge → − Abziehen | immer |
+| **Tipps** (Problem → Einstellung) | Vorbereiten → 💡 Tipps (unter Schnellwahl) · Einstellungen → 💡 | immer |
+| **Vereinfachen** (weniger Dreiecke) | Objektfenster → ▸ Werkzeuge → 📉 Vereinfachen | Teil gewählt |
+| **Variable Schichthöhe** | Objektfenster → ▸ Schichthöhe & Höhenbereiche | Teil gewählt |
+| **Verlauf leeren** | Aufträge → Verbrauch → ▸ Verlauf | immer |
+| **Vorschau nach Geschwindigkeit, Temperatur …** | Vorschau → Farbe nach | Slice vorhanden |
+| **Vorschau Linie für Linie** | Vorschau → Bewegung | Slice vorhanden |
+| **Warteschlange** | Vorschau → ＋ Warteschlange · verwalten unter Aufträge | immer |
+| **Zeitraffer** | Vorschau → ☐ Zeitraffer | Slice vorhanden (je nach Drucker) |
+
+## Welche Einstellungen zeigt welcher Modus?
+
+| Modus | Zeigt im Reiter Einstellungen |
+|---|---|
+| **Einfach** | nur die wichtigsten Optionen |
+| **Erweitert** (Standard) | fast alles für den Alltag |
+| **Experte** | alle Optionen für Fortgeschrittene |
+| **Entwickler** | wirklich jede Option |
+
+Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.

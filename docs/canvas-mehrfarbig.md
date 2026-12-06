@@ -6,7 +6,7 @@ Der Centauri Carbon kann mit dem **Elegoo Canvas** bis zu 4 Filamente nutzen. Da
 
 Unter *Vorbereiten → Filamente*:
 1. Slot 1 ist dein Hauptfilament.
-2. Mit **＋ Slot (Canvas)** fügst du bis zu 4 Slots hinzu.
+2. Mit **＋ Filament** fügst du bis zu 4 Slots hinzu.
 3. Für jeden Slot wählst du **Farbe** (Farbfeld) und **Filamentprofil**. Die Farbe dient der Anzeige und der Berechnung der Spülmenge.
 4. **Spülmenge (Farbwechsel)**: Wenig / Normal / Viel / Sehr viel. Die Spülmengen zwischen allen Farben berechnet die App aus den Farben, wie Orca: Von dunkel nach hell braucht es deutlich mehr. Der Regler skaliert alle Werte.
 
@@ -20,7 +20,7 @@ Objekt antippen → unter **Filament** den Slot wählen. Das Objekt wird in der 
 
 <img src="bilder/bemalen.jpg" width="260" align="right" alt="Bemalen">
 
-Objekt antippen → **🎨 Bemalen**. Die übrigen Bereiche werden ausgeblendet, damit die 3D-Ansicht groß ist.
+Objekt antippen → **🎨 Malen**. Die übrigen Bereiche werden ausgeblendet, damit die 3D-Ansicht groß ist.
 
 | Werkzeug | Funktion |
 |---|---|
