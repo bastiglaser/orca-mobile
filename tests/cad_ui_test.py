@@ -195,11 +195,6 @@ def roundtrip():
         check(len(names) == n0 + 1 and names[-1] == "Halter Test", f"Orca: Teil liegt auf der Platte ({names})")
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/orca-zurueck.png")
-        # Rückgängig in Orca: Teil wieder weg
-        page.wait_for_selector("#cad-undo:not(.hidden) button", timeout=5000)
-        page.click("#cad-undo button")
-        page.wait_for_function(f"window.__om.plate.objects.length === {n0}", timeout=5000)
-        check(True, "Orca: „Rückgängig“ nimmt das Teil wieder weg")
         # Hin und her: Bauen → nichts ändern → ← Orca (ohne Nachfrage)
         def to_cad():
             page.evaluate("document.querySelectorAll('.modal, #wizard').forEach(m => m.classList.add('hidden'))")
@@ -214,7 +209,27 @@ def roundtrip():
         page.click("#btn-back")
         page.wait_for_url(ORCA + "/**", timeout=10000)
         page.wait_for_function("window.__omCadReady", timeout=20000)
+        n0 += 1  # das gesendete Teil liegt auf der Platte
         check(page.evaluate("window.__om.plate.objects.length") == n0, "← Orca ohne Änderung: sofort zurück, nichts übernommen")
+        # Rückgängig übersteht den Wechsel: Kugel dazu → ohne Senden zurück → wieder ins CAD → ↶ nimmt die Kugel weg
+        to_cad()
+        check(page.is_disabled("#btn-undo"), "nach dem Senden beginnt Rückgängig von vorne")
+        k0 = len(shapes(page))
+        page.click("#bar [data-act=add]"); page.click("#add-tiles [data-kind=sphere]")
+        wait_meshes(page, k0 + 1)
+        page.click("#btn-back")
+        page.wait_for_selector("#m-leave:not(.hidden)", timeout=5000)
+        page.click("[data-act=lv-keep]")
+        page.wait_for_url(ORCA + "/**", timeout=10000)
+        page.wait_for_function("window.__omCadReady", timeout=20000)
+        to_cad()
+        check(len(shapes(page)) == k0 + 1 and page.is_enabled("#btn-undo"), "zurück im CAD: Kugel noch da, ↶ möglich")
+        page.click("#btn-undo"); page.wait_for_timeout(300)
+        check(len(shapes(page)) == k0, "↶ nimmt die Kugel auch nach dem Wechsel weg")
+        page.click("#btn-back")  # jetzt wieder wie gesendet → ohne Nachfrage zurück
+        page.wait_for_url(ORCA + "/**", timeout=10000)
+        page.wait_for_function("window.__omCadReady", timeout=20000)
+        check(True, "unverändert gegenüber dem Gesendeten: ohne Nachfrage zurück")
         # Bauen → Kugel dazu → Zurück-Taste (Handy) → Nachfrage → weiter bauen → ← Orca → verwerfen
         to_cad()
         did = page.evaluate("window.__cad.S.design.id")

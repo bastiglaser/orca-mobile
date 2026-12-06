@@ -16,9 +16,9 @@ Ein **einfacher Baukasten-Editor** fürs Handy und Tablet, gedacht für Einsteig
 2. Mit dem **Finger verschieben** – sie rastet im Raster ein (**#** schaltet 0,5/1/5/10 mm/aus). Ansicht drehen: Finger auf freie Fläche, zoomen: zwei Finger.
 3. Unten **Maße in mm** eintippen. **Körper/Loch** umschalten – Löcher werden abgezogen. **Farbe** = Filament in Orca.
 4. Mehrere Teile: **☐ Mehrere** → Teile antippen → **⊕ Gruppieren** (ein Loch schneidet dann nur seine Gruppe). **⇹ Ausrichten** richtet Kanten bündig aus.
-5. **👁 Ergebnis** zeigt das fertige Teil, **➜ An Orca** legt es auf die Platte. In Orca gibt es danach kurz **↶ Rückgängig**.
+5. **👁 Ergebnis** zeigt das fertige Teil, **➜ An Orca** legt es auf die Platte. **↶ Rückgängig** geht bis zum letzten Senden zurück, auch nach einem Abstecher in Orca. Nach dem Senden beginnt es von vorne.
 
-**Zurück ohne Senden:** „← Orca“ oben links oder die Zurück-Taste am Handy. Hast du etwas geändert, fragt Orca CAD: senden, ohne Senden zurück (Entwurf bleibt unter „Meine Teile“), Änderungen verwerfen oder weiter bauen.
+**Zurück ohne Senden:** „← Orca“ oben links oder die Zurück-Taste am Handy. Hast du etwas geändert, fragt Orca CAD: senden, ohne Senden zurück (Entwurf bleibt unter „Meine Teile“), alle Änderungen seit dem letzten Senden verwerfen oder weiter bauen.
 
 Weitere Werkzeuge: **📐 Vorlagen** (Box mit Deckel, Schild, Wandhaken, Handyständer, Distanzhülse, Kabelclip – mit Schiebereglern), **✏️ Umriss** (Form mit dem Finger zeichnen, wird hochgezogen), **☰ → STL hinzufügen** (z. B. um in ein vorhandenes Modell ein Loch zu machen), **☰ → Als STL herunterladen**, **☰ → Meine Teile**.
 

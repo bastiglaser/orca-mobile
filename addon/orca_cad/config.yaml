@@ -1,5 +1,5 @@
 name: Orca CAD
-version: "0.1.0"
+version: "0.1.1"
 slug: orca_cad
 description: "Einfacher Baukasten-CAD-Editor fürs Handy (Formen, Löcher, Vorlagen) – schickt fertige Teile an Orca Server. Optional."
 url: https://github.com/bastiglaser/orca-mobile
