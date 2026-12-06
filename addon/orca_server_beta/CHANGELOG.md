@@ -4,6 +4,9 @@
 - **Verknüpfung mit dem neuen, optionalen Add-on „Orca CAD“** (einfacher Baukasten-Editor fürs Handy): Ist es installiert, gibt es unter **＋ → 🧱 Bauen (Orca CAD)** und bei einem Teil unter **Werkzeuge → 🧱 Im CAD bearbeiten** den Sprung dorthin – auch über Nabu Casa. „An Orca senden“ legt das fertige Teil direkt auf die Platte (mehrere Farben als Bemalung), ein bearbeitetes Teil ersetzt das alte an derselben Stelle. Ohne Orca CAD ändert sich nichts
 - Neue Option **Orca-CAD-Adresse** (nur nötig, wenn Orca CAD auf einem anderen Gerät läuft)
 
+## 0.8.3-beta.7
+- **Behoben: Slicen mit Profilen aus der Orca Cloud brach ab** („Orca-CLI fehlgeschlagen (Code 237)“, „post_process is not supported under CLI“). Post-Processing-Einträge werden auf dem Server geleert, echte Skripte melden einen Hinweis. Beim 3MF-Export für den PC bleiben sie erhalten. Danke an paeppi88 für den Fix!
+
 ## 0.8.3-beta.6
 Fasst alle Änderungen seit 0.8.3-beta.3 zusammen.
 - **Behoben: „Orca wurde beim Slicen beendet“ bei großen Teilen mit Gyroid-Füllung.** OrcaSlicer 2.5.3 erzeugt bei Gyroid zig Millionen Mini-Linien. Eine Platte mit großen Gehäuseteilen brauchte so über 13 GB Arbeitsspeicher, mit „Kubisch“ sind es 0,75 GB
