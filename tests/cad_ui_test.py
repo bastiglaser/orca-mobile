@@ -157,6 +157,7 @@ def run(device, size):
         check(len(shapes(page)) == len(s) - 1, f"{device}: Löschen")
         wall_and_logo(page, device)
         flex_tools(page, device)
+        gridfinity_folder(page, device)
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/{device}-ende.png")
         b.close()
@@ -308,6 +309,31 @@ def flex_tools(page, device):
     check("bleibt stehen" in page.inner_text("#al-note"), f"{device}: Bezug „Erstes Teil“ erklärt")
     page.click("#m-align [data-act=close]")
     page.click("[data-act=multi]")
+
+
+def gridfinity_folder(page, device):
+    """Vorlagen: Ordner „Gridfinity“, Box einfügen, Häkchen (Magnetlöcher) ändert die Vorlage."""
+    page.click("[data-act=menu]"); page.click("[data-act=new]")
+    page.wait_for_timeout(500)
+    page.click("#bar [data-act=templates]")
+    check(page.locator("#tpl-tiles [data-tpl=gfbits]").count() == 0 and page.locator("#tpl-tiles [data-folder=Gridfinity]").count() == 1,
+          f"{device}: Gridfinity als eigener Ordner")
+    page.click("#tpl-tiles [data-folder=Gridfinity]")
+    check(page.locator("#tpl-tiles [data-tpl]").count() == 4 and "Gridfinity" in page.inner_text("#tpl-title"), f"{device}: Ordner zeigt 4 Gridfinity-Vorlagen")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/{device}-gridfinity-ordner.png")
+    page.click("#tpl-tiles [data-tpl=gridfinity]")
+    check(wait_meshes(page, 1, 15), f"{device}: Gridfinity-Box erscheint")
+    page.locator("#p-tpl [data-tk=magnets]").check()
+    page.wait_for_timeout(1500)
+    g = shapes(page)[0]
+    check(g["tpl"]["params"]["magnets"] == 1 and g["children"][0]["p"].get("magnets") == 1, f"{device}: Häkchen Magnetlöcher übernommen")
+    if SHOTS:
+        page.click("#tpl-tiles", force=True) if False else None
+        page.screenshot(path=f"{SHOTS}/{device}-gridfinity.png")
+    page.click("#bar [data-act=templates]")
+    check(page.locator("#tpl-tiles [data-folder=Gridfinity]").count() == 1, f"{device}: Vorlagen öffnen wieder oben")
+    page.click("#m-tpl [data-act=close]")
 
 
 def roundtrip():

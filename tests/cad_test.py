@@ -48,7 +48,8 @@ KINDS = {"box": {"sx": 20, "sy": 10, "sz": 5, "r": 2}, "cylinder": {}, "cone": {
          "sketch": {"pts": [[0, 0], [20, 0], [20, 10], [10, 15], [0, 10]], "sz": 4},
          "gear": {"n": 24, "m": 1.5, "bore": 5}, "gridfinity": {"ux": 2, "uy": 1, "uh": 3, "div": 2},
          "halfsphere": {}, "star": {"n": 6, "ri": 0.5}, "heart": {}, "slot": {}, "shell": {"wall": 2, "r": 3},
-         "countersink": {"d": 3.5, "dk": 7}, "arrow": {"shaft": 0.3}}
+         "countersink": {"d": 3.5, "dk": 7}, "arrow": {"shaft": 0.3},
+         "gfbase": {"ux": 2, "uy": 2, "magnets": 1}}
 for k, p in KINDS.items():
     r = c.post(CAD + "/api/shape", json={"kind": k, "p": p})
     ok = r.status_code == 200
@@ -61,6 +62,23 @@ check(abs(stl_info(r.content)[1] - 2094) < 40, f"Halbkugel-Volumen {stl_info(r.c
 r = c.post(CAD + "/api/shape", json={"kind": "shell", "p": {"sx": 40, "sy": 30, "sz": 20, "wall": 2, "r": 0}})
 check(abs(stl_info(r.content)[1] - (24000 - 36 * 26 * 18)) < 5, f"Schalen-Volumen {stl_info(r.content)[1]:.0f} = {24000 - 36 * 26 * 18} mm³")
 bad("POST", "/api/shape", json={"kind": "shell", "p": {"sx": 10, "sy": 10, "sz": 10, "wall": 6}})
+
+# Gridfinity: alle Optionen, Stapelrand macht die Box 4,4 mm höher, Grundplatte, Werkzeughalter
+full = {"ux": 2, "uy": 1, "uh": 3, "div": 3, "divy": 2, "lip": 1, "magnets": 1, "screws": 1, "label": 1, "scoop": 1}
+r = c.post(CAD + "/api/shape", json={"kind": "gridfinity", "p": full})
+check(r.status_code == 200 and stl_info(r.content)[1] > 1000, f"Gridfinity mit allen Optionen ({r.status_code})")
+for tid, extra, zmax in (("gridfinity", {"lip": 1}, 25.4), ("gridfinity", {"lip": 0}, 21), ("gfbase", {}, 4.65), ("gfbase", {"magnets": 1}, 11.05),
+                         ("gfbits", {}, 21), ("gftools", {"lip": 1}, 32.4)):
+    r = c.post(CAD + f"/api/templates/{tid}", json={"params": extra})
+    ok = r.status_code == 200
+    shp = r.json()["shapes"] if ok else []
+    pv = c.post(CAD + "/api/preview", json={"shapes": shp}) if ok else None
+    zs = [struct.unpack_from("<9f", pv.content, 84 + i * 50 + 12)[2::3] for i in range(struct.unpack_from("<I", pv.content, 80)[0])] if ok else []
+    top = max(max(z) for z in zs) if zs else 0
+    check(ok and pv.status_code == 200 and abs(top - zmax) < 0.05, f"Vorlage {tid} {extra}: {len(shp)} Formen, Höhe {top:.2f} mm (erwartet {zmax})")
+tl = c.get(CAD + "/api/templates").json()
+check({t["id"] for t in tl if t.get("folder") == "Gridfinity"} == {"gridfinity", "gfbase", "gfbits", "gftools"}, "Gridfinity-Vorlagen im eigenen Ordner")
+bad("POST", "/api/templates/gftools", json={"params": {"uy": 1, "rows": 6, "pitch": 30}})
 
 # Würfel 20³ minus Bohrung Ø6 → Volumen
 r = c.post(CAD + "/api/preview", json={"shapes": [
