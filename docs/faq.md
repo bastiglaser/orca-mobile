@@ -57,7 +57,7 @@ Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespe
 ## Zugriff
 
 **Wie nutze ich Orca Mobile von unterwegs?**
-Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben.
+Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben. Über Nabu Casa meldest du dich mit deinem HA-Konto an, auch mit Zwei-Faktor. Es muss ein Administrator-Konto sein.
 
 **Wo ändere ich die Server-Adresse in der App?**
 Logo oben links antippen.
