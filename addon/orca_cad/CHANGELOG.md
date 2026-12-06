@@ -8,4 +8,5 @@
   - **Vorlagen mit Schiebereglern**: Box mit Deckel, Schild mit Text, Wandhaken, Handyständer, Distanzhülse, Kabelclip – bleiben danach veränderbar
   - Farben = Filamente aus Orca (mehrfarbige Teile kommen bemalt in Orca an)
   - **An Orca senden**: das fertige Teil liegt direkt auf der Platte in Orca Server (Beta oder stabil). „Im CAD bearbeiten“ aus Orca heraus
+  - **Hin und her mit Orca**: „← Orca“ (oder die Zurück-Taste am Handy) fragt bei Änderungen: senden, ohne Senden zurück (Entwurf bleibt), verwerfen oder weiter bauen
   - Teile werden auf dem Server gespeichert („Meine Teile“), Export als STL

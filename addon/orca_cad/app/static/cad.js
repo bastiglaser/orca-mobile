@@ -676,6 +676,7 @@ async function openDesign(id) {
   S.design = d || await api('designs', { method: 'POST', json: { name: 'Neues Teil', shapes: [] } });
   S.design.shapes = withUidsKeep(S.design.shapes || []);
   hist.undo = []; hist.redo = []; S.sel = [];
+  S.openSnap = JSON.stringify(S.design.shapes);
   try { localStorage.setItem('orca_cad_last', S.design.id); } catch (_) { /* egal */ }
   $('#d-name').textContent = S.design.name;
   for (const r of rt.values()) scene.remove(r.node);
@@ -724,12 +725,43 @@ async function sendGo() {
   try {
     if (name !== S.design.name) { S.design.name = name; $('#d-name').textContent = name; }
     await flushSave();
-    const r = await api('send', { method: 'POST', json: { shapes: S.design.shapes, name, design: S.design.id, orca, replace: REPLACE } });
+    // ersetzt das Teil in Orca nur, wenn noch derselbe Entwurf offen ist, mit dem „Im CAD bearbeiten“ kam
+    const replace = S.design.id === Q.get('design') ? REPLACE : '';
+    const r = await api('send', { method: 'POST', json: { shapes: S.design.shapes, name, design: S.design.id, orca, replace } });
+    S.openSnap = JSON.stringify(S.design.shapes);
     closeModals();
-    if (BACK) { toast('Gesendet – zurück zu Orca …'); setTimeout(() => { location.href = BACK; }, 500); }
+    if (BACK) { toast('Gesendet – zurück zu Orca …'); setTimeout(goBack, 400); }
     else toast(`Gesendet${r.colors.length > 1 ? ` (${r.colors.length} Farben)` : ''} – liegt jetzt in Orca auf der Platte`);
   } catch (e) { toast(e.message, true); } finally { busy(false); }
 }
+// ---------------------------------------------------------------- Zurück zu Orca (Knopf und Zurück-Taste am Handy)
+// Verlauf: Orca → CAD (+ ein eigener Eintrag, damit die Zurück-Taste erst fragt statt einfach zu gehen)
+let atPushed = false;
+const cameFromOrca = () => { try { return !!document.referrer && document.referrer.split('#')[0].split('?')[0] === BACK; } catch (_) { return false; } };
+const dirty = () => JSON.stringify(S.design.shapes) !== S.openSnap;
+
+function leave() {
+  if (!BACK) return;
+  if (!dirty()) return goBack();
+  $('#lv-replace').classList.toggle('hidden', !(REPLACE && S.design.id === Q.get('design')));
+  openModal('m-leave');
+}
+async function goBack() {
+  await flushSave();
+  if (cameFromOrca()) history.go(atPushed ? -2 : -1);  // dieselbe Orca-Seite wie vorher, kein Hin-und-her im Verlauf
+  else location.replace(BACK);
+}
+function setupBack() {
+  if (!BACK) return;
+  history.pushState({ cad: 1 }, ''); atPushed = true;
+  addEventListener('popstate', () => {
+    atPushed = false;
+    if (sketch) { stopSketch(); history.pushState({ cad: 1 }, ''); atPushed = true; return; }
+    if ($$('.modal').some(m => !m.classList.contains('hidden'))) { closeModals(); history.pushState({ cad: 1 }, ''); atPushed = true; return; }
+    leave();
+  });
+}
+
 async function exportStl() {
   if (!S.design.shapes.length) return toast('Noch nichts gebaut', true);
   busy(true);
@@ -776,7 +808,11 @@ function bind() {
     else if (a === 'designs') openDesigns();
     else if (a === 'stl-in') { closeModals(); $('#file').click(); }
     else if (a === 'stl-out') { closeModals(); exportStl(); }
-    else if (a === 'back') { await flushSave(); location.href = BACK; }
+    else if (a === 'back') leave();
+    else if (a === 'lv-send') openSend();
+    else if (a === 'lv-keep') { closeModals(); goBack(); }
+    else if (a === 'lv-discard') { S.design.shapes = JSON.parse(S.openSnap); await flushSave(); closeModals(); goBack(); }
+    else if (a === 'lv-stay') { closeModals(); if (BACK && !atPushed) { history.pushState({ cad: 1 }, ''); atPushed = true; } }
     else if (a === 'rename') { const n = await dialog('Name des Teils:', { input: S.design.name, okText: 'Umbenennen' }); if (n) { S.design.name = n.slice(0, 60); $('#d-name').textContent = S.design.name; save(); } }
     else if (a === 'undo') undoRedo(hist.undo, hist.redo);
     else if (a === 'redo') undoRedo(hist.redo, hist.undo);
@@ -861,6 +897,7 @@ async function boot() {
   init3d();
   bind();
   setupPointer();
+  setupBack();
   try {
     const [info, tpls] = await Promise.all([api('info'), api('templates')]);
     $('#ver').textContent = `Orca CAD ${info.version}`;
