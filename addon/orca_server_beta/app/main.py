@@ -708,9 +708,20 @@ CAD_INBOX = DATA / "cad_inbox.json"
 _cad_cache: dict = {"t": 0.0, "v": None}
 
 
-def _cad_url() -> str:
+def _cad_urls() -> list[str]:
+    """Wo Orca CAD laufen kann: Einstellung/Umgebung, sonst auf demselben Gerät.
+    Die Beta nimmt zuerst „Orca CAD Beta“ (8768), dann das normale Orca CAD (8767); die stabile Version nur 8767."""
     opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    return (opts.get("cad_url") or os.environ.get("CAD_URL") or "http://127.0.0.1:8767").rstrip("/")
+    url = opts.get("cad_url") or os.environ.get("CAD_URL")
+    if url:
+        return [url.rstrip("/")]
+    return (["http://127.0.0.1:8768"] if SELF_PORT == 8766 else []) + ["http://127.0.0.1:8767"]
+
+
+def _cad_url() -> str:
+    """Das zuletzt gefundene Orca CAD (sonst das erste mögliche)."""
+    v = _cad_cache["v"] or {}
+    return v.get("url") or _cad_urls()[0]
 
 
 @app.get("/api/cad/hello")
@@ -726,18 +737,19 @@ async def cad_status():
     v = _cad_cache["v"]
     if v is not None and time.time() - _cad_cache["t"] < (30 if v.get("available") else 5):
         return _cad_cache["v"]
-    url = _cad_url()
     res = {"available": False}
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as c:
-            r = await c.get(url + "/api/info")
-            if r.status_code == 200 and r.json().get("name") == "Orca CAD":
-                d = r.json()
-                port = httpx.URL(url).port or 80
-                res = {"available": True, "version": d.get("version"), "ingress_url": d.get("ingress_url"),
-                       "port": port, "self_url": f"http://127.0.0.1:{SELF_PORT}"}
-    except Exception:  # noqa: BLE001
-        pass
+    async with httpx.AsyncClient(timeout=1.5) as c:
+        for url in _cad_urls():
+            try:
+                r = await c.get(url + "/api/info")
+                if r.status_code == 200 and r.json().get("name") == "Orca CAD":
+                    d = r.json()
+                    port = httpx.URL(url).port or 80
+                    res = {"available": True, "version": d.get("version"), "ingress_url": d.get("ingress_url"),
+                           "port": port, "self_url": f"http://127.0.0.1:{SELF_PORT}", "url": url}
+                    break
+            except Exception:  # noqa: BLE001
+                continue
     _cad_cache.update(t=time.time(), v=res)
     return res
 

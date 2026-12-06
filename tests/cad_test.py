@@ -1,5 +1,5 @@
 """Test für das Add-on Orca CAD (API, Fehlbedienung, Verknüpfung mit Orca Server).
-python3 tests/cad_test.py http://127.0.0.1:8767 [--orca http://127.0.0.1:8766]
+python3 tests/cad_test.py http://127.0.0.1:8768 [--orca http://127.0.0.1:8766]
 --orca: URL des Orca Servers, wie der Test ihn erreicht. Orca CAD selbst schickt an die Adresse, die es gefunden hat."""
 import struct
 import sys

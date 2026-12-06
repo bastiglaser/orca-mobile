@@ -1,0 +1,36 @@
+# Änderungen
+
+## 0.3.0-beta.1
+- Erste **Orca CAD Beta** (eigenes Add-on, Port 8768): Neues wird hier zuerst getestet, das normale Orca CAD bleibt unverändert. Orca Server Beta nimmt automatisch die CAD Beta, wenn sie installiert ist
+- **7 neue Formen**: Halbkugel, Stern, Herz, Pfeil, Langloch, Schale (oben offene Box) und Senkbohrung (für Senkkopfschrauben, kommt gleich als Loch)
+- **Höhe per Schieberegler** unter den Maßen. Die Unterkante bleibt dabei liegen, ↶ macht den ganzen Zug rückgängig
+- **📌 Auf Fläche flexibler**: angepinnte Teile mit dem Finger über die Wand schieben, mit ⟲/⟳ auf der Wand drehen, **Abstand** einstellen (heraus/tiefer) und **Lösen**. Klappt jetzt mit jedem Teil und jeder Vorlage in der richtigen Dicke
+- **⇹ Ausrichten flexibler**: ein einzelnes Teil an der Druckplatte ausrichten (z. B. mittig). Bei mehreren wählbar: am gemeinsamen Rahmen, am ersten Teil oder an der Platte. Neu: **Verteilen** (gleiche Abstände) und **Stapeln**
+
+## 0.2.1
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
+- **Handbuch** mit Bildern ([docs/cad.md](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)), Link in der Hilfe
+- Behoben: Bei langen Namen (z. B. „Schlüsselanhänger“) rutschten am Handy die Knöpfe Körper/Loch in eine zweite Zeile
+
+## 0.2.0
+- **📌 Auf Fläche setzen**: Text, Logo oder jede andere Form antippen, 📌 drücken, dann auf eine Wand tippen – das Teil steht senkrecht darauf (erhaben). Mit **Loch** wird es eingraviert
+- **🖼️ Bild/Logo** (unter ＋ Form): PNG/JPG hochladen, der Hintergrund fällt weg. Einfarbig oder **mehrfarbig** (bis 4 Farben, jede Farbe ein eigenes Filament)
+- **Farben**: es sind immer mindestens 4 Farben wählbar. Hat Orca weniger Filamente angelegt, erscheint ein Hinweis, dort eins anzulegen
+- **9 neue Vorlagen**: Schlüsselanhänger, Untersetzer, Sortierbox mit Fächern, Gridfinity-Box, Stiftehalter, Zahnrad, Kabelkamm, Drehknopf (mit D-Achse), Türstopper
+- Neue Formen: Zahnrad, Gridfinity
+- Obere Leiste liegt am Handy nicht mehr unter der Statusleiste
+
+## 0.1.1
+- **↶ Rückgängig bis zum letzten Senden**, auch wenn du zwischendurch in Orca warst: der Verlauf wird mit dem Teil gespeichert. Nach „An Orca senden“ beginnt er von vorne
+- „Verwerfen“ beim Zurückgehen setzt auf den zuletzt gesendeten Stand zurück
+
+## 0.1.0
+- Erste Version: einfacher Baukasten-Editor fürs Handy und Tablet
+  - 13 Formen (Würfel mit runden Ecken, Zylinder, Kegel, Kugel, Rohr, Ring, Keil, Pyramide, Vieleck, Bogen, Text, eigener Umriss, STL-Modell) und „Bohrung“
+  - Jede Form ist **Körper** oder **Loch**; Löcher werden abgezogen. Gruppieren, Auflösen, Ausrichten, Duplizieren, Rückgängig/Wiederholen
+  - Mit dem Finger verschieben (Raster 0,5/1/5/10 mm), Maße in mm eintippen, **Umriss mit dem Finger zeichnen** und hochziehen
+  - **Vorlagen mit Schiebereglern**: Box mit Deckel, Schild mit Text, Wandhaken, Handyständer, Distanzhülse, Kabelclip – bleiben danach veränderbar
+  - Farben = Filamente aus Orca (mehrfarbige Teile kommen bemalt in Orca an)
+  - **An Orca senden**: das fertige Teil liegt direkt auf der Platte in Orca Server (Beta oder stabil). „Im CAD bearbeiten“ aus Orca heraus
+  - **Hin und her mit Orca**: „← Orca“ (oder die Zurück-Taste am Handy) fragt bei Änderungen: senden, ohne Senden zurück (Entwurf bleibt), verwerfen oder weiter bauen
+  - Teile werden auf dem Server gespeichert („Meine Teile“), Export als STL

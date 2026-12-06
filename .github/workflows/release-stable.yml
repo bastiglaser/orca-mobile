@@ -49,10 +49,17 @@ jobs:
         run: python3 tools/release_stable.py "${{ inputs.version }}"
       - name: Prüfen, dass die stabile Version baut
         run: docker build --build-arg BUILD_ARCH=amd64 -t orca-stable addon/orca_server
+      - name: Orca CAD (ggf. aus der CAD Beta) bauen und testen
+        run: |
+          docker build --build-arg BUILD_ARCH=amd64 -t orca-cad addon/orca_cad
+          docker run -d --name cad -p 8767:8767 --add-host=host.docker.internal:host-gateway \
+            -e ORCA_URLS=http://host.docker.internal:8765 orca-cad
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8767/api/info && break; sleep 2; done
+          python3 tests/cad_test.py http://127.0.0.1:8767 --orca http://127.0.0.1:8765
       - name: Ergebnis (nur Test)
         if: inputs.nur_testen
         run: |
-          git diff --stat addon/orca_server | tail -3
+          git diff --stat addon/orca_server addon/orca_cad | tail -3
           echo "### Testlauf ok – es wurde nichts freigegeben" >> "$GITHUB_STEP_SUMMARY"
       - name: Einchecken
         if: ${{ !inputs.nur_testen }}
@@ -60,7 +67,8 @@ jobs:
           v=$(grep -m1 '^version:' addon/orca_server/config.yaml | sed 's/version: *"\(.*\)"/\1/')
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add addon/orca_server
-          git commit -m "Stabile Version $v freigegeben"
+          c=$(grep -m1 '^version:' addon/orca_cad/config.yaml | sed 's/version: *"\(.*\)"/\1/')
+          git add addon/orca_server addon/orca_cad
+          git commit -m "Stabile Version $v freigegeben (Orca CAD $c)"
           git push
           echo "### Stabile Version $v freigegeben ✅" >> "$GITHUB_STEP_SUMMARY"

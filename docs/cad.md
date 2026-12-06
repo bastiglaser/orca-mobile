@@ -14,6 +14,12 @@ Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installie
    - unter **Vorbereiten → ＋ → 🧱 Bauen (Orca CAD)** (neues Teil) und
    - im **Objektfenster → ▸ Werkzeuge → 🧱 Im CAD bearbeiten** (ein Teil aus dem CAD weiter bearbeiten).
 
+### Orca CAD Beta
+
+Neue CAD-Funktionen kommen zuerst in das Add-on **Orca CAD Beta** (Port 8768, Icon mit orangem β). Es arbeitet mit **Orca Server (Beta)** zusammen: Ist die CAD Beta installiert, öffnet „🧱 Bauen“ in der Orca Beta die CAD Beta, sonst das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD. Beide CAD-Add-ons können gleichzeitig laufen, die Teile werden getrennt gespeichert. Bei einer stabilen Freigabe wandern die Neuerungen ins normale Orca CAD.
+
+**Gerade nur in der CAD Beta (0.3.0-beta.1):** die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
+
 Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen Gerät läuft als Orca Server, trägst du die Adresse in den Add-on-Optionen ein (Orca: *Orca-CAD-Adresse*, CAD: *orca_url*).
 
 ## Die Oberfläche auf einen Blick
@@ -200,4 +206,4 @@ Eine Vorlage ist eine **Gruppe**. Mit **⊖ Gruppe auflösen** kannst du sie dan
 
 ## Technik
 
-Orca CAD läuft als eigenes Add-on auf Port 8767, mit FastAPI und [manifold3d](https://github.com/elalish/manifold) für die Booleschen Operationen und Pillow für Bilder. Die Oberfläche nutzt three.js. Gesendet wird von Server zu Server an `/api/cad/inbox` von Orca Server. Mehr in [Technik & Entwicklung](technik.md).
+Orca CAD läuft als eigenes Add-on auf Port 8767 (Orca CAD Beta auf 8768), mit FastAPI und [manifold3d](https://github.com/elalish/manifold) für die Booleschen Operationen und Pillow für Bilder. Die Oberfläche nutzt three.js. Gesendet wird von Server zu Server an `/api/cad/inbox` von Orca Server. Mehr in [Technik & Entwicklung](technik.md).

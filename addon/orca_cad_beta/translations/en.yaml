@@ -1,0 +1,10 @@
+configuration:
+  access_token:
+    name: Access token
+    description: Optional. If set, every access via port 8768 needs this token (HA sidebar and Orca Server on the same device always work).
+  orca_url:
+    name: Orca address
+    description: Only needed if Orca Server runs on another device, e.g. http://192.168.1.10:8766. Empty = automatic (beta 8766 and stable 8765).
+  orca_token:
+    name: Orca token
+    description: Only needed if Orca Server runs on another device with an access token set.

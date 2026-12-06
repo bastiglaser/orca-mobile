@@ -55,7 +55,6 @@
     <div class="colors" id="p-colors"></div>
     <div id="p-tpl" class="hidden"></div>
     <div id="p-params" class="grid3"></div>
-    <div id="p-hs" class="slider hidden"><label id="p-hl">Höhe</label><input type="range" id="p-hr"><b id="p-hv"></b></div>
     <div class="row sub"><b>Lage</b><label class="check"><input type="checkbox" id="p-lock"> Seitenverhältnis halten</label></div>
     <div class="grid3">
       <label>X<input type="number" id="p-x" step="1" inputmode="decimal"></label>
@@ -71,13 +70,6 @@
       <button data-act="rot-l">⟲ 15°</button><button data-act="rot-r">⟳ 15°</button><button data-act="rot-90">⟳ 90°</button>
       <button data-act="floor">⤓ Auf Boden</button>
       <button data-act="face" id="p-face" title="Text oder Logo an eine Wand oder Fläche setzen">📌 Auf Fläche</button>
-      <button data-act="align1" title="Auf der Druckplatte ausrichten">⇹ Ausrichten</button>
-    </div>
-    <div id="p-facerow" class="hidden">
-      <div class="row wrap"><b>📌 Auf Fläche</b>
-        <label class="inl">Abstand mm<input type="number" id="p-foff" step="0.5" inputmode="decimal"></label>
-        <button data-act="face-off" title="Wieder frei bewegen">Lösen</button></div>
-      <div class="note">Mit dem Finger ziehen: das Teil gleitet über die Fläche. ⟲/⟳ dreht es auf der Fläche. Abstand: + steht weiter heraus, − sinkt tiefer ein.</div>
     </div>
   </div>
 </section>
@@ -125,14 +117,12 @@
 
 <div id="m-align" class="modal hidden"><div class="box">
   <div class="row space"><b>Ausrichten</b><button class="ghost" data-act="close">✕</button></div>
-  <div class="seg" id="al-ref"><button data-ref="box" class="on">Gemeinsam</button><button data-ref="first">Erstes Teil</button><button data-ref="plate">Druckplatte</button></div>
   <div class="grid3 al">
     <button data-al="x0">⇤ Links</button><button data-al="x5">↔ Mitte X</button><button data-al="x1">⇥ Rechts</button>
     <button data-al="y0">⤓ Vorne</button><button data-al="y5">↕ Mitte Y</button><button data-al="y1">⤒ Hinten</button>
     <button data-al="z0">▁ Unten</button><button data-al="z5">▬ Mitte Z</button><button data-al="z1">▔ Oben</button>
   </div>
-  <div class="grid3 al" id="al-dist"><button data-al="dx">↔ Verteilen X</button><button data-al="dy">↕ Verteilen Y</button><button data-al="st">⬆ Stapeln</button></div>
-  <div class="note" id="al-note"></div>
+  <div class="note">Richtet alle ausgewählten Teile am gemeinsamen Rahmen aus.</div>
 </div></div>
 
 <div id="m-leave" class="modal hidden"><div class="box">
@@ -162,8 +152,7 @@
     <li>Mehrere Teile: <b>☐ Mehrere</b> → antippen → <b>Gruppieren</b>. Erst dann schneidet ein Loch nur seine Gruppe.</li>
     <li><b>👁 Ergebnis</b> zeigt das fertige Teil. <b>➜ An Orca</b> legt es auf die Druckplatte.</li>
     <li><b>↶ Rückgängig</b> geht bis zum letzten Senden zurück – auch wenn du zwischendurch in Orca warst. Nach dem Senden beginnt es von vorne.</li>
-    <li><b>📌 Auf Fläche</b> setzt Text, Logo oder jedes andere Teil an eine Wand: Teil wählen, 📌 drücken, auf die Wand tippen. Danach mit dem Finger über die Wand schieben, drehen oder den Abstand ändern.</li>
-    <li><b>⇹ Ausrichten</b>: ein Teil auf der Druckplatte mittig setzen, mehrere aneinander ausrichten, verteilen oder stapeln.</li>
+    <li><b>📌 Auf Fläche</b> setzt Text oder Logo senkrecht an eine Wand: Teil wählen, 📌 drücken, auf die Wand tippen.</li>
   </ol>
   <div class="note"><a href="https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md" target="_blank" rel="noopener">📖 Ausführliches Handbuch mit Bildern</a></div>
   <div class="note">Gedruckt wird nie automatisch – in Orca wie gewohnt slicen und starten.</div>

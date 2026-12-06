@@ -19,7 +19,7 @@ FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
 FONTS = {"sans": "DejaVuSans.ttf", "sans-bold": "DejaVuSans-Bold.ttf", "serif": "DejaVuSerif.ttf",
          "serif-bold": "DejaVuSerif-Bold.ttf", "mono": "DejaVuSansMono.ttf", "condensed": "DejaVuSansCondensed-Bold.ttf"}
 KINDS = ("box", "cylinder", "cone", "sphere", "tube", "torus", "wedge", "pyramid", "polygon", "arc", "text", "sketch", "mesh",
-         "image", "gear", "gridfinity", "halfsphere", "star", "heart", "slot", "shell", "countersink", "arrow")
+         "image", "gear", "gridfinity")
 MAX_SHAPES = 400
 MAX_DIM = 1000.0
 
@@ -222,46 +222,6 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
     if kind == "gridfinity":
         return gridfinity(int(_num(p, "ux", 2, 1, 8)), int(_num(p, "uy", 1, 1, 8)), int(_num(p, "uh", 3, 1, 20)),
                           _num(p, "wall", 1.2, 0.8, 4), int(_num(p, "div", 1, 1, 12, )))
-    if kind == "halfsphere":  # flache Seite unten
-        sx, sy, sz = _dims(p, 20, 20, 10)
-        half = m3.Manifold.sphere(1, SEG) ^ m3.Manifold.cube([2.2, 2.2, 1.1]).translate([-1.1, -1.1, 0])
-        return half.scale([sx / 2, sy / 2, sz]).translate([0, 0, -sz / 2])
-    if kind == "star":
-        sx, sy, sz = _dims(p, 30, 30, 5)
-        n, ri = int(_num(p, "n", 5, 3, 24)), _num(p, "ri", 0.45, 0.1, 0.95)
-        pts = [((1 if k % 2 == 0 else ri) * math.cos(math.pi / 2 + k * math.pi / n),
-                (1 if k % 2 == 0 else ri) * math.sin(math.pi / 2 + k * math.pi / n)) for k in range(2 * n)]
-        return _fit_xy(m3.CrossSection([pts], m3.FillRule.NonZero), sx, sy, sz)
-    if kind == "heart":
-        sx, sy, sz = _dims(p, 30, 27, 5)
-        t = np.linspace(0, 2 * math.pi, 121)[:-1]
-        pts = list(zip(16 * np.sin(t) ** 3, 13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)))
-        return _fit_xy(m3.CrossSection([pts], m3.FillRule.NonZero), sx, sy, sz)
-    if kind == "slot":  # Langloch: Rechteck mit halbrunden Enden
-        sx, sy, sz = _dims(p, 30, 8, 10)
-        return _extrude_centered(_rounded_rect(sx, sy, min(sx, sy) / 2), sz)
-    if kind == "shell":  # Schale: oben offene Box mit Wand und Boden
-        sx, sy, sz = _dims(p, 40, 30, 20)
-        w, r = _num(p, "wall", 2, 0.4, 50), _num(p, "r", 2, 0, 100)
-        if w * 2 >= min(sx, sy) - 0.4 or w >= sz - 0.2:
-            raise ShapeError("Schale: Wand zu dick für die Größe")
-        outer = _extrude_centered(_rounded_rect(sx, sy, r), sz)
-        inner = m3.Manifold.extrude(_rounded_rect(sx - 2 * w, sy - 2 * w, max(0, r - w)), sz).translate([0, 0, -sz / 2 + w])
-        return outer - inner
-    if kind == "countersink":  # Senkbohrung (als Loch gedacht): Schaft + 90°-Senkung oben
-        d, dk, sz = _num(p, "d", 3.5, 0.5, 100), _num(p, "dk", 7, 0.6, 200), _num(p, "sz", 20)
-        dk = max(dk, d + 0.2)
-        h = min((dk - d) / 2, sz - 0.2)
-        shaft = m3.Manifold.cylinder(sz, d / 2, d / 2, SEG, True)
-        cone = m3.Manifold.cylinder(h, d / 2, d / 2 + h, SEG).translate([0, 0, sz / 2 - h])
-        return shaft + cone
-    if kind == "arrow":  # Pfeil nach +X
-        sx, sy, sz = _dims(p, 40, 20, 3)
-        hl = min(sx * 0.45, sy)
-        sw = sy * _num(p, "shaft", 0.4, 0.1, 0.9)
-        pts = [(-sx / 2, -sw / 2), (sx / 2 - hl, -sw / 2), (sx / 2 - hl, -sy / 2), (sx / 2, 0),
-               (sx / 2 - hl, sy / 2), (sx / 2 - hl, sw / 2), (-sx / 2, sw / 2)]
-        return _extrude_centered(m3.CrossSection([pts]), sz)
     # mesh: hochgeladenes/übernommenes Modell, auf sx/sy/sz skaliert
     ref = str(p.get("ref", ""))
     if not ref.isalnum() or mesh_dir is None or not (mesh_dir / f"{ref}.stl").exists():
@@ -272,13 +232,6 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
     man = man.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2])
     sx, sy, sz = _dims(p, x1 - x0, y1 - y0, z1 - z0)
     return man.scale([sx / max(x1 - x0, 1e-6), sy / max(y1 - y0, 1e-6), sz / max(z1 - z0, 1e-6)])
-
-
-def _fit_xy(cs, sx: float, sy: float, sz: float):
-    """Umriss auf Breite sx × Tiefe sy bringen, mittig, Höhe sz."""
-    x0, y0, x1, y1 = cs.bounds()
-    cs = cs.translate([-(x0 + x1) / 2, -(y0 + y1) / 2]).scale([sx / max(x1 - x0, 1e-6), sy / max(y1 - y0, 1e-6)])
-    return _extrude_centered(cs, sz)
 
 
 def image_dir(mesh_dir: Path | None) -> Path | None:

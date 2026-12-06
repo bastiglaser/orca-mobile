@@ -1,10 +1,11 @@
 """Oberflächentest für Orca CAD (Playwright, Handy- und Tabletgröße). Läuft lokal:
-python3 tests/cad_ui_test.py http://127.0.0.1:8767 [--shots DIR] [--orca http://127.0.0.1:8766]
+python3 tests/cad_ui_test.py http://127.0.0.1:8768 [--shots DIR] [--orca http://127.0.0.1:8766]
 --orca: zusätzlich der ganze Weg Orca Mobile → „Bauen“ → Orca CAD → „An Orca“ → Teil auf der Platte."""
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1].rstrip("/")
+PORT = URL.rsplit(":", 1)[-1]  # 8767 (Orca CAD) oder 8768 (Orca CAD Beta)
 ORCA = sys.argv[sys.argv.index("--orca") + 1].rstrip("/") if "--orca" in sys.argv else None
 SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
 errors, fails = [], []
@@ -326,7 +327,7 @@ def roundtrip():
         page.wait_for_selector("#modal-add [data-act=cad]:not(.hidden)", timeout=5000)
         check(True, "Orca: „Bauen (Orca CAD)“ im Menü sichtbar")
         page.click("#modal-add [data-act=cad]")
-        page.wait_for_url("**:8767/**", timeout=10000)
+        page.wait_for_url(f"**:{PORT}/**", timeout=10000)
         check("back=" in page.url and "orca=" in page.url, "Orca CAD geöffnet (mit Rücksprung)")
         page.wait_for_function("window.__cad && window.__cad.S.design", timeout=10000)
         page.evaluate("document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'))")
@@ -350,7 +351,7 @@ def roundtrip():
             page.evaluate("document.querySelectorAll('.modal, #wizard').forEach(m => m.classList.add('hidden'))")
             page.evaluate("document.querySelector('[data-act=add]').click()")
             page.click("#modal-add [data-act=cad]")
-            page.wait_for_url("**:8767/**", timeout=10000)
+            page.wait_for_url(f"**:{PORT}/**", timeout=10000)
             page.wait_for_function("window.__cad && window.__cad.S.design && window.__cad.S.openSnap !== undefined", timeout=10000)
             page.evaluate("document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'))")
             wait_meshes(page, 1)
@@ -388,7 +389,7 @@ def roundtrip():
         wait_meshes(page, n_sh + 1)
         page.go_back()
         page.wait_for_selector("#m-leave:not(.hidden)", timeout=5000)
-        check(":8767" in page.url, "Zurück-Taste im CAD fragt erst nach (bleibt im CAD)")
+        check(f":{PORT}" in page.url, "Zurück-Taste im CAD fragt erst nach (bleibt im CAD)")
         page.click("#m-leave [data-act=lv-stay] >> nth=1")
         check(page.is_hidden("#m-leave") and len(shapes(page)) == n_sh + 1, "„Weiter bauen“: alles noch da")
         page.click("#btn-back")
@@ -411,7 +412,7 @@ def roundtrip():
         o = page.evaluate("(() => { const o = window.__om.plate.objects.filter(x => x.name === 'Halter Test').at(-1); window.__om.plate.select(o); return {uid: o.uid, x: o.x, id: o.id}; })()")
         page.evaluate("document.querySelector('[data-act=cad-edit]').click()")
         try:
-            page.wait_for_url("**:8767/**", timeout=10000)
+            page.wait_for_url(f"**:{PORT}/**", timeout=10000)
         except Exception:
             print("   Meldung:", page.evaluate("document.querySelector('#toast')?.textContent"), o)
             raise

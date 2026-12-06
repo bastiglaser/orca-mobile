@@ -1,11 +1,5 @@
 # Änderungen
 
-## 0.3.0
-- **7 neue Formen**: Halbkugel, Stern, Herz, Pfeil, Langloch, Schale (oben offene Box) und Senkbohrung (für Senkkopfschrauben, kommt gleich als Loch)
-- **Höhe per Schieberegler** unter den Maßen. Die Unterkante bleibt dabei liegen, ↶ macht den ganzen Zug rückgängig
-- **📌 Auf Fläche flexibler**: angepinnte Teile mit dem Finger über die Wand schieben, mit ⟲/⟳ auf der Wand drehen, **Abstand** einstellen (heraus/tiefer) und **Lösen**. Klappt jetzt mit jedem Teil und jeder Vorlage in der richtigen Dicke
-- **⇹ Ausrichten flexibler**: ein einzelnes Teil an der Druckplatte ausrichten (z. B. mittig). Bei mehreren wählbar: am gemeinsamen Rahmen, am ersten Teil oder an der Platte. Neu: **Verteilen** (gleiche Abstände) und **Stapeln**
-
 ## 0.2.1
 - Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Handbuch** mit Bildern ([docs/cad.md](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)), Link in der Hilfe
