@@ -59,6 +59,9 @@ Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespe
 **Wie nutze ich Orca Mobile von unterwegs?**
 Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben. Über Nabu Casa meldest du dich mit deinem HA-Konto an, auch mit Zwei-Faktor. Es muss ein Administrator-Konto sein.
 
+**Muss ich die Android-App neu installieren?**
+Nur noch ein letztes Mal, wenn deine App älter ist als die zu Orca Server Beta 0.8.3-beta.13 (bzw. zur nächsten stabilen Version). Danach meldet sich die App selbst, wenn es eine neue Version gibt: **⬇ Aktualisieren** tippen, Android fragt „Installieren?“, fertig. Neue Funktionen kommen meist sowieso mit dem Add-on-Update, ohne App-Update. Siehe [Updates](installation.md#updates).
+
 **Wo ändere ich die Server-Adresse in der App?**
 Logo oben links antippen.
 

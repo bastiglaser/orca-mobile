@@ -45,3 +45,5 @@ Orca CAD druckt nie. Gedruckt wird nur in Orca Mobile, wie immer mit Bestätigun
 ## Ressourcen
 
 Im Leerlauf etwa 60–80 MB RAM, kein OrcaSlicer im Image. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5).
+
+Ausführliches Handbuch mit Bildern: https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md

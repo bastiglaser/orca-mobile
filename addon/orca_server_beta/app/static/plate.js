@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast } from './core.js';
+import { $, api, S, saveState, toast, dialog } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
@@ -618,15 +618,30 @@ export function showPlate(idx = plates.active) {
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
   tabs.innerHTML = counts.map((n, i) => `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}">Platte ${i + 1}<small>${n} Teile</small></button>`).join('') +
     '<button data-plate="new" title="Neue Platte">＋</button>' +
-    (plates.count > 1 && counts[plates.active] === 0 ? '<button data-plate="del" title="Leere Platte entfernen">🗑</button>' : '');
+    (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
+  $('#plate-empty')?.classList.toggle('hidden', counts[plates.active] > 0);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => {
     const v = b.dataset.plate;
-    if (v === 'new') { plates.count++; showPlate(plates.count - 1); }
-    else if (v === 'del') {
-      objects.forEach(o => { if (o.plate > plates.active) o.plate--; });
-      plates.count--; showPlate(plates.active - 1 < 0 ? 0 : plates.active - 1); persist();
-    } else showPlate(+v);
+    if (v === 'new') { plates.count++; showPlate(plates.count - 1); persist(); }
+    else if (v === 'del') deletePlate(plates.active, counts[plates.active]);
+    else { showPlate(+v); persist(); }
   });
+}
+
+async function deletePlate(idx, n) {
+  // Nur eine Platte: die Teile entfernen, die Platte selbst bleibt
+  const only = plates.count === 1;
+  if (n > 0 && !await dialog(only ? `Alle ${n} Teile von der Platte entfernen?` : `Platte ${idx + 1} mit ${n} ${n === 1 ? 'Teil' : 'Teilen'} löschen?`, { okText: '🗑 Löschen' })) return;
+  for (const o of objects.filter(x => x.plate === idx)) { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); }
+  if (selected && !objects.includes(selected)) select(null);
+  if (!only) {
+    objects.forEach(o => { if (o.plate > idx) o.plate--; });
+    plates.count--;
+  }
+  refreshClearance();
+  showPlate(only ? 0 : Math.max(0, idx - 1));
+  persist();
+  toast(only ? 'Platte geleert' : `Platte ${idx + 1} gelöscht`);
 }
 
 export function select(o) {
@@ -1013,7 +1028,7 @@ function setupPointer(canvas) {
 
 // ---------------------------------------------------------------- Speichern / Laden
 let persistT;
-const plateSnapshot = () => ({ plates: plates.count, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
+const plateSnapshot = () => ({ plates: plates.count, plate_active: plates.active, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
 
 export function persist() {
   clearTimeout(persistT);
@@ -1038,8 +1053,9 @@ function flushPersist() {
 window.addEventListener('pagehide', flushPersist);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPersist(); });
 
-export async function restorePlate(list, count = 1) {
+export async function restorePlate(list, count = 1, active = 0) {
   plates.count = Math.max(1, count || 1);
+  plates.active = Math.max(0, Math.min(+active || 0, plates.count - 1));  // z. B. zurück aus Orca CAD: auf derselben Platte weiter
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }

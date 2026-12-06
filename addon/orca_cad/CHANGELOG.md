@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.2.1
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
+- **Handbuch** mit Bildern ([docs/cad.md](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)), Link in der Hilfe
+- Behoben: Bei langen Namen (z. B. „Schlüsselanhänger“) rutschten am Handy die Knöpfe Körper/Loch in eine zweite Zeile
+
 ## 0.2.0
 - **📌 Auf Fläche setzen**: Text, Logo oder jede andere Form antippen, 📌 drücken, dann auf eine Wand tippen – das Teil steht senkrecht darauf (erhaben). Mit **Loch** wird es eingraviert
 - **🖼️ Bild/Logo** (unter ＋ Form): PNG/JPG hochladen, der Hintergrund fällt weg. Einfarbig oder **mehrfarbig** (bis 4 Farben, jede Farbe ein eigenes Filament)

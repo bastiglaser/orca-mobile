@@ -11,6 +11,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | wissen, wie ein Druck Schritt für Schritt abläuft | **[Bedienungsanleitung](bedienung.md)** – nach Arbeitsschritten geordnet |
 | eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
+| eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
 
 ## Die App auf einen Blick
 
@@ -52,6 +53,8 @@ Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Dr
 | [Einstellungen & Profile](einstellungen.md) | Profile, Modi, eigene Profile, empfohlene Werte |
 | [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md) | Filamente, Bemalen, Spülmengen |
 | [Warteschlange & Sicherheit](warteschlange.md) | „Platte ist leer“, Kamera-Prüfung, Benachrichtigungen |
+| [Orca CAD](cad.md) | Eigene Teile bauen: Formen, Löcher, Text und Logo an die Wand, Vorlagen, Wechsel mit Orca |
+| [Ressourcen](ressourcen.md) | Wie viel RAM, Speicher und Zeit Orca Server, Orca CAD und die App brauchen, welche Hardware reicht |
 | [Kalibrierung](kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
 | [Häufige Fragen](faq.md) | Kurze Antworten auf typische Fragen |
 | [Fehlerbehebung](fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |

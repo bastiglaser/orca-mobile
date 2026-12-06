@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (ACTION_INSTALLED.equals(intent.getAction())) { installStatus(intent); return; }
         handleIntent(intent);
     }
 
@@ -459,6 +460,73 @@ public class MainActivity extends Activity {
         return body;
     }
 
+    // ------------------------------------------------------------ Selbst-Update über das Add-on
+    private static final String ACTION_INSTALLED = "de.bastiglaser.orcamobile.INSTALLED";
+
+    private int versionCode() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return (int) (Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+        } catch (Exception e) { return 0; }
+    }
+
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
+    /** Lädt die APK vom Add-on (…/api/app/apk) und übergibt sie dem Android-Installer. */
+    private void installUpdate(String url) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Bitte „Apps aus dieser Quelle zulassen“ einschalten, dann nochmal auf Aktualisieren tippen", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        Toast.makeText(this, "Lade die neue App …", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            try {
+                HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                String cookies = CookieManager.getInstance().getCookie(url); // HA-Ingress-Sitzung
+                if (cookies != null) con.setRequestProperty("Cookie", cookies);
+                if (!token().isEmpty()) con.setRequestProperty("X-Orca-Token", token());
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(120000);
+                if (con.getResponseCode() != 200) throw new Exception("Server antwortet " + con.getResponseCode());
+                android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+                android.content.pm.PackageInstaller.SessionParams params =
+                        new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(getPackageName());
+                int id = pi.createSession(params);
+                try (android.content.pm.PackageInstaller.Session s = pi.openSession(id)) {
+                    try (InputStream in = con.getInputStream(); OutputStream out = s.openWrite("OrcaMobile.apk", 0, -1)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        s.fsync(out);
+                    }
+                    Intent done = new Intent(this, MainActivity.class).setAction(ACTION_INSTALLED);
+                    android.app.PendingIntent p = android.app.PendingIntent.getActivity(this, 7, done,
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0));
+                    s.commit(p.getIntentSender());
+                }
+            } catch (Exception e) {
+                main.post(() -> Toast.makeText(this, "Update fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void installStatus(Intent intent) {
+        int st = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
+                    : (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) startActivity(confirm);  // Android fragt: „Diese App aktualisieren?“
+        } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            String msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Toast.makeText(this, "Update nicht installiert" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
+        }
+    }
+
     // ------------------------------------------------------------ JS-Brücke
     private class Bridge {
         @JavascriptInterface
@@ -468,7 +536,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "0.2";
+            return versionName();
+        }
+
+        /** Build-Nummer der App – die Oberfläche vergleicht sie mit der neuesten Version (Selbst-Update). */
+        @JavascriptInterface
+        public int versionCode() {
+            return MainActivity.this.versionCode();
+        }
+
+        /** Neue App-Version vom eigenen Server laden und installieren (nur Adressen dieses Servers). */
+        @JavascriptInterface
+        public void installUpdate(String url) {
+            if (url == null || !url.startsWith("http")) return;
+            Uri u = Uri.parse(url);
+            if (!sameHost(u) || u.getPath() == null || !u.getPath().endsWith("/api/app/apk")) return;
+            main.post(() -> MainActivity.this.installUpdate(url));
         }
 
         /** Die Oberfläche meldet ihre eigene Adresse (wichtig hinter HA-Ingress). */

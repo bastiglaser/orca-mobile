@@ -1,8 +1,19 @@
 # Änderungen
 
-## 0.8.3-beta.12
+## 0.8.3-beta.14
 - **Anordnen hält bei Baumstützen genug Abstand:** Baumstützen wachsen nicht nur gerade nach unten, sondern wandern zur Seite. Standen hohe Teile mit Überhang dicht beieinander, brach das Slicen mit „G-code conflicts detected“ ab. Teile mit Überhang bekommen beim Anordnen jetzt zusätzlich etwa 20 % ihrer Höhe Abstand (mit echtem Orca 2.5.3 nachgemessen, z. B. 150 mm hoch → 30 mm), Teile ohne Überhang oder ohne Baumstützen bleiben eng wie bisher. Was nicht mehr passt, kommt auf die nächste Platte
 - Verständlichere Fehlermeldung bei diesem Konflikt
+
+## 0.8.3-beta.13
+- ⚠ **Android-App einmal neu installieren** ([OrcaMobile.apk](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest)). Das ist das letzte Mal von Hand: Ab dieser App kommt jedes App-Update über das Add-on. Beim Öffnen erscheint dann „Neue Version verfügbar → ⬇ Aktualisieren“, und Android fragt nur noch „Installieren?“
+- Neu: Das Add-on lädt die neueste App selbst (`/api/app/latest`, `/api/app/apk`). Das klappt auch über Nabu Casa
+
+## 0.8.3-beta.12
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
+- **Platten löschen**: 🗑 neben den Platten-Reitern löscht die aktuelle Platte samt Teilen (mit Rückfrage). Gibt es nur eine Platte, werden ihre Teile entfernt
+- **Leere Platte**: In der Mitte stehen jetzt direkt **📂 Datei laden**, **🧱 Neu bauen (Orca CAD)** und **⬚ Form oder Text**
+- Behoben: Eine neu angelegte, noch leere Platte verschwand nach dem Wechsel ins CAD. Orca merkt sich jetzt die aktive Platte, und das gebaute Teil landet auf der richtigen Platte
+- „🧱 Bauen“ erscheint auch, wenn Orca CAD erst nach Orca gestartet wurde (wird beim Öffnen von ＋ neu geprüft)
 
 ## 0.8.3-beta.11
 - **Behoben: die obere Leiste lag am Handy unter der Statusleiste** (Uhrzeit, Akku). Gilt für Orca und Orca CAD; dazu auch die Android-App neu installieren (Rahmen um Status- und Navigationsleiste)
