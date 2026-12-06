@@ -427,7 +427,7 @@ class Slicer:
         # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
         # (Ohne sie nimmt Orca eine 200er-Standardplatte an und verliert Teile nah am linken/vorderen Rand.)
         project = project_config(machine, process, fil_dicts, req)
-        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift, project))
+        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
         return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
 
     async def _slice(self, job: Job, req: dict, models: dict):

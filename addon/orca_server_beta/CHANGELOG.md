@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.3-beta.3
+- **Weniger Arbeitsspeicher beim Slicen** (wichtig für Raspberry Pi): Der Server baut die Datei für Orca jetzt blockweise statt komplett im RAM und liest den G-Code für die 3D-Vorschau speichersparend ein. Server-Spitze bei einer vollen, bunten Platte (16 Modelle, 2,6 Mio. Dreiecke) 0,92 → 0,47 GB, bei 5,2 Mio. Dreiecken 1,8 → 0,58 GB. Ergebnis und Vorschau bleiben identisch
+
 ## 0.8.3-beta.2
 - **Fernzugriff** dokumentiert: über Tailscale (`http://<Tailscale-Name>:8766`) und über Nabu Casa/HA-Link (Seitenleiste „Orca Beta“, auch in der HA-App)
 - Android-App kann sich jetzt auch über die Home-Assistant-Adresse (Nabu Casa) verbinden: einmal bei HA anmelden, „Teilen an Orca Mobile“ funktioniert auch dort

@@ -350,107 +350,128 @@ def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, q
     return [x for zh in prof for x in (round(zh[0], 5), round(zh[1], 5))]
 
 
-def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None) -> bytes:
+_CHUNK = 20_000  # Ecken/Dreiecke je Schreibblock: hält den RAM-Bedarf klein, egal wie groß das Modell ist
+
+
+def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None, dest=None) -> bytes | None:
     """parts: Liste von dict(mesh, matrix, extruder, settings, modifiers, ranges, variable_layer).
     Schreibt ein OrcaSlicer-3MF (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament,
-    Bemalung, Modifier, Höhenbereiche und variable Schichthöhe ankommen. project_config → project_settings.config."""
+    Bemalung, Modifier, Höhenbereiche und variable Schichthöhe ankommen. project_config → project_settings.config.
+    dest (Pfad/Datei): das Modell wird blockweise direkt ins ZIP geschrieben statt erst als riesiger Text im RAM
+    (volle, bunte Platten: über 1 GB gespart). Ohne dest kommen die Bytes zurück."""
     from xml.sax.saxutils import quoteattr
     import json as _json
     lh_profiles, ranges_xml = [], []
-    out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n'
-           '<metadata name="Application">OrcaSlicer-2.5.3</metadata>\n<resources>']
-    build, cfg = [], ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
-    for i, part in enumerate(parts, start=1):
-        if isinstance(part, tuple):  # alte Form (mesh, matrix)
-            part = {"mesh": part[0], "matrix": part[1]}
-        m, mat = part["mesh"], part["matrix"]
-        v = (np.c_[m.vertices, np.ones(len(m.vertices))] @ mat.T)[:, :3]
-        f = m.faces
-        if np.linalg.det(mat[:3, :3]) < 0:  # Spiegelung -> Dreiecksorientierung umdrehen
-            f = f[:, [0, 2, 1]]
-        # wie Orca: Netz um den Ursprung, Platzierung als Verschiebung im Build-Element
-        mn, mx = v.min(axis=0), v.max(axis=0)
-        off = np.array([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]])
-        v = v - off
-        name = re.sub(r'[<>&"]', "_", m.name)
-        attrs = [(key, lst) for key, lst in (("paint_color", m.paint if m.painted else None),
-                                             ("paint_supports", m.supports if m.layer_painted("supports") else None),
-                                             ("paint_seam", m.seam if m.layer_painted("seam") else None)) if lst]
-        # Modifier: wie Orca jedes Teil als eigenes Netz; das Objekt verweist per <components> auf die Teile
-        mods = [(md["mesh"].vertices - off, md["mesh"].faces, md) for md in part.get("modifiers") or []]
+    buf = io.BytesIO() if dest is None else None
+    z = zipfile.ZipFile(buf if dest is None else dest, "w", zipfile.ZIP_DEFLATED)
+    z.writestr("[Content_Types].xml",
+               '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+               '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+               '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+    z.writestr("_rels/.rels",
+               '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+               '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+    # grob geschätzte Größe: ab ~2 GB braucht der ZIP-Eintrag das 64-Bit-Format
+    est = sum(len((p_[0] if isinstance(p_, tuple) else p_["mesh"]).faces) * 120 for p_ in parts)
+    model_fh = z.open("3D/3dmodel.model", "w", force_zip64=est > 1_500_000_000)
 
-        def mesh_xml(oid, vv, ff, with_attrs):
-            o_ = [f'<object id="{oid}" name="{name}" type="model"><mesh><vertices>',
-                  "".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in vv), "</vertices><triangles>"]
-            if with_attrs and attrs:
-                o_.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
-                                  for k, (a, b, c) in enumerate(ff)))
+    def put(text: str):
+        model_fh.write(text.encode("utf-8"))
+
+    put(f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n'
+        '<metadata name="Application">OrcaSlicer-2.5.3</metadata>\n<resources>')
+    try:
+        build, cfg = [], ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
+        for i, part in enumerate(parts, start=1):
+            if isinstance(part, tuple):  # alte Form (mesh, matrix)
+                part = {"mesh": part[0], "matrix": part[1]}
+            m, mat = part["mesh"], part["matrix"]
+            v = (np.c_[m.vertices, np.ones(len(m.vertices))] @ mat.T)[:, :3]
+            f = m.faces
+            if np.linalg.det(mat[:3, :3]) < 0:  # Spiegelung -> Dreiecksorientierung umdrehen
+                f = f[:, [0, 2, 1]]
+            # wie Orca: Netz um den Ursprung, Platzierung als Verschiebung im Build-Element
+            mn, mx = v.min(axis=0), v.max(axis=0)
+            off = np.array([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]])
+            v = v - off
+            name = re.sub(r'[<>&"]', "_", m.name)
+            attrs = [(key, lst) for key, lst in (("paint_color", m.paint if m.painted else None),
+                                                 ("paint_supports", m.supports if m.layer_painted("supports") else None),
+                                                 ("paint_seam", m.seam if m.layer_painted("seam") else None)) if lst]
+            # Modifier: wie Orca jedes Teil als eigenes Netz; das Objekt verweist per <components> auf die Teile
+            mods = [(md["mesh"].vertices - off, md["mesh"].faces, md) for md in part.get("modifiers") or []]
+
+            def mesh_xml(oid, vv, ff, with_attrs):
+                put(f'<object id="{oid}" name="{name}" type="model"><mesh><vertices>')
+                for s0 in range(0, len(vv), _CHUNK):
+                    put("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in vv[s0:s0 + _CHUNK].tolist()))
+                put("</vertices><triangles>")
+                for s0 in range(0, len(ff), _CHUNK):
+                    block = ff[s0:s0 + _CHUNK].tolist()
+                    if with_attrs and attrs:
+                        put("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
+                                    for k, (a, b, c) in enumerate(block, start=s0)))
+                    else:
+                        put("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in block))
+                put("</triangles></mesh></object>")
+            sub_ids = []
+            if mods:
+                main_id = 10000 + i * 100
+                mesh_xml(main_id, v, f, True)
+                sub_ids.append((main_id, "normal_part", None))
+                for k, (mv, mf, md) in enumerate(mods, start=1):
+                    mesh_xml(main_id + k, mv, mf, False)
+                    sub_ids.append((main_id + k, "modifier_part", md))
+                put(f'<object id="{i}" name="{name}" type="model"><components>' +
+                    "".join(f'<component objectid="{sid}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>' for sid, _, _ in sub_ids) +
+                    '</components></object>')
             else:
-                o_.append("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in ff))
-            o_.append("</triangles></mesh></object>")
-            return "".join(o_)
-        sub_ids = []
-        if mods:
-            main_id = 10000 + i * 100
-            out.append(mesh_xml(main_id, v, f, True))
-            sub_ids.append((main_id, "normal_part", None))
-            for k, (mv, mf, md) in enumerate(mods, start=1):
-                out.append(mesh_xml(main_id + k, mv, mf, False))
-                sub_ids.append((main_id + k, "modifier_part", md))
-            out.append(f'<object id="{i}" name="{name}" type="model"><components>' +
-                       "".join(f'<component objectid="{sid}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>' for sid, _, _ in sub_ids) +
-                       '</components></object>')
-        else:
-            out.append(mesh_xml(i, v, f, True))
-        tx, ty = off[0] - bed_shift[0], off[1] - bed_shift[1]
-        build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} {off[2]:.5f}" printable="1"/>')
-        ext = int(part.get("extruder") or m.extruder or 1)
-        cfg.append(f'<object id="{i}"><metadata key="name" value={quoteattr(name)}/><metadata key="extruder" value="{ext}"/>')
-        for k, val in (part.get("settings") or {}).items():
-            if isinstance(val, list):
-                val = ",".join(str(x) for x in val)
-            cfg.append(f'<metadata key={quoteattr(str(k))} value={quoteattr(str(val))}/>')
-        if not sub_ids:
-            sub_ids = [(i, "normal_part", None)]
-        for sid, sub, md in sub_ids:
-            pname = quoteattr(name if md is None else (md.get("name") or "Modifier"))
-            cfg.append(f'<part id="{sid}" subtype="{sub}"><metadata key="name" value={pname}/>'
-                       '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>')
-            for key, val in ((md or {}).get("settings") or {}).items():
-                cfg.append(f'<metadata key={quoteattr(str(key))} value={quoteattr(str(val))}/>')
-            cfg.append('</part>')
-        cfg.append('</object>')
-        # Höhenbereiche (z ab Objektunterseite) und variable Schichthöhe
-        if part.get("ranges"):
-            r = [f' <object id="{i}">']
-            for rg in part["ranges"]:
-                r.append(f'  <range min_z="{float(rg["min_z"]):.4f}" max_z="{float(rg["max_z"]):.4f}">')
-                for key, val in (rg.get("settings") or {}).items():
-                    r.append(f'   <option opt_key={quoteattr(str(key))}>{str(val)}</option>')
-                r.append('  </range>')
-            r.append(' </object>')
-            ranges_xml += r
-        vl = part.get("variable_layer")
-        if vl:
-            prof = adaptive_profile(v, f, float(vl.get("min", 0.08)), float(vl.get("max", 0.28)), float(vl.get("quality", 0.5)),
-                                    float(vl.get("first", 0.2)))
-            if len(prof) >= 4:
-                lh_profiles.append(f"object_id={i}|" + ";".join(f"{x:f}" for x in prof))
-    out.append("</resources><build>" + "".join(build) + "</build></model>")
+                mesh_xml(i, v, f, True)
+            tx, ty = off[0] - bed_shift[0], off[1] - bed_shift[1]
+            build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} {off[2]:.5f}" printable="1"/>')
+            ext = int(part.get("extruder") or m.extruder or 1)
+            cfg.append(f'<object id="{i}"><metadata key="name" value={quoteattr(name)}/><metadata key="extruder" value="{ext}"/>')
+            for k, val in (part.get("settings") or {}).items():
+                if isinstance(val, list):
+                    val = ",".join(str(x) for x in val)
+                cfg.append(f'<metadata key={quoteattr(str(k))} value={quoteattr(str(val))}/>')
+            if not sub_ids:
+                sub_ids = [(i, "normal_part", None)]
+            for sid, sub, md in sub_ids:
+                pname = quoteattr(name if md is None else (md.get("name") or "Modifier"))
+                cfg.append(f'<part id="{sid}" subtype="{sub}"><metadata key="name" value={pname}/>'
+                           '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>')
+                for key, val in ((md or {}).get("settings") or {}).items():
+                    cfg.append(f'<metadata key={quoteattr(str(key))} value={quoteattr(str(val))}/>')
+                cfg.append('</part>')
+            cfg.append('</object>')
+            # Höhenbereiche (z ab Objektunterseite) und variable Schichthöhe
+            if part.get("ranges"):
+                r = [f' <object id="{i}">']
+                for rg in part["ranges"]:
+                    r.append(f'  <range min_z="{float(rg["min_z"]):.4f}" max_z="{float(rg["max_z"]):.4f}">')
+                    for key, val in (rg.get("settings") or {}).items():
+                        r.append(f'   <option opt_key={quoteattr(str(key))}>{str(val)}</option>')
+                    r.append('  </range>')
+                r.append(' </object>')
+                ranges_xml += r
+            vl = part.get("variable_layer")
+            if vl:
+                prof = adaptive_profile(v, f, float(vl.get("min", 0.08)), float(vl.get("max", 0.28)), float(vl.get("quality", 0.5)),
+                                        float(vl.get("first", 0.2)))
+                if len(prof) >= 4:
+                    lh_profiles.append(f"object_id={i}|" + ";".join(f"{x:f}" for x in prof))
+        put("</resources><build>" + "".join(build) + "</build></model>")
+        model_fh.close()
+    except BaseException:
+        model_fh.close()
+        z.close()
+        raise
     cfg.append("<plate><metadata key=\"plater_id\" value=\"1\"/><metadata key=\"locked\" value=\"false\"/>")
     for i in range(1, len(parts) + 1):
         cfg.append(f'<model_instance><metadata key="object_id" value="{i}"/><metadata key="instance_id" value="0"/></model_instance>')
     cfg.append("</plate></config>")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml",
-                   '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                   '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
-        z.writestr("_rels/.rels",
-                   '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                   '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
-        z.writestr("3D/3dmodel.model", "".join(out))
+    with z:
         z.writestr("Metadata/model_settings.config", "\n".join(cfg))
         if ranges_xml:
             z.writestr("Metadata/layer_config_ranges.xml", '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n' + "\n".join(ranges_xml) + "\n</objects>\n")
@@ -458,4 +479,4 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
             z.writestr("Metadata/layer_heights_profile.txt", "\n".join(lh_profiles) + "\n")
         if project_config:
             z.writestr("Metadata/project_settings.config", _json.dumps(project_config, ensure_ascii=False, indent=1))
-    return buf.getvalue()
+    return buf.getvalue() if buf is not None else None
