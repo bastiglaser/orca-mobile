@@ -41,7 +41,7 @@ label.check input { width: 20px; min-height: 20px; accent-color: var(--accent); 
 .pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); white-space: nowrap; }
 .pill.on { background: #0b3d38; color: #6fe3d5; }
 
-#topbar { height: calc(var(--top-h) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top) !important; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #1e2124; border-bottom: 1px solid var(--line); flex: none; }
+#topbar { height: var(--top-h); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #1e2124; border-bottom: 1px solid var(--line); flex: none; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .brand img { width: 26px; height: 26px; }
 main { flex: 1; position: relative; overflow: hidden; }

@@ -1,6 +1,7 @@
 # Änderungen
 
 ## 0.8.3-beta.12
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Platten löschen**: 🗑 neben den Platten-Reitern löscht die aktuelle Platte samt Teilen (mit Rückfrage). Gibt es nur eine Platte, werden ihre Teile entfernt
 - **Leere Platte**: In der Mitte stehen jetzt direkt **📂 Datei laden**, **🧱 Neu bauen (Orca CAD)** und **⬚ Form oder Text**
 - Behoben: Eine neu angelegte, noch leere Platte verschwand nach dem Wechsel ins CAD. Orca merkt sich jetzt die aktive Platte, und das gebaute Teil landet auf der richtigen Platte

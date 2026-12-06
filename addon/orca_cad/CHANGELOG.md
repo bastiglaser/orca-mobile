@@ -1,6 +1,7 @@
 # Änderungen
 
 ## 0.2.1
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Handbuch** mit Bildern ([docs/cad.md](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)), Link in der Hilfe
 - Behoben: Bei langen Namen (z. B. „Schlüsselanhänger“) rutschten am Handy die Knöpfe Körper/Loch in eine zweite Zeile
 
