@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.3-beta.11
+- **Behoben: die obere Leiste lag am Handy unter der Statusleiste** (Uhrzeit, Akku). Gilt für Orca und Orca CAD; dazu auch die Android-App neu installieren (Rahmen um Status- und Navigationsleiste)
+- Orca CAD 0.2.0: Text und Logos an senkrechte Wände setzen, Bilder als Relief, 4 Farben immer wählbar, 9 neue Vorlagen
+
 ## 0.8.3-beta.9
 - Orca CAD: **↶ Rückgängig** für ein Teil gibt es im CAD selbst, bis zum letzten Senden – auch nach einem Wechsel zu Orca (Orca CAD 0.1.1). Das kurze 8-Sekunden-Rückgängig in Orca entfällt
 

@@ -232,8 +232,13 @@ public class MainActivity extends Activity {
         baseFresh = false;
         web = new WebView(this);
         web.setBackgroundColor(0xFF17191C);
-        setContentView(web);
-        applyInsets(web);
+        // Android 15+ zeichnet bis unter Status- und Navigationsleiste. Eine WebView beachtet ihr eigenes
+        // Padding nicht – deshalb liegt sie in einem Rahmen, der um die Leisten eingerückt wird.
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(0xFF1E2124);
+        frame.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
+        applyInsets(frame);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

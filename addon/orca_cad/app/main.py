@@ -17,9 +17,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import geo, templates
+from . import geo, images, templates
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 APP_DIR = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DESIGNS = DATA / "designs"
@@ -273,6 +273,12 @@ async def mesh_upload(file: UploadFile = File(...)):
         raise geo.ShapeError("Bitte eine STL-Datei wählen.")
     m = await asyncio.to_thread(_store_mesh, await file.read())
     return {**m, "shape": _mesh_shape(m)}
+
+
+@app.post("/api/images")
+async def image_upload(file: UploadFile = File(...)):
+    """Bild/Logo hochladen → Farben erkennen. Daraus entstehen Formen „image“ (einfarbig oder je Farbe ein Teil)."""
+    return await asyncio.to_thread(images.store, await file.read(), geo.image_dir(MESHES))
 
 
 @app.post("/api/import")
