@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.3-beta.13
+- ⚠ **Android-App einmal neu installieren** ([OrcaMobile.apk](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest)). Das ist das letzte Mal von Hand: Ab dieser App kommt jedes App-Update über das Add-on. Beim Öffnen erscheint dann „Neue Version verfügbar → ⬇ Aktualisieren“, und Android fragt nur noch „Installieren?“
+- Neu: Das Add-on lädt die neueste App selbst (`/api/app/latest`, `/api/app/apk`). Das klappt auch über Nabu Casa
+
 ## 0.8.3-beta.12
 - Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Platten löschen**: 🗑 neben den Platten-Reitern löscht die aktuelle Platte samt Teilen (mit Rückfrage). Gibt es nur eine Platte, werden ihre Teile entfernt

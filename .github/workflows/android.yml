@@ -40,11 +40,14 @@ jobs:
         run: gradle -p android assembleRelease --stacktrace
       - name: APK umbenennen
         run: cp android/app/build/outputs/apk/release/app-release.apk OrcaMobile.apk
+      - name: Versionsdatei für das Selbst-Update der App
+        run: echo '{"code": ${{ github.run_number }}, "name": "0.1.${{ github.run_number }}"}' > version.json
       - uses: actions/upload-artifact@v4
         with:
           name: OrcaMobile-apk
           path: OrcaMobile.apk
-      - name: Als Release "android-latest" veröffentlichen (Download am Handy)
+      - name: Als Release "android-latest" veröffentlichen (Download am Handy, nur von main)
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
@@ -54,4 +57,6 @@ jobs:
             Auf dem Handy: OrcaMobile.apk herunterladen und installieren.
           prerelease: true
           make_latest: false
-          files: OrcaMobile.apk
+          files: |
+            OrcaMobile.apk
+            version.json

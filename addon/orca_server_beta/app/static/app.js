@@ -54,6 +54,24 @@ function showView(name) {
   window.dispatchEvent(new Event('resize'));
 }
 
+// Android-App aktualisiert sich über das Add-on: neue Version melden, mit einem Tipp installieren
+async function checkAppUpdate() {
+  const A = window.OrcaApp;
+  let latest;
+  try { latest = await api('app/latest'); } catch (_) { return; }
+  const mine = A.versionCode ? A.versionCode() : 0;
+  if (!latest.code || (mine && latest.code <= mine)) return;
+  const key = 'om_app_update_asked';
+  if (localStorage.getItem(key) === String(latest.code)) return;  // pro Version nur einmal fragen
+  localStorage.setItem(key, String(latest.code));
+  if (A.installUpdate) {
+    if (await dialog(`Neue Version der Orca-Mobile-App verfügbar (${latest.name}). Jetzt aktualisieren? Android fragt danach noch einmal nach.`, { okText: '⬇ Aktualisieren' }))
+      A.installUpdate(new URL('api/app/apk', location.href).href);
+  } else if (await dialog('Neue Orca-Mobile-App verfügbar. Diese Version muss ein letztes Mal von Hand installiert werden – danach aktualisiert sich die App selbst.', { okText: 'Herunterladen' })) {
+    location.href = 'https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest';
+  }
+}
+
 function bindUi() {
   $$('#bottomnav button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
   if (window.OrcaApp) { // in der Android-App: Tippen aufs Logo = Server-Einstellungen
@@ -62,6 +80,7 @@ function bindUi() {
     // Über HA/Nabu Casa läuft die Oberfläche unter einer Ingress-Adresse: der App sagen, wohin sie
     // geteilte Dateien hochladen soll
     if (window.OrcaApp.setBase) window.OrcaApp.setBase(location.origin + location.pathname.replace(/[^/]*$/, ''));
+    checkAppUpdate();
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');

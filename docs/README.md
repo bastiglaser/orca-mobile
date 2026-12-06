@@ -54,6 +54,7 @@ Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Dr
 | [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md) | Filamente, Bemalen, Spülmengen |
 | [Warteschlange & Sicherheit](warteschlange.md) | „Platte ist leer“, Kamera-Prüfung, Benachrichtigungen |
 | [Orca CAD](cad.md) | Eigene Teile bauen: Formen, Löcher, Text und Logo an die Wand, Vorlagen, Wechsel mit Orca |
+| [Ressourcen](ressourcen.md) | Wie viel RAM, Speicher und Zeit Orca Server, Orca CAD und die App brauchen, welche Hardware reicht |
 | [Kalibrierung](kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
 | [Häufige Fragen](faq.md) | Kurze Antworten auf typische Fragen |
 | [Fehlerbehebung](fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |

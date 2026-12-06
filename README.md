@@ -91,6 +91,7 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 | wissen, warum „Platte ist leer“ nötig ist | [Warteschlange & Sicherheit](docs/warteschlange.md) |
 | Filament kalibrieren | [Kalibrierung](docs/kalibrierung.md) |
 | eine Fehlermeldung verstehen | [Fehlerbehebung](docs/fehlerbehebung.md) |
+| wissen, wie viel RAM und Speicher es braucht | [Ressourcen](docs/ressourcen.md) |
 | am Projekt mitentwickeln | [Technik & Entwicklung](docs/technik.md) · [Entstehung](docs/entstehung.md) |
 
 ## Entwicklung & Freigabe
