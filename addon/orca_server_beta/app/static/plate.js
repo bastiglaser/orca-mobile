@@ -492,6 +492,17 @@ function findFreeSpot(o) {
   }
 }
 
+// Um die senkrechte Achse der Platte drehen (Welt-Z). Nicht einfach rz ändern: Bei Euler 'XYZ' dreht rz um die
+// eigene Achse des Teils – ist es gekippt (rx/ry ≠ 0, z. B. nach „Auf Fläche legen“/„Beste Lage“), kippt es sonst auf eine andere Seite.
+function rotateWorldZ(o, deg) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * DEG));
+  const eu = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  const r = v => { const d = Math.round(v / DEG * 100) / 100; return Object.is(d, -0) ? 0 : d; };
+  o.rx = r(eu.x); o.ry = r(eu.y); o.rz = r(eu.z);
+  updateObject(o);
+}
+
 export function arrange() {
   if (!objects.length) return;
   const gap = clear.on ? clear.r + 2 : 4;
@@ -531,12 +542,13 @@ export function arrange() {
       }
     }
     if (!best) { rest.push(it); continue; }
-    if (best.rot) { it.o.rz = (it.o.rz + 90) % 360; updateObject(it.o); }
+    if (best.rot) rotateWorldZ(it.o, 90);
     const s2 = it.o.bbox.getSize(new THREE.Vector3()), c = it.o.bbox.getCenter(new THREE.Vector3());
     it.o.x += best.f[0] + s2.x / 2 - c.x;
     it.o.y += best.f[1] + s2.y / 2 - c.y;
     updateObject(it.o);
-    cut(best.f[0], best.f[1], best.w, best.h);
+    // tatsächliche Grundfläche freigeben (nicht die geplante), damit sich nie etwas überlappt
+    cut(best.f[0], best.f[1], Math.max(best.w, s2.x + gap), Math.max(best.h, s2.y + gap));
   }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
   const placed = items.length - rest.length;
@@ -683,7 +695,7 @@ function bindPanel() {
 export async function objectAction(act) {
   const o = selected;
   if (!o) return;
-  if (act === 'rot-z') { o.rz = (o.rz + 90) % 360; updateObject(o); }
+  if (act === 'rot-z') rotateWorldZ(o, 90);
   if (act === 'lay-flat') layFlat(o);
   if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }

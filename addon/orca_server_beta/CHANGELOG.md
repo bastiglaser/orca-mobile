@@ -4,6 +4,8 @@
 - **Behoben: „Orca wurde beim Slicen beendet“ bei großen Teilen mit Gyroid-Füllung.** OrcaSlicer 2.5.3 erzeugt bei Gyroid zig Millionen Mini-Linien. Eine Platte mit großen Gehäuseteilen brauchte so über 13 GB Arbeitsspeicher, mit „Kubisch“ sind es 0,75 GB
   - Schnellwahl „Stabil“ nutzt jetzt 40 % **Kubisch** statt Gyroid
   - Bricht Orca mit Gyroid trotzdem ab (z. B. Gyroid im eigenen Profil), wird einmal automatisch mit „Kubisch“ neu gesliced, mit Hinweis in der Vorschau
+- **Anordnen repariert:** Gekippte Teile (z. B. nach „Auf Fläche legen“, „Beste Lage“ oder liegend importiert) wurden beim Anordnen um die falsche Achse gedreht – sie kippten auf eine andere Seite, überlappten sich und ragten über die Platte; dadurch wurde auch zu wenig auf weitere Platten verteilt. Jetzt wird immer um die senkrechte Achse der Platte gedreht, und Überzähliges kommt zuverlässig auf die nächste Platte
+- Gleicher Fehler beim Knopf „⟳ 90°“ behoben
 
 ## 0.8.3-beta.3
 - **Weniger Arbeitsspeicher beim Slicen** (wichtig für Raspberry Pi): Der Server baut die Datei für Orca jetzt blockweise statt komplett im RAM und liest den G-Code für die 3D-Vorschau speichersparend ein. Server-Spitze bei einer vollen, bunten Platte (16 Modelle, 2,6 Mio. Dreiecke) 0,92 → 0,47 GB, bei 5,2 Mio. Dreiecken 1,8 → 0,58 GB. Ergebnis und Vorschau bleiben identisch
