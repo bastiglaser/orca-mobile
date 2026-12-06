@@ -255,6 +255,7 @@ async function updateClearance() {
       r: first(m.extruder_clearance_radius) || 65,
       rod: first(m.extruder_clearance_height_to_rod) || 36,
       lid: first(m.extruder_clearance_height_to_lid) || 120,
+      support: String(p.enable_support ?? '0'), supportType: String(p.support_type ?? ''),
     });
   } catch (_) { /* ignore */ }
 }
