@@ -2,13 +2,23 @@
 
 Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint und PrusaLink. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
 
-Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/docs
+Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
+- Schnellstart: https://github.com/bastiglaser/orca-mobile/blob/main/docs/schnellstart.md
+- Wo finde ich …? (alle Funktionen mit Weg in der App): https://github.com/bastiglaser/orca-mobile/blob/main/docs/wo-finde-ich.md
 
 ## Zugriff
 
-- HA-Seitenleiste **„Orca“** (Ingress, ohne Token)
+- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token)
 - Browser oder Android-App: `http://<HA-IP>:8765`
 - Android-App: APK unter https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest
+
+### Von unterwegs
+
+- **Tailscale** (Add-on „Tailscale“ in HA, Handy im selben Tailnet): Browser oder Android-App mit `http://<Tailscale-Name-von-HA>:8765` (oder `http://100.x.y.z:8765`). Nichts weiter einzustellen.
+- **Nabu Casa / HA-Link**: im Browser oder in der Home-Assistant-App die Seitenleiste **„Orca Beta“** öffnen. In der Android-App Orca Mobile: im Browser über Nabu Casa „Orca Beta“ öffnen, die Adresse kopieren (sieht aus wie `https://xxxx.ui.nabu.casa/1a2b3c4d_orca_server_beta`), in der App als Server-Adresse eintragen (Token leer lassen) und einmal bei Home Assistant anmelden.
+- Anmeldung über die echte HA-Anmeldeseite, auch mit **Zwei-Faktor**. Nur **HA-Administratoren** dürfen das Add-on öffnen.
+- Port 8765 **nicht** im Router freigeben – dafür sind Tailscale und Nabu Casa da.
+- Ausführlich: https://github.com/bastiglaser/orca-mobile/blob/main/docs/fernzugriff.md
 
 ## Konfiguration
 
@@ -18,6 +28,7 @@ Ausführliche Anleitung: https://github.com/bastiglaser/orca-mobile/tree/main/do
 | **Drucker-IP** | veraltet – nur ein einzelner Centauri Carbon (Version 0.2) |
 | **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8765 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
 | **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
+| **Orca-CAD-Adresse** | nur nötig, wenn das optionale Add-on „Orca CAD“ auf einem anderen Gerät läuft (z. B. `http://192.168.1.10:8767`). Läuft es auf demselben Gerät, wird es automatisch gefunden und Orca Mobile zeigt **＋ → 🧱 Bauen (Orca CAD)**. |
 | **Benachrichtigung** | HA-Dienst für „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_mein_handy`. Standard: `persistent_notification.create` |
 
 Nach einer Änderung das Add-on neu starten.

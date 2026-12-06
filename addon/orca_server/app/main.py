@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -53,7 +53,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
                  "leveling": True, "timelapse": False,
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
-                 "slots": [], "flush_factor": 1.0, "plates": 1,
+                 "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}}
 
@@ -203,10 +203,16 @@ async def errors(request, call_next):
         return _error_response(ex)
 
 
+LOOPBACK = {"127.0.0.1", "::1"}
+
+
 @app.middleware("http")
 async def auth(request, call_next):
     tok = _token()
-    if tok and (request.client and request.client.host) != INGRESS_IP:
+    host = request.client and request.client.host
+    # Orca CAD auf demselben Gerät darf fertige Teile ohne Token abliefern (nur /api/cad/…)
+    local_cad = host in LOOPBACK and request.url.path.startswith("/api/cad/")
+    if tok and host != INGRESS_IP and not local_cad:
         given = (request.headers.get("x-orca-token") or request.cookies.get("orca_token")
                  or request.query_params.get("token"))
         if given != tok:
@@ -694,6 +700,165 @@ def delete_model(mid: str):
     for ext in ("stl", "json", "paint", "supports", "seam"):
         (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- Orca CAD (eigenes Add-on, optional)
+SELF_PORT = int(os.environ.get("ORCA_PORT", "8766"))
+CAD_INBOX = DATA / "cad_inbox.json"
+_cad_cache: dict = {"t": 0.0, "v": None}
+
+
+def _cad_url() -> str:
+    opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
+    return (opts.get("cad_url") or os.environ.get("CAD_URL") or "http://127.0.0.1:8767").rstrip("/")
+
+
+@app.get("/api/cad/hello")
+def cad_hello():
+    """Für Orca CAD: „hier läuft ein Orca Server“ (Beta oder stabil)."""
+    return {"name": "Orca Server (Beta)" if SELF_PORT == 8766 else "Orca Server", "port": SELF_PORT}
+
+
+@app.get("/api/cad")
+async def cad_status():
+    """Ist das Add-on „Orca CAD“ da? Nur dann zeigt die Oberfläche „Bauen“ an."""
+    import time
+    v = _cad_cache["v"]
+    if v is not None and time.time() - _cad_cache["t"] < (30 if v.get("available") else 5):
+        return _cad_cache["v"]
+    url = _cad_url()
+    res = {"available": False}
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as c:
+            r = await c.get(url + "/api/info")
+            if r.status_code == 200 and r.json().get("name") == "Orca CAD":
+                d = r.json()
+                port = httpx.URL(url).port or 80
+                res = {"available": True, "version": d.get("version"), "ingress_url": d.get("ingress_url"),
+                       "port": port, "self_url": f"http://127.0.0.1:{SELF_PORT}"}
+    except Exception:  # noqa: BLE001
+        pass
+    _cad_cache.update(t=time.time(), v=res)
+    return res
+
+
+def _inbox() -> list:
+    try:
+        return json.loads(CAD_INBOX.read_text(encoding="utf-8")) if CAD_INBOX.exists() else []
+    except ValueError:
+        return []
+
+
+@app.post("/api/cad/inbox")
+async def cad_inbox_put(file: UploadFile = File(...), colors: UploadFile | None = File(None), name: str = Form("CAD-Teil"),
+                        design: str = Form(""), replace: str = Form("")):
+    """Orca CAD liefert ein fertiges Teil ab (Farben je Dreieck = Filament-Nummer). Die Oberfläche legt es auf die Platte."""
+    data = await file.read()
+    try:
+        m = (await asyncio.to_thread(meshes.load_any, data, "teil.stl"))[0]
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, f"Teil konnte nicht gelesen werden: {ex}") from ex
+    m.name = (name or "CAD-Teil")[:60]
+    if colors is not None:
+        c = np.frombuffer(await colors.read(), dtype=np.uint8)
+        if len(c) == len(m.faces) and len(c):
+            used = sorted({int(x) for x in c})
+            if len(used) == 1:
+                m.extruder = max(1, used[0])
+            else:
+                m.extruder = used[0]
+                m.paint = [meshes.paint_code(int(x)) if int(x) != m.extruder else "" for x in c]
+    info = store_model(m)
+    if re.fullmatch(r"[0-9a-f]{6,32}", design or ""):
+        meta_p = MODELS / f"{info['id']}.json"
+        meta_d = json.loads(meta_p.read_text(encoding="utf-8"))
+        meta_d["cad_design"] = info["cad_design"] = design
+        meta_p.write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+    items = _inbox()[-19:]
+    items.append({"info": info, "replace": replace[:64]})
+    CAD_INBOX.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "id": info["id"]}
+
+
+@app.get("/api/cad/inbox")
+def cad_inbox_get():
+    items = _inbox()
+    CAD_INBOX.unlink(missing_ok=True)
+    return items
+
+
+# ---------------------------------------------------------------- Android-App: Selbst-Update über das Add-on
+APP_RELEASE = "https://github.com/bastiglaser/orca-mobile/releases/download/android-latest/"
+_app_cache = {"t": 0.0, "v": None}
+
+
+@app.get("/api/app/latest")
+async def app_latest():
+    """Neueste Android-App (Build-Nummer). Die App vergleicht sie mit ihrer eigenen und bietet das Update an."""
+    import time
+    if _app_cache["v"] is not None and time.time() - _app_cache["t"] < 3600:
+        return _app_cache["v"]
+    res = {"code": 0, "name": ""}
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            r = await c.get(APP_RELEASE + "version.json")
+            if r.status_code == 200:
+                d = r.json()
+                res = {"code": int(d.get("code", 0)), "name": str(d.get("name", ""))[:40]}
+    except Exception:  # noqa: BLE001
+        pass  # offline: kein Update anbieten, später nochmal
+    _app_cache.update(t=time.time() if res["code"] else time.time() - 3000, v=res)
+    return res
+
+
+@app.get("/api/app/apk")
+async def app_apk():
+    """Lädt die neueste APK von GitHub und reicht sie an die App weiter (klappt so auch über Nabu Casa)."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True)
+    req = client.build_request("GET", APP_RELEASE + "OrcaMobile.apk")
+    r = await client.send(req, stream=True)
+    if r.status_code != 200:
+        await r.aclose(); await client.aclose()
+        raise HTTPException(502, "Die neue App konnte nicht geladen werden")
+
+    async def body():
+        try:
+            async for chunk in r.aiter_bytes(65536):
+                yield chunk
+        finally:
+            await r.aclose(); await client.aclose()
+    headers = {"Content-Disposition": 'attachment; filename="OrcaMobile.apk"'}
+    if r.headers.get("content-length"):
+        headers["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(body(), media_type="application/vnd.android.package-archive", headers=headers)
+
+
+@app.post("/api/cad/edit")
+async def cad_edit(body: dict = Body(...)):
+    """Teil der Platte im CAD bearbeiten: kam es aus Orca CAD, den Entwurf öffnen, sonst das Modell hinüberschicken."""
+    mid = str(body.get("id", ""))
+    meta_p = MODELS / f"{mid}.json"
+    if not re.fullmatch(r"[0-9A-Za-z_]+", mid) or not meta_p.exists():
+        raise HTTPException(404, "Modell fehlt")
+    meta_d = json.loads(meta_p.read_text(encoding="utf-8"))
+    url = _cad_url()
+    async with httpx.AsyncClient(timeout=60) as c:
+        if meta_d.get("cad_design"):
+            r = await c.get(f"{url}/api/designs/{meta_d['cad_design']}")
+            if r.status_code == 200:
+                return {"design": meta_d["cad_design"]}
+        try:
+            r = await c.post(url + "/api/import", files={"file": ("modell.stl", (MODELS / f"{mid}.stl").read_bytes())},
+                             data={"name": str(body.get("name") or meta_d.get("name") or "Modell")[:60]})
+        except httpx.HTTPError as ex:
+            raise HTTPException(502, f"Orca CAD nicht erreichbar: {ex}") from ex
+    if r.status_code != 200:
+        try:
+            msg = r.json().get("detail")
+        except ValueError:
+            msg = r.text[:200]
+        raise HTTPException(400, f"Orca CAD: {msg}")
+    return {"design": r.json()["id"]}
 
 
 # ---------------------------------------------------------------- Export & Projekte

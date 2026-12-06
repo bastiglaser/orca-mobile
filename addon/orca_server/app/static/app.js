@@ -8,6 +8,7 @@ import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
+import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -33,12 +34,13 @@ async function boot() {
   await loadPresets(true);
   renderQuick();
   renderSlots();
-  await plate.restorePlate(S.state.plate, S.state.plates);
-  plate.showPlate(0);
+  await plate.restorePlate(S.state.plate, S.state.plates, S.state.plate_active);
+  plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
+  initCad();
   if (!S.state.setup_done) psetup.startWizard(null, true);
 }
 
@@ -52,17 +54,39 @@ function showView(name) {
   window.dispatchEvent(new Event('resize'));
 }
 
+// Android-App aktualisiert sich über das Add-on: neue Version melden, mit einem Tipp installieren
+async function checkAppUpdate() {
+  const A = window.OrcaApp;
+  let latest;
+  try { latest = await api('app/latest'); } catch (_) { return; }
+  const mine = A.versionCode ? A.versionCode() : 0;
+  if (!latest.code || (mine && latest.code <= mine)) return;
+  const key = 'om_app_update_asked';
+  if (localStorage.getItem(key) === String(latest.code)) return;  // pro Version nur einmal fragen
+  localStorage.setItem(key, String(latest.code));
+  if (A.installUpdate) {
+    if (await dialog(`Neue Version der Orca-Mobile-App verfügbar (${latest.name}). Jetzt laden? Danach oben auf die Benachrichtigung tippen und installieren.`, { okText: '⬇ Laden' }))
+      A.installUpdate(new URL('api/app/apk', location.href).href);
+  } else if (await dialog('Neue Orca-Mobile-App verfügbar. Diese Version muss ein letztes Mal von Hand installiert werden – danach aktualisiert sich die App selbst.', { okText: 'Herunterladen' })) {
+    location.href = 'https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest';
+  }
+}
+
 function bindUi() {
   $$('#bottomnav button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
   if (window.OrcaApp) { // in der Android-App: Tippen aufs Logo = Server-Einstellungen
     $('.brand').title = 'Server-Adresse ändern';
     $('.brand').addEventListener('click', () => window.OrcaApp.openSetup());
+    // Über HA/Nabu Casa läuft die Oberfläche unter einer Ingress-Adresse: der App sagen, wohin sie
+    // geteilte Dateien hochladen soll
+    if (window.OrcaApp.setBase) window.OrcaApp.setBase(location.origin + location.pathname.replace(/[^/]*$/, ''));
+    checkAppUpdate();
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = b.dataset.act;
-    if (a === 'add') $('#modal-add').classList.remove('hidden');
+    if (a === 'add') { $('#modal-add').classList.remove('hidden'); refreshCad(); }
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
@@ -70,6 +94,8 @@ function bindUi() {
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
     else if (['rot-z', 'lay-flat', 'dup', 'del', 'cut', 'orient', 'mirror-x', 'mirror-y', 'mirror-z', 'scale-reset', 'split', 'boolean', 'simplify', 'repair'].includes(a)) plate.objectAction(a);
+    else if (a === 'cad') { $('#modal-add').classList.add('hidden'); openCad(); }
+    else if (a === 'cad-edit') editInCad();
     else if (a === 'shapes') { $('#modal-add').classList.add('hidden'); $('#modal-shapes').classList.remove('hidden'); }
     else if (a === 'shapes-close') $('#modal-shapes').classList.add('hidden');
     else if (a === 'projects') { $('#modal-add').classList.add('hidden'); openProjects(); }
@@ -248,6 +274,7 @@ async function updateClearance() {
       r: first(m.extruder_clearance_radius) || 65,
       rod: first(m.extruder_clearance_height_to_rod) || 36,
       lid: first(m.extruder_clearance_height_to_lid) || 120,
+      support: String(p.enable_support ?? '0'), supportType: String(p.support_type ?? ''),
     });
   } catch (_) { /* ignore */ }
 }
@@ -288,8 +315,9 @@ const QUICK = {
     wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
     info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
   strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
-    wall_loops: '5', sparse_infill_pattern: 'gyroid', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Gyroid' },
+    // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
+    wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
+    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
 };
 const SUPPORTS = {
   off: { enable_support: '0' },

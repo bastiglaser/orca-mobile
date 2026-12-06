@@ -1,5 +1,36 @@
 # Änderungen
 
+## 0.8.3
+- **Behoben: 🔍 Drucker im Netzwerk suchen** brach im Add-on mit „Interner Fehler“ ab (die Suche nutzte eine Funktion, die der schnelle Server-Unterbau uvloop nicht kennt). Elegoo-Drucker werden wieder gefunden
+- Versionsnummer korrigiert: beta.14 war doppelt vergeben (Anordnen und App-Update). Diese Version enthält beides
+- App-Update ohne Play-Protect-Warnung: Die Android-App (ab 0.1.15) darf selbst keine Apps mehr installieren. Diese Berechtigung lässt Google vor einer „schädlichen App“ warnen. Ein Update lädt sie jetzt in „Downloads“ (**⬇ Laden**), installiert wird mit einem Tipp auf die Benachrichtigung
+- **Anordnen hält bei Baumstützen genug Abstand:** Baumstützen wachsen nicht nur gerade nach unten, sondern wandern zur Seite. Standen hohe Teile mit Überhang dicht beieinander, brach das Slicen mit „G-code conflicts detected“ ab. Teile mit Überhang bekommen beim Anordnen jetzt zusätzlich etwa 20 % ihrer Höhe Abstand (mit echtem Orca 2.5.3 nachgemessen, z. B. 150 mm hoch → 30 mm), Teile ohne Überhang oder ohne Baumstützen bleiben eng wie bisher. Was nicht mehr passt, kommt auf die nächste Platte
+- Verständlichere Fehlermeldung bei diesem Konflikt
+- ⚠ **Android-App einmal neu installieren** ([OrcaMobile.apk](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest)). Das ist das letzte Mal von Hand: Ab dieser App kommt jedes App-Update über das Add-on. Beim Öffnen erscheint dann „Neue Version verfügbar“
+- Neu: Das Add-on lädt die neueste App selbst (`/api/app/latest`, `/api/app/apk`). Das klappt auch über Nabu Casa
+- Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
+- **Platten löschen**: 🗑 neben den Platten-Reitern löscht die aktuelle Platte samt Teilen (mit Rückfrage). Gibt es nur eine Platte, werden ihre Teile entfernt
+- **Leere Platte**: In der Mitte stehen jetzt direkt **📂 Datei laden**, **🧱 Neu bauen (Orca CAD)** und **⬚ Form oder Text**
+- Behoben: Eine neu angelegte, noch leere Platte verschwand nach dem Wechsel ins CAD. Orca merkt sich jetzt die aktive Platte, und das gebaute Teil landet auf der richtigen Platte
+- „🧱 Bauen“ erscheint auch, wenn Orca CAD erst nach Orca gestartet wurde (wird beim Öffnen von ＋ neu geprüft)
+- **Behoben: die obere Leiste lag am Handy unter der Statusleiste** (Uhrzeit, Akku). Gilt für Orca und Orca CAD; dazu auch die Android-App neu installieren (Rahmen um Status- und Navigationsleiste)
+- Orca CAD 0.2.0: Text und Logos an senkrechte Wände setzen, Bilder als Relief, 4 Farben immer wählbar, 9 neue Vorlagen
+- Orca CAD: **↶ Rückgängig** für ein Teil gibt es im CAD selbst, bis zum letzten Senden – auch nach einem Wechsel zu Orca (Orca CAD 0.1.1). Das kurze 8-Sekunden-Rückgängig in Orca entfällt
+- **Verknüpfung mit dem neuen, optionalen Add-on „Orca CAD“** (einfacher Baukasten-Editor fürs Handy): Ist es installiert, gibt es unter **＋ → 🧱 Bauen (Orca CAD)** und bei einem Teil unter **Werkzeuge → 🧱 Im CAD bearbeiten** den Sprung dorthin – auch über Nabu Casa. „An Orca senden“ legt das fertige Teil direkt auf die Platte (mehrere Farben als Bemalung), ein bearbeitetes Teil ersetzt das alte an derselben Stelle. Ohne Orca CAD ändert sich nichts
+- Neue Option **Orca-CAD-Adresse** (nur nötig, wenn Orca CAD auf einem anderen Gerät läuft)
+- **Behoben: Slicen mit Profilen aus der Orca Cloud brach ab** („Orca-CLI fehlgeschlagen (Code 237)“, „post_process is not supported under CLI“). Post-Processing-Einträge werden auf dem Server geleert, echte Skripte melden einen Hinweis. Beim 3MF-Export für den PC bleiben sie erhalten. Danke an paeppi88 für den Fix!
+Fasst alle Änderungen seit 0.8.3-beta.3 zusammen.
+- **Behoben: „Orca wurde beim Slicen beendet“ bei großen Teilen mit Gyroid-Füllung.** OrcaSlicer 2.5.3 erzeugt bei Gyroid zig Millionen Mini-Linien. Eine Platte mit großen Gehäuseteilen brauchte so über 13 GB Arbeitsspeicher, mit „Kubisch“ sind es 0,75 GB
+  - Schnellwahl „Stabil“ nutzt jetzt 40 % **Kubisch** statt Gyroid
+  - Bricht Orca mit Gyroid trotzdem ab (z. B. Gyroid im eigenen Profil), wird einmal automatisch mit „Kubisch“ neu gesliced, mit Hinweis in der Vorschau
+- **Anordnen repariert:** Gekippte Teile (z. B. nach „Auf Fläche legen“, „Beste Lage“ oder liegend importiert) wurden beim Anordnen um die falsche Achse gedreht – sie kippten auf eine andere Seite, überlappten sich und ragten über die Platte; dadurch wurde auch zu wenig auf weitere Platten verteilt. Jetzt wird immer um die senkrechte Achse der Platte gedreht, und Überzähliges kommt zuverlässig auf die nächste Platte
+- Gleicher Fehler beim Knopf „⟳ 90°“ behoben
+- **Neues Icon und Logo** im modernen dunklen Look (Düse über geschichtetem Würfel, Beta mit orangem β), passend zu Orca CAD und der Android-App
+- **Handbuch** übersichtlich neu geordnet
+- **Weniger Arbeitsspeicher beim Slicen** (wichtig für Raspberry Pi): Der Server baut die Datei für Orca jetzt blockweise statt komplett im RAM und liest den G-Code für die 3D-Vorschau speichersparend ein. Server-Spitze bei einer vollen, bunten Platte (16 Modelle, 2,6 Mio. Dreiecke) 0,92 → 0,47 GB, bei 5,2 Mio. Dreiecken 1,8 → 0,58 GB. Ergebnis und Vorschau bleiben identisch
+- **Fernzugriff** dokumentiert: über Tailscale (`http://<Tailscale-Name>:8766`) und über Nabu Casa/HA-Link (Seitenleiste „Orca Beta“, auch in der HA-App)
+- Android-App kann sich jetzt auch über die Home-Assistant-Adresse (Nabu Casa) verbinden: einmal bei HA anmelden, „Teilen an Orca Mobile“ funktioniert auch dort
+
 ## 0.8.2
 - Platten als kleine Kacheln oben links über der 3D-Ansicht – auf dem Tablet im Querformat keine breite Spalte mehr, das Bild bleibt groß
 - Plattenänderungen gehen nicht mehr verloren, wenn die App direkt danach neu geladen, geschlossen oder in den Hintergrund geschickt wird; fehlgeschlagenes Speichern (WLAN weg) wird wiederholt

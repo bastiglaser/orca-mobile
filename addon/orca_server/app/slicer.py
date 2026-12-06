@@ -37,7 +37,8 @@ CLI_ERRORS = {
     -65: "Einige Einstellungen sind im Vasenmodus nicht erlaubt.",
     -100: "Das Slicen ist fehlgeschlagen (Modell oder Einstellungen prüfen).",
     -101: "Druckwege verschiedener Teile kommen sich in die Quere – meist überlappen sich zwei Teile oder stehen "
-          "zu dicht beieinander. Teile auseinanderschieben oder „Anordnen“ tippen.",
+          "zu dicht beieinander. Bei Baumstützen wandern die Stützen auch zur Seite und brauchen mehr Platz. "
+          "„Anordnen“ tippen (hält bei Baumstützen genug Abstand) oder Teile auseinanderschieben.",
 }
 
 
@@ -124,6 +125,43 @@ def flush_matrix(colors: list[str], factor: float = 1.0) -> list[str]:
             vol = 140 + 380 * max(0.0, lb - la) + 160 * dist
             out.append(str(int(round(min(800, vol) * factor))))
     return out
+
+
+class OrcaKilled(RuntimeError):
+    """Orca wurde vom System beendet (meist Arbeitsspeicher). gyroid: Gyroid-Füllung war im Spiel."""
+
+    def __init__(self, msg: str, gyroid: bool):
+        super().__init__(msg)
+        self.gyroid = gyroid
+
+
+GYROID_NOTE = ("Gyroid-Füllung braucht in OrcaSlicer 2.5.3 bei großen Teilen extrem viel Arbeitsspeicher (zig Millionen "
+               "Mini-Linien) – Orca wurde deshalb abgebrochen. Automatisch neu gesliced mit Füllmuster „Kubisch“ "
+               "(gleiche Dichte, ähnlich stabil).")
+
+
+def _uses_gyroid(process: dict, req: dict) -> bool:
+    if str(process.get("sparse_infill_pattern")) == "gyroid":
+        return True
+    for o in req.get("objects") or []:
+        sets = [o.get("settings") or {}] + [m.get("settings") or {} for m in o.get("modifiers") or []] + \
+               [r.get("settings") or {} for r in o.get("ranges") or []]
+        if any(str(st.get("sparse_infill_pattern")) == "gyroid" for st in sets):
+            return True
+    return False
+
+
+def _without_gyroid(req: dict) -> dict:
+    """Kopie des Auftrags, in der jede Gyroid-Füllung durch „Kubisch“ ersetzt ist (Profil, Objekte, Modifier, Höhenbereiche)."""
+    r = json.loads(json.dumps(req))
+    ov = r.setdefault("overrides", {})
+    ov["process"] = {**(ov.get("process") or {}), "sparse_infill_pattern": "cubic"}
+    for o in r.get("objects") or []:
+        for st in [o.get("settings")] + [m.get("settings") for m in o.get("modifiers") or []] + \
+                  [g.get("settings") for g in o.get("ranges") or []]:
+            if isinstance(st, dict) and str(st.get("sparse_infill_pattern")) == "gyroid":
+                st["sparse_infill_pattern"] = "cubic"
+    return r
 
 
 def cli_error(code: int) -> str:
@@ -338,7 +376,16 @@ class Slicer:
             job.status = "slicen"
             job.save()
             try:
-                await self._slice(job, req, models)
+                try:
+                    await self._slice(job, req, models)
+                except OrcaKilled as ex:
+                    if not ex.gyroid:
+                        raise
+                    # Bekanntes Problem von Orca 2.5.3: Gyroid erzeugt bei großen Teilen Millionen Mini-Linien
+                    # und sprengt den Arbeitsspeicher. Einmal automatisch mit „Kubisch“ neu slicen.
+                    job.warnings.append(GYROID_NOTE)
+                    job.progress = {"percent": 1, "text": "Neuer Versuch mit Füllung „Kubisch“"}
+                    await self._slice(job, _without_gyroid(req), models)
                 job.status = "fertig"
                 from .housekeeping import slim_job
                 slim_job(job.folder)
@@ -427,7 +474,22 @@ class Slicer:
         # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
         # (Ohne sie nimmt Orca eine 200er-Standardplatte an und verliert Teile nah am linken/vorderen Rand.)
         project = project_config(machine, process, fil_dicts, req)
-        (f / "plate.3mf").write_bytes(meshes.write_3mf(parts, shift, project))
+        if not for_export:
+            # Die Orca-CLI bricht ab, sobald post_process in den Projekteinstellungen des 3MF nicht leer ist –
+            # auch bei [""] (z. B. aus der Orca Cloud): „post_process is not supported under CLI.“ (Code 237).
+            # Geprüft wird das fertige Projekt, denn der Wert kann aus jedem Profil stammen (auch aus Filamenten).
+            # Skripte könnten hier ohnehin nicht laufen; beim Export für den PC bleiben sie erhalten.
+            # (Fix von paeppi88, PR #1)
+            pp = project.get("post_process")
+            pp = pp if isinstance(pp, list) else [pp] if pp else []
+            if any(str(s_).strip() for s_ in pp):
+                note = "Post-Processing-Skripte aus dem Profil werden auf dem Server nicht ausgeführt."
+                if note not in warnings:
+                    warnings.append(note)
+            project["post_process"] = []
+            process["post_process"] = []
+            (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
+        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
         return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
 
     async def _slice(self, job: Job, req: dict, models: dict):
@@ -443,7 +505,9 @@ class Slicer:
                "--load-filaments", ";".join(fil_files),
                "--orient", "1" if req.get("orient") else "0",
                "--arrange", "1" if req.get("arrange") else "0",
-               "--slice", "0", "--outputdir", str(out)]
+               "--slice", "0", "--outputdir", str(out),
+               # Zusätzlich: Orcas Projektprüfung (lehnt u. a. post_process ab) ist für den Server nicht nötig
+               "--normative-check=0"]
         # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
         fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
         try:
@@ -488,6 +552,8 @@ class Slicer:
             detail = orca_de(str(res.get("error_string") or ""))
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
+            if proc.returncode in (-9, 137, -119):
+                raise OrcaKilled(msg, _uses_gyroid(process, req))
             raise RuntimeError(msg)
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)

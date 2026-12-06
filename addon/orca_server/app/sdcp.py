@@ -33,29 +33,35 @@ START_ACK = {0: "OK", 1: "Drucker ist beschäftigt", 2: "Datei nicht gefunden", 
 
 
 async def discover(timeout: float = 2.5) -> list[dict]:
+    """Elegoo-Drucker per UDP-Broadcast suchen. Über ein Datagramm-Protokoll statt loop.sock_recvfrom –
+    das kennt uvloop (läuft im Add-on über uvicorn[standard]) nicht."""
     loop = asyncio.get_running_loop()
+    found: dict[str, dict] = {}
+
+    class _Proto(asyncio.DatagramProtocol):
+        def datagram_received(self, data, addr):
+            try:
+                d = json.loads(data.decode("utf-8", errors="ignore")).get("Data", {})
+            except ValueError:
+                return
+            if not isinstance(d, dict):
+                return
+            ip = d.get("MainboardIP") or addr[0]
+            found[ip] = {"ip": ip, "name": d.get("Name") or d.get("MachineName"), "model": d.get("MachineName"),
+                         "id": d.get("MainboardID"), "firmware": d.get("FirmwareVersion")}
+
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.setblocking(False)
     sock.bind(("", 0))
-    found: dict[str, dict] = {}
+    transport, _ = await loop.create_datagram_endpoint(_Proto, sock=sock)
     try:
-        sock.sendto(b"M99999", ("255.255.255.255", 3000))
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            try:
-                data, addr = await asyncio.wait_for(loop.sock_recvfrom(sock, 4096), end - time.monotonic())
-            except (asyncio.TimeoutError, TimeoutError):
-                break
-            try:
-                d = json.loads(data.decode("utf-8", errors="ignore")).get("Data", {})
-            except ValueError:
-                continue
-            ip = d.get("MainboardIP") or addr[0]
-            found[ip] = {"ip": ip, "name": d.get("Name") or d.get("MachineName"), "model": d.get("MachineName"),
-                         "id": d.get("MainboardID"), "firmware": d.get("FirmwareVersion")}
+        transport.sendto(b"M99999", ("255.255.255.255", 3000))
+        await asyncio.sleep(timeout)
+    except OSError:
+        pass  # kein Netz / Broadcast nicht erlaubt: einfach nichts gefunden
     finally:
-        sock.close()
+        transport.close()
     return list(found.values())
 
 

@@ -1,7 +1,7 @@
 name: Orca Server
-version: "0.8.2"
+version: "0.8.3"
 slug: orca_server
-description: OrcaSlicer als Server – slicen und drucken auf dem Elegoo Centauri Carbon per Handy
+description: OrcaSlicer als Server – slicen und drucken per Handy (Elegoo, Klipper, OctoPrint, PrusaLink)
 url: https://github.com/bastiglaser/orca-mobile
 arch:
   - amd64
@@ -21,6 +21,7 @@ options:
   access_token: ""
   notify_service: "persistent_notification.create"
   keep_days: 14
+  cad_url: ""
 schema:
   printers:
     - name: str
@@ -35,3 +36,4 @@ schema:
   access_token: password?
   notify_service: str?
   keep_days: int(1,365)?
+  cad_url: str?

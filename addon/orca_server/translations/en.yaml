@@ -14,3 +14,6 @@ configuration:
   keep_days:
     name: Keep jobs (days)
     description: Older slice results are deleted automatically (unless queued). Unused models not on a plate as well – after 7 days at the earliest.
+  cad_url:
+    name: Orca CAD address
+    description: Only needed if the "Orca CAD" add-on does not run on the same device, e.g. http://192.168.1.10:8767. Empty = automatic.

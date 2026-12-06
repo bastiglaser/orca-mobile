@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import re
 import struct
+from array import array
 from pathlib import Path
 
 import numpy as np
@@ -24,10 +25,13 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
     abs_xyz, abs_e = True, False
     cur_type = CUSTOM
     tool = 0
-    tools: list[int] = []
+    # Kompakte Puffer statt Python-Listen mit Tupeln: 4 Byte je Wert statt ~30 Byte je Python-Zahl.
+    # Bei vollen, bunten Platten (mehrere Mio. Linienstücke) spart das über 1 GB RAM (wichtig für Raspberry Pi).
+    segs = array("f")    # je Linienstück x0, y0, x1, y1, z
+    typ = array("B")     # Linientyp
+    tools = array("B")   # Werkzeug/Filament
     layer = -1
     layer_z: list[float] = []
-    segs: list[tuple] = []
     layer_start: list[int] = []
     stats: dict = {}
     # für die Vorschau-Farben wie in Orca: je Linienstück Geschwindigkeit, Breite, Höhe, Lüfter, Temperatur
@@ -35,13 +39,13 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
     width = height = 0.0  # aus ;WIDTH: / ;HEIGHT:
     fan = 0.0             # %
     temp = 0.0            # °C
-    ext: list[tuple] = []
+    ext = array("f")      # je Linienstück 5 Werte (Geschw., Breite, Höhe, Lüfter, Temperatur)
 
     def new_layer(zv):
         nonlocal layer
         layer += 1
         layer_z.append(zv)
-        layer_start.append(len(segs))
+        layer_start.append(len(typ))
 
     with open(path, "r", encoding="utf-8", errors="ignore") as fh:
         for raw in fh:
@@ -137,31 +141,33 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
                         for i in range(1, n + 1):
                             a = a0 + (a1 - a0) * i / n
                             qx, qy = (cx + r * math.cos(a), cy + r * math.sin(a)) if i < n else (nx, ny)
-                            segs.append((px, py, qx, qy, nz, t))
+                            segs.extend((px, py, qx, qy, nz))
+                            typ.append(t)
                             tools.append(tool)
-                            ext.append((feed / 60, width, height, fan, temp))
+                            ext.extend((feed / 60, width, height, fan, temp))
                             px, py = qx, qy
                     else:
-                        segs.append((x, y, nx, ny, nz, t))
+                        segs.extend((x, y, nx, ny, nz))
+                        typ.append(t)
                         tools.append(tool)
-                        ext.append((feed / 60, width, height, fan, temp))
+                        ext.extend((feed / 60, width, height, fan, temp))
                 x, y, z = nx, ny, nz
 
-    arr = np.array([s[:5] for s in segs], dtype=np.float32).reshape(-1, 5)
-    typ = np.array([s[5] for s in segs], dtype=np.uint8)
+    n_seg = len(typ)
     with open(out_bin, "wb") as fh:
-        fh.write(struct.pack("<II", len(segs), len(layer_start)))
+        fh.write(struct.pack("<II", n_seg, len(layer_start)))
         fh.write(np.array(layer_start, dtype=np.uint32).tobytes())
         fh.write(np.array(layer_z, dtype=np.float32).tobytes())
-        fh.write(arr.tobytes())
+        fh.write(segs.tobytes())
         fh.write(typ.tobytes())
-        fh.write(np.array(tools, dtype=np.uint8).tobytes())
+        fh.write(tools.tobytes())
         # Erweiterung (ab 0.6): Kennung + je Größe ein float32-Block (Geschw. mm/s, Breite, Höhe, Lüfter %, Temperatur)
         fh.write(b"EXT1")
-        ea = np.array(ext, dtype=np.float32).reshape(-1, 5)
+        ea = np.frombuffer(ext, dtype=np.float32).reshape(-1, 5)
         for k in range(5):
             fh.write(np.ascontiguousarray(ea[:, k]).tobytes())
-    used = sorted({int(t) for t in typ})
-    return {"segments": len(segs), "layers": len(layer_start), "types": TYPES, "used_types": used,
+    del segs, ext
+    used = sorted(set(typ))
+    return {"segments": n_seg, "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),
             "max_z": max(layer_z) if layer_z else 0, "stats": stats}
