@@ -38,7 +38,8 @@ export const KIND = {
   sketch: { n: 'Umriss', i: '✏️', p: { sz: 10 }, f: [['sz', 'Höhe']] },
   gear: { n: 'Zahnrad', i: '⚙️', p: { n: 20, m: 1.5, sz: 6, bore: 5 }, f: [['n', 'Zähne'], ['m', 'Modul'], ['sz', 'Dicke'], ['bore', 'Bohrung Ø']] },
   image: { n: 'Bild/Logo', i: '🖼️', p: { sx: 40, sz: 1.5 }, f: [['sx', 'Breite'], ['sz', 'Dicke']] },
-  gridfinity: { n: 'Gridfinity', i: '🔲', p: { ux: 2, uy: 1, uh: 3, div: 1 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y'], ['uh', 'Höhe (×7)'], ['div', 'Fächer']] },
+  gridfinity: { n: 'Gridfinity', i: '🔲', p: { ux: 2, uy: 1, uh: 3, div: 1, divy: 1 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y'], ['uh', 'Höhe (×7)'], ['div', 'Fächer X'], ['divy', 'Fächer Y']] },
+  gfbase: { n: 'Gridfinity-Grundplatte', i: '▦', p: { ux: 3, uy: 3 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y']] },
   halfsphere: { n: 'Halbkugel', i: '◓', p: { sx: 20, sy: 20, sz: 10 }, f: D3 },
   star: { n: 'Stern', i: '★', p: { sx: 30, sy: 30, sz: 5, n: 5, ri: 0.45 }, f: [...D3, ['n', 'Zacken'], ['ri', 'Innen (0,1–0,95)']] },
   heart: { n: 'Herz', i: '♥', p: { sx: 30, sy: 27, sz: 5 }, f: D3 },
@@ -49,7 +50,7 @@ export const KIND = {
   mesh: { n: 'Modell', i: '🧊', p: {}, f: D3 },
   group: { n: 'Gruppe', i: '⊕', f: [] },
 };
-const INT = ['n', 'ux', 'uy', 'uh', 'div'];
+const INT = ['n', 'ux', 'uy', 'uh', 'div', 'divy'];
 const fieldsOf = s => (s.img ? KIND.image : KIND[s.kind]).f;  // Logo-Gruppe: Breite/Dicke gelten für alle Farbschichten
 const FONTS = [['sans-bold', 'Sans fett'], ['sans', 'Sans'], ['condensed', 'Schmal fett'], ['serif-bold', 'Serif fett'], ['serif', 'Serif'], ['mono', 'Mono']];
 
@@ -445,6 +446,17 @@ function sizeNote(s) {
   return `<div class="note" style="grid-column:1/-1">Größe: ${fmt(z.x)} × ${fmt(z.y)} × ${fmt(z.z)} mm</div>`;
 }
 
+// Vorlagen-Fenster mit Ordnern (z. B. „Gridfinity“)
+function renderTplTiles(folder) {
+  const tile = t => `<button data-tpl="${t.id}"><b>${t.icon}</b>${esc(t.name)}</button>`;
+  const inF = S.templates.filter(t => (t.folder || '') === folder);
+  const folders = folder ? [] : [...new Set(S.templates.map(t => t.folder).filter(Boolean))];
+  $('#tpl-title').textContent = folder ? `Vorlagen › ${folder}` : 'Vorlagen';
+  $('#tpl-tiles').innerHTML = (folder ? '<button data-folder=""><b>←</b>Zurück</button>' : '') +
+    folders.map(f => `<button data-folder="${esc(f)}" class="folder"><b>📁</b>${esc(f)}<small>${S.templates.filter(t => t.folder === f).length} Vorlagen</small></button>`).join('') +
+    inF.map(tile).join('');
+}
+
 function renderTemplate(s) {
   const box = $('#p-tpl');
   const t = s.tpl && S.templates.find(x => x.id === s.tpl.id);
@@ -455,8 +467,9 @@ function renderTemplate(s) {
   box.innerHTML = `<b>${t.icon} ${esc(t.name)} anpassen</b>` + t.params.map(d => {
     const v = s.tpl.params[d.k] ?? d.v;
     if (d.type === 'text') return `<div class="slider"><label>${esc(d.label)}</label><input data-tk="${d.k}" value="${esc(v)}" style="grid-column:1/-1" maxlength="80"></div>`;
+    if (d.type === 'check') return `<label class="check slider-check"><input type="checkbox" data-tk="${d.k}" ${+v ? 'checked' : ''}> ${esc(d.label)}</label>`;
     if (d.type === 'color') return `<div class="slider"><label>${esc(d.label)}</label><div class="colors" style="grid-column:1/-1">${COLORS.map((c, i) => `<button data-tc="${d.k}" data-v="${i + 1}" style="--c:${c}" class="${+v === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div></div>`;
-    return `<div class="slider"><label>${esc(d.label)} (${d.unit})</label><input type="range" data-tk="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}"><input type="number" data-tn="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}" inputmode="decimal"></div>`;
+    return `<div class="slider"><label>${esc(d.label)}${d.unit ? ` (${d.unit})` : ''}</label><input type="range" data-tk="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}"><input type="number" data-tn="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}" inputmode="decimal"></div>`;
   }).join('') + '<div class="note">Regler ändern die ganze Vorlage neu.</div>';
 }
 
@@ -993,7 +1006,7 @@ function openModal(id) { closeModals(); $('#' + id).classList.remove('hidden'); 
 function closeModals() { $$('.modal').forEach(m => m.classList.add('hidden')); }
 
 function bind() {
-  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity', 'countersink'].includes(k))
+  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity', 'gfbase', 'countersink'].includes(k))
     .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="countersink"><b>⌵</b>Senkbohrung</button><button data-kind="image"><b>🖼️</b>Bild/Logo</button>';
   $('#add-tiles').onclick = e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
@@ -1004,6 +1017,8 @@ function bind() {
     else addShape(b.dataset.kind);
   };
   $('#tpl-tiles').onclick = e => {
+    const f = e.target.closest('[data-folder]');
+    if (f) { renderTplTiles(f.dataset.folder); return; }
     const b = e.target.closest('[data-tpl]'); if (!b) return;
     closeModals();
     addTemplate(S.templates.find(t => t.id === b.dataset.tpl));
@@ -1014,7 +1029,7 @@ function bind() {
     const a = b.dataset.act, s = selShapes()[0];
     if (a === 'close') closeModals();
     else if (a === 'add') { setResult(false); openModal('m-add'); }
-    else if (a === 'templates') { setResult(false); openModal('m-tpl'); }
+    else if (a === 'templates') { setResult(false); renderTplTiles(''); openModal('m-tpl'); }
     else if (a === 'sketch') startSketch();
     else if (a === 'sk-cancel') stopSketch();
     else if (a === 'sk-clear') { if (sketch) { sketch.pts = []; if (sketchLine) { scene.remove(sketchLine); sketchLine = null; } } }
@@ -1100,6 +1115,7 @@ function bind() {
     const k = e.target.dataset.tk || e.target.dataset.tn; if (!k) return;
     const d = S.templates.find(t => t.id === s.tpl.id).params.find(x => x.k === k);
     if (d.type === 'text') { templateInput(s, k, e.target.value, false); return; }
+    if (d.type === 'check') { templateInput(s, k, e.target.checked ? 1 : 0, true); return; }
     const v = parseFloat(e.target.value); if (isNaN(v)) return;
     templateInput(s, k, Math.min(d.max, Math.max(d.min, v)), false);
   });
@@ -1140,7 +1156,7 @@ async function boot() {
     const [info, tpls] = await Promise.all([api('info'), api('templates')]);
     $('#ver').textContent = `Orca CAD ${info.version}`;
     S.templates = tpls;
-    $('#tpl-tiles').innerHTML = tpls.map(t => `<button data-tpl="${t.id}"><b>${t.icon}</b>${esc(t.name)}</button>`).join('');
+    renderTplTiles('');
   } catch (e) { toast('Server nicht erreichbar: ' + e.message, true); return; }
   let last = null;
   try { last = localStorage.getItem('orca_cad_last'); } catch (_) { /* egal */ }

@@ -21,6 +21,13 @@ def num(k, label, v, lo, hi, step=1, unit="mm"):
     return {"k": k, "label": label, "type": "num", "v": v, "min": lo, "max": hi, "step": step, "unit": unit}
 
 
+def chk(k, label, v=0):
+    return {"k": k, "label": label, "type": "check", "v": v}
+
+
+GF_SIZE = [num("ux", "Raster X (42 mm)", 2, 1, 6, 1, ""), num("uy", "Raster Y (42 mm)", 1, 1, 6, 1, "")]
+
+
 TEMPLATES = {
     "box": {"name": "Box mit Deckel", "icon": "📦", "params": [
         num("L", "Länge außen", 60, 15, 250), num("B", "Breite außen", 40, 15, 250), num("H", "Höhe außen", 30, 8, 200),
@@ -49,27 +56,40 @@ TEMPLATES = {
         num("th", "Schrifthöhe", 9, 4, 30, 0.5), num("t", "Dicke", 3, 1.5, 8, 0.2), num("tr", "Schrift erhaben", 1, 0.4, 3, 0.2),
         num("ring", "Ösen-Ø innen", 5, 3, 12, 0.5), {"k": "tc", "label": "Schriftfarbe (Filament)", "type": "color", "v": 2}]},
     "coaster": {"name": "Untersetzer", "icon": "☕", "params": [
-        num("D", "Durchmesser", 95, 50, 200), num("n", "Ecken (0 = rund)", 0, 0, 12), num("t", "Dicke", 3, 1.6, 8, 0.2),
+        num("D", "Durchmesser", 95, 50, 200), num("n", "Ecken (0 = rund)", 0, 0, 12, 1, ""), num("t", "Dicke", 3, 1.6, 8, 0.2),
         num("rim", "Rand hoch", 1.5, 0, 5, 0.5), {"k": "text", "label": "Text / Initiale (leer = keiner)", "type": "text", "v": "B"},
         {"k": "tc", "label": "Farbe Text und Rand", "type": "color", "v": 2}]},
     "divider": {"name": "Sortierbox mit Fächern", "icon": "🗃️", "params": [
         num("L", "Länge", 120, 30, 250), num("B", "Breite", 80, 20, 250), num("H", "Höhe", 35, 10, 150),
-        num("nx", "Fächer in X", 3, 1, 10), num("ny", "Fächer in Y", 2, 1, 10), num("t", "Wandstärke", 1.6, 0.8, 5, 0.2),
+        num("nx", "Fächer in X", 3, 1, 10, 1, ""), num("ny", "Fächer in Y", 2, 1, 10, 1, ""), num("t", "Wandstärke", 1.6, 0.8, 5, 0.2),
         num("r", "Eckenradius", 3, 0, 20, 0.5)]},
     "gridfinity": {"name": "Gridfinity-Box", "icon": "🔲", "params": [
-        num("ux", "Raster X (42 mm)", 2, 1, 6), num("uy", "Raster Y (42 mm)", 1, 1, 6), num("uh", "Höhe (7 mm)", 3, 2, 12),
-        num("div", "Fächer", 1, 1, 8), num("wall", "Wandstärke", 1.2, 0.8, 3, 0.1)]},
+        *GF_SIZE, num("uh", "Höhe (7 mm)", 3, 2, 12, 1, ""),
+        num("div", "Fächer in X", 1, 1, 8, 1, ""), num("divy", "Fächer in Y", 1, 1, 8, 1, ""), num("wall", "Wandstärke", 1.2, 0.8, 3, 0.1),
+        chk("lip", "Stapelrand (Boxen stapelbar)", 1), chk("magnets", "Magnetlöcher unten (6 × 2 mm)"), chk("screws", "Schraublöcher unten (M3)"),
+        chk("label", "Beschriftungslasche hinten"), chk("scoop", "Griffmulde vorne (Kleinteile rausholen)")]},
+    "gfbase": {"name": "Gridfinity-Grundplatte", "icon": "▦", "params": [
+        num("ux", "Raster X (42 mm)", 3, 1, 8, 1, ""), num("uy", "Raster Y (42 mm)", 3, 1, 8, 1, ""),
+        chk("magnets", "Mit Boden und Magnetlöchern (dicker)")]},
+    "gfbits": {"name": "Gridfinity-Bithalter", "icon": "🔩", "params": [
+        *GF_SIZE, num("uh", "Höhe (7 mm)", 3, 2, 8, 1, ""), num("sw", "Bit-Schlüsselweite (1/4\" = 6,35)", 6.35, 3, 13, 0.05),
+        num("c", "Spiel", 0.3, 0, 1, 0.05), num("pitch", "Lochabstand", 10, 7, 30, 0.5), num("depth", "Lochtiefe", 10, 4, 40, 0.5),
+        chk("lip", "Stapelrand", 0), chk("magnets", "Magnetlöcher unten")]},
+    "gftools": {"name": "Gridfinity-Werkzeughalter", "icon": "🪛", "params": [
+        *GF_SIZE, num("uh", "Höhe (7 mm)", 4, 2, 12, 1, ""), num("d", "Loch-Ø (Schraubendreher, Stifte)", 12, 3, 40, 0.5),
+        num("pitch", "Lochabstand", 17, 5, 60, 0.5), num("rows", "Reihen", 2, 1, 8, 1, ""), num("depth", "Lochtiefe", 20, 4, 80, 0.5),
+        chk("lip", "Stapelrand", 0), chk("magnets", "Magnetlöcher unten")]},
     "penholder": {"name": "Stiftehalter", "icon": "✏️", "params": [
-        num("D", "Durchmesser", 70, 30, 150), num("H", "Höhe", 95, 30, 200), num("n", "Ecken (0 = rund)", 6, 0, 12),
+        num("D", "Durchmesser", 70, 30, 150), num("H", "Höhe", 95, 30, 200), num("n", "Ecken (0 = rund)", 6, 0, 12, 1, ""),
         num("t", "Wandstärke", 2, 1, 6, 0.2), num("b", "Bodenstärke", 2, 1, 6, 0.2)]},
     "gear": {"name": "Zahnrad", "icon": "⚙️", "params": [
-        num("n", "Zähne", 24, 8, 100), num("m", "Modul (Zahngröße)", 1.5, 0.5, 5, 0.1), num("sz", "Dicke", 6, 1, 40, 0.5),
+        num("n", "Zähne", 24, 8, 100, 1, ""), num("m", "Modul (Zahngröße)", 1.5, 0.5, 5, 0.1), num("sz", "Dicke", 6, 1, 40, 0.5),
         num("bore", "Bohrung Ø", 5, 0, 60, 0.1)]},
     "cablecomb": {"name": "Kabelkamm", "icon": "🧵", "params": [
-        num("cd", "Kabel-Ø", 5, 2, 15, 0.5), num("count", "Anzahl Kabel", 5, 1, 15), num("t", "Dicke", 4, 2, 10, 0.5),
+        num("cd", "Kabel-Ø", 5, 2, 15, 0.5), num("count", "Anzahl Kabel", 5, 1, 15, 1, ""), num("t", "Dicke", 4, 2, 10, 0.5),
         num("d", "Schraubloch Ø (0 = keins)", 4, 0, 8, 0.5)]},
     "knob": {"name": "Drehknopf", "icon": "🎛️", "params": [
-        num("D", "Durchmesser", 30, 12, 80, 0.5), num("H", "Höhe", 15, 6, 50, 0.5), num("ridges", "Riffeln", 18, 0, 40),
+        num("D", "Durchmesser", 30, 12, 80, 0.5), num("H", "Höhe", 15, 6, 50, 0.5), num("ridges", "Riffeln", 18, 0, 40, 1, ""),
         num("shaft", "Achse Ø", 6, 2, 15, 0.1), num("flat", "Abflachung (D-Form, 0 = rund)", 1.5, 0, 5, 0.1),
         num("depth", "Achse tief", 10, 3, 45, 0.5)]},
     "doorstop": {"name": "Türstopper", "icon": "🚪", "params": [
@@ -79,7 +99,11 @@ TEMPLATES = {
 
 
 def listing() -> list[dict]:
-    return [{"id": k, "name": v["name"], "icon": v["icon"], "params": v["params"]} for k, v in TEMPLATES.items()]
+    return [{"id": k, "name": v["name"], "icon": v["icon"], "params": v["params"], "folder": FOLDER.get(k, "")} for k, v in TEMPLATES.items()]
+
+
+# Ordner im Vorlagen-Fenster (leer = oberste Ebene)
+FOLDER = {"gridfinity": "Gridfinity", "gfbase": "Gridfinity", "gfbits": "Gridfinity", "gftools": "Gridfinity"}
 
 
 def _values(tid: str, given: dict) -> dict:
@@ -93,7 +117,9 @@ def _values(tid: str, given: dict) -> dict:
             v = float(v)
         except (TypeError, ValueError):
             raise geo.ShapeError(f"„{d['label']}“ ist keine Zahl") from None
-        if d["type"] == "color":
+        if d["type"] == "check":
+            out[d["k"]] = 1 if v >= 0.5 else 0
+        elif d["type"] == "color":
             out[d["k"]] = int(min(16, max(1, v)))
         else:
             out[d["k"]] = min(d["max"], max(d["min"], v)) if math.isfinite(v) else d["v"]
@@ -234,9 +260,52 @@ def _divider(v):
     return out
 
 
+def _gf(v, **extra):
+    """Gridfinity-Box als Form; gibt (Form, Oberkante der Box ohne Stapelrand) zurück."""
+    p = {"ux": int(v["ux"]), "uy": int(v["uy"]), "uh": int(v["uh"]), **{k: v[k] for k in ("lip", "magnets") if k in v}, **extra}
+    top = 7 * p["uh"] + (geo.GF_LIP if p.get("lip") else 0)
+    return S("gridfinity", (0, 0, top / 2), p), 7 * p["uh"]
+
+
 def _gridfinity(v):
-    h = 7 * int(v["uh"])
-    return [S("gridfinity", (0, 0, h / 2), {"ux": int(v["ux"]), "uy": int(v["uy"]), "uh": int(v["uh"]), "div": int(v["div"]), "wall": v["wall"]})]
+    return [_gf(v, div=int(v["div"]), divy=int(v["divy"]), wall=v["wall"], screws=v["screws"], label=v["label"], scoop=v["scoop"])[0]]
+
+
+def _gfbase(v):
+    t = 4.65 + (6.4 if v["magnets"] else 0)
+    return [S("gfbase", (0, 0, t / 2), {"ux": int(v["ux"]), "uy": int(v["uy"]), "magnets": v["magnets"]})]
+
+
+def _gf_grid(v, size, pitch, rows=None):
+    """Lochraster innerhalb der Box (4 mm Rand), mittig."""
+    W, D = 42 * int(v["ux"]) - 0.5 - 8, 42 * int(v["uy"]) - 0.5 - 8
+    nx = max(1, int((W - size) // pitch) + 1)
+    ny = max(1, int((D - size) // pitch) + 1) if rows is None else int(rows)
+    if ny > 1 and (ny - 1) * pitch + size > D:
+        raise geo.ShapeError("Werkzeughalter: so viele Reihen passen nicht – weniger Reihen, kleinerer Abstand oder größeres Raster")
+    return [((i - (nx - 1) / 2) * pitch, (j - (ny - 1) / 2) * pitch) for i in range(nx) for j in range(ny)]
+
+
+def _gf_depth(v, top):
+    d = min(v["depth"], top - 4.75 - 1.2 - 0.8)
+    if d < 2:
+        raise geo.ShapeError("Werkzeughalter: Box zu niedrig für Löcher – Höhe erhöhen")
+    return d
+
+
+def _gfbits(v):
+    box, top = _gf(v, solid=1)
+    d = _gf_depth(v, top)
+    corner = (v["sw"] + v["c"]) / math.cos(math.pi / 6)  # Sechskant: Eckmaß aus Schlüsselweite
+    return [box] + [S("polygon", (x, y, top - d / 2 + 0.05), {"sx": corner, "sy": corner, "sz": d + 0.1, "n": 6}, hole=True)
+                    for x, y in _gf_grid(v, corner, v["pitch"])]
+
+
+def _gftools(v):
+    box, top = _gf(v, solid=1)
+    d = _gf_depth(v, top)
+    return [box] + [S("cylinder", (x, y, top - d / 2 + 0.05), {"sx": v["d"], "sy": v["d"], "sz": d + 0.1}, hole=True)
+                    for x, y in _gf_grid(v, v["d"], v["pitch"], v["rows"])]
 
 
 def _penholder(v):
