@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.2.0
+- **📌 Auf Fläche setzen**: Text, Logo oder jede andere Form antippen, 📌 drücken, dann auf eine Wand tippen – das Teil steht senkrecht darauf (erhaben). Mit **Loch** wird es eingraviert
+- **🖼️ Bild/Logo** (unter ＋ Form): PNG/JPG hochladen, der Hintergrund fällt weg. Einfarbig oder **mehrfarbig** (bis 4 Farben, jede Farbe ein eigenes Filament)
+- **Farben**: es sind immer mindestens 4 Farben wählbar. Hat Orca weniger Filamente angelegt, erscheint ein Hinweis, dort eins anzulegen
+- **9 neue Vorlagen**: Schlüsselanhänger, Untersetzer, Sortierbox mit Fächern, Gridfinity-Box, Stiftehalter, Zahnrad, Kabelkamm, Drehknopf (mit D-Achse), Türstopper
+- Neue Formen: Zahnrad, Gridfinity
+- Obere Leiste liegt am Handy nicht mehr unter der Statusleiste
+
 ## 0.1.1
 - **↶ Rückgängig bis zum letzten Senden**, auch wenn du zwischendurch in Orca warst: der Verlauf wird mit dem Teil gespeichert. Nach „An Orca senden“ beginnt er von vorne
 - „Verwerfen“ beim Zurückgehen setzt auf den zuletzt gesendeten Stand zurück

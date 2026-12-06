@@ -18,7 +18,8 @@ SEG = 72
 FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
 FONTS = {"sans": "DejaVuSans.ttf", "sans-bold": "DejaVuSans-Bold.ttf", "serif": "DejaVuSerif.ttf",
          "serif-bold": "DejaVuSerif-Bold.ttf", "mono": "DejaVuSansMono.ttf", "condensed": "DejaVuSansCondensed-Bold.ttf"}
-KINDS = ("box", "cylinder", "cone", "sphere", "tube", "torus", "wedge", "pyramid", "polygon", "arc", "text", "sketch", "mesh")
+KINDS = ("box", "cylinder", "cone", "sphere", "tube", "torus", "wedge", "pyramid", "polygon", "arc", "text", "sketch", "mesh",
+         "image", "gear", "gridfinity")
 MAX_SHAPES = 400
 MAX_DIM = 1000.0
 
@@ -210,6 +211,17 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
         if cs.area() < 0.5:
             raise ShapeError("Umriss: Fläche zu klein")
         return _extrude_centered(cs, _num(p, "sz", 10))
+    if kind == "image":  # Bild/Logo als Relief (Breite sx, Dicke sz)
+        from . import images
+        cs = images.cross_section(str(p.get("ref", "")), int(_num(p, "layer", -1, -1, 15)), bool(p.get("inv")),
+                                  _num(p, "sx", 40, 2), image_dir(mesh_dir))
+        return _extrude_centered(cs, _num(p, "sz", 1.5))
+    if kind == "gear":
+        return _extrude_centered(gear_cs(int(_num(p, "n", 20, 6, 120)), _num(p, "m", 1.5, 0.3, 10), _num(p, "bore", 5, 0, 200)),
+                                 _num(p, "sz", 6))
+    if kind == "gridfinity":
+        return gridfinity(int(_num(p, "ux", 2, 1, 8)), int(_num(p, "uy", 1, 1, 8)), int(_num(p, "uh", 3, 1, 20)),
+                          _num(p, "wall", 1.2, 0.8, 4), int(_num(p, "div", 1, 1, 12, )))
     # mesh: hochgeladenes/übernommenes Modell, auf sx/sy/sz skaliert
     ref = str(p.get("ref", ""))
     if not ref.isalnum() or mesh_dir is None or not (mesh_dir / f"{ref}.stl").exists():
@@ -220,6 +232,62 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
     man = man.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2])
     sx, sy, sz = _dims(p, x1 - x0, y1 - y0, z1 - z0)
     return man.scale([sx / max(x1 - x0, 1e-6), sy / max(y1 - y0, 1e-6), sz / max(z1 - z0, 1e-6)])
+
+
+def image_dir(mesh_dir: Path | None) -> Path | None:
+    return mesh_dir.parent / "images" if mesh_dir is not None else None
+
+
+def gear_cs(n: int, m: float, bore: float):
+    """Stirnrad mit Evolventen-Zähnen (Eingriffswinkel 20°), Mitte im Ursprung."""
+    r, ra, rf = m * n / 2, m * n / 2 + m, max(m * n / 2 - 1.25 * m, 0.5)
+    rb = r * math.cos(math.radians(20))
+    inv = lambda rr: math.tan(math.acos(min(1.0, rb / rr))) - math.acos(min(1.0, rb / rr))  # noqa: E731
+    half = math.pi / (2 * n) + inv(r)  # halbe Zahndicke als Winkel am Grundkreis-Bezug
+    radii = np.linspace(max(rb, rf), ra, 8)
+    pts = []
+    for i in range(n):
+        th = 2 * math.pi * i / n
+        if rf < rb:
+            pts.append((rf * math.cos(th - half), rf * math.sin(th - half)))
+        for rr in radii:
+            a = th - (half - inv(rr))
+            pts.append((rr * math.cos(a), rr * math.sin(a)))
+        for rr in radii[::-1]:
+            a = th + (half - inv(rr))
+            pts.append((rr * math.cos(a), rr * math.sin(a)))
+        if rf < rb:
+            pts.append((rf * math.cos(th + half), rf * math.sin(th + half)))
+    cs = m3.CrossSection([pts], m3.FillRule.NonZero)
+    if bore > 0:
+        if bore >= 2 * rf - 1:
+            raise ShapeError("Zahnrad: Bohrung zu groß")
+        cs = cs - m3.CrossSection.circle(bore / 2, 64)
+    return cs
+
+
+def gridfinity(ux: int, uy: int, uh: int, wall: float, div: int):
+    """Box im Gridfinity-Raster (42 mm, Höheneinheit 7 mm), vereinfacht: ohne Stapelrand und Magnetlöcher.
+    Fuß je Rasterfeld mit dem üblichen Profil 0,8 / 1,8 / 2,15 mm, Boden bei z=0."""
+    def slab(w, r, z, h=0.01):
+        return m3.Manifold.extrude(_rounded_rect(w, w, r), h).translate([0, 0, z])
+    foot = m3.Manifold.batch_hull([slab(35.6, 0.8, 0), slab(37.2, 1.6, 0.8)]) + \
+        m3.Manifold.extrude(_rounded_rect(37.2, 37.2, 1.6), 1.8).translate([0, 0, 0.8]) + \
+        m3.Manifold.batch_hull([slab(37.2, 1.6, 2.6), slab(41.5, 3.75, 4.74)])
+    feet = [foot.translate([(i - (ux - 1) / 2) * 42, (j - (uy - 1) / 2) * 42, 0]) for i in range(ux) for j in range(uy)]
+    W, D, H = 42 * ux - 0.5, 42 * uy - 0.5, 7 * uh
+    body = m3.Manifold.extrude(_rounded_rect(W, D, 3.75), H - 4.75).translate([0, 0, 4.75])
+    out = m3.Manifold.batch_boolean(feet + [body], m3.OpType.Add)
+    floor = 4.75 + 1.2
+    if H - floor > 1:
+        iw, idp = W - 2 * wall, D - 2 * wall
+        cell = (iw - (div - 1) * wall) / div
+        if cell < 3:
+            raise ShapeError("Gridfinity: zu viele Fächer für diese Breite")
+        pockets = [m3.Manifold.extrude(_rounded_rect(cell, idp, max(0.6, 3.75 - wall)), H).translate(
+            [-iw / 2 + cell / 2 + k * (cell + wall), 0, floor]) for k in range(div)]
+        out = out - m3.Manifold.batch_boolean(pockets, m3.OpType.Add)
+    return out.translate([0, 0, -H / 2])  # Mitte wie alle Formen
 
 
 def matrix(s: dict) -> np.ndarray:

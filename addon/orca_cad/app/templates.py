@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from . import geo
 
 
@@ -42,6 +44,37 @@ TEMPLATES = {
     "clip": {"name": "Kabelclip", "icon": "🔌", "params": [
         num("cd", "Kabel-Ø", 6, 2, 30, 0.5), num("w", "Breite", 8, 3, 30, 0.5), num("t", "Wandstärke", 1.6, 0.8, 4, 0.2),
         num("d", "Schraubloch Ø", 3.5, 0, 6, 0.5)]},
+    "keychain": {"name": "Schlüsselanhänger", "icon": "🔑", "params": [
+        {"k": "text", "label": "Text", "type": "text", "v": "Basti"},
+        num("th", "Schrifthöhe", 9, 4, 30, 0.5), num("t", "Dicke", 3, 1.5, 8, 0.2), num("tr", "Schrift erhaben", 1, 0.4, 3, 0.2),
+        num("ring", "Ösen-Ø innen", 5, 3, 12, 0.5), {"k": "tc", "label": "Schriftfarbe (Filament)", "type": "color", "v": 2}]},
+    "coaster": {"name": "Untersetzer", "icon": "☕", "params": [
+        num("D", "Durchmesser", 95, 50, 200), num("n", "Ecken (0 = rund)", 0, 0, 12), num("t", "Dicke", 3, 1.6, 8, 0.2),
+        num("rim", "Rand hoch", 1.5, 0, 5, 0.5), {"k": "text", "label": "Text / Initiale (leer = keiner)", "type": "text", "v": "B"},
+        {"k": "tc", "label": "Farbe Text und Rand", "type": "color", "v": 2}]},
+    "divider": {"name": "Sortierbox mit Fächern", "icon": "🗃️", "params": [
+        num("L", "Länge", 120, 30, 250), num("B", "Breite", 80, 20, 250), num("H", "Höhe", 35, 10, 150),
+        num("nx", "Fächer in X", 3, 1, 10), num("ny", "Fächer in Y", 2, 1, 10), num("t", "Wandstärke", 1.6, 0.8, 5, 0.2),
+        num("r", "Eckenradius", 3, 0, 20, 0.5)]},
+    "gridfinity": {"name": "Gridfinity-Box", "icon": "🔲", "params": [
+        num("ux", "Raster X (42 mm)", 2, 1, 6), num("uy", "Raster Y (42 mm)", 1, 1, 6), num("uh", "Höhe (7 mm)", 3, 2, 12),
+        num("div", "Fächer", 1, 1, 8), num("wall", "Wandstärke", 1.2, 0.8, 3, 0.1)]},
+    "penholder": {"name": "Stiftehalter", "icon": "✏️", "params": [
+        num("D", "Durchmesser", 70, 30, 150), num("H", "Höhe", 95, 30, 200), num("n", "Ecken (0 = rund)", 6, 0, 12),
+        num("t", "Wandstärke", 2, 1, 6, 0.2), num("b", "Bodenstärke", 2, 1, 6, 0.2)]},
+    "gear": {"name": "Zahnrad", "icon": "⚙️", "params": [
+        num("n", "Zähne", 24, 8, 100), num("m", "Modul (Zahngröße)", 1.5, 0.5, 5, 0.1), num("sz", "Dicke", 6, 1, 40, 0.5),
+        num("bore", "Bohrung Ø", 5, 0, 60, 0.1)]},
+    "cablecomb": {"name": "Kabelkamm", "icon": "🧵", "params": [
+        num("cd", "Kabel-Ø", 5, 2, 15, 0.5), num("count", "Anzahl Kabel", 5, 1, 15), num("t", "Dicke", 4, 2, 10, 0.5),
+        num("d", "Schraubloch Ø (0 = keins)", 4, 0, 8, 0.5)]},
+    "knob": {"name": "Drehknopf", "icon": "🎛️", "params": [
+        num("D", "Durchmesser", 30, 12, 80, 0.5), num("H", "Höhe", 15, 6, 50, 0.5), num("ridges", "Riffeln", 18, 0, 40),
+        num("shaft", "Achse Ø", 6, 2, 15, 0.1), num("flat", "Abflachung (D-Form, 0 = rund)", 1.5, 0, 5, 0.1),
+        num("depth", "Achse tief", 10, 3, 45, 0.5)]},
+    "doorstop": {"name": "Türstopper", "icon": "🚪", "params": [
+        num("L", "Länge", 110, 50, 200), num("W", "Breite", 35, 15, 80), num("H", "Höhe", 25, 8, 60),
+        num("grip", "Griffloch Ø (0 = keins)", 12, 0, 30, 0.5)]},
 }
 
 
@@ -154,4 +187,107 @@ def _clip(v):
            S("box", (D / 4 + tab / 2, -D / 2 + t / 2, w / 2), {"sx": D / 2 + tab, "sy": t, "sz": w})]
     if d > 0:
         out.append(S("cylinder", (D / 2 + tab / 2, -D / 2 + t / 2, w / 2), {"sx": d, "sy": d, "sz": t + 4}, rot=(90, 0, 0), hole=True))
+    return out
+
+
+def _keychain(v):
+    from . import geo as g
+    txt = v["text"].strip() or "Text"
+    b = g._text_cs(txt, v["th"], "sans-bold").bounds()
+    tw, th = b[2] - b[0], b[3] - b[1]
+    pad = 3.0
+    W, Hh = tw + 2 * pad, max(th + 2 * pad, v["ring"] + 6)
+    R = v["ring"] / 2 + 2.5
+    out = [S("box", (0, 0, v["t"] / 2), {"sx": W, "sy": Hh, "sz": v["t"], "r": min(4.0, Hh / 2 - 0.1)}),
+           S("cylinder", (-W / 2 - R + 2, 0, v["t"] / 2), {"sx": 2 * R, "sy": 2 * R, "sz": v["t"]}),
+           S("cylinder", (-W / 2 - R + 2, 0, v["t"] / 2), {"sx": v["ring"], "sy": v["ring"], "sz": v["t"] + 2}, hole=True),
+           S("text", (0, 0, v["t"] + v["tr"] / 2 - 0.01), {"text": txt, "h": v["th"], "sz": v["tr"], "font": "sans-bold"}, color=v["tc"])]
+    return out
+
+
+def _coaster(v):
+    D, n, t, rim = v["D"], int(v["n"]), v["t"], v["rim"]
+    kind = "polygon" if n >= 3 else "cylinder"
+    p = {"sx": D, "sy": D, "sz": t, **({"n": n} if n >= 3 else {})}
+    out = [S(kind, (0, 0, t / 2), p)]
+    if rim > 0:
+        ring = G([S(kind, (0, 0, t + rim / 2), {**p, "sz": rim}),
+                  S(kind, (0, 0, t + rim / 2), {**p, "sx": D - 6, "sy": D - 6, "sz": rim + 2}, hole=True)], color=v["tc"])
+        out.append(ring)
+    txt = v["text"].strip()
+    if txt:
+        out.append(S("text", (0, 0, t + 0.4), {"text": txt, "h": D * (0.45 if len(txt) <= 2 else 0.18), "sz": 0.8, "font": "sans-bold"}, color=v["tc"]))
+    return out
+
+
+def _divider(v):
+    L, B, H, nx, ny, t, r = v["L"], v["B"], v["H"], int(v["nx"]), int(v["ny"]), v["t"], v["r"]
+    cx, cy = (L - (nx + 1) * t) / nx, (B - (ny + 1) * t) / ny
+    if cx < 3 or cy < 3:
+        raise ValueError("Zu viele Fächer für diese Größe")
+    out = [S("box", (0, 0, H / 2), {"sx": L, "sy": B, "sz": H, "r": r})]
+    for i in range(nx):
+        for j in range(ny):
+            x = -L / 2 + t + cx / 2 + i * (cx + t)
+            y = -B / 2 + t + cy / 2 + j * (cy + t)
+            out.append(S("box", (x, y, t + H / 2), {"sx": cx, "sy": cy, "sz": H, "r": max(0.0, min(r - t, 2.0))}, hole=True))
+    return out
+
+
+def _gridfinity(v):
+    h = 7 * int(v["uh"])
+    return [S("gridfinity", (0, 0, h / 2), {"ux": int(v["ux"]), "uy": int(v["uy"]), "uh": int(v["uh"]), "div": int(v["div"]), "wall": v["wall"]})]
+
+
+def _penholder(v):
+    D, H, n, t, b = v["D"], v["H"], int(v["n"]), v["t"], v["b"]
+    kind = "polygon" if n >= 3 else "cylinder"
+    extra = {"n": n} if n >= 3 else {}
+    return [S(kind, (0, 0, H / 2), {"sx": D, "sy": D, "sz": H, **extra}),
+            S(kind, (0, 0, b + H / 2), {"sx": D - 2 * t, "sy": D - 2 * t, "sz": H, **extra}, hole=True)]
+
+
+def _gear(v):
+    return [S("gear", (0, 0, v["sz"] / 2), {"n": int(v["n"]), "m": v["m"], "sz": v["sz"], "bore": v["bore"]})]
+
+
+def _cablecomb(v):
+    cd, n, t, d = v["cd"], int(v["count"]), v["t"], v["d"]
+    pitch = cd + 4
+    tab = 10 if d > 0 else 0
+    L = n * pitch + 4 + 2 * tab
+    W = cd + 8
+    out = [S("box", (0, 0, t / 2), {"sx": L, "sy": W, "sz": t, "r": 2})]
+    for i in range(n):
+        x = -L / 2 + tab + 2 + pitch / 2 + i * pitch
+        out.append(S("cylinder", (x, -1, t / 2), {"sx": cd, "sy": cd, "sz": t + 2}, hole=True))
+        out.append(S("box", (x, W / 2 - (W / 2 + 1) / 2 + 0.5, t / 2), {"sx": cd * 0.7, "sy": W / 2 + 1, "sz": t + 2}, hole=True))
+    if d > 0:
+        for x in (-L / 2 + tab / 2 + 1, L / 2 - tab / 2 - 1):
+            out.append(S("cylinder", (x, 0, t / 2), {"sx": d, "sy": d, "sz": t + 2}, hole=True))
+    return out
+
+
+def _knob(v):
+    D, H, n, sh, fl, dp = v["D"], v["H"], int(v["ridges"]), v["shaft"], v["flat"], v["depth"]
+    out = [S("cylinder", (0, 0, H / 2), {"sx": D, "sy": D, "sz": H}),
+           S("cylinder", (0, 0, H + 0.75), {"sx": D * 0.8, "sy": D * 0.8, "sz": 1.5})]
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        out.append(S("cylinder", (D / 2 * math.cos(a), D / 2 * math.sin(a), H / 2), {"sx": D * 0.09, "sy": D * 0.09, "sz": H + 2}, hole=True))
+    r = sh / 2
+    if fl > 0 and fl < r:
+        a0 = math.acos((r - fl) / r)
+        pts = [(r * math.cos(t_), r * math.sin(t_)) for t_ in np.linspace(math.pi / 2 + a0, math.pi / 2 - a0 + 2 * math.pi, 48)]
+        out.append(S("sketch", (0, 0, dp / 2 - 0.01), {"pts": [[round(x, 3), round(y, 3)] for x, y in pts], "sz": dp}, hole=True))
+    else:
+        out.append(S("cylinder", (0, 0, dp / 2 - 0.01), {"sx": sh, "sy": sh, "sz": dp}, hole=True))
+    return out
+
+
+def _doorstop(v):
+    L, W, H, grip = v["L"], v["W"], v["H"], v["grip"]
+    out = [S("wedge", (0, 0, H / 2), {"sx": L, "sy": W, "sz": H}, rot=(0, 0, 180))]
+    if grip > 0 and grip < H * 0.8:
+        out.append(S("cylinder", (L / 2 - grip, 0, H * 0.35), {"sx": grip, "sy": grip, "sz": W + 2}, rot=(90, 0, 0), hole=True))
     return out
