@@ -99,3 +99,15 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .tiles button.folder { background: #263236; border-color: #35575a; }
 .tiles button small { font-size: 10px; color: var(--muted); }
 #p-tpl .slider-check { margin-top: 6px; font-size: 13px; color: var(--text); }
+textarea { background: #15171a; border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; width: 100%; font: 14px ui-monospace, monospace; color: inherit; resize: vertical; }
+#measure-bar { position: absolute; left: 8px; right: 72px; top: 8px; background: rgba(35,39,43,.95); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font-size: 14px; }
+#pt-mode, #pf-mode { display: flex; width: 100%; }
+#pt-mode button, #pf-mode button { flex: 1; }
+
+.tiles-h { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .04em; }
+.tools { display: flex; flex-direction: column; gap: 8px; }
+.tools button { flex-direction: column; align-items: flex-start; min-height: 56px; text-align: left; gap: 2px; }
+.tools button small { color: var(--muted); font-size: 12px; }
+#p-adv { margin-top: 4px; }
+#p-adv summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
+#p-tools.on { background: var(--accent); color: #000; }

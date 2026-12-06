@@ -19,7 +19,7 @@ FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
 FONTS = {"sans": "DejaVuSans.ttf", "sans-bold": "DejaVuSans-Bold.ttf", "serif": "DejaVuSerif.ttf",
          "serif-bold": "DejaVuSerif-Bold.ttf", "mono": "DejaVuSansMono.ttf", "condensed": "DejaVuSansCondensed-Bold.ttf"}
 KINDS = ("box", "cylinder", "cone", "sphere", "tube", "torus", "wedge", "pyramid", "polygon", "arc", "text", "sketch", "mesh",
-         "image", "gear", "gridfinity", "halfsphere", "star", "heart", "slot", "shell", "countersink", "arrow", "gfbase")
+         "image", "gear", "gridfinity", "halfsphere", "star", "heart", "slot", "shell", "countersink", "arrow", "gfbase", "screw", "revolve")
 MAX_SHAPES = 400
 MAX_DIM = 1000.0
 
@@ -149,10 +149,11 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
         raise ShapeError(f"Unbekannte Form: {kind}")
     if kind == "box":
         sx, sy, sz = _dims(p)
-        return _extrude_centered(_rounded_rect(sx, sy, _num(p, "r", 0, 0)), sz)
+        r = _num(p, "r", 0, 0)
+        return _edged(lambda a: _rounded_rect(sx - 2 * a, sy - 2 * a, max(0.0, r - a)), sx, sy, sz, p)
     if kind == "cylinder":
         sx, sy, sz = _dims(p)
-        return m3.Manifold.cylinder(sz, 1, 1, SEG, True).scale([sx / 2, sy / 2, 1])
+        return _edged(lambda a: m3.CrossSection.circle(1, SEG).scale([max(0.05, sx / 2 - a), max(0.05, sy / 2 - a)]), sx, sy, sz, p)
     if kind == "cone":
         sx, sy, sz = _dims(p)
         top = _num(p, "top", 0, 0, 0.98)
@@ -226,6 +227,23 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
                           flag("lip"), flag("magnets"), flag("screws"), flag("label"), flag("scoop"), flag("solid"))
     if kind == "gfbase":
         return gridfinity_base(int(_num(p, "ux", 3, 1, 12)), int(_num(p, "uy", 3, 1, 12)), bool(_num(p, "magnets", 0, 0, 1) >= 0.5))
+    if kind == "screw":  # Normloch für Schrauben (als Loch gedacht), Kopfseite oben
+        return screw_hole(p)
+    if kind == "revolve":  # Drehkörper: Profil (x = Abstand zur Achse, y = Höhe) um die Z-Achse gedreht
+        try:
+            poly = [(max(0.0, float(a)), float(b)) for a, b in (p.get("pts") or [])][:500]
+        except (TypeError, ValueError):
+            raise ShapeError("Drehkörper: ungültige Punkte") from None
+        if len(poly) < 3:
+            raise ShapeError("Drehkörper: mindestens 3 Punkte")
+        cs = m3.CrossSection([poly], m3.FillRule.NonZero)
+        if cs.area() < 0.5:
+            raise ShapeError("Drehkörper: Fläche zu klein")
+        man = m3.Manifold.revolve(cs, SEG, _num(p, "angle", 360, 5, 360))
+        if man.is_empty():
+            raise ShapeError("Drehkörper: Profil ergibt keinen Körper")
+        x0, y0, z0, x1, y1, z1 = man.bounding_box()
+        return man.translate([0, 0, -(z0 + z1) / 2])
     if kind == "halfsphere":  # flache Seite unten
         sx, sy, sz = _dims(p, 20, 20, 10)
         half = m3.Manifold.sphere(1, SEG) ^ m3.Manifold.cube([2.2, 2.2, 1.1]).translate([-1.1, -1.1, 0])
@@ -276,6 +294,71 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
     man = man.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2])
     sx, sy, sz = _dims(p, x1 - x0, y1 - y0, z1 - z0)
     return man.scale([sx / max(x1 - x0, 1e-6), sy / max(y1 - y0, 1e-6), sz / max(z1 - z0, 1e-6)])
+
+
+def _edged(section, sx: float, sy: float, sz: float, p: dict):
+    """Prisma aus einem (konvexen) Querschnitt mit optionaler Rundung oder Fase an der oberen/unteren Kante.
+    section(a) liefert den Querschnitt um a mm nach innen versetzt."""
+    top, bot = _num(p, "et", 0, 0), _num(p, "eb", 0, 0)
+    lim = min(sx, sy) / 2 - 0.3
+    top, bot = min(top, lim, sz / 2 - 0.05), min(bot, lim, sz / 2 - 0.05)
+    if top <= 0.05 and bot <= 0.05:
+        return _extrude_centered(section(0), sz)
+    fillet = int(_num(p, "ek", 0, 0, 1)) == 0  # 0 = Rundung, 1 = Fase
+    steps = 8 if fillet else 1
+    def layer(a, z):
+        return m3.Manifold.extrude(section(a), 0.01).translate([0, 0, z])
+    lay = []
+    for e, sign in ((bot, -1), (top, 1)):
+        zc = sign * sz / 2
+        if e <= 0.05:
+            lay.append(layer(0, zc - (0.01 if sign > 0 else 0)))
+            continue
+        for k in range(steps + 1):
+            t = k / steps * math.pi / 2
+            a, dz = (e * (1 - math.cos(t)), e * (1 - math.sin(t))) if fillet else ((e, 0) if k == 0 else (0, e))
+            z = zc - sign * dz
+            lay.append(layer(a, z - (0.01 if sign > 0 else 0)))
+    return m3.Manifold.batch_hull(lay)
+
+
+# Normmaße (mm): Durchgangsloch mittel, Senkkopf DIN 7991, Zylinderkopf DIN 912 (Kopf-Ø/Höhe), Mutter ISO 4032 (SW/Höhe),
+# Einschmelzmutter (Loch-Ø/Tiefe, übliche Werte)
+SCREWS = {2: (2.4, 4.0, 3.8, 2.0, 4.0, 1.6, 3.2, 4.0), 2.5: (2.9, 5.0, 4.5, 2.5, 5.0, 2.0, 3.6, 5.7),
+          3: (3.4, 6.0, 5.5, 3.0, 5.5, 2.4, 4.0, 5.7), 4: (4.5, 8.0, 7.0, 4.0, 7.0, 3.2, 5.6, 8.1),
+          5: (5.5, 10.0, 8.5, 5.0, 8.0, 4.7, 6.4, 9.5), 6: (6.6, 12.0, 10.0, 6.0, 10.0, 5.2, 8.0, 12.7),
+          8: (9.0, 16.0, 13.0, 8.0, 13.0, 6.8, 9.7, 12.7)}
+SCREW_TYPES = ("Durchgang", "Senkkopf", "Zylinderkopf", "Mutterfalle", "Einschmelzmutter")
+
+
+def screw_hole(p: dict):
+    """Loch für M2–M8. Art: 0 Durchgang, 1 Senkkopf, 2 Zylinderkopf (versenkt), 3 Mutterfalle (Sechskant oben),
+    4 Einschmelzmutter. c = Druckspiel (wird auf alle Durchmesser addiert). Kopfseite zeigt nach +Z."""
+    m = float(p.get("m", 3) or 3)
+    m = min(SCREWS, key=lambda k: abs(k - m))
+    d, dk_s, dk_z, k_z, sw, mh, ins_d, ins_t = SCREWS[m]
+    typ = int(_num(p, "type", 0, 0, 4))
+    c = _num(p, "c", 0.2, 0, 2)
+    L = _num(p, "sz", 20, 1)
+    top = L / 2
+    def cyl(h, dd, z0):
+        return m3.Manifold.cylinder(h, (dd + c) / 2, (dd + c) / 2, 48).translate([0, 0, z0])
+    if typ == 4:  # Einschmelzmutter: Loch in Normtiefe (+0,5 mm) von der Oberseite, die Länge spielt keine Rolle
+        h = ins_t + 0.5
+        return cyl(h, ins_d, top - h)
+    parts = [cyl(L, d, -top)]
+    if typ == 1:
+        h = min((dk_s - d) / 2, L - 0.2)
+        r0, r1 = (d + c) / 2, (d + c) / 2 + h
+        parts.append(m3.Manifold.cylinder(h + 0.01, r0, r1, 48).translate([0, 0, top - h]))
+    elif typ == 2:
+        h = min(k_z + 0.3, L - 0.2)
+        parts.append(cyl(h, dk_z + 0.6, top - h))
+    elif typ == 3:
+        h = min(mh + 0.2, L - 0.2)
+        r = (sw + c) / 2 / math.cos(math.pi / 6)  # Eckmaß aus Schlüsselweite
+        parts.append(m3.Manifold.extrude(m3.CrossSection.circle(r, 6).rotate(30), h).translate([0, 0, top - h]))
+    return m3.Manifold.batch_boolean(parts, m3.OpType.Add)
 
 
 def _fit_xy(cs, sx: float, sy: float, sz: float):
@@ -426,7 +509,8 @@ def matrix(s: dict) -> np.ndarray:
     Rx = np.array([[1, 0, 0], [0, cx, -sx_], [0, sx_, cx]])
     Ry = np.array([[cy, 0, sy_], [0, 1, 0], [-sy_, 0, cy]])
     Rz = np.array([[cz, -sz_, 0], [sz_, cz, 0], [0, 0, 1]])
-    return np.c_[Rx @ Ry @ Rz, pos]
+    mir = [(-1.0 if float(x) < 0 else 1.0) for x in (s.get("mir") or [1, 1, 1])[:3]]  # gespiegelt (je Achse ±1)
+    return np.c_[Rx @ Ry @ Rz @ np.diag(mir), pos]
 
 
 def _union(parts: list):

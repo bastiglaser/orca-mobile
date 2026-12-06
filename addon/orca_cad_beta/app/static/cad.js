@@ -23,9 +23,13 @@ function safeBack(u) { // nur zurück zu einer http(s)-Adresse oder einem Pfad �
 
 // ---------------------------------------------------------------- Formen
 const D3 = [['sx', 'Breite X'], ['sy', 'Tiefe Y'], ['sz', 'Höhe Z']];
+const EDGE = [['et', 'Kante oben mm', 'adv'], ['eb', 'Kante unten mm', 'adv'], ['ek', 'Kantenart', 'sel', [[0, 'Rundung'], [1, 'Fase']], 'adv']];
+const SCREW_M = [[2, 'M2'], [2.5, 'M2,5'], [3, 'M3'], [4, 'M4'], [5, 'M5'], [6, 'M6'], [8, 'M8']];
+const SCREW_T = [[0, 'Durchgang'], [1, 'Senkkopf'], [2, 'Zylinderkopf'], [3, 'Mutterfalle'], [4, 'Einschmelzmutter']];
+const fitDefault = () => { try { const v = parseFloat(localStorage.getItem('orca_cad_fit')); return isNaN(v) ? 0.2 : v; } catch (_) { return 0.2; } };
 export const KIND = {
-  box: { n: 'Würfel', i: '⬛', p: { sx: 20, sy: 20, sz: 20, r: 0 }, f: [...D3, ['r', 'Ecken rund']] },
-  cylinder: { n: 'Zylinder', i: '⬤', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
+  box: { n: 'Würfel', i: '⬛', p: { sx: 20, sy: 20, sz: 20, r: 0 }, f: [...D3, ['r', 'Ecken rund'], ...EDGE] },
+  cylinder: { n: 'Zylinder', i: '⬤', p: { sx: 20, sy: 20, sz: 20 }, f: [...D3, ...EDGE] },
   cone: { n: 'Kegel', i: '▲', p: { sx: 20, sy: 20, sz: 20, top: 0 }, f: [...D3, ['top', 'Oben (0–0,98)']] },
   sphere: { n: 'Kugel', i: '●', p: { sx: 20, sy: 20, sz: 20 }, f: D3 },
   tube: { n: 'Rohr', i: '◎', p: { sx: 20, sy: 20, sz: 20, wall: 2 }, f: [...D3, ['wall', 'Wand']] },
@@ -35,7 +39,9 @@ export const KIND = {
   polygon: { n: 'Vieleck', i: '⬢', p: { sx: 20, sy: 20, sz: 10, n: 6 }, f: [...D3, ['n', 'Ecken']] },
   arc: { n: 'Bogen', i: '◠', p: { sx: 30, wall: 3, sz: 10, angle: 180 }, f: [['sx', 'Außen-Ø'], ['wall', 'Wand'], ['sz', 'Höhe'], ['angle', 'Winkel °']] },
   text: { n: 'Text', i: 'Aa', p: { text: 'Text', h: 10, sz: 2, font: 'sans-bold' }, f: [['text', 'Text', 'text'], ['h', 'Schrifthöhe'], ['sz', 'Dicke'], ['font', 'Schrift', 'font']] },
-  sketch: { n: 'Umriss', i: '✏️', p: { sz: 10 }, f: [['sz', 'Höhe']] },
+  sketch: { n: 'Umriss', i: '✏️', p: { sz: 10 }, f: [['sz', 'Höhe'], ['pts', 'Umriss: je Zeile x ; y (mm)', 'pts']] },
+  revolve: { n: 'Drehkörper', i: '◍', p: { angle: 360 }, f: [['angle', 'Winkel °'], ['pts', 'Profil: je Zeile Abstand zur Achse ; Höhe (mm)', 'pts']] },
+  screw: { n: 'Schraubloch', i: '🔩', p: { m: 3, type: 0, sz: 20, c: 0.2 }, f: [['m', 'Größe', 'sel', SCREW_M], ['type', 'Art', 'sel', SCREW_T], ['sz', 'Länge'], ['c', 'Druckspiel']] },
   gear: { n: 'Zahnrad', i: '⚙️', p: { n: 20, m: 1.5, sz: 6, bore: 5 }, f: [['n', 'Zähne'], ['m', 'Modul'], ['sz', 'Dicke'], ['bore', 'Bohrung Ø']] },
   image: { n: 'Bild/Logo', i: '🖼️', p: { sx: 40, sz: 1.5 }, f: [['sx', 'Breite'], ['sz', 'Dicke']] },
   gridfinity: { n: 'Gridfinity', i: '🔲', p: { ux: 2, uy: 1, uh: 3, div: 1, divy: 1 }, f: [['ux', 'Raster X'], ['uy', 'Raster Y'], ['uh', 'Höhe (×7)'], ['div', 'Fächer X'], ['divy', 'Fächer Y']] },
@@ -192,7 +198,7 @@ function parseStl(buf) {
   return g;
 }
 
-const stripKey = list => list.map(s => ({ k: s.kind, p: s.p, pos: s.pos, rot: s.rot, h: !!s.hole, c: s.color, ch: s.children ? stripKey(s.children) : undefined }));
+const stripKey = list => list.map(s => ({ k: s.kind, p: s.p, pos: s.pos, rot: s.rot, m: s.mir, h: !!s.hole, c: s.color, ch: s.children ? stripKey(s.children) : undefined }));
 const geoKey = s => s.kind === 'group' ? 'g' + JSON.stringify(stripKey(s.children || [])) : JSON.stringify([s.kind, s.p]);
 
 function fetchGeo(s) {
@@ -227,6 +233,7 @@ function material(s, geo, selected) {
 function applyTransform(node, s) {
   node.position.set(...s.pos);
   node.rotation.set(s.rot[0] * DEG, s.rot[1] * DEG, s.rot[2] * DEG, 'XYZ');
+  node.scale.set(...mirOf(s));
   node.updateMatrixWorld(true);
 }
 
@@ -380,14 +387,25 @@ function renderPanel() {
     : `<span>Farbe</span>${cols}${s.kind === 'group' ? `<button data-col="0" style="--c:#555" class="${!s.color ? 'on' : ''}" title="Farben der Teile behalten">◐</button>` : ''}${colorHint(s)}`;
   // Maße
   const focusId = document.activeElement?.id;
-  $('#p-params').innerHTML = fieldsOf(s).map(([k, label, type]) => {
+  const field = ([k, label, type]) => {
     const v = s.p[k] ?? KIND[s.kind].p?.[k] ?? '';
     if (type === 'text') return `<label style="grid-column:1/-1">${label}<input id="pp-${k}" data-k="${k}" value="${esc(v)}" maxlength="80"></label>`;
+    if (type === 'sel') { const opts = fieldsOf(s).find(f => f[0] === k)[3]; return `<label>${label}<select id="pp-${k}" data-k="${k}">${opts.map(([o, n]) => `<option value="${o}" ${+o === +v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`; }
+    if (type === 'pts') return `<label style="grid-column:1/-1">${label}<textarea id="pp-${k}" data-k="${k}" rows="4">${esc(ptsText(s.p.pts || []))}</textarea></label>`;
     if (type === 'font') return `<label>${label}<select id="pp-${k}" data-k="${k}">${FONTS.map(([f, n]) => `<option value="${f}" ${f === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
     return `<label>${label}<input type="number" id="pp-${k}" data-k="${k}" value="${fmt(+v)}" step="${['top', 'ri', 'shaft'].includes(k) ? 0.05 : INT.includes(k) ? 1 : k === 'm' ? 0.1 : 0.5}" inputmode="decimal"></label>`;
-  }).join('') + (s.kind === 'group' || s.kind === 'sketch' || s.kind === 'text' ? sizeNote(s) : '');
+  };
+  // Seltenes (Kanten) zugeklappt, damit es übersichtlich bleibt
+  const isAdv = f => f[f.length - 1] === 'adv';
+  const plain = f => (isAdv(f) ? f.slice(0, -1) : f);
+  const adv = fieldsOf(s).filter(isAdv);
+  const edged = adv.some(([k]) => k !== 'ek' && +(s.p[k] || 0) > 0);
+  $('#p-params').innerHTML = fieldsOf(s).filter(f => !isAdv(f)).map(f => field(plain(f))).join('') +
+    (adv.length ? `<details id="p-adv" style="grid-column:1/-1" ${S.advOpen || edged ? 'open' : ''}><summary>Kanten abrunden oder fasen${edged ? ' ✓' : ''}</summary><div class="grid3">${adv.map(f => field(plain(f))).join('')}</div></details>` : '') +
+    (s.kind === 'group' || s.kind === 'sketch' || s.kind === 'text' ? sizeNote(s) : '');
+  $('#p-adv')?.addEventListener('toggle', e => { S.advOpen = e.target.open; });
   $('#p-lock').parentElement.classList.toggle('hidden', !fieldsOf(s).some(([k]) => k === 'sy'));
-  $('#p-face').classList.toggle('on', S.facePick === s.uid || !!s.face);
+  $('#p-tools').classList.toggle('on', S.facePick === s.uid);
   renderHeight(s);
   $('#p-facerow').classList.toggle('hidden', !s.face);
   if (s.face && document.activeElement?.id !== 'p-foff') $('#p-foff').value = fmt(s.face.off || 0);
@@ -431,6 +449,15 @@ function heightInput(final) {
     if (final) { hBefore = null; if (before && before !== JSON.stringify(S.design.shapes)) { hist.undo.push(before); if (hist.undo.length > 60) hist.undo.shift(); hist.redo = []; } }
     sync(); save();
   }, final ? 0 : 120);
+}
+
+// Punkte als Text: je Zeile „x ; y“ (Komma als Dezimalzeichen erlaubt)
+const ptsText = pts => pts.map(([x, y]) => `${fmt(x).replace('.', ',')} ; ${fmt(y).replace('.', ',')}`).join('\n');
+function parsePts(t) {
+  return String(t).split(/\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const parts = l.includes(';') ? l.split(';') : l.split(/\s+/);
+    return parts.slice(0, 2).map(v => parseFloat(v.trim().replace(',', '.')));
+  }).filter(p => p.length === 2 && p.every(v => isFinite(v)));
 }
 
 function maxColor(s) { return s.hole ? 0 : Math.max(s.color || 0, ...(s.kind === 'group' && !s.color ? (s.children || []).map(maxColor) : [0])); }
@@ -500,9 +527,10 @@ function setParam(s, k, raw) {
   const r = rt.get(s.uid);
   change(() => {
     if (def?.[2] === 'text' || def?.[2] === 'font') { s.p[k] = String(raw); }
+    else if (def?.[2] === 'pts') { const pts = parsePts(raw); if (pts.length < 3) { toast('Mindestens 3 Punkte, je Zeile „x ; y“', true); return; } s.p.pts = pts; }
     else {
       const v = parseFloat(raw);
-      if (!(v > 0) && !(['top', 'r', 'bore'].includes(k) && v === 0)) return;
+      if (!(v > 0) && !(['top', 'r', 'bore', 'type', 'ek', 'et', 'eb', 'c'].includes(k) && v === 0)) return;
       const old = +s.p[k] || 0;
       if ($('#p-lock').checked && ['sx', 'sy', 'sz'].includes(k) && old > 0) {
         const f = v / old;
@@ -540,16 +568,19 @@ async function addTemplate(t) {
 }
 
 // ---------------------------------------------------------------- Gruppen, Ausrichten, Matrizen
+const mirOf = s => (s.mir || [1, 1, 1]).map(v => (v < 0 ? -1 : 1));
 function mat(s) {
   return new THREE.Matrix4().compose(new THREE.Vector3(...s.pos),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rot[0] * DEG, s.rot[1] * DEG, s.rot[2] * DEG, 'XYZ')), new THREE.Vector3(1, 1, 1));
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rot[0] * DEG, s.rot[1] * DEG, s.rot[2] * DEG, 'XYZ')), new THREE.Vector3(...mirOf(s)));
 }
 function setMat(s, m) {
   const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-  m.decompose(p, q, sc);
+  m.decompose(p, q, sc);  // gespiegelt: three.js gibt die Spiegelung als negatives X zurück
   const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
   s.pos = [round(p.x), round(p.y), round(p.z)];
   s.rot = [e.x, e.y, e.z].map(a => { const d = round(a / DEG); return Math.abs(d) < 1e-6 ? 0 : d; });
+  const mir = [sc.x, sc.y, sc.z].map(v => (v < 0 ? -1 : 1));
+  if (mir.some(v => v < 0)) s.mir = mir; else delete s.mir;
 }
 
 function groupSel() {
@@ -701,6 +732,7 @@ function setupPointer() {
     }
     if (sketch) { e.preventDefault(); controls.enabled = false; sketchPoint(e, true); return; }
     if (S.facePick) { e.preventDefault(); e.stopPropagation(); facePick(e); return; }
+    if (S.measure) { e.preventDefault(); measurePoint(e); drag = { tap: true, x: e.clientX, y: e.clientY, keep: true }; return; }
     if (S.result) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
     const h = hitShape(e);
     if (!h) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
@@ -747,7 +779,7 @@ function setupPointer() {
     const d = drag; drag = null;
     controls.enabled = true;
     if (!d) return;
-    if (d.tap) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7 && !S.multi) select([]); return; }
+    if (d.tap) { if (!d.keep && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7 && !S.multi) select([]); return; }
     if (d.moved) {
       if (d.before !== JSON.stringify(S.design.shapes)) { hist.undo.push(d.before); hist.redo = []; sync(); save(); }
       return;
@@ -800,6 +832,165 @@ function orientOnFace(s) { // lokale Z-Achse zeigt aus der Fläche heraus, Schri
   P.addScaledVector(n, (s.hole ? -(hi - 0.1) : lo - 0.2) + (+s.face.off || 0));
   s.pos = P.toArray().map(round);
   s.rot = [eu.x, eu.y, eu.z].map(a => round(((a / DEG) % 360 + 360) % 360));
+}
+
+// ---------------------------------------------------------------- Muster, Spiegeln
+function selCenter(list) {
+  const boxes = list.map(boxOf);
+  if (boxes.some(b => !b)) return null;
+  return boxes.reduce((a, b) => a.union(b), new THREE.Box3()).getCenter(new THREE.Vector3());
+}
+function renderPattern() {
+  const m = S.ptMode || 'row';
+  $$('#pt-mode button').forEach(b => b.classList.toggle('on', b.dataset.pm === m));
+  $('#pt-lin').classList.toggle('hidden', m === 'circle');
+  $('#pt-circ').classList.toggle('hidden', m !== 'circle');
+  $$('#pt-lin .pt-grid').forEach(el => el.classList.toggle('hidden', m !== 'grid'));
+  $('#pt-note').textContent = m === 'circle' ? 'Die Kopien liegen auf einem Kreis, das Original ist eine davon (z. B. Lochkreis). Mitte des Kreises: Radius links vom Original.'
+    : 'Abstand = von Mitte zu Mitte. Das Original bleibt, die Kopien kommen dazu.';
+}
+function makePattern() {
+  const list = selShapes(), m = S.ptMode || 'row';
+  const c = selCenter(list);
+  if (!list.length || !c) return toast('Einen Moment – Formen werden noch geladen', true);
+  const int = (id, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || lo)));
+  const num = id => parseFloat(String($(id).value).replace(',', '.')) || 0;
+  const xf = [];  // Matrizen je Kopie (ohne das Original)
+  if (m === 'circle') {
+    const n = int('#pt-n', 2, 72), R = num('#pt-r'), rot = $('#pt-rot').checked;
+    const ctr = new THREE.Vector3(c.x - R, c.y, 0);
+    for (let k = 1; k < n; k++) {
+      const a = k * 2 * Math.PI / n;
+      if (rot) xf.push(new THREE.Matrix4().makeTranslation(ctr.x, ctr.y, 0).multiply(new THREE.Matrix4().makeRotationZ(a)).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -ctr.y, 0)));
+      else xf.push(new THREE.Matrix4().makeTranslation(ctr.x + R * Math.cos(a) - c.x, ctr.y + R * Math.sin(a) - c.y, 0));
+    }
+  } else {
+    const nx = int('#pt-nx', 1, 50), ny = m === 'grid' ? int('#pt-ny', 1, 50) : 1, dx = num('#pt-dx'), dy = num('#pt-dy');
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i || j) xf.push(new THREE.Matrix4().makeTranslation(i * dx, j * dy, 0));
+  }
+  if (!xf.length) return toast('Anzahl größer als 1 wählen', true);
+  if ((xf.length + 1) * list.length + S.design.shapes.length > 400) return toast('Das wären zu viele Teile (höchstens 400)', true);
+  const copies = [];
+  for (const M of xf) for (const s of list) {
+    const k = withUids([JSON.parse(JSON.stringify(s))])[0];
+    delete k.face;
+    setMat(k, M.clone().multiply(mat(s)));
+    copies.push(k);
+  }
+  change(() => S.design.shapes.push(...copies));
+  closeModals();
+  select([...list.map(x => x.uid), ...copies.map(x => x.uid)]);
+  if (S.sel.length > 1) setMulti(true);
+  toast(`${copies.length} Kopien erzeugt – mit ⊕ Gruppieren zusammenfassen`);
+  setView(viewMode);
+}
+function mirrorSel(ax, copy) {
+  const list = selShapes();
+  const c = selCenter(list);
+  if (!list.length || !c) return toast('Einen Moment – Formen werden noch geladen', true);
+  const b = list.map(boxOf).reduce((a, x) => a.union(x), new THREE.Box3());
+  const sc = [1, 1, 1]; sc[ax] = -1;
+  const pc = c.clone(); if (copy) pc.setComponent(ax, b.max.getComponent(ax));  // Kopie: Spiegelebene an der Außenkante → direkt daneben
+  const M = new THREE.Matrix4().makeTranslation(pc.x, pc.y, pc.z).multiply(new THREE.Matrix4().makeScale(...sc)).multiply(new THREE.Matrix4().makeTranslation(-pc.x, -pc.y, -pc.z));
+  const out = list.map(s => (copy ? withUids([JSON.parse(JSON.stringify(s))])[0] : s));
+  change(() => {
+    out.forEach((k, i) => { delete k.face; setMat(k, M.clone().multiply(mat(list[i]))); });
+    if (copy) S.design.shapes.push(...out);
+  });
+  closeModals();
+  if (copy) { select([...list.map(x => x.uid), ...out.map(x => x.uid)]); setMulti(true); }
+  toast(copy ? 'Gespiegelte Kopie erzeugt' : 'Gespiegelt');
+}
+
+// ---------------------------------------------------------------- Messen
+let msObj = null;
+function toggleMeasure(on = !S.measure) {
+  S.measure = on ? { a: null } : null;
+  $('#btn-measure').classList.toggle('on', on);
+  $('#measure-bar').classList.toggle('hidden', !on);
+  $('#ms-text').innerHTML = '📏 Tippe auf den <b>ersten Punkt</b> (Ecken rasten ein).';
+  if (msObj) { scene.remove(msObj); msObj = null; }
+  if (on) { setResult(false); select([]); }
+}
+function measurePoint(e) {
+  const h = hitShape(e);
+  let p = h ? h.point.clone() : planeHit(e, 0);
+  if (!p) return;
+  if (h?.face) { // nahe Ecke des getroffenen Dreiecks: einrasten
+    const pos = h.object.geometry.attributes.position;
+    const vs = [h.face.a, h.face.b, h.face.c].map(i => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(h.object.matrixWorld));
+    const near = vs.reduce((a, v) => (v.distanceTo(p) < a.distanceTo(p) ? v : a));
+    if (near.distanceTo(p) < Math.max(1.5, camera.position.distanceTo(p) / 60)) p = near;
+  }
+  const m = S.measure;
+  if (!m.a || m.b) { m.a = p; m.b = null; }
+  else m.b = p;
+  if (msObj) scene.remove(msObj);
+  msObj = new THREE.Group();
+  const dot = q => { const d = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.6, camera.position.distanceTo(q) / 200), 12, 8), new THREE.MeshBasicMaterial({ color: 0xf5c211, depthTest: false })); d.position.copy(q); d.renderOrder = 9; msObj.add(d); };
+  dot(m.a);
+  if (m.b) {
+    dot(m.b);
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([m.a, m.b]), new THREE.LineBasicMaterial({ color: 0xf5c211, depthTest: false }));
+    ln.renderOrder = 9; msObj.add(ln);
+    const d = m.b.clone().sub(m.a);
+    S.measure.last = { d: d.length(), dx: Math.abs(d.x), dy: Math.abs(d.y), dz: Math.abs(d.z) };
+    const f = v => fmt(v).replace('.', ',');
+    $('#ms-text').innerHTML = `📏 <b>${f(d.length())} mm</b> &nbsp;<small>X ${f(Math.abs(d.x))} · Y ${f(Math.abs(d.y))} · Z ${f(Math.abs(d.z))}</small><br><small>Nochmal tippen = neue Messung</small>`;
+  } else $('#ms-text').innerHTML = '📏 Jetzt den <b>zweiten Punkt</b> antippen.';
+  scene.add(msObj);
+}
+
+// ---------------------------------------------------------------- Profil mit Maßen (Hochziehen oder Drehkörper)
+function openProfile(mode) {
+  if (sketch) stopSketch();
+  setResult(false);
+  renderProfile(mode);
+  if (!$('#pf-pts').value.trim()) $('#pf-pts').value = mode === 'revolve' ? '0 ; 0\n15 ; 0\n15 ; 4\n6 ; 8\n6 ; 25\n0 ; 25' : '0 ; 0\n40 ; 0\n40 ; 10\n20 ; 25\n0 ; 10';
+  openModal('m-prof');
+}
+function renderProfile(mode) {
+  S.pfMode = mode;
+  $$('#pf-mode button').forEach(b => b.classList.toggle('on', b.dataset.pf === mode));
+  const rev = mode === 'revolve';
+  $('#pf-lbl').firstChild.textContent = rev ? 'Profil, je Zeile ' : 'Punkte, je Zeile ';
+  $('#pf-lbl b').textContent = rev ? 'Abstand zur Achse ; Höhe' : 'x ; y';
+  $('#pf-hl').firstChild.textContent = rev ? 'Winkel °' : 'Höhe mm';
+  if (rev && +$('#pf-h').value === 10) $('#pf-h').value = 360; else if (!rev && +$('#pf-h').value === 360) $('#pf-h').value = 10;
+  $('#pf-note').textContent = rev ? 'Das Profil wird um die senkrechte Achse gedreht (z. B. Knopf, Rolle, Flansch, Vase). 360° = ganz herum.'
+    : 'Der Umriss wird geschlossen (letzter Punkt zurück zum ersten) und hochgezogen.';
+}
+function finishProfile() {
+  const pts = parsePts($('#pf-pts').value);
+  if (pts.length < 3) return toast('Mindestens 3 Punkte, je Zeile „x ; y“', true);
+  const v = parseFloat(String($('#pf-h').value).replace(',', '.'));
+  let s;
+  if (S.pfMode === 'revolve') {
+    if (pts.some(([x]) => x < 0)) return toast('Beim Drehkörper darf der Abstand zur Achse nicht negativ sein', true);
+    s = { uid: uid(), kind: 'revolve', hole: false, color: 1, pos: [0, 0, 0], rot: [0, 0, 0], p: { pts, angle: Math.min(360, Math.max(5, v || 360)) } };
+  } else {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, h = Math.max(0.2, v || 10);
+    s = { uid: uid(), kind: 'sketch', hole: false, color: 1, pos: [0, 0, h / 2], rot: [0, 0, 0], p: { sz: h, pts: pts.map(([x, y]) => [round(x - cx), round(y - cy)]) } };
+  }
+  closeModals();
+  change(() => S.design.shapes.push(s));
+  rt.get(s.uid).place = true;
+  select([s.uid]);
+}
+
+// ---------------------------------------------------------------- Druckspiel
+async function setFit() {
+  closeModals();
+  const v = await dialog('Druckspiel für Schraublöcher in mm (wird auf alle Durchmesser addiert, üblich 0,1–0,3):', { input: String(fitDefault()).replace('.', ','), okText: 'Übernehmen' });
+  if (v === null) return;
+  const f = parseFloat(String(v).replace(',', '.'));
+  if (!(f >= 0 && f <= 2)) return toast('Bitte eine Zahl zwischen 0 und 2', true);
+  try { localStorage.setItem('orca_cad_fit', String(f)); } catch (_) { /* egal */ }
+  let n = 0;
+  const walk = l => l.forEach(x => { if (x.kind === 'screw') { x.p.c = f; n++; } if (x.children) walk(x.children); });
+  change(() => walk(S.design.shapes));
+  toast(n ? `Druckspiel ${String(f).replace('.', ',')} mm für ${n} Schraubloch/-löcher übernommen` : `Druckspiel ${String(f).replace('.', ',')} mm gilt für neue Schraublöcher`);
 }
 
 // ---------------------------------------------------------------- Bild / Logo
@@ -1006,14 +1197,22 @@ function openModal(id) { closeModals(); $('#' + id).classList.remove('hidden'); 
 function closeModals() { $$('.modal').forEach(m => m.classList.add('hidden')); }
 
 function bind() {
-  $('#add-tiles').innerHTML = Object.entries(KIND).filter(([k]) => !['sketch', 'mesh', 'group', 'image', 'gridfinity', 'gfbase', 'countersink'].includes(k))
-    .map(([k, K]) => `<button data-kind="${k}"><b>${K.i}</b>${K.n}</button>`).join('') + '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="countersink"><b>⌵</b>Senkbohrung</button><button data-kind="image"><b>🖼️</b>Bild/Logo</button>';
+  const t = k => `<button data-kind="${k}"><b>${KIND[k].i}</b>${KIND[k].n}</button>`;
+  const sec = (title, html) => `<div class="tiles-h">${title}</div>${html}`;
+  $('#add-tiles').innerHTML =
+    sec('Grundformen', ['box', 'cylinder', 'sphere', 'cone', 'halfsphere', 'tube', 'torus', 'wedge', 'pyramid', 'polygon', 'arc', 'shell', 'slot'].map(t).join('')) +
+    sec('Schrift, Bild & Deko', t('text') + '<button data-kind="image"><b>🖼️</b>Bild/Logo</button>' + ['star', 'heart', 'arrow', 'gear'].map(t).join('')) +
+    sec('Löcher & Schrauben', '<button data-kind="hole-cyl"><b>⊘</b>Bohrung</button><button data-kind="screw"><b>🔩</b>Schraubloch M2–M8</button><button data-kind="countersink"><b>⌵</b>Senkbohrung</button>') +
+    sec('Mit Maßen zeichnen', '<button data-kind="prof"><b>📐</b>Profil hochziehen</button><button data-kind="revolve"><b>◍</b>Drehkörper</button>');
   $('#add-tiles').onclick = e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
     closeModals();
     if (b.dataset.kind === 'image') $('#imgfile').click();
     else if (b.dataset.kind === 'hole-cyl') addShape('cylinder', { hole: true, p: { sx: 5, sy: 5, sz: 30 } });
     else if (b.dataset.kind === 'countersink') addShape('countersink', { hole: true });
+    else if (b.dataset.kind === 'screw') addShape('screw', { hole: true, p: { c: fitDefault() } });
+    else if (b.dataset.kind === 'prof') openProfile('extrude');
+    else if (b.dataset.kind === 'revolve') openProfile('revolve');
     else addShape(b.dataset.kind);
   };
   $('#tpl-tiles').onclick = e => {
@@ -1061,7 +1260,17 @@ function bind() {
     else if (a === 'group') groupSel();
     else if (a === 'ungroup') ungroup();
     else if (a === 'align') openAlign(false);
+    else if (a === 'pattern') { if (selShapes().length) { renderPattern(); openModal('m-pattern'); } }
+    else if (a === 'pt-go') makePattern();
+    else if (a === 'mirror') { if (selShapes().length) openModal('m-mirror'); }
+    else if (a === 'measure') toggleMeasure();
+    else if (a === 'ms-done') toggleMeasure(false);
+    else if (a === 'prof') openProfile('extrude');
+    else if (a === 'pf-go') finishProfile();
+    else if (a === 'fit-set') setFit();
     else if (a === 'align1') openAlign(true);
+    else if (a === 'tools') { const n = selShapes().length; $$('#m-tools .t1').forEach(b => b.classList.toggle('hidden', n !== 1)); openModal('m-tools'); }
+    else if (a === 'align-t') openAlign(selShapes().length < 2);
     else if (s?.face && a === 'face-off') { change(() => { delete s.face; }); toast('Gelöst – das Teil bewegt sich wieder frei'); }
     else if (s?.face && (a === 'rot-l' || a === 'rot-r' || a === 'rot-90')) { // angepinnt: auf der Fläche drehen
       const d = a === 'rot-l' ? -15 : a === 'rot-r' ? 15 : 90;
@@ -1074,9 +1283,12 @@ function bind() {
       if (b0 != null && r) { applyTransform(r.node, s); const b1 = bottom(s); if (b1 != null) { s.pos[2] = round(s.pos[2] + b0 - b1); applyTransform(r.node, s); renderPanel(); } }
     }
     else if (s && a === 'floor') { const b0 = bottom(s); if (b0 != null) change(() => { delete s.face; s.pos[2] = round(s.pos[2] - b0); }); }
-    else if (s && a === 'face') startFacePick(s);
+    else if (s && a === 'face') { closeModals(); startFacePick(s); }
     else if (a === 'face-cancel') { S.facePick = null; $('#face-bar').classList.add('hidden'); renderPanel(); }
   });
+  $('#pt-mode').addEventListener('click', e => { const b = e.target.closest('[data-pm]'); if (b) { S.ptMode = b.dataset.pm; renderPattern(); } });
+  $('#pf-mode').addEventListener('click', e => { const b = e.target.closest('[data-pf]'); if (b) renderProfile(b.dataset.pf); });
+  $('#m-mirror').addEventListener('click', e => { const b = e.target.closest('[data-mi]'); if (b) mirrorSel(+b.dataset.mi, $('#mi-copy').checked); });
   $('#m-align').addEventListener('click', e => {
     const r = e.target.closest('[data-ref]');
     if (r) { S.alRef = r.dataset.ref; renderAlign(); return; }

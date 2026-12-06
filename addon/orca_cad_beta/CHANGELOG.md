@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.3.0-beta.3
+- **Konstruieren**:
+  - **🔩 Schraubloch M2–M8** nach Norm: Durchgang, Senkkopf, Zylinderkopf, Mutterfalle oder Einschmelzmutter
+  - **⚙ Druckspiel** im Menü (gilt für alle Schraublöcher)
+  - **▦ Muster**: Reihe, Raster oder Kreis (Lochkreis)
+  - **⇋ Spiegeln**, auch als Kopie
+  - **📏 Messen**: zwei Punkte antippen, Ecken rasten ein
+  - **📐 Profil mit Maßen** (Punkte eintippen und hochziehen) und **◍ Drehkörper**
+  - **Kanten abrunden oder fasen** bei Würfel und Zylinder
+- **Übersichtlicher**: Auf Fläche, Ausrichten, Muster und Spiegeln liegen gesammelt unter **🛠 Werkzeuge**. ＋ Form ist nach Gruppen sortiert, die Kanten-Einstellungen sind eingeklappt
+
 ## 0.3.0-beta.2
 - **📁 Gridfinity** als eigener Ordner unter 📐 Vorlagen, mit dem kompletten Satz:
   - **Gridfinity-Box** jetzt mit Häkchen für Stapelrand, Magnetlöcher (6 × 2 mm), Schraublöcher (M3), Beschriftungslasche und Griffmulde, Fächer in X **und** Y

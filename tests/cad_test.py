@@ -80,6 +80,24 @@ tl = c.get(CAD + "/api/templates").json()
 check({t["id"] for t in tl if t.get("folder") == "Gridfinity"} == {"gridfinity", "gfbase", "gfbits", "gftools"}, "Gridfinity-Vorlagen im eigenen Ordner")
 bad("POST", "/api/templates/gftools", json={"params": {"uy": 1, "rows": 6, "pitch": 30}})
 
+# Konstruktion: Schraublöcher (Volumen nach Norm), Drehkörper, Fase/Rundung, Spiegeln
+import math
+for typ in range(5):
+    r = c.post(CAD + "/api/shape", json={"kind": "screw", "p": {"m": 3, "type": typ, "sz": 20, "c": 0.2}})
+    check(r.status_code == 200 and stl_info(r.content)[1] > 50, f"Schraubloch M3 Art {typ}: {stl_info(r.content)[1]:.0f} mm³")
+r = c.post(CAD + "/api/shape", json={"kind": "screw", "p": {"m": 3, "type": 0, "sz": 20, "c": 0.2}})
+check(abs(stl_info(r.content)[1] - math.pi * 1.8 ** 2 * 20) < 3, "M3-Durchgangsloch Ø3,6 (3,4 + Spiel 0,2)")
+r = c.post(CAD + "/api/shape", json={"kind": "revolve", "p": {"pts": [[0, 0], [10, 0], [10, 10], [0, 10]], "angle": 360}})
+check(abs(stl_info(r.content)[1] - math.pi * 100 * 10) < 15, f"Drehkörper = Zylinder Ø20×10 ({stl_info(r.content)[1]:.0f} mm³)")
+bad("POST", "/api/shape", json={"kind": "revolve", "p": {"pts": [[0, 0], [1, 1]]}})
+r = c.post(CAD + "/api/shape", json={"kind": "box", "p": {"sx": 20, "sy": 20, "sz": 20, "et": 2, "eb": 2, "ek": 1}})
+check(abs(stl_info(r.content)[1] - (8000 - 2 * 4 * 20 * 2 + 0)) < 60, f"Würfel mit Fase 2 mm oben/unten ({stl_info(r.content)[1]:.0f} mm³)")
+r = c.post(CAD + "/api/shape", json={"kind": "cylinder", "p": {"sx": 20, "sy": 20, "sz": 20, "et": 3}})
+check(stl_info(r.content)[1] < math.pi * 100 * 20 - 20, "Zylinder mit Rundung oben ist kleiner")
+r1 = c.post(CAD + "/api/preview", json={"shapes": [{"kind": "wedge", "p": {}, "pos": [10, 0, 10]}]})
+r2 = c.post(CAD + "/api/preview", json={"shapes": [{"kind": "wedge", "p": {}, "pos": [10, 0, 10], "mir": [-1, 1, 1]}]})
+check(abs(stl_info(r1.content)[1] - stl_info(r2.content)[1]) < 1 and stl_info(r2.content)[1] > 100, "Gespiegelter Keil: gleiches Volumen, Netz bleibt gültig")
+
 # Würfel 20³ minus Bohrung Ø6 → Volumen
 r = c.post(CAD + "/api/preview", json={"shapes": [
     {"kind": "box", "p": {"sx": 20, "sy": 20, "sz": 20}, "pos": [0, 0, 10]},
