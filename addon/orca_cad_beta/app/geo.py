@@ -19,7 +19,7 @@ FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
 FONTS = {"sans": "DejaVuSans.ttf", "sans-bold": "DejaVuSans-Bold.ttf", "serif": "DejaVuSerif.ttf",
          "serif-bold": "DejaVuSerif-Bold.ttf", "mono": "DejaVuSansMono.ttf", "condensed": "DejaVuSansCondensed-Bold.ttf"}
 KINDS = ("box", "cylinder", "cone", "sphere", "tube", "torus", "wedge", "pyramid", "polygon", "arc", "text", "sketch", "mesh",
-         "image", "gear", "gridfinity", "halfsphere", "star", "heart", "slot", "shell", "countersink", "arrow")
+         "image", "gear", "gridfinity", "halfsphere", "star", "heart", "slot", "shell", "countersink", "arrow", "gfbase")
 MAX_SHAPES = 400
 MAX_DIM = 1000.0
 
@@ -220,8 +220,12 @@ def shape_manifold(s: dict, mesh_dir: Path | None = None):
         return _extrude_centered(gear_cs(int(_num(p, "n", 20, 6, 120)), _num(p, "m", 1.5, 0.3, 10), _num(p, "bore", 5, 0, 200)),
                                  _num(p, "sz", 6))
     if kind == "gridfinity":
+        flag = lambda k: bool(_num(p, k, 0, 0, 1) >= 0.5)  # noqa: E731
         return gridfinity(int(_num(p, "ux", 2, 1, 8)), int(_num(p, "uy", 1, 1, 8)), int(_num(p, "uh", 3, 1, 20)),
-                          _num(p, "wall", 1.2, 0.8, 4), int(_num(p, "div", 1, 1, 12, )))
+                          _num(p, "wall", 1.2, 0.8, 4), int(_num(p, "div", 1, 1, 12)), int(_num(p, "divy", 1, 1, 12)),
+                          flag("lip"), flag("magnets"), flag("screws"), flag("label"), flag("scoop"), flag("solid"))
+    if kind == "gfbase":
+        return gridfinity_base(int(_num(p, "ux", 3, 1, 12)), int(_num(p, "uy", 3, 1, 12)), bool(_num(p, "magnets", 0, 0, 1) >= 0.5))
     if kind == "halfsphere":  # flache Seite unten
         sx, sy, sz = _dims(p, 20, 20, 10)
         half = m3.Manifold.sphere(1, SEG) ^ m3.Manifold.cube([2.2, 2.2, 1.1]).translate([-1.1, -1.1, 0])
@@ -313,28 +317,105 @@ def gear_cs(n: int, m: float, bore: float):
     return cs
 
 
-def gridfinity(ux: int, uy: int, uh: int, wall: float, div: int):
-    """Box im Gridfinity-Raster (42 mm, Höheneinheit 7 mm), vereinfacht: ohne Stapelrand und Magnetlöcher.
-    Fuß je Rasterfeld mit dem üblichen Profil 0,8 / 1,8 / 2,15 mm, Boden bei z=0."""
-    def slab(w, r, z, h=0.01):
-        return m3.Manifold.extrude(_rounded_rect(w, w, r), h).translate([0, 0, z])
-    foot = m3.Manifold.batch_hull([slab(35.6, 0.8, 0), slab(37.2, 1.6, 0.8)]) + \
+GF_LIP = 4.4  # Stapelrand: 0,7 + 1,8 + 1,9 mm (wie der Fuß, damit eine Box auf der anderen sitzt)
+GF_HOLES = (-13.0, 13.0)  # Magnet-/Schraublöcher je Rasterfeld: 26 mm Abstand, 8 mm vom Rand
+
+
+def _slab(w: float, d: float, r: float, z: float, h: float = 0.01):
+    return m3.Manifold.extrude(_rounded_rect(w, d, max(0.1, r)), h).translate([0, 0, z])
+
+
+def _gf_cells(ux: int, uy: int):
+    return [((i - (ux - 1) / 2) * 42, (j - (uy - 1) / 2) * 42) for i in range(ux) for j in range(uy)]
+
+
+def gridfinity(ux: int, uy: int, uh: int, wall: float = 1.2, div: int = 1, divy: int = 1, lip: bool = False,
+               magnets: bool = False, screws: bool = False, label: bool = False, scoop: bool = False, solid: bool = False):
+    """Box im Gridfinity-Raster (42 mm, Höheneinheit 7 mm, Boden bei z=0, Mitte wie alle Formen).
+    Fuß je Rasterfeld mit dem üblichen Profil 0,8 / 1,8 / 2,15 mm. Optional: Stapelrand, Magnet- (6,5 × 2,4 mm) und
+    Schraublöcher (M3), Beschriftungslasche hinten, Griffmulde vorne, Fächer in X und Y, oder voll (für Werkzeughalter)."""
+    foot = m3.Manifold.batch_hull([_slab(35.6, 35.6, 0.8, 0), _slab(37.2, 37.2, 1.6, 0.8)]) + \
         m3.Manifold.extrude(_rounded_rect(37.2, 37.2, 1.6), 1.8).translate([0, 0, 0.8]) + \
-        m3.Manifold.batch_hull([slab(37.2, 1.6, 2.6), slab(41.5, 3.75, 4.74)])
-    feet = [foot.translate([(i - (ux - 1) / 2) * 42, (j - (uy - 1) / 2) * 42, 0]) for i in range(ux) for j in range(uy)]
+        m3.Manifold.batch_hull([_slab(37.2, 37.2, 1.6, 2.6), _slab(41.5, 41.5, 3.75, 4.74)])
+    cells = _gf_cells(ux, uy)
+    feet = [foot.translate([x, y, 0]) for x, y in cells]
     W, D, H = 42 * ux - 0.5, 42 * uy - 0.5, 7 * uh
-    body = m3.Manifold.extrude(_rounded_rect(W, D, 3.75), H - 4.75).translate([0, 0, 4.75])
+    top = H + (GF_LIP if lip else 0)
+    body = m3.Manifold.extrude(_rounded_rect(W, D, 3.75), top - 4.75).translate([0, 0, 4.75])
     out = m3.Manifold.batch_boolean(feet + [body], m3.OpType.Add)
+    # Löcher von unten in jeden Fuß
+    holes = []
+    for x, y in cells:
+        for dx in GF_HOLES:
+            for dy in GF_HOLES:
+                if magnets:
+                    holes.append(m3.Manifold.cylinder(2.4, 3.25, 3.25, 48).translate([x + dx, y + dy, -0.01]))
+                if screws:
+                    holes.append(m3.Manifold.cylinder(5.4, 1.5, 1.5, 32).translate([x + dx, y + dy, -0.01]))
+    if holes:
+        out = out - m3.Manifold.batch_boolean(holes, m3.OpType.Add)
     floor = 4.75 + 1.2
-    if H - floor > 1:
-        iw, idp = W - 2 * wall, D - 2 * wall
-        cell = (iw - (div - 1) * wall) / div
-        if cell < 3:
-            raise ShapeError("Gridfinity: zu viele Fächer für diese Breite")
-        pockets = [m3.Manifold.extrude(_rounded_rect(cell, idp, max(0.6, 3.75 - wall)), H).translate(
-            [-iw / 2 + cell / 2 + k * (cell + wall), 0, floor]) for k in range(div)]
-        out = out - m3.Manifold.batch_boolean(pockets, m3.OpType.Add)
-    return out.translate([0, 0, -H / 2])  # Mitte wie alle Formen
+    iw, idp = W - 2 * wall, D - 2 * wall
+    # Oberkante der Fächer: mit Stapelrand liegt darunter eine 45°-Stütze für den Rand
+    under = 2.85 - wall
+    hc = H - max(0.0, under) if lip else H
+    cut = []
+    if not solid and hc - floor > 1:
+        cw, cd = (iw - (div - 1) * wall) / div, (idp - (divy - 1) * wall) / divy
+        if cw < 3 or cd < 3:
+            raise ShapeError("Gridfinity: zu viele Fächer für diese Größe")
+        r = max(0.6, 3.75 - wall)
+        for k in range(div):
+            for m in range(divy):
+                cut.append(m3.Manifold.extrude(_rounded_rect(cw, cd, r), hc - floor + 0.01).translate(
+                    [-iw / 2 + cw / 2 + k * (cw + wall), -idp / 2 + cd / 2 + m * (cd + wall), floor]))
+    if lip:  # Hohlraum des Stapelrands (von innen): Stütze, 0,7-Schräge, 1,8 senkrecht, 1,9-Schräge bis fast zur Außenkante
+        def ins(a, z):
+            return _slab(W - 2 * a, D - 2 * a, 3.75 - a, z)
+        prof = [(wall, hc), (2.85, H), (2.15, H + 0.7), (2.15, H + 2.5), (0.25, top + 0.02)]
+        if solid:
+            prof = prof[1:]
+        cut += [m3.Manifold.batch_hull([ins(*a), ins(*b)]) for a, b in zip(prof, prof[1:])]
+    if cut:
+        out = out - m3.Manifold.batch_boolean(cut, m3.OpType.Add)
+    if not solid and hc - floor > 6:
+        adds = []
+        if label:  # Lasche hinten zum Beschriften, 45° Unterseite (druckt ohne Stütze)
+            t = min(12.0, idp / 3)
+            yb = idp / 2 + 0.01
+            pts = [[x, y, z] for x in (-iw / 2, iw / 2) for y, z in ((yb, hc), (yb - t, hc), (yb, hc - t))]
+            adds.append(m3.Manifold.hull_points(np.array(pts, dtype=float)))
+        if scoop:  # Griffmulde vorne: Rundung vom Boden zur Vorderwand
+            rs = min(15.0, (hc - floor) * 0.6, idp / 3)
+            y0 = -idp / 2 - 0.01
+            blk = m3.Manifold.cube([iw, rs, rs]).translate([-iw / 2, y0, floor - 0.01])
+            cyl = m3.Manifold.cylinder(iw + 2, rs, rs, 64, True).rotate([0, 90, 0]).translate([0, y0 + rs, floor + rs])
+            adds.append(blk - cyl)
+        if adds:
+            out = m3.Manifold.batch_boolean([out] + adds, m3.OpType.Add)
+    return out.translate([0, 0, -top / 2])
+
+
+def gridfinity_base(ux: int, uy: int, magnets: bool = False):
+    """Gridfinity-Grundplatte: Raster mit dem Gegenprofil zum Fuß (2,15 / 1,8 / 0,7 mm). Dünn = nur Rahmen (offen unten),
+    mit Magneten = 6,4 mm Boden mit Magnetlöchern 6,5 × 2,4 mm. Boden bei z=0, Mitte wie alle Formen."""
+    fb = 6.4 if magnets else 0.0
+    T = fb + 4.65
+    W, D = 42 * ux, 42 * uy
+    out = m3.Manifold.extrude(_rounded_rect(W, D, 4), T)
+    def cs(w, z):
+        return _slab(w, w, max(0.8, 4 - (41.6 - w) / 2), z)
+    cav = []
+    for x, y in _gf_cells(ux, uy):
+        bot = fb if magnets else -0.5
+        prof = [(35.9, bot), (35.9, fb + 0.7) if magnets else (35.9, 0.7), (37.3, fb + 0.7), (37.3, fb + 2.5), (41.6, T + 0.02)]
+        cav += [m3.Manifold.batch_hull([cs(*a).translate([x, y, 0]), cs(*b).translate([x, y, 0])]) for a, b in zip(prof, prof[1:])]
+        if magnets:
+            for dx in GF_HOLES:
+                for dy in GF_HOLES:
+                    cav.append(m3.Manifold.cylinder(2.41, 3.25, 3.25, 48).translate([x + dx, y + dy, fb - 2.4]))
+    out = out - m3.Manifold.batch_boolean(cav, m3.OpType.Add)
+    return out.translate([0, 0, -T / 2])
 
 
 def matrix(s: dict) -> np.ndarray:

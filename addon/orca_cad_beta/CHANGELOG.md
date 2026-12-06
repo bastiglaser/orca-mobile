@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.0-beta.2
+- **📁 Gridfinity** als eigener Ordner unter 📐 Vorlagen, mit dem kompletten Satz:
+  - **Gridfinity-Box** jetzt mit Häkchen für Stapelrand, Magnetlöcher (6 × 2 mm), Schraublöcher (M3), Beschriftungslasche und Griffmulde, Fächer in X **und** Y
+  - **Gridfinity-Grundplatte**: dünn (nur Rahmen) oder mit Boden und Magnetlöchern
+  - **Gridfinity-Bithalter** (Sechskant-Löcher, z. B. 1/4"-Bits) und **Gridfinity-Werkzeughalter** (runde Löcher für Schraubendreher, Stifte)
+- Vorlagen können jetzt Häkchen haben, und bei Anzahlen steht kein „mm“ mehr
+
 ## 0.3.0-beta.1
 - Erste **Orca CAD Beta** (eigenes Add-on, Port 8768): Neues wird hier zuerst getestet, das normale Orca CAD bleibt unverändert. Orca Server Beta nimmt automatisch die CAD Beta, wenn sie installiert ist
 - **7 neue Formen**: Halbkugel, Stern, Herz, Pfeil, Langloch, Schale (oben offene Box) und Senkbohrung (für Senkkopfschrauben, kommt gleich als Loch)

@@ -18,7 +18,7 @@ Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installie
 
 Neue CAD-Funktionen kommen zuerst in das Add-on **Orca CAD Beta** (Port 8768, Icon mit orangem β). Es arbeitet mit **Orca Server (Beta)** zusammen: Ist die CAD Beta installiert, öffnet „🧱 Bauen“ in der Orca Beta die CAD Beta, sonst das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD. Beide CAD-Add-ons können gleichzeitig laufen, die Teile werden getrennt gespeichert. Bei einer stabilen Freigabe wandern die Neuerungen ins normale Orca CAD.
 
-**Gerade nur in der CAD Beta (0.3.0-beta.1):** die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
+**Gerade nur in der CAD Beta (0.3.0-beta.2):** die Formen Halbkugel, Stern, Herz, Pfeil, Langloch, Schale und Senkbohrung, der Ordner **📁 Gridfinity** (Box mit allen Optionen, Grundplatte, Bit- und Werkzeughalter), die Höhe per Schieberegler, das Verschieben/Drehen/Abstand beim 📌 Auf Fläche und das erweiterte ⇹ Ausrichten (Druckplatte, Verteilen, Stapeln).
 
 Das funktioniert auch über **Nabu Casa**. Nur wenn Orca CAD auf einem anderen Gerät läuft als Orca Server, trägst du die Adresse in den Add-on-Optionen ein (Orca: *Orca-CAD-Adresse*, CAD: *orca_url*).
 
@@ -152,12 +152,25 @@ Die **Farbe** eines Teils ist die **Filament-Nummer in Orca** (1 = Slot 1 …). 
 | 🔑 Schlüsselanhänger | Text, Schrifthöhe, Dicke, Öse, Schriftfarbe |
 | ☕ Untersetzer | Durchmesser, rund oder eckig, Rand, Initiale, Farbe für Text und Rand |
 | 🗃️ Sortierbox mit Fächern | Größe, Fächer in X und Y, Wand, Ecken |
-| 🔲 Gridfinity-Box | Raster (42 mm), Höhe (7-mm-Schritte), Fächer, Wand. Passt in normale Gridfinity-Grundplatten |
+| 🔲 Gridfinity-Box | Raster (42 mm), Höhe (7-mm-Schritte), Fächer, Wand. Passt in normale Gridfinity-Grundplatten. In der CAD Beta im Ordner **📁 Gridfinity**, siehe unten |
 | ✏️ Stiftehalter | Durchmesser, Höhe, rund oder Vieleck, Wand, Boden |
 | ⚙️ Zahnrad | Zähne, Modul, Dicke, Bohrung |
 | 🧵 Kabelkamm | Kabel-Ø, Anzahl, Dicke, Schraublöcher |
 | 🎛️ Drehknopf | Durchmesser, Höhe, Riffeln, Achse mit D-Abflachung |
 | 🚪 Türstopper | Länge, Breite, Höhe, Griffloch |
+
+### 📁 Gridfinity (CAD Beta)
+
+[Gridfinity](https://gridfinity.xyz/) ist ein offenes Sortiersystem: Boxen im 42-mm-Raster stecken in einer Grundplatte und lassen sich stapeln. In der CAD Beta liegen alle Teile dazu in **📐 Vorlagen → 📁 Gridfinity**:
+
+| Vorlage | Einstellbar |
+|---|---|
+| 🔲 Gridfinity-Box | Raster X/Y, Höhe (7-mm-Schritte), Fächer in X und Y, Wand. Häkchen für **Stapelrand**, **Magnetlöcher** (6 × 2 mm Magnete), **Schraublöcher** (M3), **Beschriftungslasche** hinten und **Griffmulde** vorne |
+| ▦ Gridfinity-Grundplatte | Raster X/Y. Dünn (nur Rahmen, spart Filament) oder mit Boden und Magnetlöchern |
+| 🔩 Gridfinity-Bithalter | Box mit Sechskant-Löchern für Bits (Schlüsselweite, z. B. 6,35 mm = 1/4"), Spiel, Lochabstand, Tiefe |
+| 🪛 Gridfinity-Werkzeughalter | Box mit runden Löchern für Schraubendreher, Stifte oder Zangen: Loch-Ø, Abstand, Reihen, Tiefe |
+
+Tipps: Eine Grundplatte darf nicht größer als die Druckplatte sein, beim Centauri Carbon (256 mm) also höchstens 6 × 6. Größere Flächen aus mehreren Platten zusammenlegen. Magnete werden in die Löcher gedrückt (bei Bedarf ein Tropfen Kleber).
 
 Eine Vorlage ist eine **Gruppe**. Mit **⊖ Gruppe auflösen** kannst du sie danach frei verändern (dann ohne Schieberegler).
 
