@@ -167,7 +167,7 @@ def roundtrip():
         page = b.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
         page.on("pageerror", lambda e: errors.append(f"orca: {e}"))
         page.goto(ORCA + "/")
-        page.wait_for_function("window.__om && window.__om.S.state", timeout=20000)
+        page.wait_for_function("window.__omCadReady", timeout=20000)
         page.evaluate("document.querySelectorAll('.modal, #wizard').forEach(m => m.classList.add('hidden'))")
         n0 = page.evaluate("window.__om.plate.objects.length")
         page.evaluate("document.querySelector('[data-act=add]').click()")
@@ -188,16 +188,20 @@ def roundtrip():
         page.fill("#s-name", "Halter Test")
         page.click("[data-act=send-go]")
         page.wait_for_url(ORCA + "/**", timeout=15000)
-        page.wait_for_function(f"window.__om && window.__om.plate.objects.length > {n0}", timeout=15000)
+        page.wait_for_function("window.__omCadReady", timeout=20000)
         names = page.evaluate("window.__om.plate.objects.map(o => o.name)")
-        check("Halter Test" in names, f"Orca: Teil liegt auf der Platte ({names})")
+        check(len(names) == n0 + 1 and names[-1] == "Halter Test", f"Orca: Teil liegt auf der Platte ({names})")
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/orca-zurueck.png")
         # Im CAD bearbeiten → ersetzt das Teil, Lage bleibt
         page.evaluate("document.querySelectorAll('.modal, #wizard').forEach(m => m.classList.add('hidden'))")
         o = page.evaluate("(() => { const o = window.__om.plate.objects.filter(x => x.name === 'Halter Test').at(-1); window.__om.plate.select(o); return {uid: o.uid, x: o.x, id: o.id}; })()")
         page.evaluate("document.querySelector('[data-act=cad-edit]').click()")
-        page.wait_for_url("**:8767/**", timeout=10000)
+        try:
+            page.wait_for_url("**:8767/**", timeout=10000)
+        except Exception:
+            print("   Meldung:", page.evaluate("document.querySelector('#toast')?.textContent"), o)
+            raise
         check("replace=" in page.url and "design=" in page.url, "„Im CAD bearbeiten“ öffnet den Entwurf")
         page.wait_for_function("window.__cad && window.__cad.S.design && window.__cad.S.design.shapes.length >= 2", timeout=10000)
         page.evaluate("document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'))")
@@ -205,6 +209,7 @@ def roundtrip():
         wait_meshes(page, 3)
         page.click("#bar [data-act=send]"); page.click("[data-act=send-go]")
         page.wait_for_url(ORCA + "/**", timeout=15000)
+        page.wait_for_function("window.__omCadReady", timeout=20000)
         page.wait_for_function(f"(() => {{ const o = window.__om.plate.objects.find(x => x.uid === '{o['uid']}'); return o && o.id !== '{o['id']}'; }})()", timeout=15000)
         o2 = page.evaluate(f"(() => {{ const o = window.__om.plate.objects.find(x => x.uid === '{o['uid']}'); return {{x: o.x, n: window.__om.plate.objects.length}}; }})()")
         check(abs(o2["x"] - o["x"]) < 0.01, "Bearbeitetes Teil ersetzt das alte an derselben Stelle")

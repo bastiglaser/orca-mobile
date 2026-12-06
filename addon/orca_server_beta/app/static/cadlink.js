@@ -10,6 +10,7 @@ export async function initCad() {
   await pullInbox();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullInbox(); });
   addEventListener('focus', pullInbox);
+  window.__omCadReady = true;  // für automatische Tests
 }
 
 function cadBase() {
