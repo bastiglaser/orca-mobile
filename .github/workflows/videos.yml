@@ -29,6 +29,7 @@ jobs:
 
             - **Orca-Mobile-Neue-Funktionen.mp4** (7 min): Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung
             - **Orca-Mobile-Einstellungen-erklaert.mp4** (13 min): Prozess, Filament und Drucker – jede Seite und Gruppe
+            - **Orca-CAD-erklaert.mp4** (4 min): Orca CAD – Formen, Löcher, Text, Vorlagen, Gridfinity, Werkzeuge und ein ESP32-Gehäuse Schritt für Schritt
 
             Unten unter „Assets“ antippen, um das Video herunterzuladen.
           make_latest: false
