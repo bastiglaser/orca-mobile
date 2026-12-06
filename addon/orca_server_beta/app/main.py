@@ -787,6 +787,52 @@ def cad_inbox_get():
     return items
 
 
+# ---------------------------------------------------------------- Android-App: Selbst-Update über das Add-on
+APP_RELEASE = "https://github.com/bastiglaser/orca-mobile/releases/download/android-latest/"
+_app_cache = {"t": 0.0, "v": None}
+
+
+@app.get("/api/app/latest")
+async def app_latest():
+    """Neueste Android-App (Build-Nummer). Die App vergleicht sie mit ihrer eigenen und bietet das Update an."""
+    import time
+    if _app_cache["v"] is not None and time.time() - _app_cache["t"] < 3600:
+        return _app_cache["v"]
+    res = {"code": 0, "name": ""}
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            r = await c.get(APP_RELEASE + "version.json")
+            if r.status_code == 200:
+                d = r.json()
+                res = {"code": int(d.get("code", 0)), "name": str(d.get("name", ""))[:40]}
+    except Exception:  # noqa: BLE001
+        pass  # offline: kein Update anbieten, später nochmal
+    _app_cache.update(t=time.time() if res["code"] else time.time() - 3000, v=res)
+    return res
+
+
+@app.get("/api/app/apk")
+async def app_apk():
+    """Lädt die neueste APK von GitHub und reicht sie an die App weiter (klappt so auch über Nabu Casa)."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True)
+    req = client.build_request("GET", APP_RELEASE + "OrcaMobile.apk")
+    r = await client.send(req, stream=True)
+    if r.status_code != 200:
+        await r.aclose(); await client.aclose()
+        raise HTTPException(502, "Die neue App konnte nicht geladen werden")
+
+    async def body():
+        try:
+            async for chunk in r.aiter_bytes(65536):
+                yield chunk
+        finally:
+            await r.aclose(); await client.aclose()
+    headers = {"Content-Disposition": 'attachment; filename="OrcaMobile.apk"'}
+    if r.headers.get("content-length"):
+        headers["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(body(), media_type="application/vnd.android.package-archive", headers=headers)
+
+
 @app.post("/api/cad/edit")
 async def cad_edit(body: dict = Body(...)):
     """Teil der Platte im CAD bearbeiten: kam es aus Orca CAD, den Entwurf öffnen, sonst das Modell hinüberschicken."""

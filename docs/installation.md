@@ -6,7 +6,7 @@
 |---|---|
 | Home Assistant | **Home Assistant OS** oder Supervised (Add-ons/Apps müssen verfügbar sein) |
 | Hardware | **amd64 / x86-64** (Intel NUC, Mini-PC, VM) **oder aarch64**: Raspberry Pi 4/5 mit **64-Bit**-HA-OS und mind. **4 GB RAM** (8 GB empfohlen). Nicht unterstützt: 32-Bit-Systeme, Pi 3 und kleiner, HA Green/Yellow mit 2 GB. |
-| Speicher | ca. 2,5 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle |
+| Speicher | ca. 2,5 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle. Genaue Werte je App: [Ressourcen](ressourcen.md) |
 | Drucker | Jeder Drucker, den OrcaSlicer kennt. Direkt ansteuerbar: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker, OctoPrint, PrusaLink. Andere (z. B. Bambu Lab): slicen + G-Code herunterladen. |
 | Handy | Android 8 oder neuer (für die App). Alternativ jeder Browser. |
 
@@ -82,6 +82,7 @@ Drucker aus der Konfiguration sind in der App mit „aus HA-Konfiguration“ mar
 2. **OrcaMobile.apk** herunterladen und öffnen. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf: erlauben.
 3. App starten und die **Server-Adresse** eintragen, z. B. `http://192.168.1.10:8765`. Hast du einen Token gesetzt, trägst du ihn mit ein.
 4. Die Server-Adresse änderst du später, indem du in der App **oben links auf das Logo** tippst.
+5. Updates der App kommen danach über das Add-on, siehe [Updates](#updates).
 
 **Ohne App:** Die Oberfläche funktioniert auch im Handy-Browser (Chrome: *⋮ → Zum Startbildschirm hinzufügen*).
 
@@ -110,7 +111,9 @@ Die stabile Version „Orca Server“ bekommt nur gesammelte, getestete Updates.
 
 **Add-on:** *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen*, dann *Orca Server → Aktualisieren*. Deine Profile, Modelle, Aufträge und Einstellungen bleiben erhalten, weil sie unter `/data` liegen. Sie sind auch in HA-Backups enthalten.
 
-**App:** Neue APK von der Release-Seite installieren. Das ist nur nötig, wenn sich an der App selbst etwas ändert. Die Oberfläche kommt immer aktuell vom Server.
+**App:** Die Oberfläche kommt immer aktuell vom Add-on, auch alle neuen Funktionen. Ändert sich die App selbst (selten), **aktualisiert sie sich über das Add-on**: Beim Öffnen erscheint einmal „Neue Version der Orca-Mobile-App verfügbar“ → **⬇ Aktualisieren** → Android fragt „Diese App aktualisieren?“ → **Installieren**. Beim allerersten Mal fragt Android zusätzlich, ob Orca Mobile Apps installieren darf: einschalten und nochmal auf Aktualisieren tippen. Einstellungen und Anmeldung bleiben erhalten.
+
+> ⚠ **Einmalig von Hand:** Das Selbst-Update gibt es ab der App, die mit **Orca Server Beta 0.8.3-beta.13** (bzw. der nächsten stabilen Version nach 0.8.2) erschienen ist. Ist bei dir eine ältere App installiert, meldet das Add-on „Neue Orca-Mobile-App verfügbar“ und führt dich zur [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest). Dort einmal **OrcaMobile.apk** laden und über die alte App installieren. Danach geht es immer von selbst.
 
 Falls kein Update erscheint: Das Repository unter *⋮ → Repositorys* entfernen und neu hinzufügen.
 
