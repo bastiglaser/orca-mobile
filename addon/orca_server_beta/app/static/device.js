@@ -59,6 +59,7 @@ async function wakeUp() {
 
 function initReconnect() {
   const img = $('#dev-cam');
+  $('#cam-info').addEventListener('click', e => { e.stopPropagation(); $('#cam-info').classList.toggle('compact'); });
   img.addEventListener('dblclick', () => camOn && camFull(!$('#cam-wrap').classList.contains('full')));
   img.addEventListener('error', () => {
     if (!camOn || !img.getAttribute('src')) return;
@@ -101,6 +102,30 @@ async function poll() {
   $('#t-bed').textContent = t(s.bed, s.bed_target);
   $('#t-box').textContent = t(s.chamber);
   light = !!s.light;
+  printInfo(s, left);
+}
+
+// Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function printInfo(s, left) {
+  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
+  const f = s.fans || {};
+  const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
+  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`].filter(Boolean);
+  $('#dev-extra').textContent = extra.join(' · ');
+  const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
+  const box = $('#cam-info');
+  if (!s.connected) { box.innerHTML = '<b>Drucker getrennt</b>'; return; }
+  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${s.progress} %` : ''}</b>`
+    + (active ? ` <span>${esc(String(s.filename).split('/').pop())}</span>` : '')
+    + (active ? `<div class="ci-bar"><i style="width:${s.progress || 0}%"></i></div>` : '')
+    + '<div class="ci-more">'
+    + (active && s.layers ? `Schicht ${s.layer} / ${s.layers}` : '')
+    + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
+    + `<br>Düse ${t(s.nozzle, s.nozzle_target)} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
+    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + '</div>';
 }
 
 export async function deviceAction(act) {

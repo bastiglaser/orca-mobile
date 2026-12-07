@@ -90,6 +90,14 @@ details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
 /* Kamera-Vollbild: als Overlay (geht auch in der Android-App), im Browser zusätzlich echtes Vollbild */
 .cam-wrap.full { position: fixed; inset: 0; z-index: 1000; border-radius: 0; aspect-ratio: auto; }
 .cam-wrap.full #cam-btn { display: none; }
+#cam-info { display: none; }
+.cam-wrap.full #cam-info { display: block; position: absolute; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: min(92%, 420px);
+  background: rgba(0,0,0,.62); color: #fff; border-radius: 10px; padding: 8px 12px; font-size: 13px; line-height: 1.45; cursor: pointer; z-index: 1; }
+#cam-info .ci-bar { height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; margin: 4px 0; overflow: hidden; }
+#cam-info .ci-bar i { display: block; height: 100%; background: var(--accent, #19b394); }
+#cam-info .ci-more { opacity: .85; }
+#cam-info.compact .ci-more, #cam-info.compact .ci-bar { display: none; }
+#dev-extra:empty { display: none; }
 .cam-wrap.full #cam-full { top: calc(10px + env(safe-area-inset-top)); right: 10px; font-size: 18px; }
 .progress { height: 10px; background: var(--panel2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .5s; }
