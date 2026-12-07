@@ -620,7 +620,7 @@ export function showPlate(idx = plates.active) {
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   tabs.innerHTML = counts.map((n, i) => {
     const nm = (names[i] || '').trim();
-    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile">Platte ${i + 1}<small${nm ? ' class="pname"' : ''}>${nm ? esc(nm) : `${n} Teile`}</small></button>`;
+    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile">Platte ${i + 1}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
   }).join('') +
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');

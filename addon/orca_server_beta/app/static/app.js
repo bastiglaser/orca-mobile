@@ -434,8 +434,8 @@ function bindSliceName() {
   inp.addEventListener('input', () => {
     mark();
     // Name sofort im Platten-Reiter oben zeigen
-    const tab = document.querySelector('#plate-tabs button.on small');
-    if (tab) { const v = inp.value.trim(); tab.textContent = v || `${plate.objects.filter(o => o.plate === plate.plates.active).length} Teile`; tab.classList.toggle('pname', !!v); }
+    const tab = document.querySelector('#plate-tabs button.on small.pname');
+    if (tab) { const v = inp.value.trim(); tab.textContent = v; tab.classList.toggle('hidden', !v); }
     clearTimeout(t);
     t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
   });

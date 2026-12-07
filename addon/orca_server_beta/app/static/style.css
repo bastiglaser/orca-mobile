@@ -256,7 +256,8 @@ body.painting .paint-bar { right: 8px; }
 .slice-name .small { font-size: 11px; color: var(--muted); }
 .slice-name input { margin-top: 4px; font-size: 15px; font-weight: 600; }
 .slice-name.empty { border-color: var(--warn); background: rgba(240,160,32,.08); }
-.plate-tabs button small.pname { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--warn); font-weight: 600; }
+.plate-tabs button:has(small.pname:not(.hidden)) { height: auto; min-height: 38px; }
+.plate-tabs button small.pname { line-height: 1.15; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--warn); font-weight: 600; }
 .plate-tabs button.on small.pname { color: #fff; }
 #dlg-text { white-space: pre-line; }
 
