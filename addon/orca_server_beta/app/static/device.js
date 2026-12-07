@@ -163,10 +163,13 @@ function printInfo(s, left) {
 export async function deviceAction(act) {
   try {
     if (false) {
-    } else if (act === 'dev-pause') await api('printer/action/pause', { method: 'POST', json: {} });
+    } else if (act === 'dev-pause') {
+      // Schutz vor versehentlichem Tippen (z. B. beim Licht-Knopf daneben)
+      if (await dialog('Druck pausieren?', { okText: '⏸ Ja, pausieren', cancelText: 'Nein, weiterdrucken' })) await api('printer/action/pause', { method: 'POST', json: {} });
+    }
     else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
     else if (act === 'dev-stop') {
-      if (await dialog('Druck wirklich abbrechen?', { okText: 'Abbrechen des Drucks' })) await api('printer/action/stop', { method: 'POST', json: {} });
+      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) await api('printer/action/stop', { method: 'POST', json: {} });
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
     else if (act === 'dev-apply') {
       const body = {};

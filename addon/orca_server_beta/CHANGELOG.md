@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.9
+- **Rückfrage bei Pause und Stopp** in der Geräteanzeige, damit ein versehentlicher Tipp (z. B. neben 💡 Licht) den Druck nicht anhält. Die Knöpfe sagen klar, was passiert: „⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ (rot) oder „Nein, weiterdrucken“. Vorher hießen beim Stopp beide Knöpfe ähnlich („Abbrechen“ und „Abbrechen des Drucks“)
+
 ## 0.8.4-beta.8
 - **Bild des laufenden Auftrags in der Geräteübersicht:** Unten links im Kamerabild erscheint klein, wie das gesliced Objekt fertig aussehen soll. So vergleichst du direkt mit dem Live-Bild. Tippen macht es größer bzw. wieder klein, im Vollbild steht es oben links. Das Bild zeichnet Orca selbst aus den Druckbahnen (in den Filamentfarben), es klappt also bei jedem Drucker. Es erscheint nur bei Aufträgen, die aus Orca gesendet wurden (nicht bei Dateien, die schon auf dem Drucker lagen)
 
