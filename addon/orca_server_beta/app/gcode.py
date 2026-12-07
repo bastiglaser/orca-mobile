@@ -171,3 +171,61 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
     return {"segments": n_seg, "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),
             "max_z": max(layer_z) if layer_z else 0, "stats": stats}
+
+
+def thumbnail(bin_path: Path, out_png: Path, colors: list[str] | None = None, size: int = 320,
+              max_segs: int = 250_000) -> None:
+    """Kleines Schrägbild des gesliceten Objekts aus preview.bin (für die Geräteübersicht).
+    Unabhängig davon, ob Orca selbst ein Vorschaubild in den G-Code schreibt."""
+    from PIL import Image, ImageDraw
+
+    with open(bin_path, "rb") as fh:
+        n, nl = struct.unpack("<II", fh.read(8))
+        fh.seek(8 + nl * 8)
+        segs = np.frombuffer(fh.read(n * 20), dtype=np.float32).reshape(n, 5)
+        typ = np.frombuffer(fh.read(n), dtype=np.uint8)
+        tools = np.frombuffer(fh.read(n), dtype=np.uint8)
+    keep = (typ != TRAVEL) & (typ != TYPES.index("Skirt")) & (typ != CUSTOM)  # ohne Reinigungslinie/Startcode
+    segs, tools = segs[keep], tools[keep]
+    if not len(segs):
+        raise ValueError("keine Druckbahnen")
+    if len(segs) > max_segs:  # für schnelle Vorschau ausdünnen (gleichmäßig über alle Schichten)
+        idx = np.linspace(0, len(segs) - 1, max_segs).astype(np.int64)
+        segs, tools = segs[idx], tools[idx]
+    # Schrägansicht von vorn links (wie die Platte in der App): um z drehen, dann kippen
+    c, s, tilt = math.cos(math.radians(-35)), math.sin(math.radians(-35)), 0.55
+    x0, y0, x1, y1, z = (segs[:, k] for k in range(5))
+    def proj(x, y):
+        u = x * c - y * s
+        d = x * s + y * c
+        return u, -z - d * tilt
+    u0, v0 = proj(x0, y0)
+    u1, v1 = proj(x1, y1)
+    lo_u, hi_u = min(u0.min(), u1.min()), max(u0.max(), u1.max())
+    lo_v, hi_v = min(v0.min(), v1.min()), max(v0.max(), v1.max())
+    ss = size * 2  # doppelt zeichnen und verkleinern = glatte Linien
+    pad = ss * 0.06
+    scale = (ss - 2 * pad) / max(hi_u - lo_u, hi_v - lo_v, 1e-3)
+    ox = (ss - (hi_u - lo_u) * scale) / 2 - lo_u * scale
+    oy = (ss - (hi_v - lo_v) * scale) / 2 - lo_v * scale
+    P = np.stack([u0 * scale + ox, v0 * scale + oy, u1 * scale + ox, v1 * scale + oy], axis=1)
+    pal = colors or ["#00a896", "#f0a020", "#4d80ba", "#e5534b"]
+    def rgb(h):
+        h = (h or "#00a896").lstrip("#")[:6].ljust(6, "0")
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    zmin, zmax = float(z.min()), float(z.max())
+    shade = np.clip(((z - zmin) / max(zmax - zmin, 1e-3) * 5).astype(np.int64), 0, 4)  # unten dunkler, oben heller
+    order = np.argsort(z, kind="stable")  # von unten nach oben zeichnen
+    img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(img)
+    w = max(2, int(ss / 160))
+    cache: dict[tuple, tuple] = {}
+    for i in order:
+        key = (int(tools[i]), int(shade[i]))
+        col = cache.get(key)
+        if col is None:
+            r, g, b = rgb(pal[key[0] % len(pal)])
+            f = 0.6 + 0.1 * key[1]
+            col = cache[key] = (min(255, int(r * f)), min(255, int(g * f)), min(255, int(b * f)), 255)
+        dr.line(tuple(P[i]), fill=col, width=w)
+    img.resize((size, size), Image.LANCZOS).save(out_png, "PNG", optimize=True)

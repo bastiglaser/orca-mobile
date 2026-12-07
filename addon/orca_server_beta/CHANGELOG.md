@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.8
+- **Bild des laufenden Auftrags in der Geräteübersicht:** Unten links im Kamerabild erscheint klein, wie das gesliced Objekt fertig aussehen soll. So vergleichst du direkt mit dem Live-Bild. Tippen macht es größer bzw. wieder klein, im Vollbild steht es oben links. Das Bild zeichnet Orca selbst aus den Druckbahnen (in den Filamentfarben), es klappt also bei jedem Drucker. Es erscheint nur bei Aufträgen, die aus Orca gesendet wurden (nicht bei Dateien, die schon auf dem Drucker lagen)
+
 ## 0.8.4-beta.7
 - **Eingelegte Filamente vom Klipper-Drucker übernehmen** ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22), danke stefanhintermayr): Unter „Filamente“ gibt es bei Klipper/Moonraker-Druckern den Knopf **⇩ Vom Drucker**. Er liest, was in welchem Kopf bzw. Kanal steckt, und stellt Farbe und passendes Filamentprofil ein (Hersteller und Typ, sonst das Generic-Profil des Typs). Filament 1 = Kopf 1 (T0) usw., leere Köpfe werden grau angezeigt. Ein Fenster zeigt, was übernommen wurde (mit Restgewicht aus Spoolman). Danach lässt sich alles wie gewohnt ändern. Nur auf Knopfdruck, es wird nichts ungefragt umgestellt
   - Quellen: Snapmaker U1 (Extended Firmware: `filament_detect`/`print_task_config`), Happy Hare, AFC und Spoolman (Spule je Kopf aus `gcode_macro T0`…`T3` → `spool_id`, sonst die aktive Spule)

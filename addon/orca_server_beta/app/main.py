@@ -21,7 +21,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, meshes, orca_cloud, profile_io, sdcp
+from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -1112,6 +1112,43 @@ def job_preview(jid: str):
 
 def _gcode_name(j) -> str:
     return f"{safe_filename(j.name)}.gcode"
+
+
+def _job_for_file(filename: str | None):
+    """Auftrag zur Datei, die der Drucker gerade druckt (neuester passender, bevorzugt zuletzt gestartet)."""
+    base = str(filename or "").split("/")[-1]
+    if not base:
+        return None
+    started = [h.get("job") for h in reversed(queue.history) if f"{safe_filename(h.get('name') or '')}.gcode" == base]
+    for jid in started:
+        j = slicer.jobs.get(jid)
+        if j and j.status == "fertig":
+            return j
+    hits = [j for j in slicer.jobs.values() if j.status == "fertig" and _gcode_name(j) == base]
+    return max(hits, key=lambda j: j.created) if hits else None
+
+
+@app.get("/api/jobs/{jid}/thumb")
+async def job_thumb(jid: str):
+    """Kleines Bild des gesliceten Objekts (wird beim ersten Abruf gezeichnet und gemerkt)."""
+    j = _job(jid)
+    png = j.folder / "thumb.png"
+    if not png.exists():
+        if not (j.folder / "preview.bin").exists():
+            raise HTTPException(404, "Keine Vorschau")
+        cols = [f.get("color") for f in (j.result or {}).get("filaments") or []]
+        try:
+            await asyncio.to_thread(gcode.thumbnail, j.folder / "preview.bin", png, cols or None)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(404, f"Kein Bild: {ex}") from ex
+    return FileResponse(png, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/printer/job")
+def printer_job():
+    """Welcher Orca-Auftrag läuft gerade auf dem aktiven Drucker? (für das Vorschaubild)"""
+    j = _job_for_file(printer.summary().get("filename"))
+    return {"job": j.id if j else None, "name": j.name if j else None}
 
 
 # ---------------------------------------------------------------- Drucker

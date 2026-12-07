@@ -59,6 +59,7 @@ async function wakeUp() {
 
 function initReconnect() {
   const img = $('#dev-cam');
+  $('#cam-thumb').addEventListener('click', e => { e.stopPropagation(); $('#cam-thumb').classList.toggle('big'); });
   $('#cam-info').addEventListener('click', e => { e.stopPropagation(); $('#cam-info').classList.toggle('compact'); });
   img.addEventListener('dblclick', () => camOn && camFull(!$('#cam-wrap').classList.contains('full')));
   img.addEventListener('error', () => {
@@ -114,6 +115,26 @@ async function poll() {
   $('#t-box').textContent = t(s.chamber);
   light = !!s.light;
   printInfo(s, left);
+  jobThumb(s);
+}
+
+// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam)
+let thumbFile = null;
+async function jobThumb(s) {
+  const img = $('#cam-thumb');
+  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const file = active ? s.filename : null;
+  if (file === thumbFile) return;
+  thumbFile = file;
+  img.classList.add('hidden');
+  if (!file) { img.removeAttribute('src'); return; }
+  try {
+    const r = await api('printer/job');
+    if (!r.job || thumbFile !== file) return;
+    img.onload = () => thumbFile === file && img.classList.remove('hidden');
+    img.onerror = () => img.classList.add('hidden');
+    img.src = `api/jobs/${r.job}/thumb`;
+  } catch (_) { /* kein Bild */ }
 }
 
 // Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
