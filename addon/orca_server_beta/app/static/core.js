@@ -47,14 +47,17 @@ export function toast(msg, err = false) {
   toastT = setTimeout(() => (t.className = ''), err ? 5000 : 2600);
 }
 
-export function dialog(text, { input = null, okText = 'OK' } = {}) {
+export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrechen', danger = false } = {}) {
   return new Promise(res => {
     const d = $('#dlg');
     $('#dlg-text').textContent = text;
     const inp = $('#dlg-input');
     inp.classList.toggle('hidden', input === null);
     inp.value = input ?? '';
-    d.querySelector('button[value=ok]').textContent = okText;
+    const ok = d.querySelector('button[value=ok]');
+    ok.textContent = okText;
+    ok.classList.toggle('danger', danger);
+    d.querySelector('button[value=cancel]').textContent = cancelText;
     d.onclose = () => res(d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
     d.showModal();
     if (input !== null) setTimeout(() => inp.select(), 50);
