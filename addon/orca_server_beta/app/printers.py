@@ -38,6 +38,32 @@ def base_url(host: str, default_port: int | None = None) -> str:
     return h
 
 
+def _num(v, unit="", nd=0):
+    if v is None or isinstance(v, bool):
+        return v
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    return f"{f:.{nd}f}{(' ' + unit) if unit else ''}"
+
+
+def _pct(v):
+    """Lüfter/Faktor 0…1 → „55 %“."""
+    return None if v is None else f"{round(float(v) * 100)} %"
+
+
+def _sec(title: str, rows: list) -> dict | None:
+    """Abschnitt für die Drucker-Details; leere Werte fallen weg."""
+    rows = [[k, v if not isinstance(v, (list, dict)) else ", ".join(map(str, v)) if isinstance(v, list) else str(v)]
+            for k, v in rows if v not in (None, "", [], {})]
+    return {"title": title, "rows": rows} if rows else None
+
+
+def _secs(*xs) -> list:
+    return [x for x in xs if x]
+
+
 class _HttpPrinter:
     """Gemeinsame Basis: Status alle 3 s abfragen, Codes 9/8 bleiben stehen, bis ein neuer Druck startet."""
     kind = ""
@@ -101,6 +127,19 @@ class _HttpPrinter:
 
     async def video_url(self) -> str:
         raise RuntimeError("Für diesen Drucker ist keine Kamera eingerichtet.")
+
+    async def details(self) -> dict:
+        """Alles, was der Drucker über seine Schnittstelle meldet: Abschnitte (Text) + Rohdaten.
+        Unterklassen holen mehr; hier nur die Werte aus der Statusabfrage."""
+        return {"sections": [], "raw": {"status": self.data}}
+
+    async def _get_json(self, c, path: str, **params):
+        """GET → JSON, Fehler ergeben None (manche Endpunkte gibt es nicht bei jeder Version)."""
+        try:
+            r = await c.get(f"{self.url}{path}", params=params or None)
+            return r.json() if r.status_code == 200 else None
+        except Exception:  # noqa: BLE001
+            return None
 
     async def action(self, action: str, body: dict):
         if action == "refresh":
@@ -221,7 +260,87 @@ def spool_to_slot(sp: dict) -> dict:
 
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True,
+            "control": True, "history": True}
+    HIST = {"completed": (1, "Fertig"), "cancelled": (3, "Abgebrochen"), "error": (2, "Fehler"),
+            "klippy_shutdown": (2, "Klipper abgeschaltet"), "klippy_disconnect": (2, "Klipper getrennt"),
+            "interrupted": (2, "Unterbrochen"), "in_progress": (0, "Läuft")}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            objs = await self._objects(c)
+            st = {}
+            if objs:
+                r = await c.get(f"{self.url}/printer/objects/query", params={o: "" for o in objs})
+                if r.status_code == 200:
+                    st = r.json()["result"]["status"]
+            pinfo = ((await self._get_json(c, "/printer/info")) or {}).get("result") or {}
+            sinfo = ((await self._get_json(c, "/server/info")) or {}).get("result") or {}
+            sysi = (((await self._get_json(c, "/machine/system_info")) or {}).get("result") or {}).get("system_info") or {}
+        th, mv = st.get("toolhead") or {}, st.get("gcode_move") or {}
+        pos = th.get("position") or []
+        fans, temps, sensors = [], [], []
+        for k, v in sorted(st.items()):
+            if not isinstance(v, dict):
+                continue
+            typ, _, name = k.partition(" ")
+            if typ in ("fan", "fan_generic", "heater_fan", "controller_fan", "temperature_fan") and "speed" in v:
+                fans.append([name or "Bauteillüfter", _pct(v.get("speed"))])
+            if re.fullmatch(r"extruder\d*|heater_bed|heater_generic|temperature_sensor|temperature_fan", typ) and v.get("temperature") is not None:
+                t = _num(v.get("temperature"), "°C", 1)
+                if v.get("target"):
+                    t += f" / {_num(v['target'], '°C')}"
+                temps.append([name or typ, t])
+            if typ in ("filament_switch_sensor", "filament_motion_sensor"):
+                sensors.append([name, ("Filament da" if v.get("filament_detected") else "kein Filament")
+                                + ("" if v.get("enabled", True) else " (aus)")])
+        cpu = sysi.get("cpu_info") or {}
+        dist = sysi.get("distribution") or {}
+        mesh = st.get("bed_mesh") or {}
+        ex = st.get("extruder") or {}
+        sections = _secs(
+            _sec("Klipper", [["Zustand", pinfo.get("state")], ["Meldung", (pinfo.get("state_message") or "").strip()],
+                             ["Klipper-Version", pinfo.get("software_version")], ["Moonraker-Version", sinfo.get("moonraker_version")],
+                             ["Rechnername", pinfo.get("hostname")], ["Konfiguration", pinfo.get("config_file")]]),
+            _sec("Temperaturen", temps),
+            _sec("Lüfter", fans),
+            _sec("Werkzeugkopf", [["Position X/Y/Z", " / ".join(_num(x, nd=2) for x in pos[:3]) if pos else None],
+                                  ["Referenziert", (th.get("homed_axes") or "").upper() or "nein"],
+                                  ["Aktiver Kopf", th.get("extruder")],
+                                  ["Max. Geschwindigkeit", _num(th.get("max_velocity"), "mm/s")],
+                                  ["Max. Beschleunigung", _num(th.get("max_accel"), "mm/s²")],
+                                  ["Square Corner Velocity", _num(th.get("square_corner_velocity"), "mm/s", 1)],
+                                  ["Tempo-Faktor", _pct(mv.get("speed_factor"))], ["Fluss-Faktor", _pct(mv.get("extrude_factor"))],
+                                  ["Pressure Advance", _num(ex.get("pressure_advance"), nd=3)],
+                                  ["Z-Versatz", _num((mv.get("homing_origin") or [None] * 3)[2], "mm", 3)]]),
+            _sec("Filamentsensoren", sensors),
+            _sec("Bett-Mesh", [["Profil", mesh.get("profile_name")]]),
+            _sec("System", [["Betriebssystem", dist.get("name")], ["CPU", cpu.get("processor") or cpu.get("model")],
+                            ["Kerne", cpu.get("cpu_count")], ["Arbeitsspeicher", cpu.get("memory") and f"{round(cpu['memory'] / 1024)} MB"],
+                            ["Gerät", cpu.get("hardware_desc")]]))
+        return {"sections": sections, "raw": {"printer_info": pinfo, "server_info": sinfo, "system_info": sysi, "objects": st}}
+
+    async def history(self, limit: int = 20) -> list:
+        async with self.client() as c:
+            r = await c.get(f"{self.url}/server/history/list", params={"limit": limit, "order": "desc"})
+            r.raise_for_status()
+            jobs = r.json()["result"].get("jobs") or []
+        out = []
+        for j in jobs:
+            code, text = self.HIST.get(j.get("status"), (0, j.get("status") or ""))
+            md = j.get("metadata") or {}
+            th = sorted(md.get("thumbnails") or [], key=lambda t: -(t.get("width") or 0))
+            thumb = ""
+            if th and th[0].get("relative_path"):
+                d = (j.get("filename") or "").rpartition("/")[0]
+                thumb = f"{self.url}/server/files/gcodes/{quote((d + '/' if d else '') + th[0]['relative_path'])}"
+            fil = j.get("filament_used")
+            out.append({"id": str(j.get("job_id")), "name": j.get("filename"), "begin": j.get("start_time"),
+                        "end": j.get("end_time"), "status": text, "status_code": code, "reason_code": None,
+                        "reason": "", "layers": md.get("layer_count"), "timelapse": "", "has_video": False,
+                        "has_thumb": bool(thumb), "video_url": "", "thumb_url": thumb,
+                        "extra": f"{fil / 1000:.1f} m Filament" if fil else ""})
+        return out
     MAP = {"standby": 0, "printing": 13, "paused": 6, "complete": 9, "cancelled": 8, "error": -1}
 
     @property
@@ -393,7 +512,40 @@ class Moonraker(_HttpPrinter):
 # ---------------------------------------------------------------- OctoPrint
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            ver = await self._get_json(c, "/api/version") or {}
+            con = await self._get_json(c, "/api/connection") or {}
+            pr = await self._get_json(c, "/api/printer") or {}
+            job = await self._get_json(c, "/api/job") or {}
+            profs = await self._get_json(c, "/api/printerprofiles") or {}
+        if not (ver or pr or job):
+            raise RuntimeError("OctoPrint antwortet nicht (Adresse/API-Schlüssel prüfen)")
+        cur = (con.get("current") or {})
+        prof = next((p for p in (profs.get("profiles") or {}).values() if p.get("current")), None) \
+            or (profs.get("profiles") or {}).get(cur.get("printerProfile") or "") or {}
+        vol, ext = prof.get("volume") or {}, prof.get("extruder") or {}
+        temps = [[k, f"{_num(v.get('actual'), '°C', 1)}" + (f" / {_num(v['target'], '°C')}" if v.get("target") else "")]
+                 for k, v in (pr.get("temperature") or {}).items() if isinstance(v, dict) and "actual" in v]
+        flags = (pr.get("state") or {}).get("flags") or {}
+        jb = job.get("job") or {}
+        fil = sum((f or {}).get("length") or 0 for f in (jb.get("filament") or {}).values())
+        sections = _secs(
+            _sec("OctoPrint", [["Version", ver.get("server")], ["API", ver.get("api")], ["Text", ver.get("text")]]),
+            _sec("Verbindung", [["Zustand", cur.get("state")], ["Anschluss", cur.get("port")], ["Baudrate", cur.get("baudrate")]]),
+            _sec("Temperaturen", temps),
+            _sec("Druckerprofil", [["Name", prof.get("name")], ["Modell", prof.get("model")],
+                                   ["Bauraum", vol and f"{vol.get('width')} × {vol.get('depth')} × {vol.get('height')} mm"],
+                                   ["Düse", _num(ext.get("nozzleDiameter"), "mm", 2)], ["Köpfe", ext.get("count")],
+                                   ["Beheiztes Bett", {True: "ja", False: "nein"}.get(prof.get("heatedBed"))],
+                                   ["Beheizter Bauraum", {True: "ja", False: "nein"}.get(prof.get("heatedChamber"))]]),
+            _sec("Zustand", [[k, "ja"] for k, v in flags.items() if v]),
+            _sec("Auftrag", [["Datei", (jb.get("file") or {}).get("name")], ["Größe", _num(((jb.get("file") or {}).get("size") or 0) / 1e6, "MB", 1) if (jb.get("file") or {}).get("size") else None],
+                             ["Filament", f"{fil / 1000:.1f} m" if fil else None], ["Gestartet von", jb.get("user")],
+                             ["Restzeit-Quelle", (job.get("progress") or {}).get("printTimeLeftOrigin")]]))
+        return {"sections": sections, "raw": {"version": ver, "connection": con, "printer": pr, "job": job, "profile": prof}}
 
     @property
     def url(self):
@@ -494,6 +646,35 @@ class OctoPrint(_HttpPrinter):
 class PrusaLink(_HttpPrinter):
     kind = "prusalink"
     caps = {"files": True, "camera": False, "light": False, "fans": False, "temps": True, "discover": False}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            ver = await self._get_json(c, "/api/version") or {}
+            info = await self._get_json(c, "/api/v1/info") or {}
+            st = await self._get_json(c, "/api/v1/status") or {}
+            sto = await self._get_json(c, "/api/v1/storage") or {}
+        if not (ver or info or st):
+            raise RuntimeError("PrusaLink antwortet nicht (Adresse/Zugangsdaten prüfen)")
+        p, job = st.get("printer") or {}, st.get("job") or {}
+        drives = [[d.get("name") or d.get("path"), ("bereit" if d.get("available") else "nicht da")
+                   + (f", {d['free_space'] / 1e9:.1f} GB frei" if d.get("free_space") else "")]
+                  for d in (sto.get("storage_list") or [])]
+        yn = {True: "ja", False: "nein"}
+        sections = _secs(
+            _sec("Drucker", [["Name", info.get("name")], ["Standort", info.get("location")], ["Seriennummer", info.get("serial")],
+                             ["Rechnername", info.get("hostname")], ["Düse", _num(info.get("nozzle_diameter"), "mm", 2)],
+                             ["MMU", yn.get(info.get("mmu"))], ["Min. Extrusionstemperatur", _num(info.get("min_extrusion_temp"), "°C")]]),
+            _sec("Firmware", [["PrusaLink", ver.get("server")], ["Firmware", ver.get("firmware")], ["API", ver.get("api")],
+                              ["Text", ver.get("text")]]),
+            _sec("Status", [["Zustand", p.get("state")], ["Düse", _num(p.get("temp_nozzle"), "°C", 1)], ["Bett", _num(p.get("temp_bed"), "°C", 1)],
+                            ["Lüfter Hotend", _num(p.get("fan_hotend"), "U/min")], ["Bauteillüfter", _num(p.get("fan_print"), "U/min")],
+                            ["Tempo", _num(p.get("speed"), "%")], ["Fluss", _num(p.get("flow"), "%")],
+                            ["Position X/Y/Z", " / ".join(str(_num(p.get(a), nd=2)) for a in ("axis_x", "axis_y", "axis_z") if p.get(a) is not None)],
+                            ["Verbindung", (p.get("status_connect") or {}).get("message")],
+                            ["Hinweis", (p.get("status_printer") or {}).get("message")]]),
+            _sec("Auftrag", [["Nr.", job.get("id")], ["Fortschritt", _num(job.get("progress"), "%")]]),
+            _sec("Speicher", drives))
+        return {"sections": sections, "raw": {"version": ver, "info": info, "status": st, "storage": sto}}
     MAP = {"IDLE": 0, "READY": 0, "BUSY": 13, "PRINTING": 13, "PAUSED": 6, "FINISHED": 9, "STOPPED": 8, "ERROR": -1, "ATTENTION": 6}
 
     @property
@@ -584,7 +765,21 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True}
+            "history": True, "timelapse": True, "extra": True, "control": True}
+
+    async def details(self) -> dict:
+        d = self._device_info()
+        a = self.attributes or {}
+        mem = d.get("memory")
+        sections = _secs(
+            _sec("Geräteinfo", [["Name", d["name"]], ["Modell", d["model"]], ["Hersteller", d["brand"]], ["Firmware", d["firmware"]],
+                                ["Protokoll", d["protocol"]], ["IP", d["ip"]], ["MAC", d["mac"]], ["Mainboard", d["mainboard"]],
+                                ["Bauraum", d["size"]], ["Kamera", d["camera"]], ["Kamera-Zuschauer", d["video"]],
+                                ["Cloud-Verbindungen", d["cloud"]], ["USB-Stick", d["usb"]],
+                                ["Freier Speicher", f"{mem / 1e9:.1f} GB" if isinstance(mem, (int, float)) and mem > 1e6 else mem],
+                                ["Netzwerk", d["network"]], ["Fähigkeiten", a.get("Capabilities")]]),
+            _sec("Bauteile", list(d["parts"].items())))
+        return {"sections": sections, "raw": {"status": self.status, "attributes": a}}
 
     def __init__(self, cfg: dict):
         super().__init__()

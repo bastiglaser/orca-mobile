@@ -59,6 +59,7 @@ async function wakeUp() {
 
 function initReconnect() {
   const img = $('#dev-cam');
+  $('#dm-raw-q').addEventListener('input', renderRaw);
   $('#cam-thumb').addEventListener('click', e => { e.stopPropagation(); $('#cam-thumb').classList.toggle('big'); });
   $('#cam-info').addEventListener('click', e => { e.stopPropagation(); $('#cam-info').classList.toggle('compact'); });
   img.addEventListener('dblclick', () => camOn && camFull(!$('#cam-wrap').classList.contains('full')));
@@ -246,6 +247,7 @@ const kv = rows => rows.filter(r => r[1] != null && r[1] !== '' && r[1] !== '–
 function openMore() {
   $('#modal-devmore').classList.remove('hidden');
   if (lastS) renderMore(lastS);
+  loadDetails();
   loadHistory();
 }
 
@@ -265,15 +267,34 @@ function renderMore(s) {
     ['Licht', s.light == null ? null : (s.light ? 'an' : 'aus')], ['Z-Offset', s.z_offset != null ? `${s.z_offset} mm` : null],
     ['Kopfposition', s.coord], ['Fehlercode', s.error_code ? s.error_code : null],
   ]);
-  const d = s.device || {};
-  const parts = Object.entries(d.parts || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
-  $('#dm-device').innerHTML = kv([
-    ['Name', d.name], ['Modell', d.model], ['Hersteller', d.brand], ['Firmware', d.firmware], ['Protokoll', d.protocol],
-    ['IP', d.ip], ['MAC', d.mac], ['Mainboard', d.mainboard], ['Bauraum', d.size], ['Kamera', d.camera],
-    ['Kamera-Zuschauer', d.video], ['Cloud-Verbindungen', d.cloud], ['USB-Stick', d.usb],
-    ['Freier Speicher', d.memory != null ? (d.memory > 1e6 ? `${(d.memory / 1e9).toFixed(1)} GB` : `${d.memory}`) : null],
-    ['Netzwerk', d.network], ['Bauteile', parts],
-  ]);
+}
+
+// Abschnitte und Rohdaten kommen je Druckertyp vom Server – neue Werte erscheinen ohne Änderung hier
+let dmRaw = [];
+async function loadDetails() {
+  const box = $('#dm-extra');
+  box.innerHTML = '<div class="muted">Lade Drucker-Infos …</div>';
+  try {
+    const d = await api('printer/details');
+    const open = new Set([...box.querySelectorAll('details[open] summary')].map(x => x.textContent));
+    box.innerHTML = (d.sections || []).map(sec => `<details${open.has(sec.title) ? ' open' : ''}><summary>${esc2(sec.title)}</summary><div class="kv">${kv(sec.rows)}</div></details>`).join('');
+    dmRaw = [];
+    const walk = (v, path) => {
+      if (v && typeof v === 'object' && !(Array.isArray(v) && v.every(x => x == null || typeof x !== 'object'))) {
+        Object.entries(v).slice(0, 300).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
+      } else dmRaw.push([path, Array.isArray(v) ? v.join(', ') : (v === null ? '–' : String(v))]);
+    };
+    walk(d.raw || {}, '');
+    renderRaw();
+  } catch (e) { box.innerHTML = `<div class="note err">${esc2(e.message)}</div>`; }
+}
+
+function renderRaw() {
+  const q = ($('#dm-raw-q').value || '').toLowerCase();
+  const rows = dmRaw.filter(([k, v]) => !q || k.toLowerCase().includes(q) || v.toLowerCase().includes(q));
+  $('#dm-raw').innerHTML = rows.slice(0, 500).map(([k, v]) => `<span>${esc2(k)}</span><b>${esc2(v)}</b>`).join('')
+    + (rows.length > 500 ? `<span class="muted">… ${rows.length - 500} weitere, bitte suchen</span><b></b>` : '')
+    + (!rows.length ? '<span class="muted">Nichts gefunden</span><b></b>' : '');
 }
 
 async function loadHistory() {
@@ -288,7 +309,7 @@ async function loadHistory() {
       const dur = i.begin && i.end && i.end > i.begin ? fmtTime(i.end - i.begin) : '';
       const bad = i.status_code === 2 || i.status_code === 3;
       return `<div class="item">${i.has_thumb ? `<img loading="lazy" src="api/printer/history/${encodeURIComponent(i.id)}/thumb" alt="">` : ''}
-        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}</span><br>
+        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
         <span class="${bad ? 'err' : ''}">${esc2(i.status)}${i.reason ? ': ' + esc2(i.reason) : ''}</span>
         ${i.timelapse && !i.has_video ? `<span class="muted"> · Zeitraffer ${esc2(i.timelapse)}</span>` : ''}</div>
         ${i.has_video ? `<a class="button" href="api/printer/history/${encodeURIComponent(i.id)}/video" download title="Zeitraffer-Video laden">🎬</a>` : ''}</div>`;

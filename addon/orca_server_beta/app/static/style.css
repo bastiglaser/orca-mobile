@@ -262,3 +262,6 @@ body.painting .paint-bar { right: 8px; }
 #dm-hist .item { display: flex; gap: 10px; align-items: center; }
 #dm-hist img { width: 56px; height: 56px; object-fit: contain; background: #000; border-radius: 6px; flex: none; }
 #dm-hist .err { color: var(--danger, #e5534b); }
+#dm-raw { max-height: 50vh; overflow: auto; font-size: 12px; }
+#dm-raw span { word-break: break-all; }
+#dm-raw-q { width: 100%; margin: 6px 0; }
