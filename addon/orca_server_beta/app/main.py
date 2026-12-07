@@ -1419,6 +1419,17 @@ def calib_apply(body: dict = Body(...)):
 
 
 # ---------------------------------------------------------------- Oberfläche
+@app.middleware("http")
+async def static_no_cache(request, call_next):
+    """Oberfläche (JS/CSS/HTML) nie ungeprüft aus dem Handy-Cache nehmen. Ohne diese Angabe hielt die
+    Android-WebView nach einem Add-on-Update tagelang die alte Oberfläche fest. Mit ETag kostet die
+    Prüfung kaum etwas (304, wenn unverändert)."""
+    resp = await call_next(request)
+    if request.method == "GET" and not request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/")
 def index():
     return FileResponse(APP_DIR / "static/index.html", headers={"Cache-Control": "no-cache"})
