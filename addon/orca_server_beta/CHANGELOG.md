@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.4-beta.10
+- **⚙ Drucker-Details** (Elegoo Centauri Carbon): neuer Knopf in der Geräteanzeige, öffnet ein Fenster mit allem, was der Drucker hergibt. Die Geräteanzeige selbst bleibt aufgeräumt
+  - **Status:** Druckerzustand, Temperaturen mit Zielwerten, Tempo, Lüfter, Z-Versatz, Position, Fehlercode
+  - **Steuerung:** Temperaturen, Lüfter, Tempo (wie bisher), dazu **Zeitraffer an/aus**, **Vorheizen überspringen**, **Filamentvorschub stoppen** und **Drucker umbenennen** (alles mit Rückfrage, wo es den Druck betrifft)
+  - **Druckverlauf:** letzte Drucke mit Vorschaubild, Dauer, Schichten und Ergebnis. Bei Fehlern steht der Grund dabei (z. B. „Filament leer“). Zeitraffer-Videos lassen sich mit 🎬 herunterladen
+  - **Geräteinfo:** Modell, Firmware, IP/MAC, Bauraum, Kamera, USB, Speicher, Zustand der Motoren und Sensoren
+- **Benachrichtigung in Home Assistant nennt den Grund**, wenn der Drucker pausiert oder abbricht
+- Hinweis: Der CC hat keine Bauraumheizung, und der Canvas meldet seine Farben nicht live, beides fehlt deshalb
+
 ## 0.8.4-beta.9
 - **Rückfrage bei Pause und Stopp** in der Geräteanzeige, damit ein versehentlicher Tipp (z. B. neben 💡 Licht) den Druck nicht anhält. Die Knöpfe sagen klar, was passiert: „⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ (rot) oder „Nein, weiterdrucken“. Vorher hießen beim Stopp beide Knöpfe ähnlich („Abbrechen“ und „Abbrechen des Drucks“)
 

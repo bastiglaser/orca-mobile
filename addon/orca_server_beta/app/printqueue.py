@@ -181,7 +181,9 @@ class PrintQueue:
                         elif code == 8 and prev in BUSY_CODES:
                             await self._finished(False, s, pid)
                         elif code == 6 and prev != 6:
-                            await self.notify("Druck pausiert", f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist pausiert – bitte am Drucker prüfen.")
+                            why = await self._reason(dev)
+                            await self.notify("Druck pausiert", f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist pausiert"
+                                              + (f" – Grund: {why}" if why else "") + " – bitte am Drucker prüfen.")
                     last[pid] = code
                 except Exception:  # noqa: BLE001
                     pass
@@ -204,10 +206,22 @@ class PrintQueue:
         waiting = len([i for i in self.items if i["status"] == "wartet" and self._mine(i, pid)])
         p["note"] = ("Druck fertig." if ok else "Druck abgebrochen.") + " Bitte Platte abräumen und in Orca Mobile bestätigen."
         self._save()
-        msg = f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist {'fertig' if ok else 'abgebrochen'}. Platte abräumen und in Orca Mobile „Platte ist leer – weiter“ tippen."
+        why = "" if ok else await self._reason(self.printer.get(pid))
+        msg = (f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist {'fertig' if ok else 'abgebrochen'}"
+               + (f" (Grund: {why})" if why else "") + ". Platte abräumen und in Orca Mobile „Platte ist leer – weiter“ tippen.")
         if waiting:
             msg += f" Noch {waiting} Auftrag/Aufträge in der Warteschlange."
         await self.notify("3D-Druck fertig" if ok else "3D-Druck abgebrochen", msg)
+
+    @staticmethod
+    async def _reason(dev) -> str:
+        """Fehlergrund vom Drucker (nur Elegoo), z. B. „Filament leer“. Leer, wenn unbekannt."""
+        if not hasattr(dev, "task_reason"):
+            return ""
+        try:
+            return await dev.task_reason()
+        except Exception:  # noqa: BLE001
+            return ""
 
     # ------------------------------------------------------------ HA-Benachrichtigung
     def _options(self) -> dict:
