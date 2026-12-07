@@ -282,10 +282,11 @@
       </div>
     </div>
     <div class="sheet">
-      <div class="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button></div>
+      <div class="cam-wrap" id="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button><button id="cam-full" class="hidden" data-act="cam-full" title="Vollbild">⛶</button><div id="cam-info" title="Tippen: Details ein/aus"></div></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
+      <div id="dev-extra" class="muted small"></div>
       <div class="temps">
         <div><span>Düse</span><b id="t-noz">–</b></div>
         <div><span>Bett</span><b id="t-bed">–</b></div>
