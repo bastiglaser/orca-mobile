@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Test der Elegoo-Anbindung (SDCP) gegen tests/mock_printer.py (muss laufen, Port 3030).
+
+1) Upload und sofortiger Start: der Mock lässt die Datei wie der echte CC erst nach ~1,5 s zu.
+   Früher kam beim ersten Senden „Datei nicht gefunden“.
+2) Hängende Verbindung (Mock antwortet nicht mehr): Watchdog/Neuversuch bauen neu auf, das Licht geht wieder.
+"""
+import asyncio
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addon" / "orca_server_beta"))
+from app import sdcp  # noqa: E402
+
+
+async def main():
+    p = sdcp.Printer()
+    p.set_ip("127.0.0.1")
+    assert await p.wait_connected(10), "keine Verbindung zum Mock"
+    f = Path(tempfile.mkdtemp()) / "t.gcode"
+    f.write_bytes(b"G28\n" * 50000)
+    name = f"race_{int(time.time())}.gcode"
+    await p.upload(f, name)
+    await p.start_print(name, False, False)          # darf nicht mehr „Datei nicht gefunden“ melden
+    print("1) Start direkt nach Upload: OK")
+
+    # 2) Verbindung hängt (Drucker antwortet auf der alten Verbindung nicht mehr) → Befehl baut neu auf
+    old = p._ws
+    httpx.get("http://127.0.0.1:3030/mock/freeze?on=1")
+    t0 = time.time()
+    r = await p.command(sdcp.CMD_CONTROL, {"LightStatus": {"SecondLight": True}}, timeout=3)
+    assert (r or {}).get("Ack") == 0 and p._ws is not old, r
+    print(f"2) Licht trotz hängender Verbindung: OK ({time.time() - t0:.1f} s, neu verbunden)")
+
+    # 3) Verbindung hängt, ohne dass jemand etwas schickt → Watchdog verbindet nach ≤ 40 s selbst neu
+    old = p._ws
+    httpx.get("http://127.0.0.1:3030/mock/freeze?on=1")
+    t0 = time.time()
+    while p._ws is old or not p.connected:
+        assert time.time() - t0 < 60, "Watchdog hat nicht neu verbunden"
+        await asyncio.sleep(1)
+    print(f"3) Watchdog erkennt tote Verbindung und verbindet neu: OK ({time.time() - t0:.0f} s)")
+    p.set_ip(None)
+
+
+asyncio.run(main())

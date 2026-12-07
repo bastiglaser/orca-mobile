@@ -14,11 +14,47 @@ export function initDevice() {
   if (p) $('#dev-name').textContent = p.name;
   poll();
   timer = setInterval(poll, 2000);
+  initReconnect();
+}
+
+// ---------------------------------------------------------------- Kamera + Wiederverbinden
+// Nach Netzwechsel (Firmen-WLAN → VPN), Handy-Standby oder Tab im Hintergrund hingen Kamera und Licht,
+// bis Orca neu gestartet wurde. Jetzt: Kamera im Hintergrund aus (gibt den Platz am Drucker frei),
+// beim Zurückkommen / wieder online neu verbinden und die Kamera frisch starten.
+function camSet(on) {
+  camOn = on;
+  const img = $('#dev-cam');
+  img.src = on ? `api/printer/camera?t=${Date.now()}` : '';
+  $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
+  $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+}
+
+let camRetry = 0, camPaused = false;
+async function wakeUp() {
+  try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
+  poll();
+  if (camPaused) { camPaused = false; camRetry = 0; camSet(true); }
+}
+
+function initReconnect() {
+  const img = $('#dev-cam');
+  img.addEventListener('error', () => {
+    if (!camOn || !img.getAttribute('src')) return;
+    if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
+    else { camSet(false); toast('Kamera getrennt – zum Neustart „📷 Kamera an“ tippen', true); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (camOn) { camPaused = true; camSet(false); }
+    } else wakeUp();
+  });
+  window.addEventListener('online', wakeUp);
+  window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
 async function poll() {
   let s;
-  try { s = await api('printer/status'); } catch (_) { return; }
+  try { s = await api('printer/status', { signal: AbortSignal.timeout(8000) }); } catch (_) { return; }
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
@@ -67,10 +103,8 @@ export async function deviceAction(act) {
       await api('printer/action/control', { method: 'POST', json: body });
       toast('Gesendet');
     } else if (act === 'cam') {
-      camOn = !camOn;
-      $('#dev-cam').src = camOn ? `api/printer/camera?t=${Date.now()}` : '';
-      $('#cam-btn').textContent = camOn ? '✕' : '📷 Kamera an';
-      $('#cam-btn').style.cssText = camOn ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+      camRetry = 0;
+      camSet(!camOn);
     } else if (act === 'dev-files') await loadFiles();
     setTimeout(poll, 400);
   } catch (e) { toast(e.message, true); }

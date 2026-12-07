@@ -8,7 +8,12 @@ import time
 
 from aiohttp import web
 
-STATE = {"files": {}, "status": 0, "file": "", "uploads": {}}
+STATE = {"files": {}, "status": 0, "file": "", "uploads": {}, "ready": {}}
+CHECK_DELAY = 1.5  # wie der echte CC: nach dem Upload ist die Datei kurz „in Prüfung“ und lässt sich nicht starten
+
+
+def visible():
+    return {n: b for n, b in STATE["files"].items() if STATE["ready"].get(n, 0) <= time.time()}
 MB = "mock000000000000000000000000mb"
 
 
@@ -26,7 +31,10 @@ def status_msg():
 async def ws_handler(request):
     ws = web.WebSocketResponse()
     await ws.prepare(request)
+    STATE.setdefault("conns", set()).add(ws)
     async for msg in ws:
+        if ws in STATE.get("frozen", ()):  # simuliert eine tote Verbindung (z. B. nach WLAN-Wechsel): keine Antwort
+            continue
         if msg.data == "ping":
             await ws.send_str("pong")
             continue
@@ -40,7 +48,7 @@ async def ws_handler(request):
                                                          "FirmwareVersion": "V1.1.40"}, "MainboardID": MB}))
         elif cmd == 128:
             fn = data["Filename"].split("/")[-1]
-            if fn not in STATE["files"]:
+            if fn not in visible():
                 resp = {"Ack": 2}
             else:
                 STATE["status"], STATE["file"] = 13, fn
@@ -51,7 +59,7 @@ async def ws_handler(request):
         elif cmd == 130:
             STATE["status"] = 8
         elif cmd == 258:
-            resp = {"Ack": 0, "FileList": [{"name": f"/local/{n}", "usedSize": len(b), "type": 1} for n, b in STATE["files"].items()]}
+            resp = {"Ack": 0, "FileList": [{"name": f"/local/{n}", "usedSize": len(b), "type": 1} for n, b in visible().items()]}
         elif cmd == 259:
             for n in data["FileList"]:
                 STATE["files"].pop(n.split("/")[-1], None)
@@ -60,6 +68,12 @@ async def ws_handler(request):
         await ws.send_str(json.dumps({"Id": "x", "Data": {"Cmd": cmd, "Data": resp, "RequestID": rid, "MainboardID": MB},
                                       "Topic": f"sdcp/response/{MB}"}))
     return ws
+
+
+async def freeze(request):
+    """Alle jetzt offenen Verbindungen „einfrieren“ – neue Verbindungen funktionieren wieder normal."""
+    STATE["frozen"] = set(STATE.get("conns", ())) if request.query.get("on", "1") == "1" else set()
+    return web.json_response({"frozen": len(STATE["frozen"])})
 
 
 async def upload(request):
@@ -73,8 +87,46 @@ async def upload(request):
         if hashlib.md5(bytes(buf)).hexdigest() != form["S-File-MD5"]:
             return web.json_response({"code": "111111", "messages": [{"field": "md5", "message": "mismatch"}]})
         STATE["files"][f.filename] = bytes(buf)
+        STATE["ready"][f.filename] = time.time() + CHECK_DELAY
         print("Upload fertig:", f.filename, total, "Bytes")
     return web.json_response({"code": "000000", "messages": None, "data": None, "success": True})
+
+
+JPG = bytes.fromhex(  # gültiges 16×16-JPEG
+    "ffd8ffe000104a46494600010100000100010000ffdb004300100b0c0e0c0a100e0d0e1211101318281a181616183123251d"
+    "283a333d3c3933383740485c4e404457453738506d51575f626768673e4d71797064785c656763ffdb004301111212181518"
+    "2f1a1a2f63423842636363636363636363636363636363636363636363636363636363636363636363636363636363636363"
+    "6363636363636363ffc00011080010001003012200021101031101ffc4001f00000105010101010101000000000000000001"
+    "02030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114"
+    "328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a53545556"
+    "5758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5"
+    "b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f010003"
+    "0101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400010277000102"
+    "031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35"
+    "363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495"
+    "969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9ea"
+    "f2f3f4f5f6f7f8f9faffda000c03010002110311003f00a3451457a07967ffd9"
+)
+
+
+async def video(request):
+    """MJPEG-Strom wie die CC-Kamera (Port 3031). Zählt offene Ströme, damit Tests hängende Ströme sehen."""
+    resp = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
+    await resp.prepare(request)
+    STATE["streams"] = STATE.get("streams", 0) + 1
+    try:
+        while True:
+            await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + JPG + b"\r\n")
+            await asyncio.sleep(0.2)
+    except (ConnectionResetError, asyncio.CancelledError):
+        pass
+    finally:
+        STATE["streams"] -= 1
+    return resp
+
+
+async def streams(request):
+    return web.json_response({"streams": STATE.get("streams", 0)})
 
 
 class Disc(asyncio.DatagramProtocol):
@@ -91,9 +143,16 @@ async def main():
     app = web.Application(client_max_size=10 * 1024 * 1024)
     app.router.add_get("/websocket", ws_handler)
     app.router.add_post("/uploadFile/upload", upload)
+    app.router.add_get("/mock/freeze", freeze)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 3030).start()
+    vapp = web.Application()
+    vapp.router.add_get("/video", video)
+    vapp.router.add_get("/streams", streams)
+    vrunner = web.AppRunner(vapp)
+    await vrunner.setup()
+    await web.TCPSite(vrunner, "127.0.0.1", 3031).start()
     loop = asyncio.get_running_loop()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
