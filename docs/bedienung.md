@@ -134,6 +134,7 @@ Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte),
 ### Filamente
 - **Slot 1** ist dein Hauptfilament: Farbfeld und Filamentprofil.
 - **＋ Filament** legt bis zu 4 Slots an (Canvas). **✕** entfernt einen Slot.
+- **⇩ Vom Drucker** (ab Beta 0.8.4-beta.7, nur Klipper/Moonraker): übernimmt, was im Drucker steckt (Snapmaker U1, Happy Hare, AFC oder Spoolman). Filament 1 = Kopf/Kanal 1 usw. Orca wählt das passende Filamentprofil (sonst Generic des Typs) und übernimmt die Farbe. Danach kannst du alles wie gewohnt ändern.
 - **Spülmenge (Farbwechsel)** erscheint ab zwei Filamenten.
 
 ### Drucker, Prozess, Druckplatte

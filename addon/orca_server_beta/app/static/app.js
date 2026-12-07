@@ -7,6 +7,7 @@ import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
+import { matchPreset } from './filmatch.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 
@@ -113,6 +114,7 @@ function bindUi() {
     else if (a === 'slice') slice();
     else if (a === 'slice-all') sliceAll();
     else if (a === 'slot-add') addSlot();
+    else if (a === 'slot-printer') slotsFromPrinter();
     else if (a === 'calib') jobs.openCalib();
     else if (a === 'help') {
       renderHelp(async (t, keys, title) => { $('#modal-help').classList.add('hidden'); const p = settings.focusKeys(t, keys, title); showView('settings'); await p; },
@@ -248,6 +250,35 @@ function renderSlots() {
   $('#flush-row').classList.toggle('hidden', sl.length < 2);
   $('#flush-factor').value = String(S.state.flush_factor || 1);
   plate.setSlots(sl.map(x => x.color || '#00a896'));
+}
+
+// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman).
+// Nur auf Knopfdruck, damit nichts ungefragt umgestellt wird. Kopf k bleibt Filament k (T0 = 1 …).
+async function slotsFromPrinter() {
+  let r;
+  try { r = await api('printer/filaments'); } catch (e) { return toast(e.message, true); }
+  const got = (r.slots || []).filter(x => x.type && x.index < 4);
+  if (!got.length) return toast('Der Drucker meldet keine eingelegten Filamente.', true);
+  const old = slots(), names = S.presets.filament.map(p => p.name);
+  const n = Math.max(...got.map(x => x.index)) + 1;
+  const sl = [], miss = [], empty = [];
+  for (let i = 0; i < n; i++) {
+    const g = got.find(x => x.index === i);
+    const keep = old[i] || { name: old[0].name, color: DEFAULT_COLORS[i % 4] };
+    if (!g) { sl.push({ ...keep, color: '#808080' }); empty.push(i + 1); continue; }
+    const name = matchPreset(g, names);
+    if (!name) miss.push(`${i + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}`);
+    sl.push({ name: name || keep.name, color: g.color || keep.color });
+  }
+  if (sl[0].name !== S.state.filament) { S.edits.filament = {}; await saveState({ filament: sl[0].name }); }
+  await saveState({ slots: sl });
+  fillSelect($('#sel-filament'), S.presets.filament, S.state.filament);
+  updateDirtyNote();
+  renderSlots();
+  const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}`);
+  if (miss.length) lines.push(`Kein passendes Profil für ${miss.join(', ')} – bitte selbst wählen.`);
+  if (empty.length) lines.push(`Kopf ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
+  dialog(`Vom Drucker übernommen (${r.source || 'Drucker'}):\n${lines.join('\n')}`);
 }
 
 async function addSlot() {
