@@ -265,3 +265,6 @@ body.painting .paint-bar { right: 8px; }
 #dm-raw { max-height: 50vh; overflow: auto; font-size: 12px; }
 #dm-raw span { word-break: break-all; }
 #dm-raw-q { width: 100%; margin: 6px 0; }
+#dev-cam { transform-origin: center center; will-change: transform; }
+#cam-zoom { position: absolute; top: 6px; left: 6px; min-height: 32px; font-size: 13px; z-index: 2; }
+.cam-wrap.full #cam-zoom { top: calc(60px + env(safe-area-inset-top)); left: auto; right: 10px; }

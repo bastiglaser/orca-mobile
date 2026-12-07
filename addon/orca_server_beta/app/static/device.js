@@ -28,6 +28,8 @@ function camSet(on) {
   $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
   $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
   $('#cam-full').classList.toggle('hidden', !on);
+  img.style.touchAction = on ? 'none' : '';
+  if (!on) zoomReset();
   if (!on && !camPaused) camFull(false);
 }
 
@@ -37,6 +39,7 @@ function camFull(on) {
   const wrap = $('#cam-wrap');
   if (wrap.classList.contains('full') === on) return;
   wrap.classList.toggle('full', on);
+  requestAnimationFrame(() => zoomApply($('#dev-cam')));
   $('#cam-full').textContent = on ? '✕' : '⛶';
   $('#cam-full').title = on ? 'Vollbild beenden' : 'Vollbild';
   if (window.OrcaApp) return;
@@ -50,6 +53,76 @@ function camFull(on) {
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) camFull(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') camFull(false); });
 
+// ---------------------------------------------------------------- Zoom (zwei Finger, Mausrad)
+const zoom = { s: 1, x: 0, y: 0 };
+const ZMAX = 6;
+function zoomApply(img) {
+  // nicht aus dem Bild herausschieben: Versatz auf den Rand begrenzen
+  const w = img.clientWidth, h = img.clientHeight;
+  const mx = (w * (zoom.s - 1)) / 2, my = (h * (zoom.s - 1)) / 2;
+  zoom.x = Math.max(-mx, Math.min(mx, zoom.x));
+  zoom.y = Math.max(-my, Math.min(my, zoom.y));
+  img.style.transform = zoom.s > 1 ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` : '';
+  $('#cam-zoom').textContent = zoom.s > 1 ? `🔍 ${zoom.s.toFixed(1)}× · ↺` : '';
+  $('#cam-zoom').classList.toggle('hidden', zoom.s <= 1);
+}
+function zoomReset() { zoom.s = 1; zoom.x = 0; zoom.y = 0; zoomApply($('#dev-cam')); }
+// Zoom um einen Punkt (px relativ zur Bildmitte), der Punkt bleibt unter dem Finger
+function zoomAt(img, ns, cx, cy) {
+  ns = Math.max(1, Math.min(ZMAX, ns));
+  const k = ns / zoom.s;
+  zoom.x = cx - (cx - zoom.x) * k;
+  zoom.y = cy - (cy - zoom.y) * k;
+  zoom.s = ns;
+  if (ns === 1) { zoom.x = 0; zoom.y = 0; }
+  zoomApply(img);
+}
+function initZoom(img) {
+  const pts = new Map();
+  let start = null;
+  const center = () => {
+    const r = $('#cam-wrap').getBoundingClientRect(), p = [...pts.values()];
+    const x = p.reduce((a, q) => a + q.x, 0) / p.length, y = p.reduce((a, q) => a + q.y, 0) / p.length;
+    return { x: x - (r.left + r.width / 2), y: y - (r.top + r.height / 2), ax: x, ay: y };
+  };
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  img.addEventListener('pointerdown', e => {
+    if (!camOn) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    img.setPointerCapture?.(e.pointerId);
+    start = { s: zoom.s, x: zoom.x, y: zoom.y, d: pts.size === 2 ? dist() : 0, c: center() };
+  });
+  img.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const c = center();
+    if (pts.size === 2 && start.d) {
+      // zuerst auf Ausgangslage, dann um den Startmittelpunkt zoomen und mit den Fingern mitschieben
+      zoom.s = start.s; zoom.x = start.x; zoom.y = start.y;
+      zoomAt(img, start.s * dist() / start.d, start.c.x, start.c.y);
+      zoom.x += c.ax - start.c.ax; zoom.y += c.ay - start.c.ay;
+      zoomApply(img);
+    } else if (pts.size === 1 && zoom.s > 1) {
+      zoom.x = start.x + (c.ax - start.c.ax); zoom.y = start.y + (c.ay - start.c.ay);
+      zoomApply(img);
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    start = pts.size ? { s: zoom.s, x: zoom.x, y: zoom.y, d: pts.size === 2 ? dist() : 0, c: center() } : null;
+  };
+  img.addEventListener('pointerup', up);
+  img.addEventListener('pointercancel', up);
+  img.addEventListener('wheel', e => {
+    if (!camOn) return;
+    e.preventDefault();
+    const r = $('#cam-wrap').getBoundingClientRect();
+    zoomAt(img, zoom.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+  }, { passive: false });
+  $('#cam-zoom').addEventListener('click', e => { e.stopPropagation(); zoomReset(); });
+  window.addEventListener('resize', () => zoomApply(img));
+}
+
 let camRetry = 0, camPaused = false;
 async function wakeUp() {
   try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
@@ -62,7 +135,12 @@ function initReconnect() {
   $('#dm-raw-q').addEventListener('input', renderRaw);
   $('#cam-thumb').addEventListener('click', e => { e.stopPropagation(); $('#cam-thumb').classList.toggle('big'); });
   $('#cam-info').addEventListener('click', e => { e.stopPropagation(); $('#cam-info').classList.toggle('compact'); });
-  img.addEventListener('dblclick', () => camOn && camFull(!$('#cam-wrap').classList.contains('full')));
+  // Doppeltipp: erst Zoom zurücksetzen, sonst Vollbild an/aus
+  img.addEventListener('dblclick', () => {
+    if (!camOn) return;
+    if (zoom.s > 1) zoomReset(); else camFull(!$('#cam-wrap').classList.contains('full'));
+  });
+  initZoom(img);
   img.addEventListener('error', () => {
     if (!camOn || !img.getAttribute('src')) return;
     if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen

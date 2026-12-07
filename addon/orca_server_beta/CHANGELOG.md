@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.12
+- **Kamera zoomen:** mit zwei Fingern ins Kamerabild zoomen (bis 6×), mit einem Finger das gezoomte Bild verschieben. Geht in der Geräteanzeige und im Vollbild, am PC mit dem Mausrad. Oben erscheint „🔍 2.5× · ↺“, Tippen darauf oder Doppeltipp ins Bild setzt den Zoom zurück (Doppeltipp ohne Zoom schaltet wie bisher das Vollbild)
+
 ## 0.8.4-beta.11
 - **⚙ Drucker-Details für alle Druckertypen:** Das Fenster zeigt jetzt bei jedem Drucker alles, was er über seine Schnittstelle meldet. Die Abschnitte liefert der Server je Druckertyp, das Fenster baut sie automatisch auf. Neue Werte erscheinen so ohne Umbau der Oberfläche
   - **Klipper/Moonraker:** Klipper- und Moonraker-Version, alle Temperaturen und Lüfter, Werkzeugkopf (Position, referenzierte Achsen, max. Geschwindigkeit/Beschleunigung, Tempo- und Flussfaktor, Pressure Advance, Z-Versatz), Filamentsensoren, Bett-Mesh, System (Rechner, CPU, RAM). Dazu der **Druckverlauf** mit Vorschaubild, Dauer, Schichten und Filamentverbrauch
