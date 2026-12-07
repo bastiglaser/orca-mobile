@@ -410,6 +410,9 @@ def second_printer():
         s2 = ok(c.get("/api/printer/status"))
         print("Status Voron:", s2.get("name"), s2["state"], s2.get("nozzle"))
         assert s2["connected"] and s2["type"] == "moonraker"
+        fl = ok(c.get("/api/printer/filaments"))
+        print("Filamente Voron (keine gemeldet):", fl)
+        assert fl["slots"] == [] and s2["caps"].get("filaments"), fl
         mm = ok(c.post("/api/models", files={"file": ("wuerfel.stl", open(stl_path, "rb").read(), "application/octet-stream")}))[0] if False else None
         jb = ok(c.post("/api/slice", json={"objects": [{"id": m1["id"], "matrix": mat(175, 175)}], "machine": st1["machine"],
                                           "process": procs[0]["name"], "filament": fils[0]["name"]}))

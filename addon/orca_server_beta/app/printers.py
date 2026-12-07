@@ -7,6 +7,7 @@ Zustandscodes wie beim Elegoo-SDCP, damit Warteschlange und Fertig-Erkennung fü
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -94,6 +95,7 @@ class _HttpPrinter:
                 "layer": d.get("layer"), "layers": d.get("layers"),
                 "ticks": d.get("elapsed"), "total_ticks": d.get("total"), "speed_pct": d.get("speed_pct"),
                 "nozzle": d.get("nozzle"), "nozzle_target": d.get("nozzle_target"),
+                "nozzles": d.get("nozzles"),
                 "bed": d.get("bed"), "bed_target": d.get("bed_target"), "chamber": d.get("chamber"),
                 "fans": None, "light": None, "z_offset": None, "coord": None, "raw": {}}
 
@@ -117,9 +119,109 @@ class _HttpPrinter:
 
 
 # ---------------------------------------------------------------- Klipper / Moonraker
+def _hex(v) -> str | None:
+    """Farbe in #rrggbb: Zahl (RGB/ARGB), „3366CC“, „#3366CC80“ (RGBA) – sonst None."""
+    if v is None or v == "" or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return f"#{int(v) & 0xFFFFFF:06x}"
+    t = str(v).strip().lstrip("#")
+    if re.fullmatch(r"[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", t):
+        return "#" + t[:6].lower()
+    return None
+
+
+def _empty(i: int) -> dict:
+    return {"index": i, "type": "", "sub": "", "vendor": "", "color": None, "name": "", "remaining_g": None, "spool_id": None}
+
+
+def _merge_slot(slots: list, idx: int, data: dict):
+    s = next((x for x in slots if x["index"] == idx), None)
+    if s is None:
+        s = _empty(idx)
+        slots.append(s)
+    s.update({k: v for k, v in data.items() if v not in (None, "")})
+
+
+def _at(v, i):
+    """Eintrag i aus Liste oder Dict (Schlüssel als Text oder Zahl)."""
+    if isinstance(v, list):
+        return v[i] if i < len(v) else None
+    if isinstance(v, dict):
+        return v.get(str(i), v.get(i))
+    return None
+
+
+def parse_filaments(st: dict) -> tuple[list, str]:
+    """Filamente je Kopf/Kanal aus den Klipper-Objekten lesen (ohne Spoolman)."""
+    slots: list = []
+    # Snapmaker U1 (Extended Firmware): print_task_config hat Listen je Kanal, filament_detect.info die NFC-Daten
+    ptc = st.get("print_task_config") or {}
+    fd = (st.get("filament_detect") or {}).get("info")
+    if ptc.get("filament_type") or fd:
+        n = max(len(ptc.get("filament_type") or []), len(fd) if isinstance(fd, (list, dict)) else 0)
+        for i in range(n):
+            d = _at(fd, i) or {}
+            typ = _at(ptc.get("filament_type"), i) or d.get("MAIN_TYPE") or ""
+            if not typ or str(typ).upper() in ("NONE", "UNKNOWN", "-"):
+                continue
+            rgb = d.get("RGB_1") if d.get("RGB_1") not in (None, 0, -1) else None
+            _merge_slot(slots, i, {
+                "type": str(typ), "sub": str(_at(ptc.get("filament_sub_type"), i) or d.get("SUB_TYPE") or ""),
+                "vendor": str(_at(ptc.get("filament_vendor"), i) or d.get("VENDOR") or ""),
+                "color": _hex(_at(ptc.get("filament_color_rgba"), i)) or _hex(rgb) or _hex(d.get("ARGB_COLOR")),
+            })
+        return slots, "Snapmaker"
+    # Happy Hare: Werkzeug k → Gate ttg_map[k]
+    mmu = st.get("mmu") or {}
+    if mmu.get("gate_material"):
+        ttg = mmu.get("ttg_map") or list(range(len(mmu["gate_material"])))
+        for tool, gate in enumerate(ttg):
+            if gate is None or gate < 0:
+                continue
+            typ = _at(mmu.get("gate_material"), gate) or ""
+            if not typ:
+                continue
+            sid = _at(mmu.get("gate_spool_id"), gate)
+            _merge_slot(slots, tool, {"type": str(typ), "color": _hex(_at(mmu.get("gate_color"), gate)),
+                                      "name": str(_at(mmu.get("gate_filament_name"), gate) or ""),
+                                      "spool_id": sid if isinstance(sid, int) and sid > 0 else None})
+        return slots, "Happy Hare"
+    # AFC: Bahnen mit Zuordnung „T0“ … „T3“
+    lanes = [v for k, v in st.items() if k.startswith(("AFC_stepper ", "AFC_lane ")) and isinstance(v, dict)]
+    for ln in lanes:
+        m = re.fullmatch(r"T(\d+)", str(ln.get("map") or ""))
+        if m and ln.get("material"):
+            sid = ln.get("spool_id")
+            _merge_slot(slots, int(m.group(1)), {"type": str(ln["material"]), "color": _hex(ln.get("color")),
+                                                 "remaining_g": ln.get("weight"),
+                                                 "spool_id": int(sid) if str(sid or "").isdigit() and int(sid) > 0 else None})
+    return slots, ("AFC" if slots else "")
+
+
+def spool_ids_from_macros(st: dict) -> dict:
+    """Spoolman-Spule je Kopf, wenn sie wie üblich in gcode_macro T0 … T3 als Variable spool_id steht."""
+    out = {}
+    for k, v in st.items():
+        m = re.fullmatch(r"gcode_macro T(\d)", k)
+        sid = (v or {}).get("spool_id") if m else None
+        if m and str(sid or "").strip().isdigit() and int(sid) > 0:
+            out[int(m.group(1))] = int(sid)
+    return out
+
+
+def spool_to_slot(sp: dict) -> dict:
+    f = sp.get("filament") or {}
+    hexes = f.get("color_hex") or (f.get("multi_color_hexes") or "").split(",")[0]
+    return {"type": f.get("material") or "", "vendor": (f.get("vendor") or {}).get("name") or "",
+            "name": f.get("name") or "", "color": _hex(hexes),
+            "remaining_g": round(sp["remaining_weight"]) if sp.get("remaining_weight") is not None else None,
+            "spool_id": sp.get("id")}
+
+
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True}
     MAP = {"standby": 0, "printing": 13, "paused": 6, "complete": 9, "cancelled": 8, "error": -1}
 
     @property
@@ -129,10 +231,28 @@ class Moonraker(_HttpPrinter):
     def headers(self):
         return {"X-Api-Key": self.cfg["api_key"]} if self.cfg.get("api_key") else {}
 
+    objects: list[str] | None = None  # Klipper-Objekte des Druckers (einmal abgefragt)
+
+    async def _objects(self, c) -> list[str]:
+        if self.objects is None:
+            r = await c.get(f"{self.url}/printer/objects/list")  # Verbindungsfehler: beim nächsten Mal neu
+            try:
+                self.objects = list(r.json()["result"]["objects"])
+            except Exception:  # noqa: BLE001 – Antwort ohne Liste: nur der Standard-Kopf
+                self.objects = []
+        return self.objects
+
+    def _extruders(self) -> list[str]:
+        ex = sorted((o for o in (self.objects or []) if re.fullmatch(r"extruder\d*", o)),
+                    key=lambda o: int(o[8:] or 0))
+        return ex or ["extruder"]
+
     async def poll(self):
         async with self.client() as c:
-            r = await c.get(f"{self.url}/printer/objects/query",
-                            params={"print_stats": "", "virtual_sdcard": "", "extruder": "", "heater_bed": "", "display_status": "", "gcode_move": ""})
+            await self._objects(c)
+            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": ""}
+            q.update({e: "" for e in self._extruders()})
+            r = await c.get(f"{self.url}/printer/objects/query", params=q)
             r.raise_for_status()
             st = r.json()["result"]["status"]
             if not self.data.get("name"):
@@ -147,11 +267,60 @@ class Moonraker(_HttpPrinter):
         self._set_code(self.MAP.get(ps.get("state"), 0))
         prog = vs.get("progress") or 0
         dur = ps.get("print_duration") or 0
+        # Mehrere Köpfe (Werkzeugwechsler wie Snapmaker U1, IDEX): alle Temperaturen mitliefern
+        heads = [{"name": e, "temp": st[e].get("temperature"), "target": st[e].get("target")}
+                 for e in self._extruders() if isinstance(st.get(e), dict)]
         self.data.update(filename=ps.get("filename"), progress=round(prog * 100), layer=info.get("current_layer"),
                          layers=info.get("total_layer"), elapsed=dur, total=(dur / prog) if prog > 0.01 else None,
                          speed_pct=round((st.get("gcode_move", {}).get("speed_factor") or 1) * 100),
                          nozzle=ex.get("temperature"), nozzle_target=ex.get("target"),
+                         nozzles=heads if len(heads) > 1 else None,
                          bed=bed.get("temperature"), bed_target=bed.get("target"))
+
+    # ------------------------------------------------ eingelegte Filamente (Issue 22)
+    async def filaments(self) -> dict:
+        """Was steckt in welchem Kopf/Kanal? Quellen der Reihe nach: Snapmaker U1 (filament_detect /
+        print_task_config), Happy Hare (mmu), AFC, dann Spoolman (je Kopf über gcode_macro Tn → spool_id,
+        sonst die aktive Spule). Spoolman-Daten ergänzen bzw. ersetzen die anderen.
+        Liefert {"source": "...", "slots": [{index, type, sub, vendor, color, name, remaining_g, spool_id}]}."""
+        async with self.client() as c:
+            objs = await self._objects(c)
+            want = [o for o in objs if o in ("filament_detect", "print_task_config", "mmu", "AFC", "toolhead")
+                    or o.startswith(("AFC_stepper ", "AFC_lane ")) or re.fullmatch(r"gcode_macro T\d", o)]
+            st = {}
+            if want:
+                r = await c.get(f"{self.url}/printer/objects/query", params={o: "" for o in want})
+                r.raise_for_status()
+                st = r.json()["result"]["status"]
+            slots, src = parse_filaments(st)
+            sp_ids = spool_ids_from_macros(st)
+            if not sp_ids:
+                try:
+                    r = await c.get(f"{self.url}/server/spoolman/spool_id")
+                    sid = r.json()["result"].get("spool_id") if r.status_code == 200 else None
+                except Exception:  # noqa: BLE001
+                    sid = None
+                if sid:
+                    act = (st.get("toolhead") or {}).get("extruder") or "extruder"
+                    sp_ids = {int(act[8:] or 0): sid}
+            for s in slots:  # Spulen-IDs aus Happy Hare/AFC
+                if s.get("spool_id") and s["index"] not in sp_ids:
+                    sp_ids[s["index"]] = s["spool_id"]
+            used = False
+            for idx, sid in sp_ids.items():
+                try:
+                    r = await c.post(f"{self.url}/server/spoolman/proxy",
+                                     json={"request_method": "GET", "path": f"/v1/spool/{int(sid)}", "use_v2_response": True})
+                    spool = (r.json().get("result") or {}).get("response") if r.status_code == 200 else None
+                except Exception:  # noqa: BLE001
+                    spool = None
+                if spool:
+                    _merge_slot(slots, idx, spool_to_slot(spool))
+                    used = True
+        if used:
+            src = (src + " + Spoolman") if src else "Spoolman"
+        slots.sort(key=lambda s: s["index"])
+        return {"source": src, "slots": slots}
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:

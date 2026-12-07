@@ -44,6 +44,10 @@ jobs:
         run: |
           pip install httpx
           python3 tests/api_test.py http://127.0.0.1:8765 --real
+      - name: Filamente und Köpfe vom Klipper-Drucker (Simulator)
+        run: |
+          pip install fastapi uvicorn python-multipart
+          python3 tests/filament_test.py
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)
         run: python3 tests/stress_test.py http://127.0.0.1:8765 --cloud-mock=http://127.0.0.1:8799
       - name: Orca CAD Beta bauen und starten (eigenes Add-on)

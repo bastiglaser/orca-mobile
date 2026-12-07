@@ -1200,6 +1200,18 @@ async def printer_test(body: dict = Body(...)):
         return {"ok": False, "text": f"Keine Verbindung: {ex}"}
 
 
+@app.get("/api/printer/filaments")
+async def printer_filaments():
+    """Im Drucker eingelegte Filamente (Klipper/Moonraker: Snapmaker U1, Happy Hare, AFC, Spoolman)."""
+    dev = printer.get()
+    if not getattr(dev, "caps", {}).get("filaments"):
+        raise HTTPException(400, "Dieser Drucker meldet keine eingelegten Filamente.")
+    try:
+        return await dev.filaments()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Drucker hat nicht geantwortet: {ex}") from ex
+
+
 @app.get("/api/printer/files")
 async def printer_files():
     try:
