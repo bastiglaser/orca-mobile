@@ -2,6 +2,15 @@
 
 **OrcaSlicer fürs Handy: slicen, bemalen und drucken – für den Elegoo Centauri Carbon und alle anderen Drucker, die OrcaSlicer kennt, gesteuert über Home Assistant.**
 
+[![Add-on-Repository zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbastiglaser%2Forca-mobile)
+
+[![Android-App herunterladen](https://img.shields.io/badge/Android-App%20(APK)-3DDC84?logo=android&logoColor=white)](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest)
+[![Erklärvideos](https://img.shields.io/badge/%E2%96%B6-Erkl%C3%A4rvideos-red)](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
+[![Lizenz AGPL-3.0](https://img.shields.io/badge/Lizenz-AGPL--3.0-blue)](LICENSE)
+[![Home Assistant Add-on](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5?logo=homeassistant&logoColor=white)](#schnellstart)
+
+> 🇬🇧 **In short (English):** Orca Mobile runs the real **OrcaSlicer 2.5.3 CLI** as a **Home Assistant add-on** (amd64 + Raspberry Pi 4/5) and gives you a phone UI (Android app or HA sidebar) to **load, arrange, paint (multi-color), slice, preview and print** – with all 632 Orca settings and the original vendor profiles. Printers: **Elegoo Centauri Carbon (SDCP)**, **Klipper/Moonraker**, **OctoPrint**, **PrusaLink**, or slice-only with G-code download. Safety first: it **never prints automatically** – you confirm an empty bed with the camera image before every start. Optional add-on **Orca CAD**: simple CAD on the phone (shapes, holes, text, logos, templates, Gridfinity). UI and docs are currently in German; English feedback and issues are welcome.
+
 Orca Mobile besteht aus zwei Teilen:
 
 | Teil | Läuft auf | Aufgabe |
@@ -104,6 +113,6 @@ Entwickelt wird in `addon/orca_server_beta`. Jeder Push baut und testet die Beta
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
 - **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
-- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper, OctoPrint und PrusaLink sind nach deren offizieller API gebaut, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
+- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
 - **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.
