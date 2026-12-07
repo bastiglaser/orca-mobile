@@ -427,9 +427,15 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 // ---------------------------------------------------------------- Name am Drucker (je Platte)
 function bindSliceName() {
   const inp = $('#slice-name');
-  const show = () => { inp.value = (S.state.plate_names || {})[plate.plates.active] || ''; };
+  const box = inp.closest('.slice-name');
+  const mark = () => box.classList.toggle('empty', !inp.value.trim());
+  const show = () => { inp.value = (S.state.plate_names || {})[plate.plates.active] || ''; mark(); };
   let t;
   inp.addEventListener('input', () => {
+    mark();
+    // Name sofort im Platten-Reiter oben zeigen
+    const tab = document.querySelector('#plate-tabs button.on small');
+    if (tab) { const v = inp.value.trim(); tab.textContent = v || `${plate.objects.filter(o => o.plate === plate.plates.active).length} Teile`; tab.classList.toggle('pname', !!v); }
     clearTimeout(t);
     t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
   });
