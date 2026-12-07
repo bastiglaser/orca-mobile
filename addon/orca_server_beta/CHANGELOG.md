@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.7
+- **Eingelegte Filamente vom Klipper-Drucker übernehmen** ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22), danke stefanhintermayr): Unter „Filamente“ gibt es bei Klipper/Moonraker-Druckern den Knopf **⇩ Vom Drucker**. Er liest, was in welchem Kopf bzw. Kanal steckt, und stellt Farbe und passendes Filamentprofil ein (Hersteller und Typ, sonst das Generic-Profil des Typs). Filament 1 = Kopf 1 (T0) usw., leere Köpfe werden grau angezeigt. Ein Fenster zeigt, was übernommen wurde (mit Restgewicht aus Spoolman). Danach lässt sich alles wie gewohnt ändern. Nur auf Knopfdruck, es wird nichts ungefragt umgestellt
+  - Quellen: Snapmaker U1 (Extended Firmware: `filament_detect`/`print_task_config`), Happy Hare, AFC und Spoolman (Spule je Kopf aus `gcode_macro T0`…`T3` → `spool_id`, sonst die aktive Spule)
+- **Temperaturen aller Köpfe** bei Klipper-Druckern mit mehreren Extrudern (z. B. Snapmaker U1, IDEX): Gerät-Ansicht und Kamera-Vollbild zeigen jede Düse einzeln
+
 ## 0.8.4-beta.6
 - **Seitenleiste auch für normale Home-Assistant-Benutzer** (nicht nur Admins), z. B. am Wandtablet mit eigenem Benutzer ([Issue 21](https://github.com/bastiglaser/orca-mobile/issues/21), danke paeppi88). Hinweis: Damit kann jeder HA-Benutzer slicen und Drucke starten (immer nur nach der Bestätigung „Platte ist leer“)
 - **Android-App mit Nicht-Admin-Benutzer über Nabu Casa/Fernzugriff:** Die Anmeldung der App nutzt den Weg, den Home Assistant auch normalen Benutzern erlaubt. Klappt es trotzdem nicht (z. B. altes Home Assistant), sagt die App jetzt klar, woran es liegt, statt einer Fehlermeldung von HA. Die neue App kommt wie gewohnt als „Neue Version verfügbar“

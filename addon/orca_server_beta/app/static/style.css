@@ -253,3 +253,4 @@ body.painting .paint-bar { right: 8px; }
 #oprof-result .list div { padding: 3px 0; font-size: 13px; }
 .slice-name { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
 .slice-name input { margin-top: 3px; }
+#dlg-text { white-space: pre-line; }

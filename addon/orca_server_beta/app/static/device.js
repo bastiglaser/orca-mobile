@@ -95,6 +95,7 @@ async function poll() {
   const caps = s.caps || {};
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
+  document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
@@ -107,7 +108,9 @@ async function poll() {
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
   $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
-  $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
+  // Mehrere Köpfe (z. B. Snapmaker U1): eine Zeile je Kopf
+  if (s.nozzles) $('#t-noz').innerHTML = s.nozzles.map((n, i) => `<small class="muted">${i + 1}:</small> ${t(n.temp, n.target)}`).join('<br>');
+  else $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
   $('#t-bed').textContent = t(s.bed, s.bed_target);
   $('#t-box').textContent = t(s.chamber);
   light = !!s.light;
@@ -152,7 +155,7 @@ function printInfo(s, left) {
     + '<div class="ci-more">'
     + (active && s.layers ? `Schicht ${s.layer} / ${s.layers}` : '')
     + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
-    + `<br>Düse ${t(s.nozzle, s.nozzle_target)} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
+    + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
     + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
     + '</div>';
 }
