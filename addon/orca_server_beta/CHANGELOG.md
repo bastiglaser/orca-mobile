@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.8.4-beta.2
+- **Behoben: Elegoo meldete beim ersten Senden „Datei nicht gefunden“.** Der Centauri Carbon prüft eine Datei nach dem Hochladen noch kurz. Orca wartet jetzt, bis die Datei in der Dateiliste des Druckers auftaucht, und versucht den Start bei „Datei nicht gefunden“ bis zu dreimal nach kurzer Pause. Die Bestätigung „Platte ist leer“ bleibt Pflicht, es startet nie etwas von selbst
+- **Behoben: Licht und Kamera reagierten nach einem Netzwechsel nicht mehr** (z. B. Weboberfläche in der Firma offen gelassen, zuhause über VPN weiter). Bis zum Neustart ging dann nichts:
+  - Die Verbindung zum Drucker wird überwacht: Kommt 30 s lang keine Antwort, verbindet Orca neu. Antwortet der Drucker auf einen Befehl (Licht, Kamera, Pause …) nicht, wird sofort neu verbunden und der Befehl einmal wiederholt (nie beim Druckstart)
+  - Kamera: Der Drucker liefert nur wenige Videoströme gleichzeitig. Ein verschwundener Browser hielt seinen Platz bisher fest. Jetzt gewinnt der neueste Zuschauer, alte Ströme werden beendet. Kommt 20 s kein Bild, endet der Strom
+  - Weboberfläche: Kamera geht im Hintergrund aus und beim Zurückkommen oder wenn das Netz wieder da ist von selbst neu an. Dabei wird die Verbindung zum Drucker geprüft
+  - Hinweis: Schauen zwei Geräte gleichzeitig die Kamera an, bleibt beim älteren das letzte Bild stehen. „📷 Kamera an“ holt sie zurück
+
 ## 0.8.4-beta.1
 - Arbeitet mit dem neuen Add-on **Orca CAD Beta** (Port 8768) zusammen: Ist es installiert, öffnet „🧱 Bauen“ die CAD Beta, sonst wie bisher das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD
 

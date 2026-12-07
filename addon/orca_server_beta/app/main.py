@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -1229,29 +1230,62 @@ async def printer_file_delete(body: dict = Body(...)):
     return {"ok": True}
 
 
+# Offene Kamera-Weiterleitungen. Der Drucker liefert nur wenige Videoströme gleichzeitig. Verschwindet ein Browser
+# ohne Abmelden (z. B. WLAN-Wechsel, Handy schläft), hielt sein alter Strom den Platz bis zum Neustart besetzt.
+# Darum gilt: der neueste Zuschauer gewinnt, ältere Ströme werden beendet.
+_cam_streams: list[tuple] = []
+CAM_MAX = 1
+
+
+async def _cam_close(h):
+    if h in _cam_streams:
+        _cam_streams.remove(h)
+    r, client = h
+    try:
+        await r.aclose()
+    finally:
+        await client.aclose()
+
+
 @app.get("/api/printer/camera")
 async def printer_camera():
     try:
         url = await printer.video_url()
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, str(ex)) from ex
-    client = httpx.AsyncClient(timeout=None)
+    while len(_cam_streams) >= CAM_MAX:
+        await _cam_close(_cam_streams[0])
+    # kein Bild für 20 s → Strom beenden (statt ewig auf einer toten Verbindung zu hängen)
+    client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8))
     req = client.build_request("GET", url)
     try:
         r = await client.send(req, stream=True)
     except Exception as ex:  # noqa: BLE001
         await client.aclose()
         raise HTTPException(502, f"Kamera nicht erreichbar: {ex}") from ex
+    h = (r, client)
+    _cam_streams.append(h)
 
     async def gen():
         try:
             async for chunk in r.aiter_raw():
                 yield chunk
+        except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
+            pass
         finally:
-            await r.aclose()
-            await client.aclose()
+            await _cam_close(h)
 
-    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"))
+    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
+                             headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/printer/reconnect")
+async def printer_reconnect():
+    """Von der Weboberfläche nach Netzwechsel/Aufwachen: hängt die Verbindung zum Drucker, neu verbinden."""
+    dev = printer.dev
+    if hasattr(dev, "reconnect") and not (dev.connected and time.time() - getattr(dev, "_last_rx", 0) < 15):
+        dev.reconnect()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Warteschlange (nie Autostart)
