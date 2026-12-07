@@ -10,7 +10,7 @@ Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 
 ## Zugriff
 
-- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token)
+- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token). Sichtbar für alle Home-Assistant-Benutzer, auch ohne Admin-Rechte (z. B. Wandtablet). Wer drucken darf, steuerst du also über die HA-Benutzer
 - Browser oder Android-App: `http://<HA-IP>:8766`
 - Android-App: APK unter https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest
 
