@@ -54,7 +54,7 @@ let camRetry = 0, camPaused = false;
 async function wakeUp() {
   try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
   poll();
-  if (camPaused) { camPaused = false; camRetry = 0; camSet(true); }
+  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); } // Kamera frisch verbinden
 }
 
 function initReconnect() {
@@ -72,6 +72,14 @@ function initReconnect() {
     } else wakeUp();
   });
   window.addEventListener('online', wakeUp);
+  // Rückfall, falls das Handy beim Display-Aus kein „Seite verdeckt“ meldet (manche Android-WebViews):
+  // Im Standby laufen keine Timer. Fehlen plötzlich > 15 s, war das Gerät weg → neu verbinden.
+  let lastTick = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    if (now - lastTick > 15000 && document.visibilityState === 'visible') wakeUp();
+    lastTick = now;
+  }, 3000);
   window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 

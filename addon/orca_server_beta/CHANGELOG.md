@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.4
+- **Kamera nach Display-Aus in der Android-App:** Ging das Handy in Standby, hing die Kamera beim Entsperren, bis die App neu gestartet wurde. Zusätzlich zur Erkennung aus beta.2 merkt Orca jetzt auch an der Lücke in der Uhr, dass das Gerät geschlafen hat, und verbindet Drucker und Kamera beim Aufwachen selbst neu. Läuft die Kamera beim Zurückkommen noch, wird sie ebenfalls frisch gestartet
+
 ## 0.8.4-beta.3
 - **Kamera im Vollbild:** Bei laufender Kamera (Gerät → 📷 Kamera an) erscheint oben rechts **⛶**. Ein Tipp zeigt das Kamerabild über den ganzen Bildschirm, **✕** (oder Doppeltipp aufs Bild, am PC auch Esc) beendet es. Im Browser schaltet Orca dabei auch echtes Vollbild und, wenn das Handy es erlaubt, Querformat ein. In der Android-App füllt das Bild den Bildschirm, für Querformat das Handy drehen (Auto-Drehen an)
 - **Alle Infos zum laufenden Druck im Kamera-Vollbild:** unten links Zustand, Fortschritt, Dateiname, Schicht, Restzeit, voraussichtliches Ende (Uhrzeit), Temperaturen, Tempo und Lüfter. Tippen auf die Einblendung klappt sie auf eine Zeile zusammen
