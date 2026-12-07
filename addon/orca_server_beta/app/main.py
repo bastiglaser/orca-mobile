@@ -1249,6 +1249,23 @@ async def printer_filaments():
         raise HTTPException(502, f"Drucker hat nicht geantwortet: {ex}") from ex
 
 
+@app.get("/api/printer/details")
+async def printer_details():
+    """Alle Infos, die der aktive Drucker über seine Schnittstelle liefert (Abschnitte + Rohdaten)."""
+    dev = printer.dev
+    if not hasattr(dev, "details"):
+        return {"sections": [], "raw": {}}
+    try:
+        return await dev.details()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, str(ex)) from ex
+
+
+def _dev_host(dev) -> str:
+    from urllib.parse import urlparse
+    return urlparse(dev.url).hostname if getattr(dev, "url", None) else str(dev.ip)
+
+
 @app.get("/api/printer/history")
 async def printer_history():
     """Druckverlauf direkt vom Drucker (Elegoo), mit Ergebnis, Fehlergrund und Zeitraffer."""
@@ -1270,15 +1287,16 @@ async def _printer_file_url(task: str, key: str) -> str:
     url = (hit or {}).get(key) or ""
     if not url:
         raise HTTPException(404, "Nicht vorhanden")
-    if url.startswith(str(dev.ip)):
+    host = _dev_host(dev)
+    if url.startswith(host):
         url = f"http://{url}"
     elif url.startswith("/"):
-        url = f"http://{dev.ip}{url}"
+        url = f"http://{host}{url}"
     elif not url.startswith("http"):
-        url = f"http://{dev.ip}/{url}"
+        url = f"http://{host}/{url}"
     # nur vom Drucker selbst laden (keine fremden Adressen)
     from urllib.parse import urlparse
-    if urlparse(url).hostname != dev.ip:
+    if urlparse(url).hostname != host:
         raise HTTPException(400, "Adresse gehört nicht zum Drucker")
     return url
 
@@ -1286,7 +1304,8 @@ async def _printer_file_url(task: str, key: str) -> str:
 @app.get("/api/printer/history/{task}/thumb")
 async def printer_history_thumb(task: str):
     url = await _printer_file_url(task, "thumb_url")
-    async with httpx.AsyncClient(timeout=15) as c:
+    dev = printer.dev
+    async with (dev.client(15) if hasattr(dev, "client") else httpx.AsyncClient(timeout=15)) as c:
         r = await c.get(url)
     if r.status_code != 200:
         raise HTTPException(502, "Bild nicht erreichbar")

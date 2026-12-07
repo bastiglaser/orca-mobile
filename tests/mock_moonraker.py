@@ -30,6 +30,7 @@ HEADS = ["extruder", "extruder1", "extruder2", "extruder3"] if U1 else ["extrude
 @app.get("/printer/objects/list")
 def objects():
     extra = ["filament_detect", "print_task_config", "toolhead", "gcode_macro T0", "gcode_macro T1"] if U1 else ["toolhead"]
+    extra += ["fan", "heater_fan hotend_fan", "temperature_sensor chamber", "filament_switch_sensor runout", "bed_mesh"]
     return {"result": {"objects": ["print_stats", "virtual_sdcard", "heater_bed", "gcode_move", *HEADS, *extra]}}
 
 
@@ -65,8 +66,49 @@ def query(request: Request):
         "print_stats": {"state": st, "filename": S["file"], "print_duration": prog * DUR, "info": {"current_layer": int(prog * 50), "total_layer": 50}},
         "virtual_sdcard": {"progress": prog},
         **{h: {"temperature": 214.8 - 10 * i, "target": 215 if i == 0 else 0} for i, h in enumerate(HEADS)},
-        "heater_bed": {"temperature": 59.9, "target": 60}, "gcode_move": {"speed_factor": 1.0},
+        "heater_bed": {"temperature": 59.9, "target": 60},
+        "gcode_move": {"speed_factor": 1.0, "extrude_factor": 0.95, "homing_origin": [0, 0, -0.04, 0]},
+        "toolhead": {"extruder": "extruder", "position": [120.5, 98.2, 3.4, 812.0], "homed_axes": "xyz",
+                     "max_velocity": 300, "max_accel": 5000, "square_corner_velocity": 5.0},
+        "fan": {"speed": 0.55}, "heater_fan hotend_fan": {"speed": 1.0},
+        "temperature_sensor chamber": {"temperature": 34.2},
+        "filament_switch_sensor runout": {"filament_detected": True, "enabled": True},
+        "bed_mesh": {"profile_name": "default"},
         **{k: v for k, v in U1_OBJ.items() if U1 and k in request.query_params}}}}
+
+
+@app.get("/server/info")
+def server_info():
+    return {"result": {"moonraker_version": "v0.9.3-mock", "klippy_state": "ready"}}
+
+
+@app.get("/machine/system_info")
+def system_info():
+    return {"result": {"system_info": {"cpu_info": {"cpu_count": 4, "processor": "BCM2711", "memory": 3884000,
+                                                    "hardware_desc": "Raspberry Pi 4 Model B"},
+                                       "distribution": {"name": "Debian GNU/Linux 12 (bookworm)"}}}}
+
+
+@app.get("/server/history/list")
+def history(limit: int = 20, order: str = "desc"):
+    now = time.time()
+    return {"result": {"count": 2, "jobs": [
+        {"job_id": "000002", "filename": "teile/halter.gcode", "status": "completed", "start_time": now - 7200, "end_time": now - 3600,
+         "print_duration": 3500, "total_duration": 3600, "filament_used": 4321.0,
+         "metadata": {"layer_count": 120, "thumbnails": [{"width": 32, "relative_path": ".thumbs/halter-32x32.png"},
+                                                          {"width": 300, "relative_path": ".thumbs/halter-300x300.png"}]}},
+        {"job_id": "000001", "filename": "test.gcode", "status": "cancelled", "start_time": now - 90000, "end_time": now - 89000,
+         "print_duration": 900, "filament_used": 800.0, "metadata": {}}]}}
+
+
+@app.get("/server/files/gcodes/{path:path}")
+def gfile(path: str):
+    from fastapi.responses import Response
+    if path.endswith(".png"):
+        png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201"
+                            "e2d7a0a50000000049454e44ae426082")
+        return Response(png, media_type="image/png")
+    return Response(b"G28\n", media_type="text/plain")
 
 
 @app.post("/server/files/upload")

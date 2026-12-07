@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.4-beta.11
+- **⚙ Drucker-Details für alle Druckertypen:** Das Fenster zeigt jetzt bei jedem Drucker alles, was er über seine Schnittstelle meldet. Die Abschnitte liefert der Server je Druckertyp, das Fenster baut sie automatisch auf. Neue Werte erscheinen so ohne Umbau der Oberfläche
+  - **Klipper/Moonraker:** Klipper- und Moonraker-Version, alle Temperaturen und Lüfter, Werkzeugkopf (Position, referenzierte Achsen, max. Geschwindigkeit/Beschleunigung, Tempo- und Flussfaktor, Pressure Advance, Z-Versatz), Filamentsensoren, Bett-Mesh, System (Rechner, CPU, RAM). Dazu der **Druckverlauf** mit Vorschaubild, Dauer, Schichten und Filamentverbrauch
+  - **OctoPrint:** Version, Verbindung, alle Temperaturen, Druckerprofil (Bauraum, Düse, Köpfe), Zustand, Auftrag
+  - **PrusaLink:** Name, Seriennummer, Düse, Firmware, Lüfterdrehzahlen, Fluss, Position, Speicher
+  - **Elegoo:** wie bisher, Geräteinfo und Bauteile kommen jetzt auch vom Server
+- **Alle Rohdaten vom Drucker** (zugeklappt, mit Suche): jeder einzelne Wert, den der Drucker liefert, z. B. „fan“ oder „temp“ eingeben
+- „Steuerung“ erscheint nur noch bei Druckern, die sich steuern lassen (nicht bei PrusaLink)
+
 ## 0.8.4-beta.10
 - **⚙ Drucker-Details** (Elegoo Centauri Carbon): neuer Knopf in der Geräteanzeige, öffnet ein Fenster mit allem, was der Drucker hergibt. Die Geräteanzeige selbst bleibt aufgeräumt
   - **Status:** Druckerzustand, Temperaturen mit Zielwerten, Tempo, Lüfter, Z-Versatz, Position, Fehlercode
