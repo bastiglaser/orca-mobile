@@ -27,7 +27,28 @@ function camSet(on) {
   img.src = on ? `api/printer/camera?t=${Date.now()}` : '';
   $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
   $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+  $('#cam-full').classList.toggle('hidden', !on);
+  if (!on && !camPaused) camFull(false);
 }
+
+// Vollbild: Overlay über die ganze Seite. Im Browser zusätzlich echtes Vollbild und Querformat (wenn erlaubt),
+// in der Android-App nur das Overlay (die App zeigt schon randlos).
+function camFull(on) {
+  const wrap = $('#cam-wrap');
+  if (wrap.classList.contains('full') === on) return;
+  wrap.classList.toggle('full', on);
+  $('#cam-full').textContent = on ? '✕' : '⛶';
+  $('#cam-full').title = on ? 'Vollbild beenden' : 'Vollbild';
+  if (window.OrcaApp) return;
+  if (on) {
+    wrap.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  } else if (document.fullscreenElement) {
+    screen.orientation?.unlock?.();
+    document.exitFullscreen().catch(() => {});
+  }
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) camFull(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') camFull(false); });
 
 let camRetry = 0, camPaused = false;
 async function wakeUp() {
@@ -38,6 +59,7 @@ async function wakeUp() {
 
 function initReconnect() {
   const img = $('#dev-cam');
+  img.addEventListener('dblclick', () => camOn && camFull(!$('#cam-wrap').classList.contains('full')));
   img.addEventListener('error', () => {
     if (!camOn || !img.getAttribute('src')) return;
     if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
@@ -105,6 +127,8 @@ export async function deviceAction(act) {
     } else if (act === 'cam') {
       camRetry = 0;
       camSet(!camOn);
+    } else if (act === 'cam-full') {
+      camFull(!$('#cam-wrap').classList.contains('full'));
     } else if (act === 'dev-files') await loadFiles();
     setTimeout(poll, 400);
   } catch (e) { toast(e.message, true); }

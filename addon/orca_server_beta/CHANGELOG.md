@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.3
+- **Kamera im Vollbild:** Bei laufender Kamera (Gerät → 📷 Kamera an) erscheint oben rechts **⛶**. Ein Tipp zeigt das Kamerabild über den ganzen Bildschirm, **✕** (oder Doppeltipp aufs Bild, am PC auch Esc) beendet es. Im Browser schaltet Orca dabei auch echtes Vollbild und, wenn das Handy es erlaubt, Querformat ein. In der Android-App füllt das Bild den Bildschirm, für Querformat das Handy drehen (Auto-Drehen an)
+
 ## 0.8.4-beta.2
 - **Behoben: Elegoo meldete beim ersten Senden „Datei nicht gefunden“.** Der Centauri Carbon prüft eine Datei nach dem Hochladen noch kurz. Orca wartet jetzt, bis die Datei in der Dateiliste des Druckers auftaucht, und versucht den Start bei „Datei nicht gefunden“ bis zu dreimal nach kurzer Pause. Die Bestätigung „Platte ist leer“ bleibt Pflicht, es startet nie etwas von selbst
 - **Behoben: Licht und Kamera reagierten nach einem Netzwechsel nicht mehr** (z. B. Weboberfläche in der Firma offen gelassen, zuhause über VPN weiter). Bis zum Neustart ging dann nichts:
