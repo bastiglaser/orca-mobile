@@ -67,7 +67,8 @@ function connect(access) {
       else if (m.type === 'auth_invalid') reject({ relogin: true });
       else if (m.type === 'result' && pend[m.id]) {
         if (m.success) pend[m.id].ok(m.result);
-        else pend[m.id].ko(new Error((m.error && m.error.message) || 'Fehler von Home Assistant'));
+        else pend[m.id].ko(Object.assign(new Error((m.error && m.error.message) || 'Fehler von Home Assistant'),
+                                         { code: m.error && m.error.code }));
       }
     };
     w.onerror = () => reject(new Error('Keine WebSocket-Verbindung zu Home Assistant'));
@@ -80,16 +81,26 @@ async function start() {
   const call = await connect(access);
   st('Öffne Orca …');
   let url, session;
+  // Neuere HA-Versionen erlauben auch Benutzern ohne Admin-Rechte den Zugang (wenn das Add-on panel_admin: false hat).
+  // Der Rückfall über supervisor/api geht nur für Admins.
+  const noAdmin = e => e && e.code === 'unauthorized';
+  const NOADMIN = 'Dein Home-Assistant-Benutzer hat keine Admin-Rechte, und Home Assistant lässt ihn nicht zu Orca.\n'
+    + 'Normale Benutzer gehen ab Orca Server Beta 0.8.4-beta.6 mit aktuellem Home Assistant. Bitte beides aktualisieren '
+    + 'oder dich mit einem Admin-Benutzer anmelden.';
   try {
     url = (await call({ type: 'supervisor/ingress/info', slug: C.slug })).ingress_url;
   } catch (e) { // ältere HA-Versionen
-    url = (await call({ type: 'supervisor/api', endpoint: '/addons/' + C.slug + '/info', method: 'get' })).ingress_url;
+    try {
+      url = (await call({ type: 'supervisor/api', endpoint: '/addons/' + C.slug + '/info', method: 'get' })).ingress_url;
+    } catch (e2) { throw noAdmin(e) || noAdmin(e2) ? new Error(NOADMIN) : e2; }
   }
   if (!url) throw new Error('Add-on „' + C.slug + '“ nicht gefunden oder ohne Ingress.\nStimmt die Adresse?');
   try {
     session = (await call({ type: 'supervisor/ingress/session', slug: C.slug })).session;
   } catch (e) {
-    session = (await call({ type: 'supervisor/api', endpoint: '/ingress/session', method: 'post' })).session;
+    try {
+      session = (await call({ type: 'supervisor/api', endpoint: '/ingress/session', method: 'post' })).session;
+    } catch (e2) { throw noAdmin(e) || noAdmin(e2) ? new Error(NOADMIN) : e2; }
   }
   if (session && session.session) session = session.session;
   document.cookie = 'ingress_session=' + session + ';path=/api/hassio_ingress/;SameSite=Strict'
