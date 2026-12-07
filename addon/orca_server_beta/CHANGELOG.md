@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.13
+- **Plattenname in den Platten-Reitern:** Oben steht unter „Platte 1“, „Platte 2“ … jetzt der Name, den die Platte am Drucker bekommt, und darunter weiterhin die Anzahl der Teile. Beim Tippen ändert sich der Name sofort mit
+- **Feld „🏷 Name am Drucker“ besser sichtbar:** eigener Rahmen, größere Schrift und kurze Erklärung. Solange kein Name eingetragen ist, ist der Rahmen orange, damit man ihn nicht übersieht. Leer lassen geht weiterhin (dann automatischer Name)
+
 ## 0.8.4-beta.12
 - **Kamera zoomen:** mit zwei Fingern ins Kamerabild zoomen (bis 6×), mit einem Finger das gezoomte Bild verschieben. Geht in der Geräteanzeige und im Vollbild, am PC mit dem Mausrad. Oben erscheint „🔍 2.5× · ↺“, Tippen darauf oder Doppeltipp ins Bild setzt den Zoom zurück (Doppeltipp ohne Zoom schaltet wie bisher das Vollbild)
 

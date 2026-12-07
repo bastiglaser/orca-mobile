@@ -616,7 +616,12 @@ export function showPlate(idx = plates.active) {
   const tabs = $('#plate-tabs');
   if (!tabs) return;
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
-  tabs.innerHTML = counts.map((n, i) => `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}">Platte ${i + 1}<small>${n} Teile</small></button>`).join('') +
+  const names = S.state.plate_names || {};
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  tabs.innerHTML = counts.map((n, i) => {
+    const nm = (names[i] || '').trim();
+    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile">Platte ${i + 1}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
+  }).join('') +
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
   $('#plate-empty')?.classList.toggle('hidden', counts[plates.active] > 0);
