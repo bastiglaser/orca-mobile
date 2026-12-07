@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.5
+- **Behoben: Nach einem Update zeigte die Android-App weiter die alte Oberfläche** (z. B. fehlte ⛶ für das Kamera-Vollbild, und die Fixes aus beta.2 bis beta.4 griffen nicht). Das Handy hatte die Oberfläche zwischengespeichert und nicht neu geprüft. Jetzt prüft es bei jedem Öffnen, ob es eine neuere gibt (kostet kaum Datenvolumen). Einmalig nötig: Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“)
+
 ## 0.8.4-beta.4
 - **Kamera nach Display-Aus in der Android-App:** Ging das Handy in Standby, hing die Kamera beim Entsperren, bis die App neu gestartet wurde. Zusätzlich zur Erkennung aus beta.2 merkt Orca jetzt auch an der Lücke in der Uhr, dass das Gerät geschlafen hat, und verbindet Drucker und Kamera beim Aufwachen selbst neu. Läuft die Kamera beim Zurückkommen noch, wird sie ebenfalls frisch gestartet
 
