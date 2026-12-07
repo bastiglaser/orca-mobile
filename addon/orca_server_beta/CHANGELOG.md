@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.6
+- **Seitenleiste auch für normale Home-Assistant-Benutzer** (nicht nur Admins), z. B. am Wandtablet mit eigenem Benutzer ([Issue 21](https://github.com/bastiglaser/orca-mobile/issues/21), danke paeppi88). Hinweis: Damit kann jeder HA-Benutzer slicen und Drucke starten (immer nur nach der Bestätigung „Platte ist leer“)
+- **Android-App mit Nicht-Admin-Benutzer über Nabu Casa/Fernzugriff:** Die Anmeldung der App nutzt den Weg, den Home Assistant auch normalen Benutzern erlaubt. Klappt es trotzdem nicht (z. B. altes Home Assistant), sagt die App jetzt klar, woran es liegt, statt einer Fehlermeldung von HA. Die neue App kommt wie gewohnt als „Neue Version verfügbar“
+
 ## 0.8.4-beta.5
 - **Behoben: Nach einem Update zeigte die Android-App weiter die alte Oberfläche** (z. B. fehlte ⛶ für das Kamera-Vollbild, und die Fixes aus beta.2 bis beta.4 griffen nicht). Das Handy hatte die Oberfläche zwischengespeichert und nicht neu geprüft. Jetzt prüft es bei jedem Öffnen, ob es eine neuere gibt (kostet kaum Datenvolumen). Einmalig nötig: Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“)
 

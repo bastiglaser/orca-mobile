@@ -1,5 +1,5 @@
 name: Orca CAD Beta
-version: "0.3.0-beta.4"
+version: "0.3.0-beta.5"
 slug: orca_cad_beta
 description: "BETA – neue CAD-Funktionen zum Testen, arbeitet mit Orca Server Beta. Einfacher Baukasten-CAD-Editor fürs Handy (Formen, Löcher, Vorlagen) – schickt fertige Teile an Orca Server. Optional."
 url: https://github.com/bastiglaser/orca-mobile
@@ -14,6 +14,7 @@ ingress: true
 ingress_port: 8768
 panel_icon: mdi:pencil-ruler
 panel_title: Orca CAD Beta
+panel_admin: false
 hassio_api: true
 options:
   access_token: ""
