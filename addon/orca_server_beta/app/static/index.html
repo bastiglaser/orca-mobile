@@ -298,21 +298,9 @@
         <button data-act="dev-resume">▶ Weiter</button>
         <button class="danger" data-act="dev-stop">■ Stopp</button>
         <button data-act="dev-light" data-cap="light">💡 Licht</button>
+        <button data-act="dev-more">⚙ Drucker-Details</button>
       </div>
-      <details>
-        <summary>Steuerung (experimentell)</summary>
-        <div class="row wrap">
-          <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
-          <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
-          <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
-        </div>
-        <div class="row wrap" data-cap="fans">
-          <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
-          <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
-          <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
-        </div>
-        <button data-act="dev-apply">Übernehmen</button>
-      </details>
+
     </div>
     <div class="sheet">
       <div class="row space"><b>Dateien auf dem Drucker</b><button class="ghost" data-act="dev-files">↻</button></div>
@@ -369,6 +357,34 @@
 <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
 <div id="tooltip" class="hidden"></div>
 
+<div id="modal-devmore" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>⚙ Drucker-Details</b><button class="ghost" data-act="dm-close">✕</button></div>
+  <details open><summary>Status</summary><div id="dm-status" class="kv"></div></details>
+  <details><summary>Steuerung</summary>
+    <div class="row wrap">
+      <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
+      <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
+      <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
+    </div>
+    <div class="row wrap" data-cap="fans">
+      <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
+      <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
+      <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
+    </div>
+    <button data-act="dev-apply">Übernehmen</button>
+    <div class="row wrap" data-cap="timelapse">
+      <span class="muted">Zeitraffer</span><button data-act="dev-tl-on">🎬 An</button><button data-act="dev-tl-off" class="ghost">Aus</button>
+    </div>
+    <div class="row wrap" data-cap="extra">
+      <button data-act="dev-skip-preheat">⏭ Vorheizen überspringen</button>
+      <button data-act="dev-feed-stop">⏹ Filamentvorschub stoppen</button>
+      <button data-act="dev-rename" class="ghost">✎ Drucker umbenennen</button>
+    </div>
+    <div class="note">Hinweis: Manche Firmware-Versionen sperren Temperatur und Licht während eines Drucks.</div>
+  </details>
+  <details data-cap="history" id="dm-hist-box"><summary>Druckverlauf (vom Drucker)</summary><div id="dm-hist" class="list"></div></details>
+  <details data-cap="history"><summary>Geräteinfo</summary><div id="dm-device" class="kv"></div></details>
+</div></div>
 <div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
 <div id="modal-add" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>

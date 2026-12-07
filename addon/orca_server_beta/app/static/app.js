@@ -139,7 +139,7 @@ function bindUi() {
     else if (a === 'pr-switch') psetup.openSwitcher();
     else if (a === 'pr-add') psetup.startWizard();
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
-    else if (a.startsWith('dev-') || a === 'cam' || a === 'cam-full') device.deviceAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));

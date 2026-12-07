@@ -21,11 +21,21 @@ def status_msg():
     return {"Status": {"CurrentStatus": [1 if STATE["status"] == 13 else 0],
                        "PrintInfo": {"Status": STATE["status"], "CurrentLayer": 5, "TotalLayer": 20,
                                      "Filename": STATE["file"], "Progress": 25, "CurrentTicks": 100, "TotalTicks": 400,
-                                     "PrintSpeedPct": 100},
+                                     "PrintSpeedPct": 100, "TaskId": STATE.get("task", ""), "ErrorNumber": 0},
+                       "ZOffset": 0.02, "CurrenCoord": "120.5,98.0,1.2", "TempTargetBox": 0,
                        "TempOfNozzle": 215.3, "TempTargetNozzle": 220, "TempOfHotbed": 59.8, "TempTargetHotbed": 60,
                        "TempOfBox": 31, "CurrentFanSpeed": {"ModelFan": 100, "AuxiliaryFan": 0, "BoxFan": 20},
                        "LightStatus": {"SecondLight": True}},
             "MainboardID": MB, "TimeStamp": int(time.time()), "Topic": f"sdcp/status/{MB}"}
+
+
+HISTORY = [
+    {"TaskId": "task-ok-1", "TaskName": "Benchy.gcode", "BeginTime": 1796600000, "EndTime": 1796603600, "TaskStatus": 1,
+     "AlreadyPrintLayer": 240, "ErrorStatusReason": 0, "TimeLapseVideoStatus": 1,
+     "TimeLapseVideoUrl": "http://127.0.0.1:3031/timelapse/task-ok-1.mp4", "Thumbnail": "http://127.0.0.1:3031/thumb/task-ok-1.png"},
+    {"TaskId": "task-err-2", "TaskName": "Vase.gcode", "BeginTime": 1796610000, "EndTime": 1796611000, "TaskStatus": 2,
+     "AlreadyPrintLayer": 37, "ErrorStatusReason": 3, "TimeLapseVideoStatus": 0, "TimeLapseVideoUrl": "", "Thumbnail": ""},
+]
 
 
 async def ws_handler(request):
@@ -44,8 +54,13 @@ async def ws_handler(request):
         if cmd == 0:
             await ws.send_str(json.dumps(status_msg()))
         elif cmd == 1:
-            await ws.send_str(json.dumps({"Attributes": {"Name": "Centauri Carbon (Mock)", "MachineName": "Centauri Carbon",
-                                                         "FirmwareVersion": "V1.1.40"}, "MainboardID": MB}))
+            await ws.send_str(json.dumps({"Attributes": {"Name": STATE.get("name", "Centauri Carbon (Mock)"), "MachineName": "Centauri Carbon",
+                                                         "BrandName": "ELEGOO", "FirmwareVersion": "V1.1.40", "ProtocolVersion": "V3.0.0",
+                                                         "MainboardIP": "127.0.0.1", "MainboardMAC": "00:11:22:33:44:55", "XYZsize": "256x256x256",
+                                                         "NumberOfVideoStreamConnected": STATE.get("streams", 0), "MaximumVideoStreamAllowed": 1,
+                                                         "UsbDiskStatus": 0, "RemainingMemory": 5800000000, "CameraStatus": 1,
+                                                         "DevicesStatus": {"XMotorStatus": 1, "YMotorStatus": 1, "ZMotorStatus": 1, "ExtruderMotorStatus": 1}},
+                                          "MainboardID": MB}))
         elif cmd == 128:
             fn = data["Filename"].split("/")[-1]
             if fn not in visible():
@@ -63,6 +78,16 @@ async def ws_handler(request):
         elif cmd == 259:
             for n in data["FileList"]:
                 STATE["files"].pop(n.split("/")[-1], None)
+        elif cmd == 320:
+            resp = {"Ack": 0, "HistoryData": [t["TaskId"] for t in HISTORY]}
+        elif cmd == 321:
+            resp = {"Ack": 0, "HistoryDetailList": [t for t in HISTORY if t["TaskId"] in data.get("Id", [])]}
+        elif cmd == 387:
+            STATE["timelapse"] = data.get("Enable")
+        elif cmd in (132, 133):
+            STATE.setdefault("cmds", []).append(cmd)
+        elif cmd == 192:
+            STATE["name"] = data.get("Name")
         elif cmd == 386:
             resp = {"Ack": 0, "VideoUrl": "127.0.0.1:3031/video"}
         await ws.send_str(json.dumps({"Id": "x", "Data": {"Cmd": cmd, "Data": resp, "RequestID": rid, "MainboardID": MB},
@@ -125,6 +150,14 @@ async def video(request):
     return resp
 
 
+async def timelapse(request):
+    return web.Response(body=b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 1000, content_type="video/mp4")
+
+
+async def thumb(request):
+    return web.Response(body=JPG, content_type="image/jpeg")
+
+
 async def streams(request):
     return web.json_response({"streams": STATE.get("streams", 0)})
 
@@ -150,6 +183,8 @@ async def main():
     vapp = web.Application()
     vapp.router.add_get("/video", video)
     vapp.router.add_get("/streams", streams)
+    vapp.router.add_get("/timelapse/{name}", timelapse)
+    vapp.router.add_get("/thumb/{name}", thumb)
     vrunner = web.AppRunner(vapp)
     await vrunner.setup()
     await web.TCPSite(vrunner, "127.0.0.1", 3031).start()

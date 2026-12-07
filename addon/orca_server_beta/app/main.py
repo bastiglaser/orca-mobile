@@ -1249,6 +1249,75 @@ async def printer_filaments():
         raise HTTPException(502, f"Drucker hat nicht geantwortet: {ex}") from ex
 
 
+@app.get("/api/printer/history")
+async def printer_history():
+    """Druckverlauf direkt vom Drucker (Elegoo), mit Ergebnis, Fehlergrund und Zeitraffer."""
+    dev = printer.dev
+    if not hasattr(dev, "history"):
+        return []
+    try:
+        items = await dev.history()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, str(ex)) from ex
+    return [{k: v for k, v in i.items() if k not in ("video_url", "thumb_url")} for i in items]
+
+
+async def _printer_file_url(task: str, key: str) -> str:
+    dev = printer.dev
+    if not hasattr(dev, "history"):
+        raise HTTPException(404, "Kein Verlauf bei diesem Drucker")
+    hit = next((i for i in await dev.history(50) if i.get("id") == task), None)
+    url = (hit or {}).get(key) or ""
+    if not url:
+        raise HTTPException(404, "Nicht vorhanden")
+    if url.startswith(str(dev.ip)):
+        url = f"http://{url}"
+    elif url.startswith("/"):
+        url = f"http://{dev.ip}{url}"
+    elif not url.startswith("http"):
+        url = f"http://{dev.ip}/{url}"
+    # nur vom Drucker selbst laden (keine fremden Adressen)
+    from urllib.parse import urlparse
+    if urlparse(url).hostname != dev.ip:
+        raise HTTPException(400, "Adresse gehört nicht zum Drucker")
+    return url
+
+
+@app.get("/api/printer/history/{task}/thumb")
+async def printer_history_thumb(task: str):
+    url = await _printer_file_url(task, "thumb_url")
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.get(url)
+    if r.status_code != 200:
+        raise HTTPException(502, "Bild nicht erreichbar")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/png"), headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/printer/history/{task}/video")
+async def printer_history_video(task: str):
+    """Zeitraffer-Video vom Drucker durchreichen (zum Ansehen oder Speichern)."""
+    url = await _printer_file_url(task, "video_url")
+    client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8))
+    try:
+        r = await client.send(client.build_request("GET", url), stream=True)
+    except Exception as ex:  # noqa: BLE001
+        await client.aclose()
+        raise HTTPException(502, f"Video nicht erreichbar: {ex}") from ex
+
+    async def gen():
+        try:
+            async for chunk in r.aiter_raw():
+                yield chunk
+        finally:
+            await r.aclose()
+            await client.aclose()
+
+    headers = {"Content-Disposition": f'inline; filename="zeitraffer-{task[:8]}.mp4"'}
+    if r.headers.get("content-length"):
+        headers["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "video/mp4"), headers=headers)
+
+
 @app.get("/api/printer/files")
 async def printer_files():
     try:

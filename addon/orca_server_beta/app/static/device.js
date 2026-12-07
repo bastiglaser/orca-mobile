@@ -5,7 +5,7 @@ import { activePrinter } from './printersetup.js';
 
 const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', none: 'nur slicen' };
 
-let timer = null, camOn = false, light = false;
+let timer = null, camOn = false, light = false, lastS = null;
 
 export function initDevice() {
   const p = activePrinter();
@@ -94,6 +94,9 @@ async function poll() {
   pill.textContent = `${p ? p.name : 'Drucker'}: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}${multi ? ' ▾' : ''}`;
   const caps = s.caps || {};
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
+  document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
+  lastS = s;
+  if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
@@ -190,6 +193,21 @@ export async function deviceAction(act) {
     } else if (act === 'cam-full') {
       camFull(!$('#cam-wrap').classList.contains('full'));
     } else if (act === 'dev-files') await loadFiles();
+    else if (act === 'dev-more') openMore();
+    else if (act === 'dm-close') $('#modal-devmore').classList.add('hidden');
+    else if (act === 'dev-tl-on' || act === 'dev-tl-off') {
+      await api('printer/action/timelapse', { method: 'POST', json: { on: act === 'dev-tl-on' } });
+      toast(act === 'dev-tl-on' ? 'Zeitraffer an' : 'Zeitraffer aus');
+    } else if (act === 'dev-skip-preheat') {
+      if (await dialog('Vorheizen überspringen? Der Druck startet dann ohne auf die volle Temperatur zu warten.', { okText: '⏭ Ja, überspringen', cancelText: 'Nein' }))
+        await api('printer/action/skip_preheat', { method: 'POST', json: {} });
+    } else if (act === 'dev-feed-stop') {
+      if (await dialog('Filamentvorschub stoppen? (z. B. beim Filament-Laden oder -Wechseln)', { okText: '⏹ Ja, stoppen', cancelText: 'Nein', danger: true }))
+        await api('printer/action/feed_stop', { method: 'POST', json: {} });
+    } else if (act === 'dev-rename') {
+      const n = await dialog('Neuer Name des Druckers (so heißt er auch am Display):', { input: (lastS && lastS.name) || '', okText: 'Umbenennen' });
+      if (n) { await api('printer/action/rename', { method: 'POST', json: { name: n } }); toast('Umbenannt'); }
+    }
     setTimeout(poll, 400);
   } catch (e) { toast(e.message, true); }
 }
@@ -219,4 +237,61 @@ export async function loadFiles() {
       box.append(el);
     }
   } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+}
+
+// ---------------------------------------------------------------- Drucker-Details (Fenster)
+const esc2 = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const kv = rows => rows.filter(r => r[1] != null && r[1] !== '' && r[1] !== '–').map(([k, v]) => `<span>${esc2(k)}</span><b>${esc2(v)}</b>`).join('');
+
+function openMore() {
+  $('#modal-devmore').classList.remove('hidden');
+  if (lastS) renderMore(lastS);
+  loadHistory();
+}
+
+function renderMore(s) {
+  const t = (a, b) => (a == null ? null : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
+  const f = s.fans || {};
+  const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
+  const end = left > 0 && s.state_code === 13 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : null;
+  $('#dm-status').innerHTML = kv([
+    ['Verbindung', s.connected ? 'verbunden' : (s.error || 'getrennt')],
+    ['Zustand', s.state], ['Gerät', s.machine_state], ['Datei', s.filename],
+    ['Fortschritt', s.progress != null ? `${s.progress} %` : null], ['Schicht', s.layers ? `${s.layer} / ${s.layers}` : null],
+    ['Restzeit', left != null ? fmtTime(left) : null], ['Fertig ca.', end],
+    ['Düse', t(s.nozzle, s.nozzle_target)], ['Bett', t(s.bed, s.bed_target)], ['Bauraum', t(s.chamber, s.chamber_target)],
+    ['Bauteillüfter', f.ModelFan != null ? `${f.ModelFan} %` : null], ['Hilfslüfter', f.AuxiliaryFan != null ? `${f.AuxiliaryFan} %` : null],
+    ['Bauraumlüfter', f.BoxFan != null ? `${f.BoxFan} %` : null], ['Tempo', s.speed_pct != null ? `${s.speed_pct} %` : null],
+    ['Licht', s.light == null ? null : (s.light ? 'an' : 'aus')], ['Z-Offset', s.z_offset != null ? `${s.z_offset} mm` : null],
+    ['Kopfposition', s.coord], ['Fehlercode', s.error_code ? s.error_code : null],
+  ]);
+  const d = s.device || {};
+  const parts = Object.entries(d.parts || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  $('#dm-device').innerHTML = kv([
+    ['Name', d.name], ['Modell', d.model], ['Hersteller', d.brand], ['Firmware', d.firmware], ['Protokoll', d.protocol],
+    ['IP', d.ip], ['MAC', d.mac], ['Mainboard', d.mainboard], ['Bauraum', d.size], ['Kamera', d.camera],
+    ['Kamera-Zuschauer', d.video], ['Cloud-Verbindungen', d.cloud], ['USB-Stick', d.usb],
+    ['Freier Speicher', d.memory != null ? (d.memory > 1e6 ? `${(d.memory / 1e9).toFixed(1)} GB` : `${d.memory}`) : null],
+    ['Netzwerk', d.network], ['Bauteile', parts],
+  ]);
+}
+
+async function loadHistory() {
+  const box = $('#dm-hist');
+  if ($('#dm-hist-box').classList.contains('hidden')) return;
+  box.innerHTML = '<div class="muted">Lade …</div>';
+  try {
+    const h = await api('printer/history');
+    if (!h.length) { box.innerHTML = '<div class="muted">Kein Verlauf am Drucker</div>'; return; }
+    const fmt = ts => ts ? new Date(ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    box.innerHTML = h.map(i => {
+      const dur = i.begin && i.end && i.end > i.begin ? fmtTime(i.end - i.begin) : '';
+      const bad = i.status_code === 2 || i.status_code === 3;
+      return `<div class="item">${i.has_thumb ? `<img loading="lazy" src="api/printer/history/${encodeURIComponent(i.id)}/thumb" alt="">` : ''}
+        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}</span><br>
+        <span class="${bad ? 'err' : ''}">${esc2(i.status)}${i.reason ? ': ' + esc2(i.reason) : ''}</span>
+        ${i.timelapse && !i.has_video ? `<span class="muted"> · Zeitraffer ${esc2(i.timelapse)}</span>` : ''}</div>
+        ${i.has_video ? `<a class="button" href="api/printer/history/${encodeURIComponent(i.id)}/video" download title="Zeitraffer-Video laden">🎬</a>` : ''}</div>`;
+    }).join('');
+  } catch (e) { box.innerHTML = `<div class="note err">${esc2(e.message)}</div>`; }
 }

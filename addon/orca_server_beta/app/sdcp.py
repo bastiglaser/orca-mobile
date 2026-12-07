@@ -21,12 +21,27 @@ CHUNK = 1024 * 1024
 
 CMD_STATUS, CMD_ATTR = 0, 1
 CMD_START, CMD_PAUSE, CMD_STOP, CMD_RESUME = 128, 129, 130, 131
+CMD_FEED_STOP, CMD_SKIP_PREHEAT = 132, 133
+CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
-CMD_VIDEO, CMD_CONTROL = 386, 403
+CMD_HISTORY, CMD_TASK = 320, 321
+CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
 
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
                 7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
                 16: "Heizt auf", 18: "Nivelliert", 19: "Nivelliert", 20: "Nivelliert", 21: "Lädt Filament"}
+# Grund für Abbruch/Pause (ErrorStatusReason in den Auftragsdetails), laut OpenCentauri-Doku
+ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer", 6: "Filament verklemmt/verstopft",
+                7: "Automatisches Nivellieren fehlgeschlagen", 12: "USB-Stick während des Drucks entfernt",
+                13: "Referenzfahrt X fehlgeschlagen", 14: "Referenzfahrt Z fehlgeschlagen", 17: "Referenzfahrt fehlgeschlagen",
+                18: "Druck hat sich vom Bett gelöst", 19: "Allgemeiner Druckfehler", 20: "Motor bewegt sich nicht richtig",
+                23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
+                26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
+                33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
+TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
+TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
+MACHINE_STATUS = {0: "Bereit", 1: "Druckt", 2: "Datei wird übertragen", 3: "Kalibriert", 4: "Gerätetest"}
+
 START_ACK = {0: "OK", 1: "Drucker ist beschäftigt", 2: "Datei nicht gefunden", 3: "MD5-Prüfung fehlgeschlagen",
              4: "Datei konnte nicht gelesen werden", 5: "Auflösung passt nicht", 6: "Unbekanntes Dateiformat",
              7: "Datei passt nicht zum Druckermodell"}
@@ -268,6 +283,37 @@ class Printer:
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],
                                         "FolderList": []})
 
+    async def history(self, limit: int = 20) -> list[dict]:
+        """Druckverlauf direkt vom Drucker (neueste zuerst)."""
+        r = await self.command(CMD_HISTORY, {}, timeout=10)
+        ids = [i for i in (r or {}).get("HistoryData") or [] if i]
+        if not ids:
+            return []
+        ids = ids[-limit:] if len(ids) > limit else ids
+        d = await self.command(CMD_TASK, {"Id": ids}, timeout=15)
+        out = []
+        for t in (d or {}).get("HistoryDetailList") or []:
+            reason = t.get("ErrorStatusReason") or 0
+            tl = t.get("TimeLapseVideoStatus") or 0
+            out.append({"id": t.get("TaskId"), "name": t.get("TaskName"), "begin": t.get("BeginTime"), "end": t.get("EndTime"),
+                        "status": TASK_STATUS.get(t.get("TaskStatus"), t.get("TaskStatus")), "status_code": t.get("TaskStatus"),
+                        "reason_code": reason, "reason": ERROR_REASON.get(reason, f"Code {reason}" if reason else ""),
+                        "layers": t.get("AlreadyPrintLayer"), "timelapse": TIMELAPSE_STATUS.get(tl, ""),
+                        "has_video": tl == 1 and bool(t.get("TimeLapseVideoUrl")), "has_thumb": bool(t.get("Thumbnail")),
+                        "video_url": t.get("TimeLapseVideoUrl"), "thumb_url": t.get("Thumbnail")})
+        out.sort(key=lambda x: x.get("begin") or 0, reverse=True)
+        return out
+
+    async def task_reason(self, task_id: str | None = None) -> str:
+        """Fehlergrund des aktuellen (oder angegebenen) Auftrags im Klartext, leer wenn keiner."""
+        tid = task_id or (self.status.get("PrintInfo") or {}).get("TaskId")
+        if not tid:
+            return ""
+        d = await self.command(CMD_TASK, {"Id": [tid]}, timeout=8)
+        lst = (d or {}).get("HistoryDetailList") or []
+        code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
+        return ERROR_REASON.get(code, f"Fehlercode {code}")
+
     async def video_url(self) -> str:
         r = await self.command(CMD_VIDEO, {"Enable": 1})
         url = (r or {}).get("VideoUrl") or f"{self.ip}:3031/video"
@@ -312,4 +358,25 @@ class Printer:
                 "bed": s.get("TempOfHotbed"), "bed_target": s.get("TempTargetHotbed"),
                 "chamber": s.get("TempOfBox"), "fans": s.get("CurrentFanSpeed"),
                 "light": (s.get("LightStatus") or {}).get("SecondLight"),
-                "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"), "raw": s}
+                "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"),
+                "machine_state": MACHINE_STATUS.get((s.get("CurrentStatus") or [None])[0] if isinstance(s.get("CurrentStatus"), list) else s.get("CurrentStatus"), ""),
+                "chamber_target": s.get("TempTargetBox"), "error_code": pi.get("ErrorNumber"), "task_id": pi.get("TaskId"),
+                "device": self._device_info(), "raw": s}
+
+    def _device_info(self) -> dict:
+        a = self.attributes or {}
+        dev = a.get("DevicesStatus") or {}
+        names = {"XMotorStatus": "Motor X", "YMotorStatus": "Motor Y", "ZMotorStatus": "Motor Z", "ExtruderMotorStatus": "Extruder",
+                 "TempSensorStatusOfNozzle": "Fühler Düse", "TempSensorStatusOfHotbed": "Fühler Bett"}
+        return {"name": a.get("Name"), "model": a.get("MachineName"), "brand": a.get("BrandName"), "firmware": a.get("FirmwareVersion"),
+                "protocol": a.get("ProtocolVersion"), "ip": a.get("MainboardIP") or self.ip, "mac": a.get("MainboardMAC"),
+                "mainboard": a.get("MainboardID") or self.mainboard, "size": a.get("XYZsize"),
+                "video": (f"{a.get('NumberOfVideoStreamConnected')} / {a.get('MaximumVideoStreamAllowed')}"
+                          if a.get("MaximumVideoStreamAllowed") is not None else None),
+                "cloud": (f"{a.get('NumberOfCloudSDCPServicesConnected')} / {a.get('MaximumCloudSDCPSercicesAllowed')}"
+                          if a.get("MaximumCloudSDCPSercicesAllowed") is not None else None),
+                "usb": {0: "nicht eingesteckt", 1: "eingesteckt"}.get(a.get("UsbDiskStatus"), a.get("UsbDiskStatus")),
+                "memory": a.get("RemainingMemory"), "network": a.get("NetworkStatus"),
+                "camera": {0: "nicht verbunden", 1: "verbunden"}.get(a.get("CameraStatus"), a.get("CameraStatus")),
+                "parts": {names.get(k, k): {0: "getrennt", 1: "OK"}.get(v, v)
+                          for k, v in dev.items() if not isinstance(v, (dict, list))}}

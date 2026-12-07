@@ -583,7 +583,8 @@ class NoPrinter:
 # ---------------------------------------------------------------- Elegoo (SDCP) mit gleicher Schnittstelle
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
-    caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True}
+    caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
+            "history": True, "timelapse": True, "extra": True}
 
     def __init__(self, cfg: dict):
         super().__init__()
@@ -609,6 +610,19 @@ class Elegoo(sdcp.Printer):
             return await self.command(sdcp.CMD_CONTROL, body)
         if action == "refresh":
             return await self.command(sdcp.CMD_STATUS, wait=False)
+        if action == "timelapse":
+            return await self.command(sdcp.CMD_TIMELAPSE, {"Enable": int(bool(body.get("on", True)))})
+        if action == "skip_preheat":
+            return await self.command(sdcp.CMD_SKIP_PREHEAT, retry=False)
+        if action == "feed_stop":
+            return await self.command(sdcp.CMD_FEED_STOP, retry=False)
+        if action == "rename":
+            name = str(body.get("name") or "").strip()[:40]
+            if not name:
+                raise RuntimeError("Bitte einen Namen eingeben")
+            r = await self.command(sdcp.CMD_RENAME, {"Name": name})
+            await self.command(sdcp.CMD_ATTR, wait=False)
+            return r
         raise RuntimeError("Unbekannte Aktion")
 
 
