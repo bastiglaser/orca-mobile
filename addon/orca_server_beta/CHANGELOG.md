@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.23
+- **Behoben: Licht am Centauri Carbon schaltet nicht (Firmware 1.4.x).** Der Drucker hat den Befehl quittiert, aber nicht geschaltet, und Orca hat das als Erfolg gewertet. Jetzt wird das Licht im Format gesendet, das mit Firmware 1.4.49 geht (1/0 statt true/false), danach prüft Orca am gemeldeten Zustand, ob es wirklich geschaltet hat. Klappt es nicht, kommt eine Meldung mit Grund statt stiller Nichtreaktion
+- **Behoben: Kamera bleibt schwarz.** Orca versucht die Kamera jetzt zuerst direkt (Port 3031, wie die Drucker-Webseite), erst danach per Kamera-Befehl. Kommt kein Bild, gibt es eine Meldung mit Grund (z. B. „alle Kamera-Plätze am Drucker sind belegt“ oder „Kamera liefert kein Bild“) statt eines schwarzen Felds
+- Antwortet der Drucker auf den Kamera-Befehl mit „belegt“, nimmt Orca nicht mehr still eine Ersatz-Adresse
+- Log: Bricht die App eine Kamera-Anfrage ab (z. B. beim Neu-Öffnen), steht kein langer Fehlertext „No response returned“ mehr im Protokoll
+
 ## 0.8.4-beta.22
 - **Neu: Schnellvorlagen für den eigenen Drucker anpassen.** „Max. Qualität“, „Max. Speed“ und „Stabil“ lassen sich jetzt pro Druckerprofil verfeinern (z. B. Geschwindigkeit, Wände, Füllung, Temperaturen im Prozess). Weg: in *Vorbereiten* die Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“. Ändern, **Speichern**, fertig
 - Die ausgelieferten Standardwerte bleiben unverändert. Eigene Werte kommen beim Slicen obendrauf und gelten nur für das jeweilige Druckerprofil. **Standard** löscht sie wieder (mit Rückfrage)

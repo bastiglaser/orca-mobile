@@ -42,6 +42,7 @@ TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
 TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
 MACHINE_STATUS = {0: "Bereit", 1: "Druckt", 2: "Datei wird übertragen", 3: "Kalibriert", 4: "Gerätetest"}
 
+VIDEO_ACK = {1: "alle Kamera-Plätze am Drucker sind belegt", 2: "Drucker hat keine Kamera", 3: "Kamera-Fehler im Drucker"}
 START_ACK = {0: "OK", 1: "Drucker ist beschäftigt", 2: "Datei nicht gefunden", 3: "MD5-Prüfung fehlgeschlagen",
              4: "Datei konnte nicht gelesen werden", 5: "Auflösung passt nicht", 6: "Unbekanntes Dateiformat",
              7: "Datei passt nicht zum Druckermodell"}
@@ -314,10 +315,56 @@ class Printer:
         code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
         return ERROR_REASON.get(code, f"Fehlercode {code}")
 
+    def direct_video_url(self) -> str | None:
+        """Kamera-Strom ohne vorherigen Befehl. Der CC liefert auf Port 3031 meist sofort Bilder – so belegt
+        nicht jedes Öffnen der Kamera einen weiteren Zuschauer-Platz per Befehl 386."""
+        return f"http://{self.ip}:3031/video" if self.ip else None
+
+    def _video_slots(self) -> str:
+        a = self.attributes or {}
+        if a.get("MaximumVideoStreamAllowed") is None:
+            return ""
+        return f" (Zuschauer laut Drucker: {a.get('NumberOfVideoStreamConnected')}/{a.get('MaximumVideoStreamAllowed')})"
+
     async def video_url(self) -> str:
         r = await self.command(CMD_VIDEO, {"Enable": 1})
-        url = (r or {}).get("VideoUrl") or f"{self.ip}:3031/video"
+        ack = (r or {}).get("Ack", 0)
+        url = (r or {}).get("VideoUrl")
+        if ack and not url:
+            await self.command(CMD_ATTR, wait=False)  # Zuschauerzahl auffrischen
+            raise RuntimeError(f"Kamera: {VIDEO_ACK.get(ack, f'Drucker meldet Fehler {ack}')}{self._video_slots()}")
+        url = url or f"{self.ip}:3031/video"
         return url if url.startswith("http") else f"http://{url}"
+
+    def light_on(self) -> bool | None:
+        ls = (self.status or {}).get("LightStatus")
+        if not isinstance(ls, dict) or "SecondLight" not in ls:
+            return None
+        return bool(ls.get("SecondLight"))
+
+    async def set_light(self, on: bool):
+        """Licht schalten und prüfen, ob es wirklich geschaltet hat. Früher galt jede Antwort als Erfolg – mit
+        Firmware 1.4.x quittierte der CC den Befehl, schaltete aber nicht. Darum: erst das Format, das mit
+        Firmware 1.4.49 nachweislich geht (Zahl 1/0), danach das alte Format (true/false)."""
+        variants = [{"SecondLight": int(on), "RgbLight": [255, 255, 255] if on else [0, 0, 0]},
+                    {"SecondLight": bool(on), "RgbLight": [0, 0, 0]}]
+        why = ""
+        for v in variants:
+            r = await self.command(CMD_CONTROL, {"LightStatus": v})
+            ack = (r or {}).get("Ack", 0)
+            if ack:
+                why = f"Drucker lehnt ab (Code {ack})"
+                continue
+            if self.light_on() is None:  # Drucker meldet den Lichtzustand nicht → Quittung muss reichen
+                return r
+            end = time.time() + 4
+            while time.time() < end:
+                await self._send_raw(CMD_STATUS, {})
+                await asyncio.sleep(0.5)
+                if self.light_on() == on:
+                    return r
+            why = "Drucker hat den Befehl bestätigt, das Licht aber nicht geschaltet"
+        raise RuntimeError(f"Licht: {why}")
 
     async def upload(self, path: Path, filename: str, progress=None):
         data = path.read_bytes()
