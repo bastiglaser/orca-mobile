@@ -197,22 +197,33 @@ def _at(v, i):
 def parse_filaments(st: dict) -> tuple[list, str]:
     """Filamente je Kopf/Kanal aus den Klipper-Objekten lesen (ohne Spoolman)."""
     slots: list = []
-    # Snapmaker U1 (Extended Firmware): print_task_config hat Listen je Kanal, filament_detect.info die NFC-Daten
+    # Snapmaker U1 (Extended Firmware): print_task_config hat Listen je Kanal (zuverlässig, auch ohne RFID).
+    # filament_detect.info nur als Ersatz – ohne RFID-Etikett stehen dort Platzhalter wie „NONE“.
     ptc = st.get("print_task_config") or {}
     fd = (st.get("filament_detect") or {}).get("info")
+    bad = ("", "NONE", "UNKNOWN", "-")
+    clean = lambda v: "" if v is None or str(v).strip().upper() in bad else str(v).strip()  # noqa: E731
     if ptc.get("filament_type") or fd:
-        n = max(len(ptc.get("filament_type") or []), len(fd) if isinstance(fd, (list, dict)) else 0)
+        use_ptc = bool(ptc.get("filament_type"))
+        n = len(ptc["filament_type"]) if use_ptc else (len(fd) if isinstance(fd, (list, dict)) else 0)
         for i in range(n):
-            d = _at(fd, i) or {}
-            typ = _at(ptc.get("filament_type"), i) or d.get("MAIN_TYPE") or ""
-            if not typ or str(typ).upper() in ("NONE", "UNKNOWN", "-"):
-                continue
-            rgb = d.get("RGB_1") if d.get("RGB_1") not in (None, 0, -1) else None
-            _merge_slot(slots, i, {
-                "type": str(typ), "sub": str(_at(ptc.get("filament_sub_type"), i) or d.get("SUB_TYPE") or ""),
-                "vendor": str(_at(ptc.get("filament_vendor"), i) or d.get("VENDOR") or ""),
-                "color": _hex(_at(ptc.get("filament_color_rgba"), i)) or _hex(rgb) or _hex(d.get("ARGB_COLOR")),
-            })
+            if use_ptc:
+                if _at(ptc.get("filament_exist"), i) is False:
+                    continue
+                typ = clean(_at(ptc.get("filament_type"), i))
+                data = {"sub": clean(_at(ptc.get("filament_sub_type"), i)), "vendor": clean(_at(ptc.get("filament_vendor"), i)),
+                        "color": _hex(_at(ptc.get("filament_color_rgba"), i))}
+                sid = _at(ptc.get("filament_spool_id"), i)
+                if isinstance(sid, int) and sid > 0:
+                    data["spool_id"] = sid
+            else:
+                d = _at(fd, i) or {}
+                typ = clean(d.get("MAIN_TYPE"))
+                rgb = d.get("RGB_1") if d.get("RGB_1") not in (None, 0, -1) else None
+                data = {"sub": clean(d.get("SUB_TYPE")), "vendor": clean(d.get("VENDOR")),
+                        "color": _hex(rgb) or _hex(d.get("ARGB_COLOR"))}
+            if typ:
+                _merge_slot(slots, i, {"type": typ, **data})
         return slots, "Snapmaker"
     # Happy Hare: Werkzeug k → Gate ttg_map[k]
     mmu = st.get("mmu") or {}
@@ -402,8 +413,8 @@ class Moonraker(_HttpPrinter):
     # ------------------------------------------------ eingelegte Filamente (Issue 22)
     async def filaments(self) -> dict:
         """Was steckt in welchem Kopf/Kanal? Quellen der Reihe nach: Snapmaker U1 (filament_detect /
-        print_task_config), Happy Hare (mmu), AFC, dann Spoolman (je Kopf über gcode_macro Tn → spool_id,
-        sonst die aktive Spule). Spoolman-Daten ergänzen bzw. ersetzen die anderen.
+        print_task_config), Happy Hare (mmu), AFC, dann Spoolman (Spule je Kopf aus der Firmware, z. B. U1
+        print_task_config.filament_spool_id, oder gcode_macro Tn → spool_id, sonst die aktive Spule). Spoolman-Daten ergänzen bzw. ersetzen die anderen.
         Liefert {"source": "...", "slots": [{index, type, sub, vendor, color, name, remaining_g, spool_id}]}."""
         async with self.client() as c:
             objs = await self._objects(c)
@@ -416,6 +427,9 @@ class Moonraker(_HttpPrinter):
                 st = r.json()["result"]["status"]
             slots, src = parse_filaments(st)
             sp_ids = spool_ids_from_macros(st)
+            for x in slots:  # Spule je Kopf aus der Firmware (U1: print_task_config.filament_spool_id, Happy Hare, AFC)
+                if x.get("spool_id"):
+                    sp_ids.setdefault(x["index"], x["spool_id"])
             if not sp_ids:
                 try:
                     r = await c.get(f"{self.url}/server/spoolman/spool_id")
@@ -425,9 +439,6 @@ class Moonraker(_HttpPrinter):
                 if sid:
                     act = (st.get("toolhead") or {}).get("extruder") or "extruder"
                     sp_ids = {int(act[8:] or 0): sid}
-            for s in slots:  # Spulen-IDs aus Happy Hare/AFC
-                if s.get("spool_id") and s["index"] not in sp_ids:
-                    sp_ids[s["index"]] = s["spool_id"]
             used = False
             for idx, sid in sp_ids.items():
                 try:

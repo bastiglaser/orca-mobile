@@ -26,6 +26,15 @@ slots, src = printers.parse_filaments({"AFC_stepper lane1": {"map": "T1", "mater
 print("AFC:", src, slots)
 assert src == "AFC" and {s["index"]: s["type"] for s in slots} == {1: "ASA", 0: "PLA"}
 
+# U1 ohne RFID: filament_detect nur Platzhalter → nichts erfinden; print_task_config gewinnt, „NONE“ wird leer
+assert printers.parse_filaments({"filament_detect": {"info": [{"VENDOR": "NONE", "MAIN_TYPE": "NONE", "SUB_TYPE": "NONE"}] * 4}})[0] == []
+slots, _ = printers.parse_filaments({"print_task_config": {"filament_type": ["PLA+", "PLA"], "filament_vendor": ["3D-Fuel", "Generic"],
+                                                           "filament_sub_type": ["NONE", ""], "filament_exist": [True, False],
+                                                           "filament_spool_id": [4, 0]},
+                                     "filament_detect": {"info": [{"SUB_TYPE": "NONE"}] * 2}})
+print("U1 echt:", slots)
+assert len(slots) == 1 and slots[0]["sub"] == "" and slots[0]["spool_id"] == 4
+
 assert printers.spool_ids_from_macros({"gcode_macro T0": {"spool_id": "12"}, "gcode_macro T2": {"spool_id": 0}}) == {0: 12}
 assert printers._hex(2150852300) == "#3366cc" and printers._hex("3366CC80") == "#3366cc" and printers._hex("rot") is None
 
@@ -51,14 +60,21 @@ print("Köpfe:", s["nozzles"])
 print("Filamente:", json.dumps(f, ensure_ascii=False))
 assert len(s["nozzles"]) == 4 and s["nozzles"][0]["target"] == 215
 assert f["source"] == "Snapmaker + Spoolman" and [x["index"] for x in f["slots"]] == [0, 1, 3]
+assert f["slots"][0]["vendor"] == "3D-Fuel" and f["slots"][0]["type"] == "PLA+" and f["slots"][0]["sub"] == ""
 assert f["slots"][1]["vendor"] == "Polymaker" and f["slots"][1]["remaining_g"] == 612 and f["slots"][1]["color"] == "#d02020"
 
 # Zuordnung zum Orca-Profil (dieselbe Funktion wie in der Oberfläche)
-names = ["Generic PLA @Snapmaker U1", "Generic PLA Silk @Snapmaker U1", "Generic PLA-CF @Snapmaker U1", "Generic PETG @Snapmaker U1",
-         "Polymaker PETG @System", "Snapmaker PLA Silk @Snapmaker U1"]
+# Profilnamen wie in Orca für den U1 (es gibt kein „Generic PLA+“)
+names = ["Generic PLA @U1 0.4 nozzle", "Generic PLA @System", "Generic PLA Silk @U1 0.4 nozzle", "Generic PLA High Speed @U1 0.4 nozzle",
+         "Generic PLA-CF @U1 0.4 nozzle", "Generic PETG @U1 0.4 nozzle", "Polymaker PETG @System", "PolyTerra PLA+ @Snapmaker U1",
+         "eSUN PLA+ @System", "Snapmaker PLA Silk @U1", "Bambu PA @System"]
+extra = [{"type": "PLA", "sub": "CF"}, {"type": "PLA+", "vendor": "eSUN"}, {"type": "PLA", "vendor": "Generic", "sub": "NONE"},
+         {"type": "PA", "vendor": "Generic"}, {"type": "TPU"}]
 js = f"""import('{(ROOT / 'addon/orca_server_beta/app/static/filmatch.js').as_uri()}').then(({{matchPreset}}) =>
-  console.log(JSON.stringify({json.dumps(f['slots'] + [{'type': 'PLA', 'sub': 'CF'}, {'type': 'PA'}])}.map(s => matchPreset(s, {json.dumps(names)})))))"""
+  console.log(JSON.stringify({json.dumps(f['slots'] + extra)}.map(s => matchPreset(s, {json.dumps(names)})))))"""
 got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
 print("Profile:", got)
-assert got == ["Generic PLA @Snapmaker U1", "Polymaker PETG @System", "Snapmaker PLA Silk @Snapmaker U1", "Generic PLA-CF @Snapmaker U1", None], got
+assert got == ["Generic PLA @U1 0.4 nozzle",  # 3D-Fuel PLA+ → Generic des Grundtyps, nicht PolyTerra (Issue 22)
+               "Polymaker PETG @System", "Snapmaker PLA Silk @U1", "Generic PLA-CF @U1 0.4 nozzle", "eSUN PLA+ @System",
+               "Generic PLA @U1 0.4 nozzle", "Bambu PA @System", None], got
 print("OK – Filamente vom Drucker")
