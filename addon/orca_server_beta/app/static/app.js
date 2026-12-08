@@ -11,6 +11,7 @@ import { matchPreset } from './filmatch.js';
 import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
+import { QUICK, quickBaseName, quickCustom, quickValues } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -134,6 +135,7 @@ function bindUi() {
       jobs.renameJob(S.currentJob, $('#pv-name').textContent).then(ok => ok && preview.refreshJobs(S.currentJob));
     }
     else if (a === 'to-queue') preview.queueCurrent();
+    else if (a === 'quick-edit') { showView('settings'); settings.editQuick(quickState().mode); }
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
     else if (a === 'pv-top') preview.view('top');
@@ -168,6 +170,7 @@ function bindUi() {
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
+  on('quick-changed', () => { renderQuick(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
 
@@ -342,21 +345,7 @@ function updateDirtyNote() {
 }
 
 // ---------------------------------------------------------------- Schnellwahl (wie „Max. Qualität / Max. Speed“)
-// Basis sind die abgestimmten Elegoo-Profile derselben Düse, darauf kommen bewährte Anpassungen.
-const QUICK = {
-  quality: { base: /^0\.12mm/, label: 'Max. Qualität', set: {
-    wall_loops: '3', wall_sequence: 'inner-outer-inner wall', seam_position: 'aligned_back', seam_slope_type: 'external',
-    reduce_crossing_wall: '1', only_one_wall_top: '1', top_surface_pattern: 'monotonic', top_shell_layers: '7',
-    bottom_shell_layers: '4', outer_wall_speed: '100', sparse_infill_pattern: 'gyroid', sparse_infill_density: '15%' },
-    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
-  speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
-    wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
-    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
-  strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
-    // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
-    wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
-};
+// Vorlagen und eigene Anpassungen je Druckerprofil: quick.js
 const SUPPORTS = {
   off: { enable_support: '0' },
   tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
@@ -372,20 +361,19 @@ function quickState() { return { mode: 'profile', supports: 'profile', brim: 'pr
 function quickBase() {
   const q = quickState();
   if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
-  const hit = S.presets.process.find(p => p.system && QUICK[q.mode].base.test(p.name));
-  return hit ? hit.name : S.state.process;
+  return quickBaseName(q.mode);
 }
 
 function quickOverrides() {
   const q = quickState();
-  return { ...(QUICK[q.mode]?.set || {}), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
+  return { ...quickValues(q.mode), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
     ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
 }
 
 // Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
 function quickLabel() {
   const q = quickState(), parts = [];
-  if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label);
+  if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
   if (q.supports !== 'profile') parts.push('Stützen: ' + ($('#quick-supports')?.querySelector(`option[value="${q.supports}"]`)?.text || q.supports));
   if (q.brim !== 'profile') parts.push('Rand: ' + ($('#quick-brim')?.querySelector(`option[value="${q.brim}"]`)?.text || q.brim));
   if (q.ironing) parts.push('Glätten');
@@ -409,11 +397,15 @@ function renderQuick() {
     sp.selectedIndex = 0;
   } else if (S.state.process) sp.value = S.state.process;
   const parts = [];
-  if (q.mode !== 'profile') parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}`);
+  if (q.mode !== 'profile') {
+    const n = Object.keys(quickCustom(q.mode)).length;
+    parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}` + (n ? ` · ✎ ${n === 1 ? '1 eigener Wert' : n + ' eigene Werte'} für diesen Drucker` : ''));
+  }
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
   $('#quick-note').textContent = parts.length ? parts.join(' · ') : 'Es gilt dein gewähltes Prozessprofil.';
+  $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
 }
 
 async function setQuick(patch) {

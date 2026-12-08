@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.22
+- **Neu: Schnellvorlagen für den eigenen Drucker anpassen.** „Max. Qualität“, „Max. Speed“ und „Stabil“ lassen sich jetzt pro Druckerprofil verfeinern (z. B. Geschwindigkeit, Wände, Füllung, Temperaturen im Prozess). Weg: in *Vorbereiten* die Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“. Ändern, **Speichern**, fertig
+- Die ausgelieferten Standardwerte bleiben unverändert. Eigene Werte kommen beim Slicen obendrauf und gelten nur für das jeweilige Druckerprofil. **Standard** löscht sie wieder (mit Rückfrage)
+- Angepasste Vorlagen tragen ein ✎, der Hinweis in *Vorbereiten* zeigt „✎ n eigene Werte für diesen Drucker“, im Auftrag steht „(angepasst)“
+
 ## 0.8.4-beta.21
 - **Neu: G-Code vom NAS laden.** Unter *＋ → 🗄️ Vom NAS* erscheinen jetzt auch fertige `.gcode`-Dateien (📄). Antippen übernimmt sie als Auftrag und öffnet die Vorschau. Von dort wie gewohnt senden, mit Rückfrage „Platte leer?“ drucken oder in die Warteschlange stellen. Nie automatischer Start
 - Passt das Druckerprofil im G-Code nicht zum gewählten Drucker, warnt die App vorher

@@ -121,11 +121,13 @@ Alles im unteren Bedienfeld von *Vorbereiten*, von oben nach unten:
 | **Profil** | dein gewähltes Prozessprofil | keine |
 | **Max. Qualität** | „0.12mm Fine“ des Herstellers | 3 Wände Innen/Außen/Innen, Naht hinten, Außenwand langsam, 15 % Gyroid |
 | **Max. Speed** | „0.28mm Extra Draft“ | 2 Wände, 10 % Gitter |
-| **Stabil** | „0.20mm Strength“ | 5 Wände, 40 % Gyroid |
+| **Stabil** | „0.20mm Strength“ | 5 Wände, 40 % Kubisch |
 
 Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand (Brim)** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Darunter steht, was gerade gilt.
 
 > **Wichtig:** Ist nicht „Profil“ gewählt, wirken Änderungen am Prozessprofil nicht. Das Feld „Prozess“ ist dann grau, und *Einstellungen → Prozess* zeigt einen Hinweis.
+
+**Vorlage für den eigenen Drucker anpassen:** Ist eine Vorlage gewählt, erscheint darunter **✎ Diese Vorlage für meinen Drucker anpassen** (alternativ *Einstellungen → Prozess*, in der Profilauswahl unten „⚡ Schnellvorlagen anpassen“). Dort alle Orca-Einstellungen der Vorlage ändern, z. B. Geschwindigkeit, Wände, Füllung, und **Speichern**. Die eigenen Werte gelten nur für dieses Druckerprofil und kommen beim Slicen obendrauf. **Standard** löscht sie wieder, dann gilt die Vorlage wie ausgeliefert. Angepasste Vorlagen tragen ein ✎, im Auftrag steht „(angepasst)“.
 
 ### 💡 Tipps
 **💡 Tipps: Welche Einstellung für welches Ergebnis?** (unter der Schnellwahl, auch als 💡 in *Einstellungen*) öffnet 13 Kacheln: Schönere Oberfläche, Stabiler, Schneller, Weniger Material, Haftet nicht, Fäden, Überhänge, Stützen gehen schwer ab, Löcher in der Oberseite, Maße passen nicht, Naht sichtbar, Mehrfarbig: weniger Abfall, Vase. Jede Kachel nennt die Stellschrauben mit Richtung und Richtwert.
