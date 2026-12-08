@@ -73,3 +73,15 @@ Für den Alltag „Orca Server“ (Port 8765). Die Beta (Port 8766) bekommt Neue
 
 **Gehen meine Daten bei einem Update verloren?**
 Nein. Profile, Modelle, Aufträge und Projekte liegen unter `/data` und sind in HA-Backups enthalten.
+
+**Kann ich „Max. Qualität“, „Max. Speed“ oder „Stabil“ für meinen Drucker anpassen?**
+Ja. Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen** → Werte ändern → **Speichern**. Gilt nur für dieses Druckerprofil, die Standardwerte bleiben erhalten. **Standard** setzt zurück.
+
+**Mein eigenes Filamentprofil fehlt bei einem Drucker.**
+Eigene Profile erscheinen nur bei den Druckern, denen sie in OrcaSlicer zugeordnet sind (Profil bearbeiten → Reiter „Abhängigkeiten“). Dort den Drucker hinzufügen oder die Zuordnung entfernen, dann neu übernehmen.
+
+**Nach einem Update zeigt die Android-App noch die alte Oberfläche.**
+Einmal Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“). Ab Beta 0.8.4-beta.5 prüft die App bei jedem Öffnen selbst auf eine neue Oberfläche.
+
+**Können auch normale HA-Benutzer (ohne Admin) Orca öffnen?**
+Ja, über die Seitenleiste und die Android-App. Dann kann aber auch jeder HA-Benutzer slicen und drucken, immer nur nach „Platte ist leer“.

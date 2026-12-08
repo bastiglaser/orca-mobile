@@ -43,3 +43,6 @@ Danach öffnet sich derselbe Dateibrowser: Ordner wählen (oder **📁＋ Neuer 
 - **„Ordner nicht gefunden“**: Die Freigabe ist gerade getrennt (NAS aus, Passwort geändert). Unter *Einstellungen → System → Speicher* in HA neu verbinden.
 - **„Kein Speicher gefunden“**: Add-on nach dem Update einmal neu starten, damit HA die Ordner einhängt.
 - Dateien, die du sonst schon in `/share` liegen hast (z. B. über das Samba-Add-on), erscheinen ebenfalls.
+
+## G-Code vom NAS drucken
+Fertig geslicte `.gcode`-Dateien erscheinen unter *＋ → 🗄️ Vom NAS* mit 📄. Antippen übernimmt die Datei als Auftrag und öffnet die **Vorschau**. Von dort wie gewohnt **▶ Drucken** (mit Rückfrage „Platte leer?“), **Nur hochladen** oder **＋ Warteschlange**. Es startet nie etwas von selbst. Passt das Druckerprofil im G-Code nicht zum gewählten Drucker, warnt die App vorher.

@@ -41,11 +41,12 @@ Diese Anleitung folgt dem Weg vom Modell bis zum fertigen Druck. Jede Funktion s
 | Eintrag | Funktion |
 |---|---|
 | **📂 Datei laden** | STL, 3MF oder OBJ, auch mehrere auf einmal |
-| **🗄️ Vom NAS / Netzwerkspeicher** | Dateien direkt vom NAS laden (Speichern aufs NAS: Projekte & Export bzw. Vorschau), siehe [NAS](nas.md) |
+| **🗄️ Vom NAS / Netzwerkspeicher** | STL, 3MF, OBJ und fertigen G-Code (📄, öffnet direkt die Vorschau) vom NAS laden. Speichern aufs NAS: Projekte & Export bzw. Vorschau, siehe [NAS](nas.md) |
 | **⬚ Form oder Text** | Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm, oder **Text** (mehrzeilig, Schrifthöhe, Dicke, sechs Schriften) |
 | **📁 Projekte & Export** | gespeicherte Projekte öffnen, siehe [Kapitel 11](#11-projekte-speichern-und-exportieren) |
 
 - **Aus anderen Apps** (Dateien, Browser, Printables, Thingiverse …): **Teilen → Orca Mobile**. Nur in der Android-App.
+- **Leere Platte**: Ist die Platte leer, zeigt die 3D-Ansicht direkt **📂 Datei laden**, **🗄️ Vom NAS** und **⬚ Form/Text** (und **🧱 Neu bauen (CAD)**, wenn Orca CAD installiert ist).
 - **3MF-Projekte** von OrcaSlicer, ElegooSlicer oder Bambu Studio kommen mit allen Teilen, Namen, Farben und Bemalung.
 
 ---
@@ -214,7 +215,11 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 - **Kopf**: Druckername, Verbindungsstatus. **⇄ Drucker wechseln**, **✎ Verbindung** (Adresse, Zugangsdaten), **＋ Drucker**.
 - **📷 Kamera an**: Livebild (wenn der Drucker eine Kamera hat).
 - **Status**: Zustand, Datei, Fortschritt, Schicht, Restzeit, Temperaturen Düse/Bett/Bauraum.
-- **⏸ Pause · ▶ Weiter · ■ Stopp · 💡 Licht** (Licht nur, wenn der Drucker es kann).
+- **Kamera-Vollbild**: **⛶** oben rechts im Kamerabild. **✕**, Doppeltipp oder Esc beendet es. Im Vollbild stehen unten links Zustand, Fortschritt, Schicht, Restzeit, „Fertig ca. … Uhr“, Temperaturen, Tempo und Lüfter (Tippen klappt die Einblendung zusammen).
+- **Kamera zoomen**: mit zwei Fingern bis 6×, mit einem Finger verschieben, am PC mit dem Mausrad. **🔍 2.5× · ↺** oder Doppeltipp setzt zurück.
+- **Auftragsbild**: Unten links im Kamerabild zeigt ein kleines Bild, wie das gesliced Teil fertig aussehen soll (Tippen = größer). Nur bei Aufträgen, die aus Orca gesendet wurden.
+- **⏸ Pause · ▶ Weiter · ■ Stopp · 💡 Licht** (Licht nur, wenn der Drucker es kann). Pause und Stopp fragen nach („⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ oder „Nein, weiterdrucken“), damit ein Fehltipp nichts anhält.
+- **⚙ Drucker-Details**: Fenster mit allem, was der Drucker meldet, je nach Typ: Status, Temperaturen, Lüfter, Werkzeugkopf, Geräteinfo, **Druckverlauf** (mit Vorschaubild und Fehlergrund, beim CC auch 🎬 Zeitraffer-Download) und **Alle Rohdaten vom Drucker** (zugeklappt, mit Suche). Beim Elegoo CC zusätzlich Zeitraffer an/aus, Vorheizen überspringen, Filamentvorschub stoppen und Drucker umbenennen.
 - **▸ Steuerung (experimentell)**: Geschwindigkeit (Leise / Normal / Sport / Ludicrous), Zieltemperaturen, Lüfter (je nach Drucker). **Übernehmen** schickt die Werte.
 - **Dateien auf dem Drucker**: ▶ drucken (mit Kamera-Prüfung), 🗑 löschen, ↻ neu laden.
 
@@ -231,6 +236,8 @@ Alle Orca-Einstellungen. Ausführlich: [Einstellungen & Profile](einstellungen.m
 - **Seiten-Reiter** und aufklappbare **Gruppen**. **ⓘ** zeigt den Orca-Hilfetext.
 - **•** = ungespeicherte Änderung (gilt schon beim Slicen), **orange** = weicht vom Elternprofil ab, **↺** = zurücksetzen.
 - Unten: **Verwerfen**, **Speichern** (aus einem Systemprofil wird ein eigenes Profil), **Löschen** (nur eigene Profile).
+- Eigene Profile erscheinen nur bei den Druckern, denen sie in OrcaSlicer zugeordnet sind (Reiter „Abhängigkeiten“). Profile ohne Zuordnung gibt es bei allen Druckern.
+- **⚡ Schnellvorlagen anpassen** (Prozess, unten in der Profilauswahl): Max. Qualität, Max. Speed und Stabil für dieses Druckerprofil verfeinern. **Speichern** merkt nur deine Abweichungen, **Standard** löscht sie. Siehe [Schnellwahl](#schnellwahl).
 
 ### ⇅ PC/Cloud: eigene Profile übernehmen
 - **📦 Datei übernehmen**: `.orca_printer`, `.orca_filament`, ZIP, JSON oder ein Orca-Projekt (3MF). In OrcaSlicer am PC: *Datei › Exportieren › Preset-Bundle exportieren*. Danach **Jetzt auswählen** stellt alles ein.
