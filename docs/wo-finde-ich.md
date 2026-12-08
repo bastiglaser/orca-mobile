@@ -100,3 +100,21 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Entwickler** | wirklich jede Option |
 
 Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
+
+## Neu seit 0.8.4 (Beta)
+
+| Funktion | Weg in der App | Sichtbar |
+|---|---|---|
+| Schnellvorlage für den eigenen Drucker anpassen | *Vorbereiten* → Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“ | wenn Max. Qualität/Max. Speed/Stabil gewählt |
+| Schnellvorlage auf Standard | dort unten **Standard** | wenn eigene Werte gespeichert |
+| G-Code vom NAS drucken | *＋ → 🗄️ Vom NAS* → 📄-Datei → Vorschau → ▶ Drucken | NAS in HA eingebunden |
+| Vom NAS laden (leere Platte) | **🗄️ Vom NAS** im Fenster „Diese Platte ist leer“ | Platte leer |
+| Kamera-Vollbild | *Gerät* → Kamera an → **⛶** | Kamera läuft |
+| Kamera zoomen | zwei Finger im Kamerabild, zurück mit **🔍 … ↺** oder Doppeltipp | Kamera läuft |
+| Auftragsbild im Kamerabild | unten links im Kamerabild, Tippen = größer | Auftrag aus Orca gesendet |
+| Drucker-Details, Druckverlauf, Rohdaten | *Gerät* → **⚙ Drucker-Details** | Drucker verbunden |
+| Zeitraffer-Video herunterladen | *Gerät* → ⚙ Drucker-Details → Druckverlauf → 🎬 | Elegoo CC |
+| Filamente vom Drucker übernehmen | *Vorbereiten* → Filamente → **⇩ Vom Drucker** | Klipper/Moonraker, Bambu (AMS) |
+| Name am Drucker | *Vorbereiten* → **🏷 Name am Drucker** (steht auch im Platten-Reiter) | immer |
+| Bambu Lab anbinden (Test) | Druckerstatus → ＋ Drucker → BBL → „Bambu Lab im LAN-Modus“, siehe [Bambu Lab](bambu.md) | immer |
+| Als App aufs iPhone/iPad | Safari → Teilen → **Zum Home-Bildschirm**, siehe [iPhone und iPad](ios.md) | iOS |

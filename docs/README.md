@@ -14,6 +14,8 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
 | einen Bambu-Lab-Drucker im LAN-Modus anbinden | **[Bambu Lab](bambu.md)** (Test) |
+| Orca aufs iPhone/iPad holen | **[iPhone und iPad](ios.md)** |
+| „Max. Qualität“ oder „Stabil“ für meinen Drucker anpassen | **[Bedienung → Schnellwahl](bedienung.md#schnellwahl)** |
 
 ## Die App auf einen Blick
 
@@ -24,7 +26,7 @@ Unten hat die App fünf Reiter. Sie entsprechen der Reihenfolge, in der du arbei
 | **▣ Vorbereiten** | Modelle laden, anordnen, bearbeiten, Qualität wählen, slicen | ＋ Hinzufügen · ▦ Anordnen · 🧪 Kalibrieren · **Platte slicen** |
 | **≋ Vorschau** | Ergebnis Schicht für Schicht ansehen, drucken | ▶ Drucken · ＋ Warteschlange · G-Code laden |
 | **☰ Aufträge** | Warteschlange, Verbrauch, alte Slices, Speicher | ▶ Platte prüfen & nächsten Druck starten |
-| **⎙ Gerät** | Drucker überwachen und steuern, Kamera, Dateien | ⏸ Pause · ■ Stopp · ⇄ Drucker wechseln |
+| **⎙ Gerät** | Drucker überwachen und steuern, Kamera (Vollbild, Zoom), Dateien | ⏸ Pause · ■ Stopp · ⚙ Drucker-Details · ⇄ Drucker wechseln |
 | **⚙ Einstellungen** | alle 632 Orca-Einstellungen, eigene Profile | Modus Einfach … Entwickler · 🔍 Suche · 💡 Tipps · ⇅ PC/Cloud |
 
 Oben rechts steht immer der **Druckerstatus**. Ein Tipp darauf wechselt den Drucker oder legt einen neuen an. In der Android-App führt ein Tipp **oben links auf das Logo** zur Server-Adresse.
