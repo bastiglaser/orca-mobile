@@ -1,6 +1,6 @@
 # NAS: Dateien laden und speichern
 
-Statt STL-, 3MF- und OBJ-Dateien erst aufs Handy zu holen, kann Orca Mobile sie direkt von deinem NAS (oder einer anderen Netzwerkfreigabe) laden. Umgekehrt speichert es 3MF-Projekte, STL und fertigen G-Code direkt dort. Die Anbindung macht Home Assistant selbst.
+Statt STL-, 3MF-, OBJ- und fertige G-Code-Dateien erst aufs Handy zu holen, kann Orca Mobile sie direkt von deinem NAS (oder einer anderen Netzwerkfreigabe) laden. Umgekehrt speichert es 3MF-Projekte, STL und fertigen G-Code direkt dort. Die Anbindung macht Home Assistant selbst.
 
 ## 1. NAS in Home Assistant einbinden (einmalig)
 
@@ -20,8 +20,10 @@ Die Zugangsdaten verwaltet Home Assistant. Orca Mobile bekommt sie nie zu sehen.
 
 - Oben stehen die Speicherorte **share** und **media**. Darin liegt deine Freigabe, z. B. `media/3D-Druck`.
 - Ordner antippen öffnet ihn, **⬆** geht eine Ebene zurück.
-- Angezeigt werden nur Ordner und **STL-, 3MF- und OBJ-Dateien**, jeweils mit Größe und Datum.
-- **＋** bei einer Datei legt sie auf die aktive Platte, genau wie „📂 Datei laden“.
+- Angezeigt werden nur Ordner und **STL-, 3MF-, OBJ- und G-Code-Dateien**, jeweils mit Größe und Datum.
+- **＋** bei einer STL/3MF/OBJ legt sie auf die aktive Platte, genau wie „📂 Datei laden“.
+- **＋** bei einem **G-Code** (📄) übernimmt ihn als fertigen Auftrag und öffnet die **Vorschau**. Von dort wie gewohnt **An Drucker senden**, **Senden & Drucken** (mit Rückfrage „Platte leer?“) oder in die **Warteschlange**. Gestartet wird nie von allein.
+- Wurde der G-Code laut Datei für einen anderen Drucker erstellt als den gewählten, warnt die App vorher. Nur senden, wenn er wirklich passt.
 - Die App merkt sich den zuletzt benutzten Ordner.
 
 ## 3. Aufs NAS speichern

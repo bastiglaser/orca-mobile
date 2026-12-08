@@ -1,6 +1,6 @@
 // NAS / Netzwerkspeicher (HA bindet die Freigabe unter /share oder /media ein):
 // Dateien laden und Ergebnisse (3MF, STL, G-Code) dort speichern
-import { $, api, enc, toast, dialog } from './core.js';
+import { $, api, enc, toast, dialog, emit } from './core.js';
 import * as plate from './plate.js';
 
 const KEY = 'om-nas-dir';
@@ -40,7 +40,7 @@ async function show(path) {
   list.innerHTML = r.entries.map(e => `<div class="item" data-path="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">
       <span>${e.dir ? '📁' : e.name.toLowerCase().endsWith('.gcode') ? '📄' : '🧊'}</span><span class="grow">${esc(e.name)}${e.dir ? '' : `<br><small class="muted">${size(e.size)} · ${date(e.mtime)}</small>`}</span>
       ${e.dir ? '<span class="muted">›</span>' : saver ? '' : '<button class="primary">＋</button>'}</div>`).join('')
-    || `<div class="note">${!cur ? 'Kein Speicher gefunden.' : saver ? 'Ordner ist leer.' : 'Keine STL-, 3MF- oder OBJ-Dateien in diesem Ordner.'}</div>`;
+    || `<div class="note">${!cur ? 'Kein Speicher gefunden.' : saver ? 'Ordner ist leer.' : 'Keine STL-, 3MF-, OBJ- oder G-Code-Dateien in diesem Ordner.'}</div>`;
   if (r.more) list.insertAdjacentHTML('beforeend', '<div class="note">Nur die ersten 1000 Einträge werden angezeigt.</div>');
   $('#nas-hint').classList.toggle('hidden', cur.includes('/') || (cur && files > 0));
 }
@@ -50,6 +50,12 @@ async function load(path) {
   toast(`Lade ${name} …`);
   try {
     const res = await api('nas/load', { method: 'POST', json: { path } });
+    if (res.job) {  // fertiger G-Code → Vorschau; senden/starten nur über die Knöpfe dort (mit „Platte leer?“)
+      emit('show-job', res.job.id);
+      if (res.machine_mismatch) await dialog(`Achtung: Dieser G-Code wurde für „${res.machine_mismatch}“ erstellt, nicht für den gewählten Drucker. Nur senden, wenn er wirklich passt.`, { okText: 'Verstanden' });
+      else toast(`„${name}“ geladen – in der Vorschau prüfen und senden`);
+      return;
+    }
     let last;
     for (const info of res) last = await plate.addObject(info);
     if (last) { plate.select(last); toast(`„${name}“ auf die Platte gelegt`); }
