@@ -13,6 +13,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
 | STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
+| einen Bambu-Lab-Drucker im LAN-Modus anbinden | **[Bambu Lab](bambu.md)** (Test) |
 
 ## Die App auf einen Blick
 

@@ -24,7 +24,8 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `app/meshes.py` | STL/OBJ/3MF lesen, Orca-3MF schreiben, Bemalung |
 | `app/gcode.py` | G-Code → Vorschau & Statistik |
 | `app/sdcp.py` | Elegoo-Protokoll SDCP (Status, Upload, Start, Kamera, Suche) |
-| `app/printers.py` | Drucker-Anbindungen (Elegoo, Moonraker, OctoPrint, PrusaLink, keine) mit einheitlichen Zustandscodes; `PrinterHub` für mehrere Drucker |
+| `app/bambu.py` | Bambu Lab LAN: kleiner MQTT-Client (TLS 8883), FTPS mit implizitem TLS (990), G-Code → `.gcode.3mf` |
+| `app/printers.py` | Drucker-Anbindungen (Elegoo, Moonraker, OctoPrint, PrusaLink, Bambu, keine) mit einheitlichen Zustandscodes; `PrinterHub` für mehrere Drucker |
 | `app/housekeeping.py` | Modell-Cache, automatisches Aufräumen, Speicheranzeige |
 | `app/printqueue.py` | Warteschlange, Plattenprüfung, Benachrichtigung |
 | `app/calib.py` | Kalibriermodelle + G-Code-Nachbearbeitung |

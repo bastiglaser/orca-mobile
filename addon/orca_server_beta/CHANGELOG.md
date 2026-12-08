@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.8.4-beta.18
+- **Neu (Test): Bambu-Lab-Drucker im LAN-Modus** (X1, P1, A1, H2, P2 …) – Idee aus der Facebook-Gruppe. Noch **nicht am echten Drucker getestet**, nur mit Simulator. Rückmeldungen erwünscht
+  - Einrichten im Assistenten: Hersteller BBL → Modell → Verbindung „Bambu Lab im LAN-Modus“ mit IP, Seriennummer und Zugangscode. Am Drucker „Nur LAN“ und bei neuer Firmware „Entwicklermodus“ einschalten
+  - Senden per FTPS (G-Code wird wie bei Bambu Studio in eine .gcode.3mf verpackt), Starten/Pause/Weiter/Stopp/Licht und Status per MQTT, AMS-Fächer in den Drucker-Details und bei „Filamente vom Drucker“, Dateien auf der Speicherkarte ansehen/drucken/löschen. Kamera noch nicht
+  - AMS-Zuordnung: Filament 1 = Fach 1, Filament 2 = Fach 2 …
+  - Ohne Bambu-Cloud und ohne das geschlossene „Bambu Network Plugin“. Auch hier: nie automatisch drucken
+  - Anleitung: Handbuch → Bambu Lab (docs/bambu.md)
+
 ## 0.8.4-beta.17
 - **🗄️ NAS: Dateien laden und speichern** (Idee aus der Community). Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Anleitung: docs/nas.md
   - **Laden:** *＋ → Vom NAS / Netzwerkspeicher* zeigt `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte

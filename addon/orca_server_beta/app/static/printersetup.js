@@ -126,7 +126,7 @@ async function renderPrinter() {
 function guessType(vendor, model) {
   if (vendor === 'Elegoo' && /centauri/i.test(model)) return 'sdcp';
   if (vendor === 'Prusa') return 'prusalink';
-  if (vendor === 'BBL') return 'none';
+  if (vendor === 'BBL') return 'bambu';
   if (['Voron', 'Creality', 'Qidi', 'Sovol', 'Elegoo', 'Ratrig', 'Vzbot', 'Snapmaker', 'Anycubic', 'Artillery', 'FLSun'].includes(vendor)) return 'moonraker';
   return 'octoprint';
 }
@@ -134,17 +134,18 @@ function guessType(vendor, model) {
 function renderConn() {
   const t = types[w.type] ? w.type : 'none';
   const f = types[t].fields;
-  const hostHint = { sdcp: 'IP-Adresse, z. B. 192.168.1.50', moonraker: 'IP oder Adresse, z. B. 192.168.1.60 (Port 7125 wird ergänzt)', octoprint: 'z. B. http://octopi.local', prusalink: 'IP-Adresse des Druckers' }[t] || '';
+  const hostHint = { sdcp: 'IP-Adresse, z. B. 192.168.1.50', moonraker: 'IP oder Adresse, z. B. 192.168.1.60 (Port 7125 wird ergänzt)', octoprint: 'z. B. http://octopi.local', prusalink: 'IP-Adresse des Druckers', bambu: 'IP-Adresse, z. B. 192.168.1.70' }[t] || '';
   const box = modal(`${header(w.edit ? 'Drucker bearbeiten' : 'Verbindung', !w.edit)}
     ${w.firstRun ? '<div class="note">Schritt 3 von 3 – wie erreicht Orca Mobile den Drucker?</div>' : ''}
     <div class="note">Profil: <b>${esc(w.machine || '–')}</b></div>
     <label>Name<input id="wz-name" value="${esc(w.name)}" placeholder="z. B. Werkstatt-Drucker"></label>
     <label>Verbindung<select id="wz-type">${Object.entries(types).map(([k, v]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-    ${w.vendor === 'BBL' ? '<div class="note warn">Bambu-Drucker nutzen ein eigenes, verschlüsseltes Protokoll. Orca Mobile kann für sie slicen; den G-Code bzw. die Datei lädst du in der Vorschau herunter.</div>' : ''}
+    ${t === 'bambu' ? '<div class="note warn">Bambu im LAN-Modus ist neu und noch nicht am echten Drucker getestet. Am Drucker unter Einstellungen → WLAN/Netzwerk „Nur LAN“ und (bei neuer Firmware) „Entwicklermodus“ einschalten. Dort stehen auch IP und Zugangscode. Anleitung: Handbuch → Bambu Lab.</div>' : ''}
     ${f.includes('host') ? `<label>Adresse<input id="wz-host" value="${esc(w.host)}" placeholder="${hostHint}" autocapitalize="off"></label>` : ''}
     ${t === 'sdcp' ? '<div class="row"><button class="ghost" data-disc>🔍 Im Netzwerk suchen</button></div><div id="wz-found" class="list"></div>' : ''}
     ${f.includes('api_key') ? `<label>API-Schlüssel${t === 'moonraker' ? ' (nur falls in Moonraker aktiviert)' : ''}<input id="wz-key" type="password" placeholder="${w.hasSecret ? 'gespeichert – leer lassen zum Behalten' : ''}" autocomplete="off"></label>` : ''}
-    ${f.includes('user') ? `<div class="row"><label>Benutzer<input id="wz-user" value="${esc(w.user || 'maker')}" autocapitalize="off"></label><label>Passwort<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : 'am Drucker unter Einstellungen → Netzwerk'}"></label></div>` : ''}
+    ${t === 'bambu' ? `<div class="row"><label>Seriennummer<input id="wz-user" value="${esc(w.user)}" placeholder="z. B. 01P00A…" autocapitalize="characters"></label><label>Zugangscode<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : '8 Zeichen, am Drucker-Display'}" autocomplete="off"></label></div>` : ''}
+    ${f.includes('user') && t !== 'bambu' ? `<div class="row"><label>Benutzer<input id="wz-user" value="${esc(w.user || 'maker')}" autocapitalize="off"></label><label>Passwort<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : 'am Drucker unter Einstellungen → Netzwerk'}"></label></div>` : ''}
     ${t !== 'none' ? '<div class="row"><button data-test>Verbindung testen</button></div><div id="wz-test" class="note"></div>' : ''}
     <button class="primary" data-ok>${w.edit ? 'Speichern' : 'Fertig'}</button>`);
   bindHeader(box, () => { w.step = 'printer'; render(); });
@@ -174,6 +175,7 @@ function renderConn() {
     read();
     if (!w.name) return toast('Bitte einen Namen eingeben', true);
     if (f.includes('host') && !w.host) return toast('Bitte die Adresse eingeben', true);
+    if (t === 'bambu' && !w.user) return toast('Bitte die Seriennummer eingeben', true);
     const id = w.edit || w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
     const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine };
     const others = (S.state.printers || []).filter(p => p.id !== id);

@@ -1,0 +1,73 @@
+# Bambu Lab im LAN-Modus (Test)
+
+> ⚠️ **Neu und noch nicht am echten Drucker getestet.** Die Anbindung ist nach der öffentlich beschriebenen LAN-Schnittstelle der Bambu-Drucker gebaut und mit einem Simulator geprüft. Wer einen Bambu-Drucker hat: Rückmeldung gern als [Issue](https://github.com/bastiglaser/orca-mobile/issues), am besten mit Modell und Firmware-Version.
+
+Orca Mobile kann Bambu-Drucker (X1, P1, A1, H2, P2 …) direkt im Heimnetz ansteuern, **ohne Bambu-Cloud** und **ohne das „Bambu Network Plugin“**:
+
+| Was | Wie |
+|---|---|
+| Datei senden | per FTPS (Port 990). Der G-Code wird dabei wie bei Bambu Studio in eine `.gcode.3mf` verpackt |
+| Druck starten, Pause, Weiter, Stopp, Licht | per MQTT (Port 8883) |
+| Status (Zustand, Fortschritt, Schicht, Restzeit, Temperaturen) | per MQTT |
+| AMS-Fächer (Typ, Farbe, Rest in %) | im Fenster ⚙ Drucker-Details und bei „Filamente vom Drucker“ |
+| Dateien auf der SD-Karte ansehen, drucken, löschen | per FTPS |
+| Kamera | **noch nicht** |
+
+Auch bei Bambu gilt: **Es wird nie automatisch gedruckt.** Vor jedem Start bestätigst du, dass die Platte leer ist.
+
+## 1. Am Drucker einschalten
+
+Am Drucker-Display unter **Einstellungen → WLAN / Netzwerk** (je nach Modell etwas anders benannt):
+
+1. **„Nur LAN“ (LAN Only Mode)** einschalten.
+2. **„Entwicklermodus“ (Developer Mode)** einschalten. Bei neuerer Firmware lässt der Drucker fremde Programme sonst nicht steuern. Ältere Firmware hat den Schalter nicht, dort reicht „Nur LAN“.
+3. Auf derselben Seite **IP-Adresse** und **Zugangscode** (Access Code, 8 Zeichen) ablesen.
+4. Die **Seriennummer** steht unter **Einstellungen → Gerät** (oder auf dem Typenschild), z. B. `01P00A…`.
+
+> Hinweis: Im Modus „Nur LAN“ ist der Drucker nicht mehr mit der Bambu-Cloud und der Bambu-Handy-App verbunden. Das ist eine Einstellung am Drucker und lässt sich jederzeit zurückschalten. Am besten der IP-Adresse im Router eine feste Adresse geben.
+
+## 2. In Orca Mobile einrichten
+
+Drucker-Status oben rechts antippen → **＋ Neuer Drucker**:
+
+1. Hersteller **BBL** (= Bambu Lab) wählen.
+2. Modell und Düse wählen.
+3. Verbindung **„Bambu Lab im LAN-Modus“** (ist schon vorausgewählt), dann **Adresse** (IP), **Seriennummer** und **Zugangscode** eintragen.
+4. **Verbindung testen** → es sollte „Verbunden ✔ – Bambu Lab P1S: Bereit“ (o. ä.) kommen → **Fertig**.
+
+Oder in der Add-on-Konfiguration:
+
+```yaml
+printers:
+  - name: P1S
+    type: bambu
+    host: 192.168.1.70
+    user: "01P00A000000000"     # Seriennummer
+    password: "12345678"        # Zugangscode vom Drucker-Display
+    vendor: BBL
+    profile: "Bambu Lab P1S 0.4 nozzle"
+```
+
+## 3. Drucken
+
+Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen. Die Häkchen **Nivellieren** und **Zeitraffer** werden an den Drucker weitergegeben.
+
+**AMS:** Ist ein AMS mit Spulen erkannt, druckt der Drucker daraus. Die Zuordnung ist fest: **Filament 1 = AMS-Fach 1, Filament 2 = Fach 2** usw. Lege die Filamente in Orca Mobile also in derselben Reihenfolge an, wie sie im AMS stecken. Ohne AMS wird von der externen Spule gedruckt.
+
+## Fehlersuche
+
+| Meldung | Ursache / Abhilfe |
+|---|---|
+| „Zugangscode abgelehnt“ | Code am Display neu ablesen. Er ändert sich, wenn „Nur LAN“ aus- und wieder eingeschaltet wird |
+| „Drucker nicht erreichbar“ | IP prüfen, Drucker an, gleiches Netz (bei VLANs: Ports 8883 und 990 freigeben) |
+| „Verbunden, aber keine Statusmeldung“ | Seriennummer falsch (Groß-/Kleinschreibung ist egal) |
+| „Drucker hat abgelehnt … Entwicklermodus?“ | Entwicklermodus am Drucker einschalten |
+| „Dateizugriff (FTPS) nicht möglich“ | SD-Karte/USB-Speicher eingesteckt? A1/P1 brauchen eine Speicherkarte zum Drucken |
+
+## Technik (für Neugierige)
+
+- MQTT über TLS, Port 8883, Benutzer `bblp`, Passwort = Zugangscode, Themen `device/<Seriennummer>/report` und `…/request`. Orca Mobile bringt dafür einen kleinen eigenen MQTT-Client mit (keine Zusatzbibliothek).
+- FTPS mit implizitem TLS, Port 990, gleiche Zugangsdaten. Dateien landen im Hauptordner der Speicherkarte.
+- Druckstart mit dem Befehl `project_file` und `Metadata/plate_1.gcode`. X1/P1/A1 bekommen `file:///sdcard/<Datei>`, neuere Modelle (H2, P2 …) `ftp:///<Datei>` (erkannt an der Seriennummer).
+- Das geschlossene „Bambu Network Plugin“ wird bewusst nicht verwendet: Es darf laut Lizenz nicht mitgeliefert werden und wird für den LAN-Betrieb nicht gebraucht.
+- Quellcode: `addon/orca_server_beta/app/bambu.py` und Klasse `Bambu` in `printers.py`; Test mit Simulator: `tests/bambu_test.py`.
