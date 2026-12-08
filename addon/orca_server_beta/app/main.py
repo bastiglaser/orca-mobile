@@ -198,6 +198,14 @@ def _error_response(ex: Exception) -> JSONResponse:
 async def errors(request, call_next):
     try:
         return await call_next(request)
+    except RuntimeError as ex:
+        # App/Browser hat die Anfrage abgebrochen, bevor eine Antwort fertig war (z. B. Kamera neu geöffnet):
+        # kein Fehler des Servers, darum ohne langen Fehlertext im Log
+        if str(ex) == "No response returned." and await request.is_disconnected():
+            log.debug("Anfrage abgebrochen: %s %s", request.method, request.url.path)
+            return Response(status_code=204)
+        log.exception("Fehler bei %s %s", request.method, request.url.path)
+        return _error_response(ex)
     except Exception as ex:  # noqa: BLE001
         if isinstance(ex, (KeyError, ValueError, TypeError)):
             log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
@@ -1541,28 +1549,71 @@ async def _cam_close(h):
         await client.aclose()
 
 
+async def _cam_open(url: str, first_timeout: float = 6):
+    """Strom öffnen und auf das erste Bild-Stück warten. Liefert der Drucker nichts (z. B. 200 ohne Daten),
+    gibt es eine Fehlermeldung statt eines schwarzen Kamerabilds ohne Grund."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8))
+    r = None
+    try:
+        r = await client.send(client.build_request("GET", url), stream=True)
+        if r.status_code >= 400:
+            raise RuntimeError(f"Kamera antwortet mit HTTP {r.status_code}")
+        it = r.aiter_raw()
+        first = b""
+        while not first:
+            first = await asyncio.wait_for(it.__anext__(), first_timeout)
+        return r, client, it, first
+    except BaseException as ex:
+        if r is not None:
+            await r.aclose()
+        await client.aclose()
+        if isinstance(ex, StopAsyncIteration):
+            raise RuntimeError("Kamera liefert kein Bild (Strom sofort beendet)") from None
+        if isinstance(ex, asyncio.TimeoutError):
+            raise RuntimeError(f"Kamera liefert {first_timeout:.0f} s lang kein Bild") from None
+        raise
+
+
+async def _cam_connect():
+    """Erst direkt am Kamera-Port versuchen (ohne Befehl an den Drucker), sonst Kamera per Befehl einschalten
+    und erneut versuchen. Gibt den letzten Fehler im Klartext weiter."""
+    while len(_cam_streams) >= CAM_MAX:
+        await _cam_close(_cam_streams[0])
+    errs = []
+    direct = getattr(printer.dev, "direct_video_url", None)
+    if direct and direct():
+        try:
+            return await _cam_open(direct(), 4)
+        except Exception as ex:  # noqa: BLE001
+            errs.append(f"direkt: {ex}")
+    try:
+        url = await printer.video_url()
+        return await _cam_open(url)
+    except Exception as ex:  # noqa: BLE001
+        errs.append(str(ex))
+    msg = errs[-1]
+    log.warning("Kamera nicht verfügbar: %s", " | ".join(errs))
+    raise HTTPException(502, msg)
+
+
+_cam_last_error = {"msg": "", "t": 0.0}
+
+
 @app.get("/api/printer/camera")
 async def printer_camera():
     try:
-        url = await printer.video_url()
-    except Exception as ex:  # noqa: BLE001
-        raise HTTPException(502, str(ex)) from ex
-    while len(_cam_streams) >= CAM_MAX:
-        await _cam_close(_cam_streams[0])
-    # kein Bild für 20 s → Strom beenden (statt ewig auf einer toten Verbindung zu hängen)
-    client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8))
-    req = client.build_request("GET", url)
-    try:
-        r = await client.send(req, stream=True)
-    except Exception as ex:  # noqa: BLE001
-        await client.aclose()
-        raise HTTPException(502, f"Kamera nicht erreichbar: {ex}") from ex
+        r, client, it, first = await _cam_connect()
+    except HTTPException as ex:
+        _cam_last_error.update(msg=str(ex.detail), t=time.time())
+        raise
+    _cam_last_error.update(msg="", t=time.time())
     h = (r, client)
     _cam_streams.append(h)
 
     async def gen():
         try:
-            async for chunk in r.aiter_raw():
+            yield first
+            async for chunk in it:
                 yield chunk
         except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
             pass
@@ -1571,6 +1622,12 @@ async def printer_camera():
 
     return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
                              headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/printer/camera/error")
+def printer_camera_error():
+    """Grund, warum die Kamera zuletzt nicht ging (für die Meldung in der App – ein Bild kann keinen Text zeigen)."""
+    return {"error": _cam_last_error["msg"] if time.time() - _cam_last_error["t"] < 120 else ""}
 
 
 @app.post("/api/printer/reconnect")

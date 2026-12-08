@@ -1163,8 +1163,7 @@ class Elegoo(sdcp.Printer):
         if action == "stop":
             return await self.command(sdcp.CMD_STOP)
         if action == "light":
-            on = bool(body.get("on", True))
-            return await self.command(sdcp.CMD_CONTROL, {"LightStatus": {"SecondLight": on, "RgbLight": [0, 0, 0]}})
+            return await self.set_light(bool(body.get("on", True)))
         if action == "control":
             return await self.command(sdcp.CMD_CONTROL, body)
         if action == "refresh":

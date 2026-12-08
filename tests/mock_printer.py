@@ -25,7 +25,7 @@ def status_msg():
                        "ZOffset": 0.02, "CurrenCoord": "120.5,98.0,1.2", "TempTargetBox": 0,
                        "TempOfNozzle": 215.3, "TempTargetNozzle": 220, "TempOfHotbed": 59.8, "TempTargetHotbed": 60,
                        "TempOfBox": 31, "CurrentFanSpeed": {"ModelFan": 100, "AuxiliaryFan": 0, "BoxFan": 20},
-                       "LightStatus": {"SecondLight": True}},
+                       "LightStatus": {"SecondLight": STATE.get("light", 1)}},
             "MainboardID": MB, "TimeStamp": int(time.time()), "Topic": f"sdcp/status/{MB}"}
 
 
@@ -89,10 +89,24 @@ async def ws_handler(request):
         elif cmd == 192:
             STATE["name"] = data.get("Name")
         elif cmd == 386:
-            resp = {"Ack": 0, "VideoUrl": "127.0.0.1:3031/video"}
+            resp = {"Ack": 1} if STATE.get("video") == "full" else {"Ack": 0, "VideoUrl": "127.0.0.1:3031/video"}
+        elif cmd == 403 and "LightStatus" in data:
+            v = data["LightStatus"].get("SecondLight")
+            # Firmware 1.4.x (Modus light=int): true/false wird quittiert, aber ignoriert – nur 1/0 schaltet
+            if not (STATE.get("light_mode") == "int" and isinstance(v, bool)):
+                STATE["light"] = int(bool(v))
         await ws.send_str(json.dumps({"Id": "x", "Data": {"Cmd": cmd, "Data": resp, "RequestID": rid, "MainboardID": MB},
                                       "Topic": f"sdcp/response/{MB}"}))
     return ws
+
+
+async def mode(request):
+    """Verhalten umstellen: light=int (nur Zahl 1/0 schaltet), video=empty (Port 3031 liefert 200 ohne Daten),
+    video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok."""
+    for k, key in (("light", "light_mode"), ("video", "video")):
+        if k in request.query:
+            STATE[key] = request.query[k]
+    return web.json_response({"light_mode": STATE.get("light_mode"), "video": STATE.get("video"), "light": STATE.get("light", 1)})
 
 
 async def freeze(request):
@@ -136,6 +150,8 @@ JPG = bytes.fromhex(  # gültiges 16×16-JPEG
 
 async def video(request):
     """MJPEG-Strom wie die CC-Kamera (Port 3031). Zählt offene Ströme, damit Tests hängende Ströme sehen."""
+    if STATE.get("video") in ("empty", "full"):
+        return web.Response(status=200, content_type="multipart/x-mixed-replace")
     resp = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
     await resp.prepare(request)
     STATE["streams"] = STATE.get("streams", 0) + 1
@@ -177,6 +193,7 @@ async def main():
     app.router.add_get("/websocket", ws_handler)
     app.router.add_post("/uploadFile/upload", upload)
     app.router.add_get("/mock/freeze", freeze)
+    app.router.add_get("/mock/mode", mode)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 3030).start()

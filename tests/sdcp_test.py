@@ -4,6 +4,8 @@
 1) Upload und sofortiger Start: der Mock lässt die Datei wie der echte CC erst nach ~1,5 s zu.
    Früher kam beim ersten Senden „Datei nicht gefunden“.
 2) Hängende Verbindung (Mock antwortet nicht mehr): Watchdog/Neuversuch bauen neu auf, das Licht geht wieder.
+4) Firmware 1.4.x: Licht wird nur mit 1/0 geschaltet, true/false quittiert der Drucker ohne zu schalten.
+5) Kamera-Befehl meldet „alle Plätze belegt“ → klare Fehlermeldung statt stiller Ersatz-Adresse.
 """
 import asyncio
 import sys
@@ -44,6 +46,23 @@ async def main():
         assert time.time() - t0 < 60, "Watchdog hat nicht neu verbunden"
         await asyncio.sleep(1)
     print(f"3) Watchdog erkennt tote Verbindung und verbindet neu: OK ({time.time() - t0:.0f} s)")
+
+    # 4) Licht wie bei Firmware 1.4.49: nur 1/0 schaltet, und der Zustand wird geprüft
+    httpx.get("http://127.0.0.1:3030/mock/mode?light=int")
+    for on in (False, True, False):
+        await p.set_light(on)
+        assert p.light_on() is on, p.status.get("LightStatus")
+    print("4) Licht schaltet und wird geprüft (Firmware 1.4.x): OK")
+
+    # 5) Kamera-Plätze belegt
+    httpx.get("http://127.0.0.1:3030/mock/mode?video=full")
+    try:
+        await p.video_url()
+        raise AssertionError("kein Fehler bei belegter Kamera")
+    except RuntimeError as ex:
+        assert "belegt" in str(ex), ex
+        print(f"5) Kamera belegt → Meldung „{ex}“: OK")
+    httpx.get("http://127.0.0.1:3030/mock/mode?video=ok")
     p.set_ip(None)
 
 

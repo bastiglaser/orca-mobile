@@ -144,7 +144,12 @@ function initReconnect() {
   img.addEventListener('error', () => {
     if (!camOn || !img.getAttribute('src')) return;
     if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
-    else { camSet(false); toast('Kamera getrennt – zum Neustart „📷 Kamera an“ tippen', true); }
+    else {
+      camSet(false);
+      // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
+      api('printer/camera/error').then(r => r.error, () => '').then(why =>
+        toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
+    }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
