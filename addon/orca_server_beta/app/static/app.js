@@ -281,7 +281,8 @@ async function slotsFromPrinter() {
   fillSelect($('#sel-filament'), S.presets.filament, S.state.filament);
   updateDirtyNote();
   renderSlots();
-  const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}`);
+  const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}` +
+    (sl[g.index] && matchPreset(g, names) ? ` → ${sl[g.index].name}` : ''));
   if (miss.length) lines.push(`Kein passendes Profil für ${miss.join(', ')} – bitte selbst wählen.`);
   if (empty.length) lines.push(`Kopf ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
   dialog(`Vom Drucker übernommen (${r.source || 'Drucker'}):\n${lines.join('\n')}`);

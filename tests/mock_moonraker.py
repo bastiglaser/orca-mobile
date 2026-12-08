@@ -29,24 +29,26 @@ HEADS = ["extruder", "extruder1", "extruder2", "extruder3"] if U1 else ["extrude
 
 @app.get("/printer/objects/list")
 def objects():
-    extra = ["filament_detect", "print_task_config", "toolhead", "gcode_macro T0", "gcode_macro T1"] if U1 else ["toolhead"]
+    extra = ["filament_detect", "print_task_config", "toolhead", "gcode_macro T4"] if U1 else ["toolhead"]
     extra += ["fan", "heater_fan hotend_fan", "temperature_sensor chamber", "filament_switch_sensor runout", "bed_mesh"]
     return {"result": {"objects": ["print_stats", "virtual_sdcard", "heater_bed", "gcode_move", *HEADS, *extra]}}
 
 
+# Wie ein echter U1 (Extended Firmware 2.0.0-paxx12-24, Issue 22): print_task_config ist die verlässliche Quelle,
+# filament_detect ohne RFID nur Platzhalter („NONE“), keine gcode_macro T0–T3, Spule je Kopf in filament_spool_id
 U1_OBJ = {
-    "print_task_config": {"filament_vendor": ["Generic", "Polymaker", "", "Snapmaker"], "filament_type": ["PLA", "PETG", "", "PLA"],
-                          "filament_sub_type": ["Basic", "", "", "Silk"], "filament_color_rgba": ["3366CC80", "FF0000FF", "", "00FF00FF"],
-                          "filament_official": [True, False, False, True]},
-    "filament_detect": {"info": [{"VENDOR": "Generic", "MAIN_TYPE": "PLA", "SUB_TYPE": "Basic", "RGB_1": 3368652}, {}, {}, {}]},
+    "print_task_config": {"filament_vendor": ["3D-Fuel", "Generic", "", "Snapmaker"], "filament_type": ["PLA+", "PETG", "", "PLA"],
+                          "filament_sub_type": ["", "", "", "Silk"], "filament_color_rgba": ["CD100EFF", "FF0000FF", "", "00FF00FF"],
+                          "filament_official": [False, False, False, True], "filament_exist": [True, True, False, True],
+                          "filament_spool_id": [0, 7, 0, 0]},
+    "filament_detect": {"info": [{"VENDOR": "NONE", "MAIN_TYPE": "NONE", "SUB_TYPE": "NONE", "RGB_1": 0}] * 4},
     "toolhead": {"extruder": "extruder"},
-    "gcode_macro T0": {"spool_id": None}, "gcode_macro T1": {"spool_id": 7},
 }
 
 
 @app.get("/server/spoolman/spool_id")
 def spool_id():
-    return {"result": {"spool_id": 7 if U1 else None}}
+    return {"result": {"spool_id": None}}  # der U1 nutzt die Moonraker-Aktivspule nicht
 
 
 @app.post("/server/spoolman/proxy")

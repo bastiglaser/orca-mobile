@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.19
+Verbesserungen an **⇩ Vom Drucker** nach dem Test von stefanhintermayr am echten Snapmaker U1 ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22)):
+- **Behoben: Profil eines fremden Herstellers gewählt.** „3D-Fuel PLA+“ bekam „PolyTerra PLA+“ (Polymaker). Reihenfolge jetzt: Profil des eigenen Herstellers → Generic des Typs → Generic des Grundtyps (PLA+ → Generic PLA) → nur zur Not ein anderer Hersteller. Das Fenster zeigt jetzt auch, welches Profil gewählt wurde
+- **Spoolman-Spule je Kopf beim U1:** Die Extended Firmware speichert sie in `print_task_config` → `filament_spool_id` (gesetzt mit `SET_SPOOL_ID`). Orca liest das jetzt aus und holt Hersteller, Farbe und Restgewicht der Spule aus Spoolman
+- U1 ohne RFID-Etikett: `print_task_config` ist die Quelle, Platzhalter wie „NONE“ aus `filament_detect` werden ignoriert, leere Köpfe (`filament_exist`) übersprungen
+
 ## 0.8.4-beta.18
 - **Neu (Test): Bambu-Lab-Drucker im LAN-Modus** (X1, P1, A1, H2, P2 …) – Idee aus der Facebook-Gruppe. Noch **nicht am echten Drucker getestet**, nur mit Simulator. Rückmeldungen erwünscht
   - Einrichten im Assistenten: Hersteller BBL → Modell → Verbindung „Bambu Lab im LAN-Modus“ mit IP, Seriennummer und Zugangscode. Am Drucker „Nur LAN“ und bei neuer Firmware „Entwicklermodus“ einschalten
