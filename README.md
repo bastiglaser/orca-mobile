@@ -9,6 +9,7 @@ Orca Mobile besteht aus zwei Teilen:
 | **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
 | **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text und Logos (auch an senkrechte Wände), eigener Umriss, 15 Vorlagen mit Schiebereglern (in der CAD Beta dazu der Ordner Gridfinity mit Box, Grundplatte, Bit- und Werkzeughalter). Schickt fertige Teile direkt auf die Platte in Orca Server |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
+| **Orca Mobile iOS** (`ios/`, Test) | iPhone/iPad (ab iOS 16) – oder einfach als Web-App vom Home-Bildschirm | Wie die Android-App, siehe [iPhone und iPad](docs/ios.md) |
 
 Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Orca“) oder im Browser unter `http://<HA-IP>:8765`.
 
@@ -45,7 +46,7 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 ## Schnellstart
 
 1. **Add-on installieren**: In Home Assistant *Einstellungen → Apps (Add-ons) → App-Store → ⋮ → Repositorys* öffnen und `https://github.com/bastiglaser/orca-mobile` hinzufügen. Dann **Orca Server** installieren und starten. Der erste Build dauert 5–10 Minuten.
-2. **App installieren**: Unter [Releases → „Orca Mobile App (neuester Build)“](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim Start `http://<HA-IP>:8765` eintragen.
+2. **App installieren**: Unter [Releases → „Orca Mobile App (neuester Build)“](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) die Datei `OrcaMobile.apk` am Handy herunterladen und installieren. Beim Start `http://<HA-IP>:8765` eintragen. **iPhone/iPad:** siehe [iPhone und iPad](docs/ios.md).
 3. **Drucker einrichten**: Beim ersten Start führt ein Assistent durch Hersteller, Modell und Verbindung. Weitere Drucker: oben auf den Druckernamen tippen → *＋ Drucker hinzufügen*, oder in der HA-Konfiguration unter *Drucker*.
 
 Ausführlich: **[Schnellstart](docs/schnellstart.md)** und **[Installation](docs/installation.md)**

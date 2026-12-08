@@ -1,0 +1,29 @@
+# Xcode-Projekt für die iPhone/iPad-App. Wird in GitHub Actions mit XcodeGen erzeugt (xcodegen generate),
+# das .xcodeproj selbst liegt bewusst nicht im Repo.
+name: OrcaMobile
+options:
+  bundleIdPrefix: de.bastiglaser
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  OrcaMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: OrcaMobile
+      # gleiche Startseite für die Anmeldung über Home Assistant wie in der Android-App
+      - path: ../android/app/src/main/assets/ha_start.html
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.bastiglaser.orcamobile
+        PRODUCT_NAME: OrcaMobile
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: OrcaMobile/Info.plist
