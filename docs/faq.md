@@ -9,7 +9,7 @@ Schau in [Wo finde ich …?](wo-finde-ich.md). Viele Funktionen für ein einzeln
 Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vorschau, Aufträge und Gerät zeigen immer alles. Die Suche in den Einstellungen findet jede Option, auch im Modus „Einfach“.
 
 **Ich habe eine Einstellung geändert, aber nichts passiert.**
-Steht die Schnellwahl auf *Max. Qualität*, *Max. Speed* oder *Stabil*? Dann gilt deren Basisprofil, und Änderungen am Prozessprofil werden ignoriert. Schnellwahl auf **Profil** stellen.
+Steht die Schnellwahl auf *Max. Qualität*, *Max. Speed* oder *Stabil*? Dann gilt deren Basisprofil, und Änderungen am Prozessprofil werden ignoriert. Schnellwahl auf **Profil** stellen, oder die Vorlage selbst anpassen: **✎ Diese Vorlage für meinen Drucker anpassen**.
 
 **Muss ich nach einer Änderung „Speichern“ tippen?**
 Nein. Geänderte Werte (mit •) gelten sofort beim nächsten Slicen. Speichern brauchst du nur, um sie dauerhaft als eigenes Profil zu behalten.

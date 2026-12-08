@@ -57,7 +57,8 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
-                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}}
+                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {},
+                 "quick_custom": {}}  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
