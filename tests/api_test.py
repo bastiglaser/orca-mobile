@@ -463,6 +463,17 @@ def delete_slices():
     print("Verlauf geleert:", h["prints"], "Drucke übrig (laufende bleiben)")
 
 
+def nas():
+    roots = ok(c.get("/api/nas"))["entries"]
+    print("NAS-Wurzeln:", [r["name"] for r in roots])
+    for bad in ("share/../..", "share/../../etc", "etc"):
+        r = c.get("/api/nas", params={"path": bad})
+        assert r.status_code in (400, 404), (bad, r.status_code)
+    r = c.post("/api/nas/load", json={"path": "share/../../etc/passwd"})
+    assert r.status_code in (400, 404), r.status_code
+
+
+nas()
 object_tools()
 project_features()
 if not REAL:

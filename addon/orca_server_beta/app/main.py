@@ -481,6 +481,74 @@ def store_model(m: meshes.Mesh) -> dict:
     return meta_d
 
 
+# --- Dateien vom NAS / Netzwerkspeicher -------------------------------------------------
+# HA bindet SMB/NFS-Freigaben selbst ein (Einstellungen → System → Speicher). Sie erscheinen unter
+# /share/<Name> bzw. /media/<Name>; das Add-on liest diese Ordner nur (config.yaml: map share/media).
+NAS_ROOTS = [Path(p) for p in os.environ.get("NAS_ROOTS", "/share:/media").split(":") if p]
+NAS_EXT = {".stl", ".3mf", ".obj"}
+NAS_MAX = 500 * 1024 * 1024  # größere Dateien nicht laden (RAM)
+
+
+def _nas_path(rel: str) -> tuple[Path, Path]:
+    """'share/Drucker/teil.stl' → (Wurzel, echter Pfad). Nichts außerhalb von /share und /media."""
+    parts = [x for x in (rel or "").replace("\\", "/").split("/") if x and x != "."]
+    if not parts:
+        raise HTTPException(400, "Kein Pfad")
+    root = next((r for r in NAS_ROOTS if r.name == parts[0]), None)
+    if root is None:
+        raise HTTPException(404, "Unbekannter Speicherort")
+    real = root.joinpath(*parts[1:]).resolve()
+    if real != root.resolve() and root.resolve() not in real.parents:
+        raise HTTPException(400, "Pfad außerhalb des Speichers")
+    return root, real
+
+
+@app.get("/api/nas")
+def nas_list(path: str = ""):
+    if not path:  # Übersicht: vorhandene Wurzeln
+        roots = [{"name": r.name, "path": r.name, "dir": True} for r in NAS_ROOTS if r.is_dir()]
+        return {"path": "", "entries": roots}
+    _, real = _nas_path(path)
+    if not real.is_dir():
+        raise HTTPException(404, "Ordner nicht gefunden (Netzwerkspeicher getrennt?)")
+    dirs, files = [], []
+    try:
+        items = list(os.scandir(real))
+    except OSError as ex:
+        raise HTTPException(500, f"Ordner nicht lesbar: {ex}") from ex
+    for e in items:
+        if e.name.startswith("."):
+            continue
+        try:
+            if e.is_dir():
+                dirs.append({"name": e.name, "dir": True})
+            elif e.is_file() and Path(e.name).suffix.lower() in NAS_EXT:
+                st = e.stat()
+                files.append({"name": e.name, "dir": False, "size": st.st_size, "mtime": int(st.st_mtime)})
+        except OSError:
+            continue
+    dirs.sort(key=lambda x: x["name"].lower())
+    files.sort(key=lambda x: x["name"].lower())
+    base = path.strip("/")
+    entries = [{**d, "path": f"{base}/{d['name']}"} for d in dirs] + [{**f, "path": f"{base}/{f['name']}"} for f in files]
+    return {"path": base, "entries": entries[:1000], "more": len(entries) > 1000}
+
+
+@app.post("/api/nas/load")
+async def nas_load(body: dict = Body(...)):
+    _, real = _nas_path(str(body.get("path") or ""))
+    if not real.is_file() or real.suffix.lower() not in NAS_EXT:
+        raise HTTPException(404, "Datei nicht gefunden")
+    if real.stat().st_size > NAS_MAX:
+        raise HTTPException(400, "Datei ist zu groß (über 500 MB)")
+    data = await asyncio.to_thread(real.read_bytes)
+    try:
+        loaded = await asyncio.to_thread(meshes.load_any, data, real.name)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
+    return [store_model(m) for m in loaded]
+
+
 @app.get("/api/models/{mid}/colors")
 def model_colors(mid: str, layer: str = "color"):
     m = models.get(mid)

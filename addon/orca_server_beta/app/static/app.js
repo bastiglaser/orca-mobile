@@ -8,6 +8,7 @@ import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
 import { matchPreset } from './filmatch.js';
+import { openNas, bindNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 
@@ -89,6 +90,8 @@ function bindUi() {
     const a = b.dataset.act;
     if (a === 'add') { $('#modal-add').classList.remove('hidden'); refreshCad(); }
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
+    else if (a === 'nas') { $('#modal-add').classList.add('hidden'); openNas(); }
+    else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'view-top') plate.setView('top');
@@ -145,6 +148,7 @@ function bindUi() {
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
   $('#p-pressure').addEventListener('change', e => plate.setPenPressure(e.target.checked));
   $('#obj-vlh').addEventListener('change', e => plate.setVariableLayer(e.target.value));
+  bindNas();
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';

@@ -53,6 +53,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Mehrere Platten** | Vorbereiten → Kacheln oben links → ＋ | immer |
 | **Modifier** (Bereich mit anderen Einstellungen) | Objektfenster → ▸ Modifier → ＋ Modifier | Teil gewählt |
 | **Naht malen** | Objektfenster → 🎨 Malen → 🧵 Naht | Teil gewählt |
+| **NAS / Netzwerkspeicher** (Dateien laden) | Vorbereiten → ＋ → 🗄️ Vom NAS, Einrichtung: [NAS](nas.md) | immer |
 | **Netz reparieren** | Objektfenster → ▸ Werkzeuge → 🔧 Netz prüfen & reparieren | Teil gewählt |
 | **Nur hochladen** (ohne Start) | Vorschau → Nur hochladen | Slice vorhanden |
 | **Objekt-Einstellungen** (Wände, Füllung … nur für ein Teil) | Objektfenster → ▸ Objekt-Einstellungen | Teil gewählt |

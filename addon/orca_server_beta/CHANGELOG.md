@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.16
+- **🗄️ Dateien vom NAS laden** (Idee aus der Community): *＋ → Vom NAS / Netzwerkspeicher* zeigt die Ordner `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte. Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Das Add-on darf dort nur lesen. Anleitung: docs/nas.md
+- Nach dem Update das Add-on einmal neu starten, damit HA die Ordner einhängt
+
 ## 0.8.4-beta.15
 - **Auftragsbild im Kamerabild zuverlässiger:** Wird ein Auftrag aus der Warteschlange (oder direkt) gestartet, erscheint das kleine Vorschaubild unten links jetzt schon beim Aufheizen/Nivellieren. Vorher fehlte es oft, weil der Drucker in dieser Phase noch keinen (oder den alten) Dateinamen meldet. Kommt kein Bild, fragt die Geräteansicht alle 10 s erneut nach, statt aufzugeben
 
