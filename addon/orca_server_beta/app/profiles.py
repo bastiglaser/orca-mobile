@@ -154,12 +154,17 @@ class ProfileStore:
             d = json.loads(f.read_text(encoding="utf-8"))
             if t != "machine" and machine:
                 base_machine = d.get("_machine")
-                if base_machine and not set(self.machine_chain(base_machine)) & set(chain):
-                    continue
-                if not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität wie dort (vom Elternprofil)
-                    cp = d.get("compatible_printers") or self._inherited(t, d, "compatible_printers")
-                    if cp and not any(m in cp for m in chain):
+                cp = d.get("compatible_printers")
+                if not cp and not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität vom Elternprofil
+                    cp = self._inherited_cp(t, d)
+                if cp:
+                    # Wie OrcaSlicer: nur der gewählte Drucker oder sein direktes Elternprofil zählt
+                    # (nicht gemeinsame Grundprofile wie fdm_machine_common)
+                    if not any(m in cp for m in chain[:2]):
                         continue
+                elif base_machine and base_machine not in chain:
+                    # Nur in eine Richtung: gewählter Drucker ist _machine oder erbt davon
+                    continue
             res.append({"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")})
         return res
 
@@ -173,6 +178,23 @@ class ProfileStore:
                 return None
             seen.add(parent)
             d = self._read(self._index[t][parent])
+        return None
+
+    def _inherited_cp(self, t: str, d: dict):
+        """compatible_printers über die ganze Elternkette – auch über eigene Elternprofile
+        (z. B. „process template @Drucker“ mit Zuordnung, davon abgeleitete Prozesse ohne)."""
+        seen = set()
+        while d is not None:
+            if d.get("compatible_printers"):
+                return d["compatible_printers"]
+            parent = d.get("inherits")
+            if not parent or parent in seen:
+                return None
+            seen.add(parent)
+            try:
+                d = self.raw(t, parent)[0]
+            except KeyError:
+                return None
         return None
 
     def _compatible(self, d: dict, chain: list[str], name: str, t: str) -> bool:
