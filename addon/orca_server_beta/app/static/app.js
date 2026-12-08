@@ -8,6 +8,7 @@ import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
 import { matchPreset } from './filmatch.js';
+import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 
@@ -89,6 +90,9 @@ function bindUi() {
     const a = b.dataset.act;
     if (a === 'add') { $('#modal-add').classList.remove('hidden'); refreshCad(); }
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
+    else if (a === 'nas') { $('#modal-add').classList.add('hidden'); openNas(); }
+    else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
+    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas('G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'view-top') plate.setView('top');
@@ -145,6 +149,8 @@ function bindUi() {
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
   $('#p-pressure').addEventListener('change', e => plate.setPenPressure(e.target.checked));
   $('#obj-vlh').addEventListener('change', e => plate.setVariableLayer(e.target.value));
+  bindNas();
+  $('#exp-target').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#exp-target').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';
@@ -579,14 +585,22 @@ async function saveProject() {
 async function exportPlate(kind) {
   const objs = plate.plateForSlicing();
   if (!objs.length) return toast('Keine Teile (ganz) auf der aktuellen Platte', true);
+  const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
+  const make = () => kind === '3mf'
+    ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
+        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
+    : api('export/stl', { method: 'POST', json: { name, objects: objs } });
+  if ($('#exp-target .on')?.dataset.target === 'nas') {
+    let made = null;  // bei „Überschreiben?“ nicht neu exportieren
+    return saveToNas(`${kind.toUpperCase()} aufs NAS`, async (dir, overwrite) => {
+      made ||= await make();
+      return api('nas/save', { method: 'POST', json: { dir, export: made.file, overwrite } });
+    });
+  }
   toast('Exportiere …');
   try {
-    const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
-    const r = kind === '3mf'
-      ? await api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-          filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
-          overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
-      : await api('export/stl', { method: 'POST', json: { name, objects: objs } });
+    const r = await make();
     const a = document.createElement('a');
     a.href = r.url; a.download = r.file.replace(/-[0-9a-f]{6}(\.\w+)$/, '$1');
     document.body.append(a); a.click(); a.remove();
