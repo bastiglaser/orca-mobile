@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.16
+- **Eigene Profile nur beim passenden Drucker:** Eigene Filament- und Prozessprofile erscheinen jetzt nur noch bei den Druckern, denen sie in OrcaSlicer (Reiter „Abhängigkeiten“) zugeordnet sind, auch wenn die Zuordnung von einer eigenen Vorlage geerbt ist. Vorher tauchten sie bei allen Druckern auf. Profile ohne Zuordnung bleiben bei allen Druckern sichtbar. Danke an paeppi88 für den Fix (PR 38)
+
 ## 0.8.4-beta.15
 - **Auftragsbild im Kamerabild zuverlässiger:** Wird ein Auftrag aus der Warteschlange (oder direkt) gestartet, erscheint das kleine Vorschaubild unten links jetzt schon beim Aufheizen/Nivellieren. Vorher fehlte es oft, weil der Drucker in dieser Phase noch keinen (oder den alten) Dateinamen meldet. Kommt kein Bild, fragt die Geräteansicht alle 10 s erneut nach, statt aufzugeben
 
