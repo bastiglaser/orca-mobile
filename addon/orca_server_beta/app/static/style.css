@@ -66,6 +66,8 @@ main { flex: 1; position: relative; overflow: hidden; }
 .floating-tools { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .floating-tools button { width: 46px; height: 46px; padding: 0; font-size: 21px; border-radius: 12px; background: rgba(35,39,43,.9); }
 .hint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+.app-footer { text-align: center; color: var(--muted); font-size: 13px; margin: 16px 0; }
+.app-footer a { color: var(--accent); }
 .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .obj-size { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
 

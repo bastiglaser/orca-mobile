@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.20
+- **Behoben: Fußzeile über den Knöpfen.** Der Hinweis „Orca Mobile – inoffiziell … Quellcode · Anleitung“ im Reiter *Gerät* lag teils mitten über Pause/Weiter/Stopp/Licht. Er hing fest am unteren Bildrand statt unter dem Inhalt. Jetzt steht er ganz unten nach „Dateien auf dem Drucker“, und die Links sind antippbar
+
 ## 0.8.4-beta.19
 Verbesserungen an **⇩ Vom Drucker** nach dem Test von stefanhintermayr am echten Snapmaker U1 ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22)):
 - **Behoben: Profil eines fremden Herstellers gewählt.** „3D-Fuel PLA+“ bekam „PolyTerra PLA+“ (Polymaker). Reihenfolge jetzt: Profil des eigenen Herstellers → Generic des Typs → Generic des Grundtyps (PLA+ → Generic PLA) → nur zur Not ein anderer Hersteller. Das Fenster zeigt jetzt auch, welches Profil gewählt wurde
