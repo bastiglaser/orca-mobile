@@ -40,6 +40,8 @@ jobs:
           nohup python3 tests/mock_printer.py > /tmp/mockprinter.log 2>&1 &
           sleep 2
           timeout 180 python3 tests/sdcp_test.py
+      - name: Bambu-Lab-Anbindung (LAN-Modus) gegen Simulator
+        run: timeout 120 python3 tests/bambu_test.py
       - name: End-to-End-Test mit echter Orca-CLI
         run: |
           pip install httpx

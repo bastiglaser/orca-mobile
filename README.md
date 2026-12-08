@@ -9,13 +9,13 @@
 [![Lizenz AGPL-3.0](https://img.shields.io/badge/Lizenz-AGPL--3.0-blue)](LICENSE)
 [![Home Assistant Add-on](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5?logo=homeassistant&logoColor=white)](#-installation)
 
-> 🇬🇧 **In short (English):** Orca Mobile runs the real **OrcaSlicer 2.5.3 CLI** as a **Home Assistant add-on** (amd64 + Raspberry Pi 4/5) and gives you a phone UI (Android app or HA sidebar) to **load, arrange, paint (multi-color), slice, preview and print** – with all 632 Orca settings and the original vendor profiles. Printers: **Elegoo Centauri Carbon (SDCP)**, **Klipper/Moonraker**, **OctoPrint**, **PrusaLink**, or slice-only with G-code download. Safety first: it **never prints automatically** – you confirm an empty bed with the camera image before every start. Optional add-on **Orca CAD**: simple CAD on the phone (shapes, holes, text, logos, templates, Gridfinity). UI and docs are currently in German; English feedback and issues are welcome.
+> 🇬🇧 **In short (English):** Orca Mobile runs the real **OrcaSlicer 2.5.3 CLI** as a **Home Assistant add-on** (amd64 + Raspberry Pi 4/5) and gives you a phone UI (Android app or HA sidebar) to **load, arrange, paint (multi-color), slice, preview and print** – with all 632 Orca settings and the original vendor profiles. Printers: **Elegoo Centauri Carbon (SDCP)**, **Klipper/Moonraker**, **OctoPrint**, **PrusaLink**, **Bambu Lab LAN mode** (new, untested), or slice-only with G-code download. Safety first: it **never prints automatically** – you confirm an empty bed with the camera image before every start. Optional add-on **Orca CAD**: simple CAD on the phone (shapes, holes, text, logos, templates, Gridfinity). UI and docs are currently in German; English feedback and issues are welcome.
 
 Orca Mobile besteht aus zwei Teilen:
 
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
-| **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink) |
+| **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab LAN) |
 | **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text und Logos (auch an senkrechte Wände), eigener Umriss, 15 Vorlagen mit Schiebereglern (in der CAD Beta dazu der Ordner Gridfinity mit Box, Grundplatte, Bit- und Werkzeughalter). Schickt fertige Teile direkt auf die Platte in Orca Server |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 | **Orca Mobile iOS** (`ios/`, Test) | iPhone/iPad (ab iOS 16) – oder einfach als Web-App vom Home-Bildschirm | Wie die Android-App, siehe [iPhone und iPad](docs/ios.md) |
@@ -35,7 +35,7 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 - **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den Original-Profilen der Hersteller.
 - **Jeder Drucker, den Orca kennt**: Einrichtungsassistent beim ersten Start (Hersteller → Modell/Düse → Verbindung). **Mehrere Drucker** gleichzeitig, jeder mit eigenen Profilen, eigener Warteschlange und Plattenprüfung – anlegen in der App oder in der HA-Konfiguration.
-- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink – oder „nur slicen“ mit G-Code-Download (z. B. Bambu Lab).
+- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink, Bambu Lab im LAN-Modus (Beta, noch ungetestet, [Anleitung](docs/bambu.md)) – oder „nur slicen“ mit G-Code-Download.
 - **Läuft auch auf dem Raspberry Pi** (4/5 mit 64-Bit-HA-OS).
 - **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
 - **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
@@ -114,7 +114,7 @@ Entwickelt wird in `addon/orca_server_beta`. Jeder Push baut und testet die Beta
 
 ## 💬 Feedback
 
-Ich entwickle Orca Mobile in meiner Freizeit weiter und freue mich über Rückmeldungen: Welcher Drucker läuft bei dir, was fehlt, was würdest du anders machen? Fehler und Wünsche gern als [Issue](https://github.com/bastiglaser/orca-mobile/issues). Besonders hilfreich sind Rückmeldungen zu **OctoPrint** und **PrusaLink**, die noch nicht an echten Druckern getestet sind.
+Ich entwickle Orca Mobile in meiner Freizeit weiter und freue mich über Rückmeldungen: Welcher Drucker läuft bei dir, was fehlt, was würdest du anders machen? Fehler und Wünsche gern als [Issue](https://github.com/bastiglaser/orca-mobile/issues). Besonders hilfreich sind Rückmeldungen zu **OctoPrint**, **PrusaLink** und **Bambu Lab**, die noch nicht an echten Druckern getestet sind.
 
 Wenn dir Orca Mobile gefällt, freue ich mich über einen ⭐ oben rechts – so finden es auch andere.
 
@@ -122,6 +122,6 @@ Wenn dir Orca Mobile gefällt, freue ich mich über einen ⭐ oben rechts – so
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
 - **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
-- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
+- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker, Bambu Lab LAN). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, Bambu Lab nach der öffentlich beschriebenen LAN-Schnittstelle, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
 - **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.

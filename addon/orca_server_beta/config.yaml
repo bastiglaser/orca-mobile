@@ -1,5 +1,5 @@
 name: Orca Server (Beta)
-version: "0.8.4-beta.15"
+version: "0.8.4-beta.17"
 slug: orca_server_beta
 description: "BETA – neueste Funktionen zuerst (kann Fehler enthalten). Für den Alltag: „Orca Server“."
 url: https://github.com/bastiglaser/orca-mobile
@@ -26,7 +26,7 @@ options:
 schema:
   printers:
     - name: str
-      type: list(sdcp|moonraker|octoprint|prusalink|none)
+      type: list(sdcp|moonraker|octoprint|prusalink|bambu|none)
       host: str?
       api_key: password?
       user: str?

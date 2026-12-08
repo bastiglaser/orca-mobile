@@ -20,7 +20,7 @@ Beim ersten Start öffnet sich der Assistent:
 
 1. **Hersteller** wählen.
 2. **Modell und Düse** wählen.
-3. **Verbindung** wählen (Elegoo mit 🔍 Netzwerksuche, Klipper, OctoPrint, PrusaLink oder „nur slicen“) → **Verbindung testen** → **Fertig**.
+3. **Verbindung** wählen (Elegoo mit 🔍 Netzwerksuche, Klipper, OctoPrint, PrusaLink, Bambu Lab (LAN) oder „nur slicen“) → **Verbindung testen** → **Fertig**.
 
 Danach einmal die Platte leer räumen und unter **Aufträge → 📷 Aktuelles Bild als „leere Platte“ speichern** tippen. Dann warnt die App später, wenn noch etwas auf der Platte liegt.
 

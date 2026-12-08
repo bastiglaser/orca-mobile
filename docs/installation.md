@@ -7,7 +7,7 @@
 | Home Assistant | **Home Assistant OS** oder Supervised (Add-ons/Apps müssen verfügbar sein) |
 | Hardware | **amd64 / x86-64** (Intel NUC, Mini-PC, VM) **oder aarch64**: Raspberry Pi 4/5 mit **64-Bit**-HA-OS und mind. **4 GB RAM** (8 GB empfohlen). Nicht unterstützt: 32-Bit-Systeme, Pi 3 und kleiner, HA Green/Yellow mit 2 GB. |
 | Speicher | ca. 2,5 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle. Genaue Werte je App: [Ressourcen](ressourcen.md) |
-| Drucker | Jeder Drucker, den OrcaSlicer kennt. Direkt ansteuerbar: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker, OctoPrint, PrusaLink. Andere (z. B. Bambu Lab): slicen + G-Code herunterladen. |
+| Drucker | Jeder Drucker, den OrcaSlicer kennt. Direkt ansteuerbar: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab im LAN-Modus (Test, siehe [Bambu Lab](bambu.md)). Andere: slicen + G-Code herunterladen. |
 | Handy | Android 8 oder neuer (für die App). Alternativ jeder Browser. |
 
 ## 1. Add-on „Orca Server“ installieren
@@ -67,10 +67,10 @@ printers:
 | Feld | Bedeutung |
 |---|---|
 | `name` | frei wählbar, erscheint in der App |
-| `type` | `sdcp` (Elegoo Centauri Carbon), `moonraker` (Klipper), `octoprint`, `prusalink`, `none` (nur slicen) |
+| `type` | `sdcp` (Elegoo Centauri Carbon), `moonraker` (Klipper), `octoprint`, `prusalink`, `bambu` (Bambu Lab LAN, siehe [bambu.md](bambu.md)), `none` (nur slicen) |
 | `host` | IP oder Adresse (bei OctoPrint gern mit `http://…`) |
 | `api_key` | Moonraker (falls aktiviert) / OctoPrint (*Einstellungen → API*) |
-| `user`, `password` | PrusaLink |
+| `user`, `password` | PrusaLink; bei `bambu`: Seriennummer und Zugangscode |
 | `vendor` | Hersteller wie in OrcaSlicer: `Elegoo`, `BBL` (Bambu Lab), `Prusa`, `Creality`, `Voron`, `Qidi`, `Sovol`, `Anycubic` … |
 | `profile` | Name des Orca-Druckerprofils – am einfachsten im Assistenten der App nachsehen |
 
@@ -92,7 +92,7 @@ Beim **ersten Start** erscheint der Einrichtungsassistent:
 
 1. **Hersteller** wählen (die beliebtesten stehen oben, alle anderen darunter, mit Suche).
 2. **Modell und Düse** wählen, z. B. „Voron 2.4 350 · 0.4 mm“.
-3. **Verbindung**: Elegoo (mit Netzwerksuche), Klipper/Moonraker, OctoPrint, PrusaLink oder „nur slicen“. Mit **Verbindung testen** prüfst du die Angaben, dann **Fertig**.
+3. **Verbindung**: Elegoo (mit Netzwerksuche), Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab (LAN) oder „nur slicen“. Mit **Verbindung testen** prüfst du die Angaben, dann **Fertig**.
 
 Weitere Drucker: oben rechts auf den **Druckernamen** tippen → **＋ Drucker hinzufügen**. Dort wechselst du auch zwischen deinen Druckern. Jeder Drucker merkt sich seine Profile, Filamente und seine Warteschlange.
 

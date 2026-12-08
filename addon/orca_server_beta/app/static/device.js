@@ -3,7 +3,7 @@ import { $, api, S, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
-const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', none: 'nur slicen' };
+const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', bambu: 'Bambu LAN (Test)', none: 'nur slicen' };
 
 let timer = null, camOn = false, light = false, lastS = null;
 

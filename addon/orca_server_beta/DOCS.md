@@ -2,7 +2,7 @@
 
 # Orca Server
 
-Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint und PrusaLink. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
+Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint, PrusaLink und (neu, noch ungetestet) Bambu Lab im LAN-Modus. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
 
 Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 - Schnellstart: https://github.com/bastiglaser/orca-mobile/blob/main/docs/schnellstart.md
@@ -26,7 +26,7 @@ Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 
 | Option | Bedeutung |
 |---|---|
-| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `none`), `host`, ggf. `api_key` bzw. `user`/`password`, optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
+| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `bambu`, `none`), `host`, ggf. `api_key` bzw. `user`/`password` (bei `bambu`: Seriennummer/Zugangscode), optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
 | **Drucker-IP** | veraltet – nur ein einzelner Centauri Carbon (Version 0.2) |
 | **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8766 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
 | **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
@@ -56,7 +56,7 @@ Eigene Profile, Modelle, Slice-Ergebnisse, Warteschlange und Statistik liegen un
 
 ## Netzwerk
 
-Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80.
+Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80, Bambu Lab 8883 (MQTT) und 990 (FTPS).
 
 ## Hinweis
 

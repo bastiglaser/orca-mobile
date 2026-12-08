@@ -7,14 +7,16 @@ Zustandscodes wie beim Elegoo-SDCP, damit Warteschlange und Fertig-Erkennung fü
 from __future__ import annotations
 
 import asyncio
+import ftplib
 import re
+import ssl
 import time
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from . import sdcp
+from . import bambu, sdcp
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -23,6 +25,7 @@ TYPES = {
     "moonraker": {"name": "Klipper / Moonraker (Voron, Creality K1/K2, Sovol, Qidi …)", "fields": ["host", "api_key"]},
     "octoprint": {"name": "OctoPrint", "fields": ["host", "api_key"]},
     "prusalink": {"name": "PrusaLink (Prusa MK4/MK3.9/XL/Mini/Core One)", "fields": ["host", "user", "password"]},
+    "bambu": {"name": "Bambu Lab im LAN-Modus (X1, P1, A1, H2 …) – Test", "fields": ["host", "user", "password"]},
     "none": {"name": "Kein Drucker – nur slicen und G-Code herunterladen", "fields": []},
 }
 
@@ -741,6 +744,356 @@ class PrusaLink(_HttpPrinter):
                 (await c.delete(f"{self.url}/api/v1/files/usb/{quote(n.lstrip('/'))}")).raise_for_status()
 
 
+# ---------------------------------------------------------------- Bambu Lab (LAN-Modus) – ungetestet am echten Gerät
+class Bambu(_HttpPrinter):
+    """Bambu-Drucker über MQTT (Status/Befehle) und FTPS (Dateien), siehe bambu.py.
+    Konfiguration: host = IP, user = Seriennummer, password = Zugangscode."""
+    kind = "bambu"
+    caps = {"files": True, "camera": False, "light": True, "fans": False, "temps": True, "discover": False,
+            "filaments": True, "untested": True}
+    mqtt_port, ftp_port = bambu.MQTT_PORT, bambu.FTP_PORT  # für Tests änderbar
+
+    def __init__(self, cfg: dict):
+        self.raw: dict = {}
+        self.modules: list = []
+        self._mq: bambu.Mqtt | None = None
+        self._seq = 0
+        self._waiters: dict = {}
+        self._last_push = 0.0
+        self._last_rx = 0.0
+        self._ams_count: dict = {}
+        super().__init__(cfg)
+
+    @property
+    def serial(self) -> str:
+        return (self.cfg.get("user") or "").strip().upper()
+
+    def _check_cfg(self):
+        if not self.ip or not self.serial or not self.cfg.get("password"):
+            raise RuntimeError("Bitte IP, Seriennummer und Zugangscode eintragen.")
+
+    def _new_mqtt(self) -> bambu.Mqtt:
+        return bambu.Mqtt(self.ip, self.mqtt_port, self.cfg.get("password") or "", self.serial)
+
+    # ---------- Verbindung
+    async def _loop(self):
+        wait = 5
+        while True:
+            mq = None
+            try:
+                self._check_cfg()
+                mq = self._new_mqtt()
+                await mq.connect()
+                self._mq, wait = mq, 5
+                self._last_rx = time.time()
+                await self._push(force=True)
+                await self._request({"info": {"command": "get_version"}}, wait=False)
+                pinger = asyncio.create_task(self._pinger(mq))
+                try:
+                    async for msg in mq.messages():
+                        self._handle(msg)
+                finally:
+                    pinger.cancel()
+                raise RuntimeError("Verbindung vom Drucker getrennt")
+            except asyncio.CancelledError:
+                raise
+            except Exception as ex:  # noqa: BLE001
+                self.connected = False
+                self.last_error = str(ex) or type(ex).__name__
+                if isinstance(ex, (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError)):
+                    self.last_error = f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}"
+            finally:
+                if mq:
+                    mq.close()
+                self._mq = None
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, 60)
+
+    async def _pinger(self, mq):
+        while True:
+            await asyncio.sleep(30)
+            if time.time() - self._last_rx > 120:  # nichts mehr gehört → neu verbinden
+                mq.close()
+                return
+            await mq.ping()
+
+    def close(self):
+        super().close()
+        if self._mq:
+            self._mq.close()
+
+    def _handle(self, msg: dict):
+        self._last_rx = self.updated = time.time()
+        self.connected, self.last_error = True, ""
+        for key in ("print", "info", "system"):
+            part = msg.get(key)
+            if not isinstance(part, dict):
+                continue
+            seq = str(part.get("sequence_id", ""))
+            w = self._waiters.pop(seq, None)
+            if w and not w.done():
+                w.set_result(part)
+            if key == "info" and part.get("command") == "get_version":
+                self.modules = part.get("module") or []
+            if key == "print":
+                _ms = {k: v for k, v in part.items() if k not in ("command", "sequence_id", "result", "reason", "param", "msg")}
+                bambu._merge(self.raw, _ms)
+        self._update()
+
+    def _update(self):
+        p = self.raw
+        state = str(p.get("gcode_state") or "").upper()
+        if state:
+            self._set_code(bambu.STATE_MAP.get(state, 0))
+        pct = p.get("mc_percent")
+        rem = p.get("mc_remaining_time")
+        elapsed = total = None
+        try:
+            rem_s = float(rem) * 60 if rem is not None else None
+            start = float(p.get("gcode_start_time") or 0)
+            if self.code in (13, 6, 16) and rem_s is not None:
+                if start > 1e9:
+                    elapsed = max(0, time.time() - start)
+                elif pct and 0 < float(pct) < 100:
+                    elapsed = rem_s * float(pct) / (100 - float(pct))
+                total = (elapsed or 0) + rem_s
+        except (TypeError, ValueError):
+            pass
+        name = p.get("subtask_name") or p.get("gcode_file") or ""
+        self.data.update(
+            name=("Bambu Lab " + bambu.model_of(self.serial)).strip(),
+            firmware=next((m.get("sw_ver") for m in self.modules if m.get("name") == "ota"), None),
+            filename=name.split("/")[-1] or None, progress=pct, layer=p.get("layer_num"), layers=p.get("total_layer_num"),
+            elapsed=elapsed, total=total, speed_pct=p.get("spd_mag"),
+            nozzle=p.get("nozzle_temper"), nozzle_target=p.get("nozzle_target_temper"),
+            bed=p.get("bed_temper"), bed_target=p.get("bed_target_temper"), chamber=p.get("chamber_temper"))
+
+    def summary(self) -> dict:
+        d = super().summary()
+        lights = self.raw.get("lights_report") or []
+        ch = next((x for x in lights if x.get("node") == "chamber_light"), None)
+        if ch:
+            d["light"] = ch.get("mode") == "on"
+        return d
+
+    async def _request(self, payload: dict, wait: bool = True, timeout: float = 6) -> dict | None:
+        """Befehl schicken. Antwortet der Drucker mit „failed“, gibt es einen verständlichen Fehler."""
+        mq = self._mq
+        if not mq:
+            raise RuntimeError("Keine Verbindung zum Bambu-Drucker. " + (self.last_error or bambu.HINT))
+        self._seq += 1
+        seq = str(self._seq)
+        key = next(iter(payload))
+        payload[key]["sequence_id"] = seq
+        fut = asyncio.get_running_loop().create_future() if wait else None
+        if fut:
+            self._waiters[seq] = fut
+        await mq.publish(payload)
+        if not fut:
+            return None
+        try:
+            res = await asyncio.wait_for(fut, timeout)
+        except asyncio.TimeoutError:
+            self._waiters.pop(seq, None)
+            return None  # nicht jede Firmware bestätigt – kein Fehler
+        if str(res.get("result", "")).lower() in ("fail", "failed", "error"):
+            why = res.get("reason") or res.get("err_code") or "unbekannt"
+            raise RuntimeError(f"Drucker hat abgelehnt ({why}). Ist der Entwicklermodus an?")
+        return res
+
+    async def _push(self, force=False):
+        # Komplettstand anfordern – bei P1/A1 nicht zu oft (macht den Drucker träge)
+        if force or time.time() - self._last_push > 60:
+            self._last_push = time.time()
+            await self._request({"pushing": {"command": "pushall", "version": 1, "push_target": 1}}, wait=False)
+
+    async def poll(self):
+        """Für „Verbindung testen“: kurz verbinden, Komplettstand holen, wieder trennen."""
+        if getattr(self, "_mq", None):
+            await self._push()
+            return
+        for k, v in {"raw": {}, "modules": [], "_seq": 0, "_waiters": {}, "_last_push": 0.0, "_ams_count": {}}.items():
+            if not hasattr(self, k):
+                setattr(self, k, v)
+        self._check_cfg()
+        mq = self._new_mqtt()
+        try:
+            await mq.connect()
+            await mq.publish({"pushing": {"sequence_id": "1", "command": "pushall", "version": 1, "push_target": 1}})
+
+            async def first():
+                async for msg in mq.messages():
+                    self._handle(msg)
+                    if self.raw.get("gcode_state"):
+                        return
+            try:
+                await asyncio.wait_for(first(), 10)
+            except asyncio.TimeoutError:
+                raise RuntimeError("Verbunden, aber keine Statusmeldung. Seriennummer prüfen.") from None
+        except (OSError, asyncio.IncompleteReadError) as ex:
+            raise RuntimeError(f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}") from ex
+        finally:
+            mq.close()
+
+    # ---------- Dateien (FTPS)
+    def _ftp(self) -> bambu.ImplicitFTPS:
+        self._check_cfg()
+        ftp = bambu.ImplicitFTPS(context=bambu.tls_context())
+        try:
+            ftp.connect(self.ip, self.ftp_port, timeout=20)
+            ftp.login(bambu.USER, self.cfg.get("password") or "")
+        except ftplib.error_perm as ex:
+            ftp.close()
+            raise RuntimeError("Dateizugriff abgelehnt (Zugangscode?). " + bambu.HINT) from ex
+        except (OSError, ssl.SSLError) as ex:
+            ftp.close()
+            raise RuntimeError(f"Dateizugriff (FTPS, Port {self.ftp_port}) nicht möglich: {ex}. {bambu.HINT}") from ex
+        ftp.prot_p()
+        return ftp
+
+    async def upload(self, path: Path, filename: str, progress=None):
+        gcode = path.read_bytes()
+        name = bambu.threemf_name(filename)
+        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
+        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+
+        def run():
+            import io
+            ftp = self._ftp()
+            try:
+                ftp.store(name, io.BytesIO(data), len(data), progress)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+        await asyncio.to_thread(run)
+        if progress:
+            progress(1.0)
+
+    def _ams_loaded(self) -> bool:
+        ams = self.raw.get("ams") or {}
+        return any((a.get("tray") or []) for a in ams.get("ams") or []) and str(ams.get("ams_exist_bits", "1")) != "0"
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        name = bambu.threemf_name(filename)
+        n = self._ams_count.get(name, 1)
+        use_ams = self._ams_loaded()
+        cmd = {"print": {
+            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": bambu.print_url(self.serial, name),
+            "file": name, "subtask_name": re.sub(r"\.gcode\.3mf$|\.3mf$", "", name), "md5": "",
+            "bed_type": "auto", "timelapse": bool(timelapse),
+            "bed_leveling": bool(leveling), "auto_bed_leveling": 1 if leveling else 0,
+            "flow_cali": False, "extrude_cali_flag": 0, "vibration_cali": False, "layer_inspect": False,
+            "use_ams": use_ams,
+            "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0"}}
+        if use_ams:  # Filament 1 → AMS-Fach 1, Filament 2 → Fach 2 …
+            cmd["print"]["ams_mapping"] = list(range(n))
+        prev, self.code = self.code, 16  # vorher setzen: die Statusmeldung „RUNNING“ kann schon vor der Antwort kommen
+        try:
+            await self._request(cmd)
+        except Exception:
+            self.code = prev
+            raise
+
+    async def files(self) -> list[dict]:
+        def run():
+            ftp = self._ftp()
+            lines: list[str] = []
+            try:
+                ftp.retrlines("LIST", lines.append)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+            out = []
+            for ln in lines:
+                parts = ln.split(None, 8)
+                if len(parts) == 9 and not parts[0].startswith("d") and re.search(r"\.(3mf|gcode)$", parts[8], re.I):
+                    out.append({"name": parts[8], "usedSize": int(parts[4]) if parts[4].isdigit() else None,
+                                "CreateTime": None})
+            return out
+        return await asyncio.to_thread(run)
+
+    async def delete_files(self, names: list[str]):
+        def run():
+            ftp = self._ftp()
+            try:
+                for n in names:
+                    ftp.delete(n.lstrip("/"))
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+        await asyncio.to_thread(run)
+
+    async def video_url(self) -> str:
+        raise RuntimeError("Die Bambu-Kamera wird noch nicht unterstützt.")
+
+    # ---------- Befehle
+    async def pause(self):
+        await self._request({"print": {"command": "pause", "param": ""}})
+
+    async def resume(self):
+        await self._request({"print": {"command": "resume", "param": ""}})
+
+    async def stop(self):
+        await self._request({"print": {"command": "stop", "param": ""}})
+
+    async def action(self, action: str, body: dict):
+        if action == "refresh":
+            await self._push()
+            return {"ok": True}
+        if action == "light":
+            mode = "on" if body.get("on", True) else "off"
+            await self._request({"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": mode,
+                                            "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0}})
+            return {"ok": True}
+        return await super().action(action, body)
+
+    async def filaments(self) -> dict:
+        """AMS-Fächer (Fach 1 = Index 0 …) und die externe Spule."""
+        slots = []
+        for a in (self.raw.get("ams") or {}).get("ams") or []:
+            for t in a.get("tray") or []:
+                if not t.get("tray_type"):
+                    continue
+                idx = int(a.get("id", 0)) * 4 + int(t.get("id", 0))
+                slots.append(_empty(idx) | {"type": t.get("tray_type") or "", "sub": t.get("tray_sub_brands") or "",
+                                            "color": _hex(t.get("tray_color")), "name": t.get("tray_sub_brands") or ""})
+        if slots:
+            return {"source": "AMS", "slots": slots}
+        vt = self.raw.get("vt_tray") or {}
+        if vt.get("tray_type"):
+            slots.append(_empty(0) | {"type": vt.get("tray_type"), "color": _hex(vt.get("tray_color"))})
+        return {"source": "Externe Spule", "slots": slots}
+
+    async def details(self) -> dict:
+        p = self.raw
+        temp = lambda a, b: (f"{_num(p.get(a), '°C', 1)}" + (f" / {_num(p.get(b), '°C')}" if p.get(b) else "")) if p.get(a) is not None else None  # noqa: E731
+        ams_rows = []
+        for a in (p.get("ams") or {}).get("ams") or []:
+            for t in a.get("tray") or []:
+                if t.get("tray_type"):
+                    ams_rows.append([f"AMS {int(a.get('id', 0)) + 1} Fach {int(t.get('id', 0)) + 1}",
+                                     f"{t.get('tray_sub_brands') or t.get('tray_type')} #{str(t.get('tray_color') or '')[:6]}"
+                                     + (f", {t['remain']} %" if isinstance(t.get("remain"), int) and t["remain"] >= 0 else "")])
+        sections = _secs(
+            _sec("Drucker", [["Modell", bambu.model_of(self.serial)], ["Seriennummer", self.serial], ["IP", self.ip],
+                             ["WLAN-Signal", p.get("wifi_signal")], ["Hinweis", "Bambu-Anbindung ist noch ungetestet"]]),
+            _sec("Firmware", [[m.get("name"), m.get("sw_ver")] for m in self.modules if m.get("sw_ver")]),
+            _sec("Status", [["Zustand", p.get("gcode_state")], ["Fortschritt", _num(p.get("mc_percent"), "%")],
+                            ["Restzeit", _num(p.get("mc_remaining_time"), "min")],
+                            ["Schicht", f"{p.get('layer_num')} / {p.get('total_layer_num')}" if p.get("total_layer_num") else None],
+                            ["Düse", temp("nozzle_temper", "nozzle_target_temper")], ["Bett", temp("bed_temper", "bed_target_temper")],
+                            ["Bauraum", temp("chamber_temper", None)], ["Tempostufe", p.get("spd_lvl")],
+                            ["Datei", p.get("subtask_name") or p.get("gcode_file")], ["Fehlercode", p.get("print_error") or None]]),
+            _sec("AMS", ams_rows))
+        return {"sections": sections, "raw": {"print": self.raw, "version": self.modules}}
+
+
 # ---------------------------------------------------------------- Kein Drucker
 class NoPrinter:
     kind = "none"
@@ -821,7 +1174,8 @@ class Elegoo(sdcp.Printer):
         raise RuntimeError("Unbekannte Aktion")
 
 
-CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "none": NoPrinter}
+CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
+           "none": NoPrinter}
 
 
 def slug(name: str) -> str:

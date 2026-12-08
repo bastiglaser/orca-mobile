@@ -12,6 +12,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
+| einen Bambu-Lab-Drucker im LAN-Modus anbinden | **[Bambu Lab](bambu.md)** (Test) |
 
 ## Die App auf einen Blick
 
