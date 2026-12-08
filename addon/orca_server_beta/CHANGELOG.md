@@ -3,6 +3,7 @@
 ## 0.8.4-beta.21
 - **Neu: G-Code vom NAS laden.** Unter *＋ → 🗄️ Vom NAS* erscheinen jetzt auch fertige `.gcode`-Dateien (📄). Antippen übernimmt sie als Auftrag und öffnet die Vorschau. Von dort wie gewohnt senden, mit Rückfrage „Platte leer?“ drucken oder in die Warteschlange stellen. Nie automatischer Start
 - Passt das Druckerprofil im G-Code nicht zum gewählten Drucker, warnt die App vorher
+- „🗄️ Vom NAS“ gibt es jetzt auch direkt im Fenster „Diese Platte ist leer“
 
 ## 0.8.4-beta.20
 - **Behoben: Fußzeile über den Knöpfen.** Der Hinweis „Orca Mobile – inoffiziell … Quellcode · Anleitung“ im Reiter *Gerät* lag teils mitten über Pause/Weiter/Stopp/Licht. Er hing fest am unteren Bildrand statt unter dem Inhalt. Jetzt steht er ganz unten nach „Dateien auf dem Drucker“, und die Links sind antippbar

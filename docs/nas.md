@@ -16,7 +16,7 @@ Die Zugangsdaten verwaltet Home Assistant. Orca Mobile bekommt sie nie zu sehen.
 
 ## 2. Dateien laden
 
-*Vorbereiten →* **＋ → 🗄️ Vom NAS / Netzwerkspeicher**
+*Vorbereiten →* **＋ → 🗄️ Vom NAS / Netzwerkspeicher** (bei leerer Platte auch direkt **🗄️ Vom NAS**)
 
 - Oben stehen die Speicherorte **share** und **media**. Darin liegt deine Freigabe, z. B. `media/3D-Druck`.
 - Ordner antippen öffnet ihn, **⬆** geht eine Ebene zurück.
