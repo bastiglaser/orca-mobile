@@ -47,6 +47,7 @@ Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Dr
 |---|---|
 | [Schnellstart](schnellstart.md) | Installieren, Drucker einrichten, erster Druck |
 | [Installation & Einrichtung](installation.md) | Add-on, App, Drucker, Benachrichtigungen, Updates |
+| [iPhone und iPad](ios.md) | Orca als Web-App auf dem Home-Bildschirm oder als eigene iOS-App |
 | [Fernzugriff](fernzugriff.md) | Von unterwegs: Tailscale, Nabu Casa, Android-App |
 | [Bedienungsanleitung](bedienung.md) | Alle Arbeitsschritte vom Modell bis zum fertigen Druck |
 | [Wo finde ich …?](wo-finde-ich.md) | Funktionsindex A–Z mit Weg in der App |

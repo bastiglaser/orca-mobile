@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.14
+- **iPhone/iPad:** Orca lässt sich in Safari über „Teilen → Zum Home-Bildschirm“ als eigene App ablegen – jetzt mit richtigem Icon, ohne Safari-Leisten und ohne dass Knöpfe unter der Notch oder der Home-Leiste verschwinden
+- Neue iOS-App (Test, noch unsigniert) im Repo: siehe Anleitung docs/ios.md
+
 ## 0.8.4-beta.13
 - **Plattenname in den Platten-Reitern:** Oben steht unter „Platte 1“, „Platte 2“ … jetzt der Name, den die Platte am Drucker bekommt, und darunter weiterhin die Anzahl der Teile. Beim Tippen ändert sich der Name sofort mit
 - **Feld „🏷 Name am Drucker“ besser sichtbar:** eigener Rahmen, größere Schrift und kurze Erklärung. Solange kein Name eingetragen ist, ist der Rahmen orange, damit man ihn nicht übersieht. Leer lassen geht weiterhin (dann automatischer Name)
