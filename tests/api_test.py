@@ -475,6 +475,17 @@ def nas():
                        ("save", {"dir": "share/../..", "export": "x.stl"}), ("save", {"dir": "share"})):
         r = c.post(f"/api/nas/{path}", json=body)
         assert r.status_code in (400, 404), (path, body, r.status_code)
+    # G-Code aufs NAS und zurück: wird ein fertiger Auftrag, startet aber nichts
+    done = [j for j in ok(c.get("/api/jobs")) if j["status"] == "fertig"]
+    if done and any(r["name"] == "share" for r in roots):
+        r = c.post("/api/nas/save", json={"dir": "share", "job": done[0]["id"], "name": "nas-test.gcode", "overwrite": True})
+        if r.status_code == 200:
+            back = ok(c.post("/api/nas/load", json={"path": "share/nas-test.gcode"}))
+            j = back["job"]
+            assert j["status"] == "fertig" and j["result"]["layers"] > 0 and j["result"].get("imported"), j
+            assert "nas-test.gcode" in [e["name"] for e in ok(c.get("/api/nas", params={"path": "share"}))["entries"]]
+            ok(c.delete(f"/api/jobs/{j['id']}"))
+            print("G-Code vom NAS geladen:", j["name"], j["result"]["layers"], "Schichten, Drucker:", j["result"].get("machine"))
 
 
 nas()

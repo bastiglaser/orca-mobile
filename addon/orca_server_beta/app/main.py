@@ -488,7 +488,8 @@ def store_model(m: meshes.Mesh) -> dict:
 # Es legt nur neue Dateien/Ordner an und überschreibt nur nach Rückfrage, gelöscht wird nichts.
 NAS_ROOTS = [Path(p) for p in os.environ.get("NAS_ROOTS", "/share:/media").split(":") if p]
 NAS_EXT = {".stl", ".3mf", ".obj"}
-NAS_SHOW = NAS_EXT | {".gcode"}  # beim Speichern sieht man auch vorhandene G-Codes
+NAS_SHOW = NAS_EXT | {".gcode"}  # G-Code: laden = fertigen Druckauftrag übernehmen
+NAS_LOAD = NAS_SHOW
 NAS_MAX = 500 * 1024 * 1024  # größere Dateien nicht laden (RAM)
 
 
@@ -525,7 +526,7 @@ def nas_list(path: str = "", all: bool = False):
         try:
             if e.is_dir():
                 dirs.append({"name": e.name, "dir": True})
-            elif e.is_file() and Path(e.name).suffix.lower() in (NAS_SHOW if all else NAS_EXT):
+            elif e.is_file() and Path(e.name).suffix.lower() in (NAS_SHOW if all else NAS_LOAD):
                 st = e.stat()
                 files.append({"name": e.name, "dir": False, "size": st.st_size, "mtime": int(st.st_mtime)})
         except OSError:
@@ -537,13 +538,29 @@ def nas_list(path: str = "", all: bool = False):
     return {"path": base, "entries": entries[:1000], "more": len(entries) > 1000}
 
 
+def _machine_mismatch(gmachine: str) -> str:
+    """Druckerprofil im G-Code passt nicht zum gewählten Drucker → Profilname für die Warnung, sonst ''."""
+    cur = str(load_state().get("machine") or "")
+    if not gmachine or not cur:
+        return ""
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", t.lower().split("(")[0].replace("nozzle", ""))  # noqa: E731
+    return "" if norm(gmachine) == norm(cur) else gmachine
+
+
 @app.post("/api/nas/load")
 async def nas_load(body: dict = Body(...)):
     _, real = _nas_path(str(body.get("path") or ""))
-    if not real.is_file() or real.suffix.lower() not in NAS_EXT:
+    if not real.is_file() or real.suffix.lower() not in NAS_LOAD:
         raise HTTPException(404, "Datei nicht gefunden")
     if real.stat().st_size > NAS_MAX:
         raise HTTPException(400, "Datei ist zu groß (über 500 MB)")
+    if real.suffix.lower() == ".gcode":
+        # Fertiger G-Code: als Auftrag übernehmen (Vorschau/Senden/Warteschlange). Nie automatisch starten.
+        try:
+            j = await asyncio.to_thread(slicer.import_gcode, real, real.stem)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, f"G-Code konnte nicht gelesen werden: {ex}") from ex
+        return {"job": j.to_dict(), "machine_mismatch": _machine_mismatch(j.result.get("machine", ""))}
     data = await asyncio.to_thread(real.read_bytes)
     try:
         loaded = await asyncio.to_thread(meshes.load_any, data, real.name)
