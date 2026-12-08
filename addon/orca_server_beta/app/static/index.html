@@ -13,6 +13,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Orca">
 <link rel="stylesheet" href="style.css">
+<script>/* Android-App polstert die Systemleisten schon selbst → Web-Abstände (für iPhone) dort weglassen */
+if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classList.add('in-app');</script>
 <script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -29,10 +31,10 @@
       <div class="plate-tabs" id="plate-tabs"></div>
       <div id="plate-empty" class="plate-empty hidden">
         <b>Diese Platte ist leer</b>
-        <button class="primary" data-act="add-file">📂 Datei laden</button>
+        <button class="primary wide" data-act="add-file">📂 Datei laden</button>
         <button data-act="nas">🗄️ Vom NAS</button>
-        <button data-act="cad" class="cad-only hidden">🧱 Neu bauen (CAD)</button>
-        <button data-act="shapes">⬚ Form oder Text</button>
+        <button data-act="shapes">⬚ Form/Text</button>
+        <button data-act="cad" class="cad-only hidden wide">🧱 Neu bauen (CAD)</button>
       </div>
       <div class="floating-tools">
         <button data-act="add" title="Modell hinzufügen">＋</button>
