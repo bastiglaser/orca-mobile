@@ -374,6 +374,9 @@ assert r.status_code == 400, "Start ohne Bestätigung darf nicht gehen"
 ok(c.post("/api/printer/action/stop")); time.sleep(0.3); ok(c.post("/api/printer/action/refresh")); time.sleep(0.5)
 r = ok(c.post("/api/queue/confirm", json={"plate_checked": True}))
 print("Warteschlange gestartet:", r["started"]["name"] if r.get("started") else None)
+pj = ok(c.get("/api/printer/job"))
+print("Auftragsbild nach Warteschlangen-Start:", pj)
+assert pj["job"] == job["id"], "Auftragsbild muss nach Start aus der Warteschlange den Auftrag kennen"
 r = c.post(f"/api/printer/send/{job['id']}", json={"start": True})
 assert r.status_code >= 400, "Direktstart ohne Bestätigung muss abgelehnt werden"
 st2 = ok(c.get("/api/stats"))

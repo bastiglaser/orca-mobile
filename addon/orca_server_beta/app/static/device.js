@@ -200,23 +200,29 @@ async function poll() {
   jobThumb(s);
 }
 
-// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam)
-let thumbFile = null;
+// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam).
+// Beim Start (auch aus der Warteschlange) meldet der Drucker den Dateinamen oft erst später →
+// Schlüssel ist „aktiv + Dateiname“, und ohne Bild wird alle 10 s neu nachgefragt.
+let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
 async function jobThumb(s) {
   const img = $('#cam-thumb');
-  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
-  const file = active ? s.filename : null;
-  if (file === thumbFile) return;
-  thumbFile = file;
-  img.classList.add('hidden');
-  if (!file) { img.removeAttribute('src'); return; }
+  const active = s.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const key = active ? `${s.filename || ''}` : null;
+  if (key !== thumbKey) { thumbKey = key; thumbTry = 0; }
+  if (key === null) { thumbJob = null; img.classList.add('hidden'); img.removeAttribute('src'); return; }
+  if (thumbBusy || Date.now() - thumbTry < 10000) return;
+  if (thumbJob && !img.classList.contains('hidden') && thumbTry) return;  // Bild steht schon
+  thumbBusy = true; thumbTry = Date.now();
   try {
     const r = await api('printer/job');
-    if (!r.job || thumbFile !== file) return;
-    img.onload = () => thumbFile === file && img.classList.remove('hidden');
-    img.onerror = () => img.classList.add('hidden');
+    if (thumbKey !== key) return;
+    if (!r.job) { thumbJob = null; img.classList.add('hidden'); return; }
+    if (r.job === thumbJob && !img.classList.contains('hidden')) return;
+    thumbJob = r.job;
+    img.onload = () => thumbJob === r.job && img.classList.remove('hidden');
+    img.onerror = () => { img.classList.add('hidden'); thumbJob = null; };
     img.src = `api/jobs/${r.job}/thumb`;
-  } catch (_) { /* kein Bild */ }
+  } catch (_) { /* kein Bild – nächster Versuch in 10 s */ } finally { thumbBusy = false; }
 }
 
 // Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
