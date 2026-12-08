@@ -1147,7 +1147,20 @@ async def job_thumb(jid: str):
 @app.get("/api/printer/job")
 def printer_job():
     """Welcher Orca-Auftrag läuft gerade auf dem aktiven Drucker? (für das Vorschaubild)"""
-    j = _job_for_file(printer.summary().get("filename"))
+    fn = printer.summary().get("filename")
+    # Zuletzt von Orca auf diesem Drucker gestarteter Auftrag (direkt oder aus der Warteschlange)
+    last, age = None, 1e9
+    for h in reversed(queue.history):
+        if h.get("printer") == queue.pid():
+            c = slicer.jobs.get(h.get("job"))
+            if h.get("result") == "druckt" and c and c.status == "fertig":
+                last, age = c, time.time() - (h.get("started") or 0)
+            break
+    # Frisch gestartet: der Drucker meldet beim Aufheizen/Nivellieren oft noch keinen oder den alten
+    # Dateinamen → in den ersten Minuten gilt der gerade gestartete Auftrag.
+    j = last if last and age < 300 else _job_for_file(fn)
+    if not j and not fn and last and age < 1800:
+        j = last
     return {"job": j.id if j else None, "name": j.name if j else None}
 
 

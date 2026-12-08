@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.15
+- **Auftragsbild im Kamerabild zuverlässiger:** Wird ein Auftrag aus der Warteschlange (oder direkt) gestartet, erscheint das kleine Vorschaubild unten links jetzt schon beim Aufheizen/Nivellieren. Vorher fehlte es oft, weil der Drucker in dieser Phase noch keinen (oder den alten) Dateinamen meldet. Kommt kein Bild, fragt die Geräteansicht alle 10 s erneut nach, statt aufzugeben
+
 ## 0.8.4-beta.14
 - **iPhone/iPad:** Orca lässt sich in Safari über „Teilen → Zum Home-Bildschirm“ als eigene App ablegen – jetzt mit richtigem Icon, ohne Safari-Leisten und ohne dass Knöpfe unter der Notch oder der Home-Leiste verschwinden
 - Neue iOS-App (Test, noch unsigniert) im Repo: siehe Anleitung docs/ios.md
