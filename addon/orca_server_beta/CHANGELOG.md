@@ -8,6 +8,12 @@
   - Ohne Bambu-Cloud und ohne das geschlossene „Bambu Network Plugin“. Auch hier: nie automatisch drucken
   - Anleitung: Handbuch → Bambu Lab (docs/bambu.md)
 
+## 0.8.4-beta.17
+- **🗄️ NAS: Dateien laden und speichern** (Idee aus der Community). Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Anleitung: docs/nas.md
+  - **Laden:** *＋ → Vom NAS / Netzwerkspeicher* zeigt `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte
+  - **Speichern:** 3MF-Projekt oder STL über *Projekte & Export → Ziel 🗄️ NAS*, G-Code über *Vorschau → 🗄️ Aufs NAS*. Ordner wählen oder neu anlegen, „Hier speichern“. Vorhandene Dateien werden nur nach Rückfrage überschrieben, gelöscht wird auf dem NAS nichts
+- Nach dem Update das Add-on einmal neu starten, damit HA die Ordner einhängt
+
 ## 0.8.4-beta.16
 - **Eigene Profile nur beim passenden Drucker:** Eigene Filament- und Prozessprofile erscheinen jetzt nur noch bei den Druckern, denen sie in OrcaSlicer (Reiter „Abhängigkeiten“) zugeordnet sind, auch wenn die Zuordnung von einer eigenen Vorlage geerbt ist. Vorher tauchten sie bei allen Druckern auf. Profile ohne Zuordnung bleiben bei allen Druckern sichtbar. Danke an paeppi88 für den Fix (PR 38)
 

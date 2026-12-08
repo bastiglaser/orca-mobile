@@ -41,6 +41,7 @@ Diese Anleitung folgt dem Weg vom Modell bis zum fertigen Druck. Jede Funktion s
 | Eintrag | Funktion |
 |---|---|
 | **📂 Datei laden** | STL, 3MF oder OBJ, auch mehrere auf einmal |
+| **🗄️ Vom NAS / Netzwerkspeicher** | Dateien direkt vom NAS laden (Speichern aufs NAS: Projekte & Export bzw. Vorschau), siehe [NAS](nas.md) |
 | **⬚ Form oder Text** | Würfel, Zylinder, Kugel, Kegel, Rohr, Torus, Scheibe mit Maßen in mm, oder **Text** (mehrzeilig, Schrifthöhe, Dicke, sechs Schriften) |
 | **📁 Projekte & Export** | gespeicherte Projekte öffnen, siehe [Kapitel 11](#11-projekte-speichern-und-exportieren) |
 
