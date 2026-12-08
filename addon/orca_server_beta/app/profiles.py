@@ -154,12 +154,17 @@ class ProfileStore:
             d = json.loads(f.read_text(encoding="utf-8"))
             if t != "machine" and machine:
                 base_machine = d.get("_machine")
-                if base_machine and not set(self.machine_chain(base_machine)) & set(chain):
-                    continue
-                if not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität wie dort (vom Elternprofil)
-                    cp = d.get("compatible_printers") or self._inherited(t, d, "compatible_printers")
-                    if cp and not any(m in cp for m in chain):
+                cp = d.get("compatible_printers")
+                if not cp and not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität vom Elternprofil
+                    cp = self._inherited(t, d, "compatible_printers")
+                if cp:
+                    # Wie OrcaSlicer: nur der gewählte Drucker oder sein direktes Elternprofil zählt
+                    # (nicht gemeinsame Grundprofile wie fdm_machine_common)
+                    if not any(m in cp for m in chain[:2]):
                         continue
+                elif base_machine and base_machine not in chain:
+                    # Nur in eine Richtung: gewählter Drucker ist _machine oder erbt davon
+                    continue
             res.append({"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")})
         return res
 
