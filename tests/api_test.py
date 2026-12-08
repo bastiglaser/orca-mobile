@@ -471,6 +471,10 @@ def nas():
         assert r.status_code in (400, 404), (bad, r.status_code)
     r = c.post("/api/nas/load", json={"path": "share/../../etc/passwd"})
     assert r.status_code in (400, 404), r.status_code
+    for path, body in (("mkdir", {"dir": "share/..", "name": "x"}), ("mkdir", {"dir": "share", "name": ".."}),
+                       ("save", {"dir": "share/../..", "export": "x.stl"}), ("save", {"dir": "share"})):
+        r = c.post(f"/api/nas/{path}", json=body)
+        assert r.status_code in (400, 404), (path, body, r.status_code)
 
 
 nas()

@@ -52,7 +52,7 @@ In der App unter *Einstellungen → ⇅ PC/Cloud* kannst du dich mit deinem Orca
 
 ## NAS / Netzwerkspeicher
 
-Bindet Home Assistant ein NAS ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, Verwendung „Medien“ oder „Teilen“), lädt die App die STL/3MF/OBJ-Dateien direkt von dort: *＋ → 🗄️ Vom NAS*. Das Add-on hat auf `/share` und `/media` nur Lesezugriff. Anleitung: docs/nas.md im Repository.
+Bindet Home Assistant ein NAS ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, Verwendung „Medien“ oder „Teilen“), lädt die App die STL/3MF/OBJ-Dateien direkt von dort (*＋ → 🗄️ Vom NAS*) und speichert 3MF, STL und G-Code dort (*Projekte & Export → Ziel NAS*, *Vorschau → 🗄️ Aufs NAS*). Das Add-on legt auf `/share` und `/media` nur neue Dateien/Ordner an, überschreibt nur nach Rückfrage und löscht nichts. Anleitung: docs/nas.md im Repository.
 
 ## Daten
 

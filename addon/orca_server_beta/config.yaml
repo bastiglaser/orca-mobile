@@ -16,10 +16,10 @@ panel_icon: mdi:printer-3d-nozzle
 panel_title: Orca Beta
 panel_admin: false
 homeassistant_api: true
-# NAS/Netzwerkspeicher: HA bindet Freigaben unter /share bzw. /media ein, das Add-on liest sie nur
+# NAS/Netzwerkspeicher: HA bindet Freigaben unter /share bzw. /media ein (lesen und speichern)
 map:
-  - share:ro
-  - media:ro
+  - share:rw
+  - media:rw
 options:
   printers: []
   printer_ip: ""

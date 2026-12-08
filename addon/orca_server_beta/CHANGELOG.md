@@ -1,7 +1,9 @@
 # Änderungen
 
 ## 0.8.4-beta.16
-- **🗄️ Dateien vom NAS laden** (Idee aus der Community): *＋ → Vom NAS / Netzwerkspeicher* zeigt die Ordner `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte. Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Das Add-on darf dort nur lesen. Anleitung: docs/nas.md
+- **🗄️ NAS: Dateien laden und speichern** (Idee aus der Community). Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Anleitung: docs/nas.md
+  - **Laden:** *＋ → Vom NAS / Netzwerkspeicher* zeigt `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte
+  - **Speichern:** 3MF-Projekt oder STL über *Projekte & Export → Ziel 🗄️ NAS*, G-Code über *Vorschau → 🗄️ Aufs NAS*. Ordner wählen oder neu anlegen, „Hier speichern“. Vorhandene Dateien werden nur nach Rückfrage überschrieben, gelöscht wird auf dem NAS nichts
 - Nach dem Update das Add-on einmal neu starten, damit HA die Ordner einhängt
 
 ## 0.8.4-beta.15

@@ -11,7 +11,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | wissen, wie ein Druck Schritt für Schritt abläuft | **[Bedienungsanleitung](bedienung.md)** – nach Arbeitsschritten geordnet |
 | eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
-| STL/3MF direkt vom NAS laden | **[NAS](nas.md)** |
+| STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
 
 ## Die App auf einen Blick

@@ -1,6 +1,6 @@
-# Dateien vom NAS laden
+# NAS: Dateien laden und speichern
 
-Statt STL-, 3MF- und OBJ-Dateien erst aufs Handy zu holen, kann Orca Mobile sie direkt von deinem NAS (oder einer anderen Netzwerkfreigabe) laden. Die Anbindung macht Home Assistant selbst, Orca liest die Dateien nur.
+Statt STL-, 3MF- und OBJ-Dateien erst aufs Handy zu holen, kann Orca Mobile sie direkt von deinem NAS (oder einer anderen Netzwerkfreigabe) laden. Umgekehrt speichert es 3MF-Projekte, STL und fertigen G-Code direkt dort. Die Anbindung macht Home Assistant selbst.
 
 ## 1. NAS in Home Assistant einbinden (einmalig)
 
@@ -10,11 +10,11 @@ Statt STL-, 3MF- und OBJ-Dateien erst aufs Handy zu holen, kann Orca Mobile sie 
 4. **Protokoll**: **SMB/CIFS** (Windows, Synology, QNAP, FRITZ!Box, Unraid …) oder **NFS**.
 5. **Server** (IP oder Name des NAS), **Freigabe** (z. B. `3d`) und bei SMB Benutzer und Passwort eintragen, **Verbinden**.
 
-Tipp: Am NAS einen eigenen Benutzer anlegen, der die Freigabe nur **lesen** darf.
+Tipp: Am NAS einen eigenen Benutzer nur für diese Freigabe anlegen. Darf er nur **lesen**, klappt das Laden, aber nicht das Speichern.
 
 Die Zugangsdaten verwaltet Home Assistant. Orca Mobile bekommt sie nie zu sehen.
 
-## 2. In der App laden
+## 2. Dateien laden
 
 *Vorbereiten →* **＋ → 🗄️ Vom NAS / Netzwerkspeicher**
 
@@ -24,10 +24,19 @@ Die Zugangsdaten verwaltet Home Assistant. Orca Mobile bekommt sie nie zu sehen.
 - **＋** bei einer Datei legt sie auf die aktive Platte, genau wie „📂 Datei laden“.
 - Die App merkt sich den zuletzt benutzten Ordner.
 
+## 3. Aufs NAS speichern
+
+| Was | Wo |
+|---|---|
+| **3MF-Projekt** (für OrcaSlicer am PC) oder **STL** der aktuellen Platte | ＋ → 📁 Projekte & Export → Ziel **🗄️ NAS** → ⬇ 3MF bzw. ⬇ STL |
+| **G-Code** eines fertigen Slices | Vorschau → **🗄️ Aufs NAS** |
+
+Danach öffnet sich derselbe Dateibrowser: Ordner wählen (oder **📁＋ Neuer Ordner**) und **💾 Hier speichern**. Der Dateiname ist der Projektname bzw. der Plattenname. Gibt es die Datei dort schon, fragt die App, ob sie überschrieben werden soll.
+
 ## Gut zu wissen
 
-- **Nur lesen:** Das Add-on hat auf `/share` und `/media` nur Lesezugriff. Es kann auf dem NAS nichts ändern oder löschen.
-- Es funktioniert überall, wo die App läuft (Handy, Tablet, PC, unterwegs über Nabu Casa oder Tailscale), weil der Server die Datei direkt vom NAS liest. Über das Handy-Netz wird also nichts hoch- oder runtergeladen.
+- **Sicher:** Das Add-on legt auf dem NAS nur neue Dateien und Ordner an und überschreibt nur nach Rückfrage. Löschen kann es dort nichts.
+- Es funktioniert überall, wo die App läuft (Handy, Tablet, PC, unterwegs über Nabu Casa oder Tailscale), weil der Server die Datei direkt vom NAS liest. Über das Handy-Netz wird also nichts hoch- oder runtergeladen, auch nicht beim Speichern.
 - Dateien über 500 MB werden abgelehnt (Speicher des Servers).
 - **„Ordner nicht gefunden“**: Die Freigabe ist gerade getrennt (NAS aus, Passwort geändert). Unter *Einstellungen → System → Speicher* in HA neu verbinden.
 - **„Kein Speicher gefunden“**: Add-on nach dem Update einmal neu starten, damit HA die Ordner einhängt.

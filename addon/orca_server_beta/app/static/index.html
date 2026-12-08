@@ -228,6 +228,7 @@
           <button data-act="upload-only">Nur hochladen</button>
           <button data-act="to-queue">＋ Warteschlange</button>
           <a id="pv-download" class="button" download>G-Code laden</a>
+          <button data-act="gcode-nas" title="G-Code aufs NAS speichern">🗄️ Aufs NAS</button>
         </div>
         <div class="row wrap">
           <label class="check"><input type="checkbox" id="opt-leveling"> Bett nivellieren</label>
@@ -409,6 +410,7 @@
   <div class="note">Speichert alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Filamenten und Profilen auf dem Server.</div>
   <div id="proj-list" class="list"></div>
   <b class="small" style="margin-top:6px">Exportieren (aktuelle Platte)</b>
+  <div class="row"><span class="muted small">Ziel</span><div class="seg seg-sm" id="exp-target"><button data-target="dl" class="on">⬇ Herunterladen</button><button data-target="nas">🗄️ NAS</button></div></div>
   <div class="row wrap">
     <button data-act="exp-3mf">⬇ 3MF für OrcaSlicer am PC</button>
     <button data-act="exp-stl">⬇ STL</button>
@@ -453,11 +455,12 @@
   <div id="help-list"></div>
 </div></div>
 <div id="modal-nas" class="modal hidden"><div class="modal-box">
-  <div class="row space"><b>🗄️ NAS / Netzwerkspeicher</b><button class="ghost" data-act="nas-close">✕</button></div>
+  <div class="row space"><b id="nas-title">🗄️ NAS / Netzwerkspeicher</b><button class="ghost" data-act="nas-close">✕</button></div>
   <div class="row"><button id="nas-up" class="small-btn" title="Eine Ebene höher">⬆</button><span id="nas-path" class="grow small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span></div>
-  <div id="nas-list" class="list" style="max-height:55vh;overflow:auto"></div>
+  <div id="nas-list" class="list" style="max-height:50vh;overflow:auto"></div>
+  <div id="nas-save-bar" class="row hidden"><button id="nas-mkdir">📁＋ Neuer Ordner</button><button id="nas-here" class="primary grow">💾 Hier speichern</button></div>
   <details class="note" id="nas-hint"><summary>NAS einbinden – so geht's</summary>In Home Assistant: <b>Einstellungen → System → Speicher → Netzwerkspeicher hinzufügen</b>. Name z. B. „3D-Druck“, Verwendung „Medien“ oder „Teilen“, Protokoll SMB (Windows/Synology/QNAP/FRITZ!Box) oder NFS, dann Server, Freigabe und Zugangsdaten eintragen.
-Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. Orca liest nur, es ändert und löscht nichts auf dem NAS.</details>
+Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. Orca legt dort nur neue Dateien und Ordner an, überschreibt nur nach Rückfrage und löscht nichts.</details>
 </div></div>
 <div id="modal-shapes" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
