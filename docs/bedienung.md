@@ -138,7 +138,8 @@ Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte),
 ### Filamente
 - **Slot 1** ist dein Hauptfilament: Farbfeld und Filamentprofil.
 - **＋ Filament** legt bis zu 4 Slots an (Canvas). **✕** entfernt einen Slot.
-- **⇩ Vom Drucker** (ab Beta 0.8.4-beta.7, nur Klipper/Moonraker): übernimmt, was im Drucker steckt (Snapmaker U1, Happy Hare, AFC oder Spoolman). Filament 1 = Kopf/Kanal 1 usw. Orca wählt das passende Filamentprofil (sonst Generic des Typs) und übernimmt die Farbe. Danach kannst du alles wie gewohnt ändern.
+- **⇩ Vom Drucker** (ab Beta 0.8.4-beta.7, nur Klipper/Moonraker): übernimmt, was im Drucker steckt (Snapmaker U1, Happy Hare, AFC oder Spoolman). Filament 1 = Kopf/Kanal 1 usw. Orca wählt das passende Filamentprofil (eigener Hersteller, sonst Generic des Typs bzw. Grundtyps, z. B. PLA+ → Generic PLA) und übernimmt die Farbe. Danach kannst du alles wie gewohnt ändern.
+  - **Spoolman beim Snapmaker U1:** Orca liest die Spule je Kopf aus `print_task_config` → `filament_spool_id`. Weise die Spule mit `SET_SPOOL_ID LANE=E0 SPOOL_ID=…` oder im Filament Manager der Extended Firmware zu. Über **HelixScreen** zugewiesene Spulen sieht Orca nicht (HelixScreen überträgt nur Farbe und Typ), dann fehlen Hersteller und Restgewicht.
 - **Spülmenge (Farbwechsel)** erscheint ab zwei Filamenten.
 
 ### Drucker, Prozess, Druckplatte
