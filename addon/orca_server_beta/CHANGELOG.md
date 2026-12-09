@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.30
+- **Behoben: Slicen brach bei manchen Druckern mit „Code 238 / -18 – Invalid parameter value(s) included in the 3mf file“ ab** (Issue #57). Einige mitgelieferte Herstellerprofile enthalten Werte außerhalb des erlaubten Bereichs, die die Orca-Oberfläche durchgehen lässt, die Orca-CLI aber ablehnt. Betroffen waren u. a. **Anycubic Kobra 3 V2, Kobra 3 Max V2, Kobra S1 Max, Kobra X, Creality K2, Snapmaker U1 (0.4+0.6) und SeeMeCNC BOSSdelta 500**. Orca setzt solche Werte jetzt vor dem Slicen in den erlaubten Bereich und zeigt bei sichtbaren Einstellungen einen Hinweis. Getestet: Würfel mit allen ~1200 Druckerprofilen von OrcaSlicer 2.5.3 – kein Abbruch -18 mehr
+- **Besser:** Tritt der Fehler trotzdem auf (z. B. durch einen selbst eingetragenen Wert), nennt die Meldung jetzt die betroffene Einstellung
+- Behoben: Profile des Herstellers BenFab (Datei mit BOM-Zeichen) brachen das Laden der Prozessprofile ab
+
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen
