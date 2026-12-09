@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.8.4-beta.30
+## 0.8.4-beta.31
 - **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
 - **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
 
