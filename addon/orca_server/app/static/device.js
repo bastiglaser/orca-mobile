@@ -187,6 +187,18 @@ async function poll() {
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
   conn.title = s.error || '';
+  const sign = $('#dev-sign');
+  if (sign) {
+    if (s.sign) {
+      sign.textContent = (s.sign_ok ? '🔐 Signatur: ' : '⚠️ Signatur: ') + s.sign;
+      sign.classList.remove('hidden');
+      sign.classList.toggle('err', s.sign_ok === false);
+      sign.classList.toggle('ok', s.sign_ok === true);
+    } else {
+      sign.textContent = '';
+      sign.classList.add('hidden');
+    }
+  }
   if (p) $('#dev-name').textContent = p.name + (s.connected && s.firmware ? ` (${s.firmware})` : '');
   $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
   $('#dev-file').textContent = s.filename || '';
