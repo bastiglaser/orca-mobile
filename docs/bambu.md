@@ -60,16 +60,36 @@ Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen
 
 Neuere Bambu-Firmware nimmt Druckaufträge nur an, wenn am Drucker der Entwicklermodus (= „Nur LAN“) an ist – **oder** wenn der Druckbefehl kryptografisch **signiert** ist. Mit Signatur bleibt die Cloud/App nutzbar.
 
-**Was du dafür brauchst:** zwei Schlüsseldateien, die aus Bambus eigener Software stammen:
+**Was du dafür brauchst:** zwei Schlüsseldateien, die zu deinem Bambu-Konto gehören:
 - `slicer_key.pem` – privater Slicer-Schlüssel
 - `slicer_cert.pem` – zugehöriges Zertifikat
 
-> Diese Dateien werden aus **Lizenzgründen nicht mit dem Add-on ausgeliefert**. Du musst sie selbst bereitstellen. Lege nie Schlüssel in ein öffentliches Repository.
+> Diese Dateien werden aus **Lizenzgründen nicht mit dem Add-on ausgeliefert**. Du stellst sie selbst bereit (sie gehören zu deinem eigenen Bambu-Login). Lege sie nie in ein öffentliches Repository.
 
-**Einrichten:**
+### Woher bekomme ich `slicer_key.pem` und `slicer_cert.pem`?
+
+Es gibt zwei gängige Wege. **Weg A ist der einfachste** und braucht kein Herumbasteln an Bambus Programmen:
+
+**Weg A – über die Home-Assistant-Integration „Bambu Open Network" (empfohlen):**
+Diese Integration meldet sich mit deinem Bambu-Konto an und **holt die Zertifikate automatisch** von Bambus Zertifikatsdienst – du musst nichts von Hand kopieren.
+1. In HACS die Integration **„Bambu Open Network"** (`odggg/ha-openbamboo`) installieren, Home Assistant neu starten.
+2. Unter *Einstellungen → Geräte & Dienste* hinzufügen → **„Bambu Cloud login"** → Region, Konto, Passwort (ggf. Code) eingeben, Drucker wählen.
+3. Die Integration legt die Dateien unter `/config/bambu_open_network/credentials/` ab. Dort heißen sie meist `slicer_cert.pem` und `slicer_key.pem` (oder ähnlich).
+4. Diese beiden Dateien in den `sign_dir`-Ordner von Orca kopieren (siehe unten) – fertig.
+
+> Tipp: Du kannst `sign_dir` auch direkt auf diesen Ordner zeigen lassen, dann sparst du dir das Kopieren. Prüfe aber, dass die Dateinamen genau `slicer_key.pem` und `slicer_cert.pem` sind, sonst umbenennen oder kopieren.
+
+**Weg B – aus Bambus eigener Software:**
+Die Schlüssel stecken im geschlossenen „Bambu Network Plugin" von Bambu Studio / OrcaSlicer. Sie dort herauszuholen ist aufwändiger und bewegt sich lizenzrechtlich in einer Grauzone – **auf eigene Verantwortung**. Die Community dokumentiert den Stand hier:
+- `github.com/ClusterM/open-bamboo-networking` (README + Ordner `research/`)
+- `github.com/persano/open-bambu-networking-plugin`
+
+Orca liefert diese Schlüssel bewusst nicht mit und gibt keine Extraktions-Anleitung – das musst du selbst entscheiden.
+
+### Einrichten
 
 1. Einen Ordner anlegen, auf den das Add-on zugreifen kann, z. B. über die Home-Assistant-Freigabe `/share/orca/bambu`.
-2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen. Optional:
+2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen (aus Weg A oder B). Optional:
    - `device.pem` – öffentliches Zertifikat deines Druckers. Fehlt es, holt Orca den öffentlichen Schlüssel beim Verbinden automatisch aus dem TLS-Zertifikat des Druckers.
    - `cert_id.txt` – überschreibt die berechnete `cert_id`, falls der Drucker sie in anderer Form erwartet.
 3. In der Add-on-Konfiguration beim Bambu-Drucker `sign_dir` auf diesen Ordner setzen:
@@ -91,7 +111,7 @@ printers:
 
 Gedruckt wird auch hier **nie automatisch** – der Start muss wie immer bestätigt werden.
 
-> Hinweis: Das Signaturverfahren beruht auf öffentlich beschriebenen Arbeiten der Community (z. B. „open-bamboo-networking“). Firmware-Updates können das Verfahren ändern; dann hilft meist ein neuer `slicer_key`/`slicer_cert`. Rückmeldungen willkommen.
+> Hinweis: Das Signaturverfahren beruht auf öffentlich beschriebenen Arbeiten der Community (z. B. „open-bamboo-networking“, „Bambu Open Network“). Firmware-Updates können das Verfahren ändern; dann hilft meist ein neuer `slicer_key`/`slicer_cert`. Rückmeldungen willkommen.
 
 ## Fehlersuche
 
