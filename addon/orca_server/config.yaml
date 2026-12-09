@@ -1,5 +1,5 @@
 name: Orca Server
-version: "0.8.7"
+version: "0.8.8"
 slug: orca_server
 description: OrcaSlicer als Server – slicen und drucken per Handy (Elegoo, Klipper, OctoPrint, PrusaLink)
 url: https://github.com/bastiglaser/orca-mobile
