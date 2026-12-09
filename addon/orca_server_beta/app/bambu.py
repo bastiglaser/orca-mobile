@@ -40,7 +40,8 @@ MODELS = {"00M": "X1 Carbon", "00W": "X1", "03W": "X1E", "01S": "P1P", "01P": "P
           "039": "A1", "094": "H2D", "093": "H2S", "22E": "P2S"}
 
 HINT = ("Prüfen: IP, Seriennummer und Zugangscode (am Drucker unter Einstellungen → WLAN/Netzwerk). "
-        "Bei neuerer Firmware am Drucker „Nur LAN“ und „Entwicklermodus“ einschalten.")
+        "Bei neuerer Firmware am Drucker „Nur LAN“ und „Entwicklermodus“ einschalten – oder das optionale "
+        "Signatur-Modul nutzen (sign_dir), dann bleibt die Cloud/Companion-App nutzbar (siehe docs/bambu.md).")
 
 
 def tls_context() -> ssl.SSLContext:
@@ -185,9 +186,16 @@ class Mqtt:
         self.host, self.port, self.password, self.serial = host, port, password, serial
         self.r: asyncio.StreamReader | None = None
         self.w: asyncio.StreamWriter | None = None
+        self.peer_cert: bytes | None = None  # TLS-Zertifikat des Druckers (für optionale Signatur)
 
     async def connect(self, timeout=10):
         self.r, self.w = await asyncio.wait_for(asyncio.open_connection(self.host, self.port, ssl=tls_context()), timeout)
+        try:  # Öffentlichen Schlüssel des Druckers für das optionale Signatur-Modul mitnehmen
+            ssl_obj = self.w.get_extra_info("ssl_object")
+            if ssl_obj:
+                self.peer_cert = ssl_obj.getpeercert(binary_form=True)
+        except Exception:  # noqa: BLE001
+            self.peer_cert = None
         body = _str("MQTT") + bytes([4, 0xC2]) + struct.pack("!H", 60) + _str(f"orca-mobile-{uuid.uuid4().hex[:8]}") \
             + _str(USER) + _str(self.password)
         self.w.write(_packet(0x10, body))

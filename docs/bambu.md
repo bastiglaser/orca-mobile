@@ -54,6 +54,45 @@ Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen
 
 **AMS:** Ist ein AMS mit Spulen erkannt, druckt der Drucker daraus. Die Zuordnung ist fest: **Filament 1 = AMS-Fach 1, Filament 2 = Fach 2** usw. Lege die Filamente in Orca Mobile also in derselben Reihenfolge an, wie sie im AMS stecken. Ohne AMS wird von der externen Spule gedruckt.
 
+## Drucken OHNE Entwicklermodus (optional, experimentell)
+
+> ⚠️ **Für Fortgeschrittene und noch nicht am echten Drucker bestätigt.** Nur sinnvoll, wenn du die Bambu-Cloud / Bambu-Handy-App weiter nutzen willst. Sonst ist der Entwicklermodus oben der einfachere Weg.
+
+Neuere Bambu-Firmware nimmt Druckaufträge nur an, wenn am Drucker der Entwicklermodus (= „Nur LAN“) an ist – **oder** wenn der Druckbefehl kryptografisch **signiert** ist. Mit Signatur bleibt die Cloud/App nutzbar.
+
+**Was du dafür brauchst:** zwei Schlüsseldateien, die aus Bambus eigener Software stammen:
+- `slicer_key.pem` – privater Slicer-Schlüssel
+- `slicer_cert.pem` – zugehöriges Zertifikat
+
+> Diese Dateien werden aus **Lizenzgründen nicht mit dem Add-on ausgeliefert**. Du musst sie selbst bereitstellen. Lege nie Schlüssel in ein öffentliches Repository.
+
+**Einrichten:**
+
+1. Einen Ordner anlegen, auf den das Add-on zugreifen kann, z. B. über die Home-Assistant-Freigabe `/share/orca/bambu`.
+2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen. Optional:
+   - `device.pem` – öffentliches Zertifikat deines Druckers. Fehlt es, holt Orca den öffentlichen Schlüssel beim Verbinden automatisch aus dem TLS-Zertifikat des Druckers.
+   - `cert_id.txt` – überschreibt die berechnete `cert_id`, falls der Drucker sie in anderer Form erwartet.
+3. In der Add-on-Konfiguration beim Bambu-Drucker `sign_dir` auf diesen Ordner setzen:
+
+```yaml
+printers:
+  - name: P1S
+    type: bambu
+    host: 192.168.1.70
+    user: "01P00A000000000"
+    password: "12345678"
+    vendor: BBL
+    profile: "Bambu Lab P1S 0.4 nozzle"
+    sign_dir: /share/orca/bambu     # ← aktiviert die Signatur
+```
+
+4. Am Drucker bleibt der **Entwicklermodus AUS**, die Cloud bleibt an. Add-on neu starten.
+5. In ⚙ **Drucker-Details** zeigt die Zeile **„Signatur (Secure-Firmware)“**, ob das Modul aktiv ist und den Druckerschlüssel kennt.
+
+Gedruckt wird auch hier **nie automatisch** – der Start muss wie immer bestätigt werden.
+
+> Hinweis: Das Signaturverfahren beruht auf öffentlich beschriebenen Arbeiten der Community (z. B. „open-bamboo-networking“). Firmware-Updates können das Verfahren ändern; dann hilft meist ein neuer `slicer_key`/`slicer_cert`. Rückmeldungen willkommen.
+
 ## Fehlersuche
 
 | Meldung | Ursache / Abhilfe |
@@ -61,7 +100,8 @@ Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen
 | „Zugangscode abgelehnt“ | Code am Display neu ablesen. Er ändert sich, wenn „Nur LAN“ aus- und wieder eingeschaltet wird |
 | „Drucker nicht erreichbar“ | IP prüfen, Drucker an, gleiches Netz (bei VLANs: Ports 8883 und 990 freigeben) |
 | „Verbunden, aber keine Statusmeldung“ | Seriennummer falsch (Groß-/Kleinschreibung ist egal) |
-| „Drucker hat abgelehnt … Entwicklermodus?“ | Entwicklermodus am Drucker einschalten |
+| „Drucker hat abgelehnt … Entwicklermodus?“ | Entwicklermodus am Drucker einschalten – oder Signatur-Modul einrichten (siehe oben) |
+| „Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt“ | `device.pem` in den `sign_dir`-Ordner legen oder kurz die Verbindung neu aufbauen |
 | „Dateizugriff (FTPS) nicht möglich“ | SD-Karte/USB-Speicher eingesteckt? A1/P1 brauchen eine Speicherkarte zum Drucken |
 
 ## Technik (für Neugierige)
@@ -70,4 +110,5 @@ Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen
 - FTPS mit implizitem TLS, Port 990, gleiche Zugangsdaten. Dateien landen im Hauptordner der Speicherkarte.
 - Druckstart mit dem Befehl `project_file` und `Metadata/plate_1.gcode`. X1/P1/A1 bekommen `file:///sdcard/<Datei>`, neuere Modelle (H2, P2 …) `ftp:///<Datei>` (erkannt an der Seriennummer).
 - Das geschlossene „Bambu Network Plugin“ wird bewusst nicht verwendet: Es darf laut Lizenz nicht mitgeliefert werden und wird für den LAN-Betrieb nicht gebraucht.
-- Quellcode: `addon/orca_server_beta/app/bambu.py` und Klasse `Bambu` in `printers.py`; Test mit Simulator: `tests/bambu_test.py`.
+- Optionale Signatur (ohne Entwicklermodus): Die Felder `url`/`param` werden mit dem öffentlichen Schlüssel des Druckers verschlüsselt (RSA PKCS#1 v1.5 → `url_enc`/`param_enc`), der gesamte print-Befehl ohne `header` wird kompakt als JSON mit dem privaten Slicer-Schlüssel signiert (RSA PKCS#1 v1.5 über SHA-256) und der `header` mit `sign_ver`, `sign_alg`, `cert_id`, `payload_len`, `sign_string` angehängt. Schlüssel liefert der Nutzer selbst (`sign_dir`).
+- Quellcode: `addon/orca_server_beta/app/bambu.py`, `app/bambu_sign.py` und Klasse `Bambu` in `printers.py`; Tests mit Simulator: `tests/bambu_test.py` und `tests/bambu_sign_test.py`.
