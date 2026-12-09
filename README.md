@@ -16,7 +16,7 @@ Orca Mobile besteht aus zwei Teilen:
 | Teil | Läuft auf | Aufgabe |
 |---|---|---|
 | **Orca Server** (`addon/orca_server`, stabil) · **Orca Server (Beta)** (`addon/orca_server_beta`) | Home-Assistant-Add-on – **amd64** (Intel NUC, Mini-PC) und **aarch64** (Raspberry Pi 4/5, 64 Bit) | Echte **OrcaSlicer-CLI 2.5.3** zum Slicen, Profile aller 70+ Hersteller, Druck-Warteschlange und Steuerung der Drucker im lokalen Netz (Elegoo SDCP, Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab LAN) |
-| **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text und Logos (auch an senkrechte Wände), eigener Umriss, 15 Vorlagen mit Schiebereglern (in der CAD Beta dazu der Ordner Gridfinity mit Box, Grundplatte, Bit- und Werkzeughalter). Schickt fertige Teile direkt auf die Platte in Orca Server |
+| **Orca CAD** (`addon/orca_cad`, optional) | Home-Assistant-Add-on – amd64 und aarch64, schlank (ohne OrcaSlicer) | Einfacher Baukasten-CAD-Editor fürs Handy: Formen, Löcher, Text und Logos (auch an senkrechte Wände), eigener Umriss, 15 Vorlagen mit Schiebereglern (dazu der Ordner Gridfinity mit Box, Grundplatte, Bit- und Werkzeughalter). Schickt fertige Teile direkt auf die Platte in Orca Server |
 | **Orca Mobile** (`android/`) | Android-App (APK, ab Android 8, gebaut für Android 16/17) | Mobile Oberfläche: Platte vorbereiten, bemalen, Vorschau, Aufträge, Gerät, **alle** Orca-Einstellungen |
 | **Orca Mobile iOS** (`ios/`, Test) | iPhone/iPad (ab iOS 16) – oder einfach als Web-App vom Home-Bildschirm | Wie die Android-App, siehe [iPhone und iPad](docs/ios.md) |
 

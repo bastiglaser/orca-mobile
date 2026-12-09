@@ -60,13 +60,16 @@ Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespe
 Über Tailscale oder Nabu Casa, siehe [Fernzugriff](fernzugriff.md). Den Port nicht im Router freigeben. Über Nabu Casa meldest du dich mit deinem HA-Konto an, auch mit Zwei-Faktor. Es muss ein Administrator-Konto sein.
 
 **Muss ich die Android-App neu installieren?**
-Nur noch ein letztes Mal, wenn deine App älter ist als die zu Orca Server Beta 0.8.3-beta.13 (bzw. zur nächsten stabilen Version). Danach meldet sich die App selbst, wenn es eine neue Version gibt: **⬇ Laden** tippen, dann auf die Download-Benachrichtigung und **Installieren**. Neue Funktionen kommen meist sowieso mit dem Add-on-Update, ohne App-Update. Siehe [Updates](installation.md#updates).
+Nur noch ein letztes Mal, wenn deine App älter ist als die zu Orca Server 0.8.3. Danach meldet sich die App selbst, wenn es eine neue Version gibt: **⬇ Laden** tippen, dann auf die Download-Benachrichtigung und **Installieren**. Neue Funktionen kommen meist sowieso mit dem Add-on-Update, ohne App-Update. Siehe [Updates](installation.md#updates).
 
 **Google Play Protect warnt „Schädliche App blockiert“. Ist die App gefährlich?**
 Nein. Play Protect warnt oft bei Apps, die nicht aus dem Play Store kommen. Orca Mobile ist quelloffen und wird von GitHub aus diesem Repository gebaut. Tippe auf **„Trotzdem installieren“**. Ab App 0.1.15 fragt die App keine Installier-Berechtigung mehr ab, das war ein häufiger Auslöser der Warnung.
 
 **Wo ändere ich die Server-Adresse in der App?**
 Logo oben links antippen.
+
+**Spoolman: Orca zeigt Farbe und Typ, aber keinen Hersteller und kein Restgewicht (Snapmaker U1)?**
+Die Spule wurde vermutlich über **HelixScreen** zugewiesen. HelixScreen überträgt nur Farbe und Typ, die Spoolman-Spule je Kopf (`filament_spool_id`) bleibt leer. Weise die Spule stattdessen mit `SET_SPOOL_ID LANE=E0 SPOOL_ID=…` (E0 = Kopf 1, E1 = Kopf 2 …) oder im Filament Manager der Extended Firmware zu, dann **⇩ Vom Drucker** erneut tippen. Danke an Stefan für den Hinweis.
 
 **Stabil oder Beta?**
 Für den Alltag „Orca Server“ (Port 8765). Die Beta (Port 8766) bekommt Neues zuerst und kann Fehler haben. Beide können parallel laufen.
@@ -81,7 +84,7 @@ Ja. Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen** → W
 Eigene Profile erscheinen nur bei den Druckern, denen sie in OrcaSlicer zugeordnet sind (Profil bearbeiten → Reiter „Abhängigkeiten“). Dort den Drucker hinzufügen oder die Zuordnung entfernen, dann neu übernehmen.
 
 **Nach einem Update zeigt die Android-App noch die alte Oberfläche.**
-Einmal Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“). Ab Beta 0.8.4-beta.5 prüft die App bei jedem Öffnen selbst auf eine neue Oberfläche.
+Einmal Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“). Ab 0.8.4 prüft die App bei jedem Öffnen selbst auf eine neue Oberfläche.
 
 **Können auch normale HA-Benutzer (ohne Admin) Orca öffnen?**
 Ja, über die Seitenleiste und die Android-App. Dann kann aber auch jeder HA-Benutzer slicen und drucken, immer nur nach „Platte ist leer“.

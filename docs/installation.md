@@ -115,7 +115,7 @@ Die stabile Version „Orca Server“ bekommt nur gesammelte, getestete Updates.
 
 Die App selbst darf bewusst **keine** Apps installieren. Diese Berechtigung lässt Google Play Protect vor einer „schädlichen App“ warnen. Darum installierst du über die Download-Benachrichtigung. Kommt trotzdem eine Play-Protect-Warnung: Orca Mobile ist quelloffen und wird von GitHub aus diesem Repository gebaut. **„Trotzdem installieren“** ist unbedenklich.
 
-> ⚠ **Einmalig von Hand:** Das Selbst-Update gibt es ab der App, die mit **Orca Server Beta 0.8.3-beta.13** (bzw. der nächsten stabilen Version nach 0.8.2) erschienen ist. Ist bei dir eine ältere App installiert, meldet das Add-on „Neue Orca-Mobile-App verfügbar“ und führt dich zur [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest). Dort einmal **OrcaMobile.apk** laden und über die alte App installieren. Danach geht es immer von selbst.
+> ⚠ **Einmalig von Hand:** Das Selbst-Update gibt es ab der App, die mit **Orca Server 0.8.3** erschienen ist. Ist bei dir eine ältere App installiert, meldet das Add-on „Neue Orca-Mobile-App verfügbar“ und führt dich zur [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest). Dort einmal **OrcaMobile.apk** laden und über die alte App installieren. Danach geht es immer von selbst.
 
 Falls kein Update erscheint: Das Repository unter *⋮ → Repositorys* entfernen und neu hinzufügen.
 
