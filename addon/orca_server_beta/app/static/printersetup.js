@@ -50,8 +50,8 @@ export function openSwitcher() {
 export async function startWizard(edit = null, firstRun = false) {
   types = types || await api('printer/types');
   w = edit ? { step: 'conn', edit: edit.id, vendor: edit.vendor, machine: edit.machine, type: edit.type, host: edit.host || '',
-    user: edit.user || '', api_key: '', password: '', name: edit.name, hasSecret: edit.has_secret, firstRun }
-    : { step: 'vendor', firstRun, type: '', host: '', api_key: '', user: '', password: '', name: '' };
+    user: edit.user || '', api_key: '', password: '', name: edit.name, hasSecret: edit.has_secret, sign_dir: edit.sign_dir || '', firstRun }
+    : { step: 'vendor', firstRun, type: '', host: '', api_key: '', user: '', password: '', sign_dir: '', name: '' };
   render();
 }
 
@@ -145,6 +145,9 @@ function renderConn() {
     ${t === 'sdcp' ? '<div class="row"><button class="ghost" data-disc>🔍 Im Netzwerk suchen</button></div><div id="wz-found" class="list"></div>' : ''}
     ${f.includes('api_key') ? `<label>API-Schlüssel${t === 'moonraker' ? ' (nur falls in Moonraker aktiviert)' : ''}<input id="wz-key" type="password" placeholder="${w.hasSecret ? 'gespeichert – leer lassen zum Behalten' : ''}" autocomplete="off"></label>` : ''}
     ${t === 'bambu' ? `<div class="row"><label>Seriennummer<input id="wz-user" value="${esc(w.user)}" placeholder="z. B. 01P00A…" autocapitalize="characters"></label><label>Zugangscode<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : '8 Zeichen, am Drucker-Display'}" autocomplete="off"></label></div>` : ''}
+    ${t === 'bambu' ? `<details${w.sign_dir ? ' open' : ''}><summary class="muted small">Drucken ohne Entwicklermodus (optional)</summary>
+      <label>Signatur-Ordner<input id="wz-signdir" value="${esc(w.sign_dir)}" placeholder="z. B. /share/orca/bambu" autocapitalize="off"></label>
+      <div class="note small">Ordner mit <b>slicer_key.pem</b> und <b>slicer_cert.pem</b>. Muss unter <b>/share</b> oder <b>/media</b> liegen (nicht /config). Leer lassen, wenn der Entwicklermodus am Drucker an ist. Anleitung: Handbuch → Bambu Lab.</div></details>` : ''}
     ${f.includes('user') && t !== 'bambu' ? `<div class="row"><label>Benutzer<input id="wz-user" value="${esc(w.user || 'maker')}" autocapitalize="off"></label><label>Passwort<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : 'am Drucker unter Einstellungen → Netzwerk'}"></label></div>` : ''}
     ${t !== 'none' ? '<div class="row"><button data-test>Verbindung testen</button></div><div id="wz-test" class="note"></div>' : ''}
     <button class="primary" data-ok>${w.edit ? 'Speichern' : 'Fertig'}</button>`);
@@ -155,6 +158,7 @@ function renderConn() {
     w.api_key = $('#wz-key')?.value ?? '';
     w.user = $('#wz-user')?.value.trim() ?? '';
     w.password = $('#wz-pw')?.value ?? '';
+    if ($('#wz-signdir')) w.sign_dir = $('#wz-signdir').value.trim();
   };
   $('#wz-type').onchange = e => { read(); w.type = e.target.value; renderConn(); };
   box.querySelector('[data-disc]')?.addEventListener('click', async () => {
@@ -177,7 +181,7 @@ function renderConn() {
     if (f.includes('host') && !w.host) return toast('Bitte die Adresse eingeben', true);
     if (t === 'bambu' && !w.user) return toast('Bitte die Seriennummer eingeben', true);
     const id = w.edit || w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
-    const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine };
+    const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine, sign_dir: w.sign_dir || '' };
     const others = (S.state.printers || []).filter(p => p.id !== id);
     const vendors = [...new Set([...(S.state.vendors || []), w.vendor].filter(Boolean))];
     const patch = { printers: [...others, entry], vendors, setup_done: true };
