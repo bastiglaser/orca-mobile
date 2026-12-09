@@ -88,11 +88,13 @@ Orca liefert diese Schlüssel bewusst nicht mit und gibt keine Extraktions-Anlei
 
 ### Einrichten
 
-1. Einen Ordner anlegen, auf den das Add-on zugreifen kann, z. B. über die Home-Assistant-Freigabe `/share/orca/bambu`.
+1. Einen Ordner anlegen, auf den das Add-on zugreifen kann. **Wichtig:** Er muss unter **`/share`** oder **`/media`** liegen, z. B. `/share/orca/bambu`. Den HA-Ordner `/config` sieht das Add-on **nicht** – Dateien dort werden nicht gefunden.
 2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen (aus Weg A oder B). Optional:
    - `device.pem` – öffentliches Zertifikat deines Druckers. Fehlt es, holt Orca den öffentlichen Schlüssel beim Verbinden automatisch aus dem TLS-Zertifikat des Druckers.
    - `cert_id.txt` – überschreibt die berechnete `cert_id`, falls der Drucker sie in anderer Form erwartet.
-3. In der Add-on-Konfiguration beim Bambu-Drucker `sign_dir` auf diesen Ordner setzen:
+3. Den Signatur-Ordner beim Drucker eintragen – **zwei Wege**:
+   - **In der App (am einfachsten):** Drucker-Status → beim Bambu-Drucker auf **✎ Bearbeiten**, dann **„Drucken ohne Entwicklermodus (optional)"** aufklappen und den Ordner (z. B. `/share/orca/bambu`) eintragen → Speichern. *(Drucker, die über die Add-on-Konfiguration angelegt wurden, lassen sich nicht in der App bearbeiten – dann Weg unten nehmen oder den Drucker in der App neu anlegen.)*
+   - **In der Add-on-Konfiguration:** beim Bambu-Drucker `sign_dir` auf den Ordner setzen:
 
 ```yaml
 printers:

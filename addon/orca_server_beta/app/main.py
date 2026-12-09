@@ -95,7 +95,8 @@ def ha_printers() -> list[dict]:
             continue
         out.append({"id": slug(p["name"]), "name": p["name"], "type": p.get("type") or "sdcp", "host": p.get("host") or "",
                     "api_key": p.get("api_key") or "", "user": p.get("user") or "", "password": p.get("password") or "",
-                    "vendor": p.get("vendor") or "", "machine": p.get("profile") or "", "source": "ha"})
+                    "vendor": p.get("vendor") or "", "machine": p.get("profile") or "",
+                    "sign_dir": p.get("sign_dir") or "", "source": "ha"})
     return out
 
 
