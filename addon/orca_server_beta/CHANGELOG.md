@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.28
+- **Behoben: Bambu-Signatur blieb trotz eingetragenem Ordner inaktiv.** Der Pfad `sign_dir` wurde intern beim Aufbau der Druckerverbindung erneut verworfen – darum erschien auch die 🔐-Statuszeile nicht. Jetzt wird er durchgereicht; die Zeile zeigt den Zustand korrekt an
+- **Besser: verständliche Meldung, wenn der Bambu-Drucker die Datei nicht speichern kann (FTP-Fehler 553/550).** Statt „553 Could not create file" steht jetzt der Grund da: beim X1/P1/A1 fehlt meist eine **MicroSD-Karte** (bei H2/P2 ein USB-Stick) mit freiem Platz, nicht gesperrt und richtig formatiert. Danach den Drucker neu starten und erneut senden
+
 ## 0.8.4-beta.27
 - **Neu: Signatur-Status beim Bambu-Drucker gut sichtbar.** Im Drucker-Fenster steht jetzt direkt unter der Verbindung eine Zeile **🔐 Signatur** (grün: aktiv, Druckerschlüssel vorhanden) bzw. **⚠️ Signatur** (gelb: etwas fehlt – z. B. welche `.pem`-Datei im Ordner fehlt). Man sieht also sofort, ob die Zertifikate gefunden wurden, statt nur „verbunden"
 - **Neu: Standardordner für die Schlüssel.** Das Add-on legt beim Start `/share/orca_mobile/bambu` an (mit einer Lies-mich). Man kopiert die `.pem`-Dateien einfach dort hinein; im App-Druckersetup gibt es dafür den Knopf **„Standardordner verwenden"**. Das umgeht die Verwirrung mit den unterschiedlichen HA-Pfaden (Vorschlag von Tester René)

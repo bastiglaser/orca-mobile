@@ -991,11 +991,22 @@ class Bambu(_HttpPrinter):
         data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
         self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
 
+        legacy = (self.serial or "")[:3].upper() in bambu.LEGACY_SERIAL  # X1/P1/A1: MicroSD; H2/P2: USB-Stick
+        medium = "MicroSD-Karte" if legacy else "USB-Stick (FAT32/exFAT)"
+
         def run():
             import io
             ftp = self._ftp()
             try:
                 ftp.store(name, io.BytesIO(data), len(data), progress)
+            except ftplib.error_perm as ex:
+                # 553/550: Drucker kann die Datei nicht ablegen – fast immer fehlt/klemmt der Speicher
+                if str(ex)[:3] in ("553", "550"):
+                    raise RuntimeError(
+                        f"Der Drucker konnte die Datei nicht speichern ({str(ex).split(' ', 1)[0]}). "
+                        f"Steckt im Drucker ein{'e' if legacy else ''} {medium} mit freiem Platz, nicht gesperrt "
+                        "und richtig formatiert? Danach den Drucker einmal neu starten und erneut senden.") from ex
+                raise
             finally:
                 try:
                     ftp.quit()
@@ -1245,7 +1256,7 @@ class PrinterHub:
         new = {}
         for p in printers:
             pid = p.get("id") or slug(p.get("name"))
-            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password")}
+            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password", "sign_dir")}
             conn["type"] = conn["type"] or "sdcp"
             new[pid] = conn
         for pid in list(self.devices):
