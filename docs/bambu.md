@@ -88,12 +88,12 @@ Orca liefert diese Schlüssel bewusst nicht mit und gibt keine Extraktions-Anlei
 
 ### Einrichten
 
-1. Einen Ordner anlegen, auf den das Add-on zugreifen kann. **Wichtig:** Er muss unter **`/share`** oder **`/media`** liegen, z. B. `/share/orca/bambu`. Den HA-Ordner `/config` sieht das Add-on **nicht** – Dateien dort werden nicht gefunden.
+1. **Am einfachsten:** Das Add-on legt beim Start schon den Ordner **`/share/orca_mobile/bambu`** an (mit einer Lies-mich). Leg die Dateien einfach dort hinein. **Wichtig:** Der Ordner muss unter **`/share`** oder **`/media`** liegen. Den HA-Ordner `/config` sieht das Add-on **nicht** – Dateien dort werden nicht gefunden.
 2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen (aus Weg A oder B). Optional:
    - `device.pem` – öffentliches Zertifikat deines Druckers. Fehlt es, holt Orca den öffentlichen Schlüssel beim Verbinden automatisch aus dem TLS-Zertifikat des Druckers.
    - `cert_id.txt` – überschreibt die berechnete `cert_id`, falls der Drucker sie in anderer Form erwartet.
 3. Den Signatur-Ordner beim Drucker eintragen – **zwei Wege**:
-   - **In der App (am einfachsten):** Drucker-Status → beim Bambu-Drucker auf **✎ Bearbeiten**, dann **„Drucken ohne Entwicklermodus (optional)"** aufklappen und den Ordner (z. B. `/share/orca/bambu`) eintragen → Speichern. *(Drucker, die über die Add-on-Konfiguration angelegt wurden, lassen sich nicht in der App bearbeiten – dann Weg unten nehmen oder den Drucker in der App neu anlegen.)*
+   - **In der App (am einfachsten):** Drucker-Status → beim Bambu-Drucker auf **✎ Bearbeiten**, dann **„Drucken ohne Entwicklermodus (optional)"** aufklappen → auf **„Standardordner verwenden"** tippen (trägt `/share/orca_mobile/bambu` ein) oder den Ordner von Hand eintragen → Speichern. *(Drucker, die über die Add-on-Konfiguration angelegt wurden, lassen sich nicht in der App bearbeiten – dann Weg unten nehmen oder den Drucker in der App neu anlegen.)*
    - **In der Add-on-Konfiguration:** beim Bambu-Drucker `sign_dir` auf den Ordner setzen:
 
 ```yaml
@@ -109,7 +109,7 @@ printers:
 ```
 
 4. Am Drucker bleibt der **Entwicklermodus AUS**, die Cloud bleibt an. Add-on neu starten.
-5. In ⚙ **Drucker-Details** zeigt die Zeile **„Signatur (Secure-Firmware)“**, ob das Modul aktiv ist und den Druckerschlüssel kennt.
+5. Im **Drucker-Fenster** steht jetzt direkt unter der Verbindung eine Zeile **🔐 Signatur** (grün = aktiv und Druckerschlüssel vorhanden) bzw. **⚠️ Signatur** (gelb = etwas fehlt, z. B. „Im Ordner … fehlen slicer_key.pem und/oder slicer_cert.pem“). Dieselbe Info steht auch in ⚙ **Drucker-Details**.
 
 Gedruckt wird auch hier **nie automatisch** – der Start muss wie immer bestätigt werden.
 

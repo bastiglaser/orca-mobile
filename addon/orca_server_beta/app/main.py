@@ -158,8 +158,41 @@ async def housekeeping_loop():
         await asyncio.sleep(6 * 3600)
 
 
+#: Standardordner für die optionale Bambu-Signatur (Schlüssel ohne Entwicklermodus). Muss unter /share liegen.
+SIGN_DEFAULT_DIR = "/share/orca_mobile/bambu"
+
+
+def ensure_sign_dir():
+    """Legt den Standard-Signatur-Ordner mit einer Lies-mich an, damit Nutzer nur noch die .pem-Dateien hineinkopieren."""
+    try:
+        d = Path(SIGN_DEFAULT_DIR)
+        if not Path("/share").is_dir():
+            return
+        d.mkdir(parents=True, exist_ok=True)
+        readme = d / "LIES-MICH.txt"
+        if not readme.exists():
+            readme.write_text(
+                "Bambu ohne Entwicklermodus (optional)\n"
+                "=====================================\n\n"
+                "Lege HIER diese zwei Dateien ab:\n"
+                "  - slicer_key.pem\n"
+                "  - slicer_cert.pem\n\n"
+                "Optional:\n"
+                "  - device.pem    (öffentliches Zertifikat des Druckers; sonst holt Orca es automatisch)\n"
+                "  - cert_id.txt   (nur falls nötig)\n\n"
+                "Danach beim Bambu-Drucker in der App unter „Drucken ohne Entwicklermodus (optional)\"\n"
+                f"diesen Ordner eintragen: {SIGN_DEFAULT_DIR}\n"
+                "In den Drucker-Details zeigt die App dann, ob die Zertifikate gefunden wurden.\n\n"
+                "Die Schlüssel kommen aus deinem eigenen Bambu-Konto und werden NICHT mitgeliefert.\n"
+                "Anleitung: Handbuch → Bambu Lab → Drucken ohne Entwicklermodus.\n",
+                encoding="utf-8")
+    except Exception:  # noqa: BLE001 - nur Komfort, Fehler hier darf den Start nicht stören
+        pass
+
+
 @asynccontextmanager
 async def lifespan(_app):
+    ensure_sign_dir()
     st = load_state()
     apply_printers(st)
     task = asyncio.create_task(queue.run())

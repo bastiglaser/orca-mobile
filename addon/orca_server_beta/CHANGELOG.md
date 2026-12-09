@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.27
+- **Neu: Signatur-Status beim Bambu-Drucker gut sichtbar.** Im Drucker-Fenster steht jetzt direkt unter der Verbindung eine Zeile **🔐 Signatur** (grün: aktiv, Druckerschlüssel vorhanden) bzw. **⚠️ Signatur** (gelb: etwas fehlt – z. B. welche `.pem`-Datei im Ordner fehlt). Man sieht also sofort, ob die Zertifikate gefunden wurden, statt nur „verbunden"
+- **Neu: Standardordner für die Schlüssel.** Das Add-on legt beim Start `/share/orca_mobile/bambu` an (mit einer Lies-mich). Man kopiert die `.pem`-Dateien einfach dort hinein; im App-Druckersetup gibt es dafür den Knopf **„Standardordner verwenden"**. Das umgeht die Verwirrung mit den unterschiedlichen HA-Pfaden (Vorschlag von Tester René)
+
 ## 0.8.4-beta.26
 - **Behoben: Bambu-Signatur (Drucken ohne Entwicklermodus) wurde ignoriert, wenn der Drucker über die Add-on-Konfiguration angelegt war.** Der Pfad `sign_dir` wurde beim Einlesen der Konfig-Drucker verworfen und kam nie beim Signatur-Modul an. Jetzt wird er übernommen
 - **Neu: `sign_dir` lässt sich jetzt direkt in der App einrichten.** Beim Bambu-Drucker gibt es unter „Drucken ohne Entwicklermodus (optional)" ein Feld für den Signatur-Ordner – man muss also nicht mehr die Konfig von Hand bearbeiten. Der Hinweis nennt die Pflicht-Dateien und dass der Ordner unter `/share` oder `/media` liegen muss (nicht `/config`, das sieht das Add-on nicht)
