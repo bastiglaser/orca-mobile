@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.24
+- **Neu (optional, experimentell): Bambu drucken OHNE Entwicklermodus.** Neuere Bambu-Firmware nimmt Druckaufträge sonst nur im „Nur LAN“-/Entwicklermodus an – der macht aber die Bambu-Cloud und die Companion-App (Bambu Handy) unbrauchbar. Mit diesem Modul signiert Orca den Druckbefehl, sodass die Cloud/App weiter läuft. Es ist nur aktiv, wenn man es gezielt einrichtet; für alle anderen ändert sich nichts
+- Einrichtung: beim Bambu-Drucker in der Add-on-Konfiguration `sign_dir` auf einen Ordner setzen (z. B. `/share/orca/bambu`) und dort die eigenen Schlüsseldateien `slicer_key.pem` + `slicer_cert.pem` ablegen. Diese stammen aus Bambus eigener Software und werden aus Lizenzgründen **nicht mitgeliefert**. Anleitung und Details: docs/bambu.md
+- Automatisch gedruckt wird wie immer nie – der Start muss bestätigt werden. In den Drucker-Details zeigt eine Zeile „Signatur (Secure-Firmware)“, ob das Modul aktiv ist und den Druckerschlüssel kennt
+
 ## 0.8.4-beta.23
 - **Behoben: Licht am Centauri Carbon schaltet nicht (Firmware 1.4.x).** Der Drucker hat den Befehl quittiert, aber nicht geschaltet, und Orca hat das als Erfolg gewertet. Jetzt wird das Licht im Format gesendet, das mit Firmware 1.4.49 geht (1/0 statt true/false), danach prüft Orca am gemeldeten Zustand, ob es wirklich geschaltet hat. Klappt es nicht, kommt eine Meldung mit Grund statt stiller Nichtreaktion
 - **Behoben: Kamera bleibt schwarz.** Orca versucht die Kamera jetzt zuerst direkt (Port 3031, wie die Drucker-Webseite), erst danach per Kamera-Befehl. Kommt kein Bild, gibt es eine Meldung mit Grund (z. B. „alle Kamera-Plätze am Drucker sind belegt“ oder „Kamera liefert kein Bild“) statt eines schwarzen Felds
