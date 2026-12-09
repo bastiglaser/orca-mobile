@@ -1042,9 +1042,27 @@ class Bambu(_HttpPrinter):
         prev, self.code = self.code, 16  # vorher setzen: die Statusmeldung „RUNNING“ kann schon vor der Antwort kommen
         try:
             await self._request(cmd)
-        except Exception:
+        except Exception as ex:
             self.code = prev
+            if self._signer:
+                # SICHERHEIT: Manche Bambu-Firmware startet trotz abgelehnter Signatur einen Rohdruck
+                # (ohne Nivellierung/Flusskalibrierung/AMS). Sofort Stopp senden, damit nichts
+                # unbeaufsichtigt losläuft, und klar melden, dass NICHT regulär gedruckt wird.
+                await self._safety_stop()
+                raise RuntimeError(
+                    f"Druckbefehl abgelehnt ({ex}). Sicherheitshalber wurde sofort ein STOPP an den Drucker "
+                    "gesendet – bitte am Drucker prüfen, dass nichts druckt. Die Signatur wurde nicht akzeptiert; "
+                    "bitte das Add-on-Protokoll schicken, damit das Signaturformat angepasst werden kann.") from ex
             raise
+
+    async def _safety_stop(self):
+        """Best-effort-Stopp, falls der Drucker trotz abgelehntem Druckbefehl losläuft. Fehler werden geschluckt."""
+        for _ in range(2):
+            try:
+                await self._request({"print": {"command": "stop", "param": ""}}, wait=False)
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(0.3)
 
     async def files(self) -> list[dict]:
         def run():
