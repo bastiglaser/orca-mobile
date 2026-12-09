@@ -1,6 +1,6 @@
 # Orca Server
 
-Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint und PrusaLink. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
+Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint, PrusaLink und (neu, noch ungetestet) Bambu Lab im LAN-Modus. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
 
 Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 - Schnellstart: https://github.com/bastiglaser/orca-mobile/blob/main/docs/schnellstart.md
@@ -8,7 +8,7 @@ Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 
 ## Zugriff
 
-- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token)
+- HA-Seitenleiste **„Orca Beta“** (Ingress, ohne Token). Sichtbar für alle Home-Assistant-Benutzer, auch ohne Admin-Rechte (z. B. Wandtablet). Wer drucken darf, steuerst du also über die HA-Benutzer
 - Browser oder Android-App: `http://<HA-IP>:8765`
 - Android-App: APK unter https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest
 
@@ -24,7 +24,7 @@ Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 
 | Option | Bedeutung |
 |---|---|
-| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `none`), `host`, ggf. `api_key` bzw. `user`/`password`, optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
+| **Drucker** | Liste deiner Drucker: `name`, `type` (`sdcp`, `moonraker`, `octoprint`, `prusalink`, `bambu`, `none`), `host`, ggf. `api_key` bzw. `user`/`password` (bei `bambu`: Seriennummer/Zugangscode), optional `vendor` und `profile` (Orca-Druckerprofil). Beispiel siehe Anleitung „Installation“. Drucker lassen sich auch in der App anlegen (Einrichtungsassistent). |
 | **Drucker-IP** | veraltet – nur ein einzelner Centauri Carbon (Version 0.2) |
 | **Zugangs-Token** | optional. Ist er gesetzt, braucht jeder Zugriff über Port 8765 diesen Token, auch die App. Empfohlen, wenn das Netz nicht nur dir gehört. |
 | **Aufträge aufbewahren (Tage)** | Standard 14. Ältere Slice-Ergebnisse werden automatisch gelöscht (nicht die in der Warteschlange und nicht die letzten drei). Modelle, die auf keiner Platte liegen und so lange (mind. 7 Tage) nicht benutzt wurden, ebenso. |
@@ -48,13 +48,17 @@ Orca Mobile startet **niemals automatisch** einen Druck – bei keinem Drucker. 
 
 In der App unter *Einstellungen → ⇅ PC/Cloud* kannst du dich mit deinem Orca-Cloud-Konto anmelden und eigene Profile abgleichen. Gespeichert wird nur das Anmelde-Token in `/data/orca_cloud.json` (nicht das Passwort). Inoffiziell – nutzt denselben Weg wie OrcaSlicer am PC.
 
+## NAS / Netzwerkspeicher
+
+Bindet Home Assistant ein NAS ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, Verwendung „Medien“ oder „Teilen“), lädt die App die STL/3MF/OBJ-Dateien direkt von dort (*＋ → 🗄️ Vom NAS*) und speichert 3MF, STL und G-Code dort (*Projekte & Export → Ziel NAS*, *Vorschau → 🗄️ Aufs NAS*). Das Add-on legt auf `/share` und `/media` nur neue Dateien/Ordner an, überschreibt nur nach Rückfrage und löscht nichts. Anleitung: docs/nas.md im Repository.
+
 ## Daten
 
 Eigene Profile, Modelle, Slice-Ergebnisse, Warteschlange und Statistik liegen unter `/data` und sind in HA-Backups enthalten.
 
 ## Netzwerk
 
-Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80.
+Das Add-on nutzt das Host-Netzwerk, damit die Elegoo-Suche (UDP-Broadcast, Port 3000) funktioniert. Ports zum Drucker: Elegoo 3030/3031, Moonraker 7125 (Kamera über den Webserver), OctoPrint/PrusaLink 80, Bambu Lab 8883 (MQTT) und 990 (FTPS).
 
 ## Hinweis
 

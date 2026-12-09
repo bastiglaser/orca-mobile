@@ -7,13 +7,16 @@ Zustandscodes wie beim Elegoo-SDCP, damit Warteschlange und Fertig-Erkennung fü
 from __future__ import annotations
 
 import asyncio
+import ftplib
+import re
+import ssl
 import time
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from . import sdcp
+from . import bambu, bambu_sign, sdcp
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -22,6 +25,7 @@ TYPES = {
     "moonraker": {"name": "Klipper / Moonraker (Voron, Creality K1/K2, Sovol, Qidi …)", "fields": ["host", "api_key"]},
     "octoprint": {"name": "OctoPrint", "fields": ["host", "api_key"]},
     "prusalink": {"name": "PrusaLink (Prusa MK4/MK3.9/XL/Mini/Core One)", "fields": ["host", "user", "password"]},
+    "bambu": {"name": "Bambu Lab im LAN-Modus (X1, P1, A1, H2 …) – Test", "fields": ["host", "user", "password"]},
     "none": {"name": "Kein Drucker – nur slicen und G-Code herunterladen", "fields": []},
 }
 
@@ -35,6 +39,32 @@ def base_url(host: str, default_port: int | None = None) -> str:
     if default_port and h.count(":") == 1:  # kein Port angegeben
         h += f":{default_port}"
     return h
+
+
+def _num(v, unit="", nd=0):
+    if v is None or isinstance(v, bool):
+        return v
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    return f"{f:.{nd}f}{(' ' + unit) if unit else ''}"
+
+
+def _pct(v):
+    """Lüfter/Faktor 0…1 → „55 %“."""
+    return None if v is None else f"{round(float(v) * 100)} %"
+
+
+def _sec(title: str, rows: list) -> dict | None:
+    """Abschnitt für die Drucker-Details; leere Werte fallen weg."""
+    rows = [[k, v if not isinstance(v, (list, dict)) else ", ".join(map(str, v)) if isinstance(v, list) else str(v)]
+            for k, v in rows if v not in (None, "", [], {})]
+    return {"title": title, "rows": rows} if rows else None
+
+
+def _secs(*xs) -> list:
+    return [x for x in xs if x]
 
 
 class _HttpPrinter:
@@ -94,11 +124,25 @@ class _HttpPrinter:
                 "layer": d.get("layer"), "layers": d.get("layers"),
                 "ticks": d.get("elapsed"), "total_ticks": d.get("total"), "speed_pct": d.get("speed_pct"),
                 "nozzle": d.get("nozzle"), "nozzle_target": d.get("nozzle_target"),
+                "nozzles": d.get("nozzles"),
                 "bed": d.get("bed"), "bed_target": d.get("bed_target"), "chamber": d.get("chamber"),
                 "fans": None, "light": None, "z_offset": None, "coord": None, "raw": {}}
 
     async def video_url(self) -> str:
         raise RuntimeError("Für diesen Drucker ist keine Kamera eingerichtet.")
+
+    async def details(self) -> dict:
+        """Alles, was der Drucker über seine Schnittstelle meldet: Abschnitte (Text) + Rohdaten.
+        Unterklassen holen mehr; hier nur die Werte aus der Statusabfrage."""
+        return {"sections": [], "raw": {"status": self.data}}
+
+    async def _get_json(self, c, path: str, **params):
+        """GET → JSON, Fehler ergeben None (manche Endpunkte gibt es nicht bei jeder Version)."""
+        try:
+            r = await c.get(f"{self.url}{path}", params=params or None)
+            return r.json() if r.status_code == 200 else None
+        except Exception:  # noqa: BLE001
+            return None
 
     async def action(self, action: str, body: dict):
         if action == "refresh":
@@ -117,9 +161,200 @@ class _HttpPrinter:
 
 
 # ---------------------------------------------------------------- Klipper / Moonraker
+def _hex(v) -> str | None:
+    """Farbe in #rrggbb: Zahl (RGB/ARGB), „3366CC“, „#3366CC80“ (RGBA) – sonst None."""
+    if v is None or v == "" or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return f"#{int(v) & 0xFFFFFF:06x}"
+    t = str(v).strip().lstrip("#")
+    if re.fullmatch(r"[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", t):
+        return "#" + t[:6].lower()
+    return None
+
+
+def _empty(i: int) -> dict:
+    return {"index": i, "type": "", "sub": "", "vendor": "", "color": None, "name": "", "remaining_g": None, "spool_id": None}
+
+
+def _merge_slot(slots: list, idx: int, data: dict):
+    s = next((x for x in slots if x["index"] == idx), None)
+    if s is None:
+        s = _empty(idx)
+        slots.append(s)
+    s.update({k: v for k, v in data.items() if v not in (None, "")})
+
+
+def _at(v, i):
+    """Eintrag i aus Liste oder Dict (Schlüssel als Text oder Zahl)."""
+    if isinstance(v, list):
+        return v[i] if i < len(v) else None
+    if isinstance(v, dict):
+        return v.get(str(i), v.get(i))
+    return None
+
+
+def parse_filaments(st: dict) -> tuple[list, str]:
+    """Filamente je Kopf/Kanal aus den Klipper-Objekten lesen (ohne Spoolman)."""
+    slots: list = []
+    # Snapmaker U1 (Extended Firmware): print_task_config hat Listen je Kanal (zuverlässig, auch ohne RFID).
+    # filament_detect.info nur als Ersatz – ohne RFID-Etikett stehen dort Platzhalter wie „NONE“.
+    ptc = st.get("print_task_config") or {}
+    fd = (st.get("filament_detect") or {}).get("info")
+    bad = ("", "NONE", "UNKNOWN", "-")
+    clean = lambda v: "" if v is None or str(v).strip().upper() in bad else str(v).strip()  # noqa: E731
+    if ptc.get("filament_type") or fd:
+        use_ptc = bool(ptc.get("filament_type"))
+        n = len(ptc["filament_type"]) if use_ptc else (len(fd) if isinstance(fd, (list, dict)) else 0)
+        for i in range(n):
+            if use_ptc:
+                if _at(ptc.get("filament_exist"), i) is False:
+                    continue
+                typ = clean(_at(ptc.get("filament_type"), i))
+                data = {"sub": clean(_at(ptc.get("filament_sub_type"), i)), "vendor": clean(_at(ptc.get("filament_vendor"), i)),
+                        "color": _hex(_at(ptc.get("filament_color_rgba"), i))}
+                sid = _at(ptc.get("filament_spool_id"), i)
+                if isinstance(sid, int) and sid > 0:
+                    data["spool_id"] = sid
+            else:
+                d = _at(fd, i) or {}
+                typ = clean(d.get("MAIN_TYPE"))
+                rgb = d.get("RGB_1") if d.get("RGB_1") not in (None, 0, -1) else None
+                data = {"sub": clean(d.get("SUB_TYPE")), "vendor": clean(d.get("VENDOR")),
+                        "color": _hex(rgb) or _hex(d.get("ARGB_COLOR"))}
+            if typ:
+                _merge_slot(slots, i, {"type": typ, **data})
+        return slots, "Snapmaker"
+    # Happy Hare: Werkzeug k → Gate ttg_map[k]
+    mmu = st.get("mmu") or {}
+    if mmu.get("gate_material"):
+        ttg = mmu.get("ttg_map") or list(range(len(mmu["gate_material"])))
+        for tool, gate in enumerate(ttg):
+            if gate is None or gate < 0:
+                continue
+            typ = _at(mmu.get("gate_material"), gate) or ""
+            if not typ:
+                continue
+            sid = _at(mmu.get("gate_spool_id"), gate)
+            _merge_slot(slots, tool, {"type": str(typ), "color": _hex(_at(mmu.get("gate_color"), gate)),
+                                      "name": str(_at(mmu.get("gate_filament_name"), gate) or ""),
+                                      "spool_id": sid if isinstance(sid, int) and sid > 0 else None})
+        return slots, "Happy Hare"
+    # AFC: Bahnen mit Zuordnung „T0“ … „T3“
+    lanes = [v for k, v in st.items() if k.startswith(("AFC_stepper ", "AFC_lane ")) and isinstance(v, dict)]
+    for ln in lanes:
+        m = re.fullmatch(r"T(\d+)", str(ln.get("map") or ""))
+        if m and ln.get("material"):
+            sid = ln.get("spool_id")
+            _merge_slot(slots, int(m.group(1)), {"type": str(ln["material"]), "color": _hex(ln.get("color")),
+                                                 "remaining_g": ln.get("weight"),
+                                                 "spool_id": int(sid) if str(sid or "").isdigit() and int(sid) > 0 else None})
+    return slots, ("AFC" if slots else "")
+
+
+def spool_ids_from_macros(st: dict) -> dict:
+    """Spoolman-Spule je Kopf, wenn sie wie üblich in gcode_macro T0 … T3 als Variable spool_id steht."""
+    out = {}
+    for k, v in st.items():
+        m = re.fullmatch(r"gcode_macro T(\d)", k)
+        sid = (v or {}).get("spool_id") if m else None
+        if m and str(sid or "").strip().isdigit() and int(sid) > 0:
+            out[int(m.group(1))] = int(sid)
+    return out
+
+
+def spool_to_slot(sp: dict) -> dict:
+    f = sp.get("filament") or {}
+    hexes = f.get("color_hex") or (f.get("multi_color_hexes") or "").split(",")[0]
+    return {"type": f.get("material") or "", "vendor": (f.get("vendor") or {}).get("name") or "",
+            "name": f.get("name") or "", "color": _hex(hexes),
+            "remaining_g": round(sp["remaining_weight"]) if sp.get("remaining_weight") is not None else None,
+            "spool_id": sp.get("id")}
+
+
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True,
+            "control": True, "history": True}
+    HIST = {"completed": (1, "Fertig"), "cancelled": (3, "Abgebrochen"), "error": (2, "Fehler"),
+            "klippy_shutdown": (2, "Klipper abgeschaltet"), "klippy_disconnect": (2, "Klipper getrennt"),
+            "interrupted": (2, "Unterbrochen"), "in_progress": (0, "Läuft")}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            objs = await self._objects(c)
+            st = {}
+            if objs:
+                r = await c.get(f"{self.url}/printer/objects/query", params={o: "" for o in objs})
+                if r.status_code == 200:
+                    st = r.json()["result"]["status"]
+            pinfo = ((await self._get_json(c, "/printer/info")) or {}).get("result") or {}
+            sinfo = ((await self._get_json(c, "/server/info")) or {}).get("result") or {}
+            sysi = (((await self._get_json(c, "/machine/system_info")) or {}).get("result") or {}).get("system_info") or {}
+        th, mv = st.get("toolhead") or {}, st.get("gcode_move") or {}
+        pos = th.get("position") or []
+        fans, temps, sensors = [], [], []
+        for k, v in sorted(st.items()):
+            if not isinstance(v, dict):
+                continue
+            typ, _, name = k.partition(" ")
+            if typ in ("fan", "fan_generic", "heater_fan", "controller_fan", "temperature_fan") and "speed" in v:
+                fans.append([name or "Bauteillüfter", _pct(v.get("speed"))])
+            if re.fullmatch(r"extruder\d*|heater_bed|heater_generic|temperature_sensor|temperature_fan", typ) and v.get("temperature") is not None:
+                t = _num(v.get("temperature"), "°C", 1)
+                if v.get("target"):
+                    t += f" / {_num(v['target'], '°C')}"
+                temps.append([name or typ, t])
+            if typ in ("filament_switch_sensor", "filament_motion_sensor"):
+                sensors.append([name, ("Filament da" if v.get("filament_detected") else "kein Filament")
+                                + ("" if v.get("enabled", True) else " (aus)")])
+        cpu = sysi.get("cpu_info") or {}
+        dist = sysi.get("distribution") or {}
+        mesh = st.get("bed_mesh") or {}
+        ex = st.get("extruder") or {}
+        sections = _secs(
+            _sec("Klipper", [["Zustand", pinfo.get("state")], ["Meldung", (pinfo.get("state_message") or "").strip()],
+                             ["Klipper-Version", pinfo.get("software_version")], ["Moonraker-Version", sinfo.get("moonraker_version")],
+                             ["Rechnername", pinfo.get("hostname")], ["Konfiguration", pinfo.get("config_file")]]),
+            _sec("Temperaturen", temps),
+            _sec("Lüfter", fans),
+            _sec("Werkzeugkopf", [["Position X/Y/Z", " / ".join(_num(x, nd=2) for x in pos[:3]) if pos else None],
+                                  ["Referenziert", (th.get("homed_axes") or "").upper() or "nein"],
+                                  ["Aktiver Kopf", th.get("extruder")],
+                                  ["Max. Geschwindigkeit", _num(th.get("max_velocity"), "mm/s")],
+                                  ["Max. Beschleunigung", _num(th.get("max_accel"), "mm/s²")],
+                                  ["Square Corner Velocity", _num(th.get("square_corner_velocity"), "mm/s", 1)],
+                                  ["Tempo-Faktor", _pct(mv.get("speed_factor"))], ["Fluss-Faktor", _pct(mv.get("extrude_factor"))],
+                                  ["Pressure Advance", _num(ex.get("pressure_advance"), nd=3)],
+                                  ["Z-Versatz", _num((mv.get("homing_origin") or [None] * 3)[2], "mm", 3)]]),
+            _sec("Filamentsensoren", sensors),
+            _sec("Bett-Mesh", [["Profil", mesh.get("profile_name")]]),
+            _sec("System", [["Betriebssystem", dist.get("name")], ["CPU", cpu.get("processor") or cpu.get("model")],
+                            ["Kerne", cpu.get("cpu_count")], ["Arbeitsspeicher", cpu.get("memory") and f"{round(cpu['memory'] / 1024)} MB"],
+                            ["Gerät", cpu.get("hardware_desc")]]))
+        return {"sections": sections, "raw": {"printer_info": pinfo, "server_info": sinfo, "system_info": sysi, "objects": st}}
+
+    async def history(self, limit: int = 20) -> list:
+        async with self.client() as c:
+            r = await c.get(f"{self.url}/server/history/list", params={"limit": limit, "order": "desc"})
+            r.raise_for_status()
+            jobs = r.json()["result"].get("jobs") or []
+        out = []
+        for j in jobs:
+            code, text = self.HIST.get(j.get("status"), (0, j.get("status") or ""))
+            md = j.get("metadata") or {}
+            th = sorted(md.get("thumbnails") or [], key=lambda t: -(t.get("width") or 0))
+            thumb = ""
+            if th and th[0].get("relative_path"):
+                d = (j.get("filename") or "").rpartition("/")[0]
+                thumb = f"{self.url}/server/files/gcodes/{quote((d + '/' if d else '') + th[0]['relative_path'])}"
+            fil = j.get("filament_used")
+            out.append({"id": str(j.get("job_id")), "name": j.get("filename"), "begin": j.get("start_time"),
+                        "end": j.get("end_time"), "status": text, "status_code": code, "reason_code": None,
+                        "reason": "", "layers": md.get("layer_count"), "timelapse": "", "has_video": False,
+                        "has_thumb": bool(thumb), "video_url": "", "thumb_url": thumb,
+                        "extra": f"{fil / 1000:.1f} m Filament" if fil else ""})
+        return out
     MAP = {"standby": 0, "printing": 13, "paused": 6, "complete": 9, "cancelled": 8, "error": -1}
 
     @property
@@ -129,10 +364,28 @@ class Moonraker(_HttpPrinter):
     def headers(self):
         return {"X-Api-Key": self.cfg["api_key"]} if self.cfg.get("api_key") else {}
 
+    objects: list[str] | None = None  # Klipper-Objekte des Druckers (einmal abgefragt)
+
+    async def _objects(self, c) -> list[str]:
+        if self.objects is None:
+            r = await c.get(f"{self.url}/printer/objects/list")  # Verbindungsfehler: beim nächsten Mal neu
+            try:
+                self.objects = list(r.json()["result"]["objects"])
+            except Exception:  # noqa: BLE001 – Antwort ohne Liste: nur der Standard-Kopf
+                self.objects = []
+        return self.objects
+
+    def _extruders(self) -> list[str]:
+        ex = sorted((o for o in (self.objects or []) if re.fullmatch(r"extruder\d*", o)),
+                    key=lambda o: int(o[8:] or 0))
+        return ex or ["extruder"]
+
     async def poll(self):
         async with self.client() as c:
-            r = await c.get(f"{self.url}/printer/objects/query",
-                            params={"print_stats": "", "virtual_sdcard": "", "extruder": "", "heater_bed": "", "display_status": "", "gcode_move": ""})
+            await self._objects(c)
+            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": ""}
+            q.update({e: "" for e in self._extruders()})
+            r = await c.get(f"{self.url}/printer/objects/query", params=q)
             r.raise_for_status()
             st = r.json()["result"]["status"]
             if not self.data.get("name"):
@@ -147,11 +400,60 @@ class Moonraker(_HttpPrinter):
         self._set_code(self.MAP.get(ps.get("state"), 0))
         prog = vs.get("progress") or 0
         dur = ps.get("print_duration") or 0
+        # Mehrere Köpfe (Werkzeugwechsler wie Snapmaker U1, IDEX): alle Temperaturen mitliefern
+        heads = [{"name": e, "temp": st[e].get("temperature"), "target": st[e].get("target")}
+                 for e in self._extruders() if isinstance(st.get(e), dict)]
         self.data.update(filename=ps.get("filename"), progress=round(prog * 100), layer=info.get("current_layer"),
                          layers=info.get("total_layer"), elapsed=dur, total=(dur / prog) if prog > 0.01 else None,
                          speed_pct=round((st.get("gcode_move", {}).get("speed_factor") or 1) * 100),
                          nozzle=ex.get("temperature"), nozzle_target=ex.get("target"),
+                         nozzles=heads if len(heads) > 1 else None,
                          bed=bed.get("temperature"), bed_target=bed.get("target"))
+
+    # ------------------------------------------------ eingelegte Filamente (Issue 22)
+    async def filaments(self) -> dict:
+        """Was steckt in welchem Kopf/Kanal? Quellen der Reihe nach: Snapmaker U1 (filament_detect /
+        print_task_config), Happy Hare (mmu), AFC, dann Spoolman (Spule je Kopf aus der Firmware, z. B. U1
+        print_task_config.filament_spool_id, oder gcode_macro Tn → spool_id, sonst die aktive Spule). Spoolman-Daten ergänzen bzw. ersetzen die anderen.
+        Liefert {"source": "...", "slots": [{index, type, sub, vendor, color, name, remaining_g, spool_id}]}."""
+        async with self.client() as c:
+            objs = await self._objects(c)
+            want = [o for o in objs if o in ("filament_detect", "print_task_config", "mmu", "AFC", "toolhead")
+                    or o.startswith(("AFC_stepper ", "AFC_lane ")) or re.fullmatch(r"gcode_macro T\d", o)]
+            st = {}
+            if want:
+                r = await c.get(f"{self.url}/printer/objects/query", params={o: "" for o in want})
+                r.raise_for_status()
+                st = r.json()["result"]["status"]
+            slots, src = parse_filaments(st)
+            sp_ids = spool_ids_from_macros(st)
+            for x in slots:  # Spule je Kopf aus der Firmware (U1: print_task_config.filament_spool_id, Happy Hare, AFC)
+                if x.get("spool_id"):
+                    sp_ids.setdefault(x["index"], x["spool_id"])
+            if not sp_ids:
+                try:
+                    r = await c.get(f"{self.url}/server/spoolman/spool_id")
+                    sid = r.json()["result"].get("spool_id") if r.status_code == 200 else None
+                except Exception:  # noqa: BLE001
+                    sid = None
+                if sid:
+                    act = (st.get("toolhead") or {}).get("extruder") or "extruder"
+                    sp_ids = {int(act[8:] or 0): sid}
+            used = False
+            for idx, sid in sp_ids.items():
+                try:
+                    r = await c.post(f"{self.url}/server/spoolman/proxy",
+                                     json={"request_method": "GET", "path": f"/v1/spool/{int(sid)}", "use_v2_response": True})
+                    spool = (r.json().get("result") or {}).get("response") if r.status_code == 200 else None
+                except Exception:  # noqa: BLE001
+                    spool = None
+                if spool:
+                    _merge_slot(slots, idx, spool_to_slot(spool))
+                    used = True
+        if used:
+            src = (src + " + Spoolman") if src else "Spoolman"
+        slots.sort(key=lambda s: s["index"])
+        return {"source": src, "slots": slots}
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
@@ -224,7 +526,40 @@ class Moonraker(_HttpPrinter):
 # ---------------------------------------------------------------- OctoPrint
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            ver = await self._get_json(c, "/api/version") or {}
+            con = await self._get_json(c, "/api/connection") or {}
+            pr = await self._get_json(c, "/api/printer") or {}
+            job = await self._get_json(c, "/api/job") or {}
+            profs = await self._get_json(c, "/api/printerprofiles") or {}
+        if not (ver or pr or job):
+            raise RuntimeError("OctoPrint antwortet nicht (Adresse/API-Schlüssel prüfen)")
+        cur = (con.get("current") or {})
+        prof = next((p for p in (profs.get("profiles") or {}).values() if p.get("current")), None) \
+            or (profs.get("profiles") or {}).get(cur.get("printerProfile") or "") or {}
+        vol, ext = prof.get("volume") or {}, prof.get("extruder") or {}
+        temps = [[k, f"{_num(v.get('actual'), '°C', 1)}" + (f" / {_num(v['target'], '°C')}" if v.get("target") else "")]
+                 for k, v in (pr.get("temperature") or {}).items() if isinstance(v, dict) and "actual" in v]
+        flags = (pr.get("state") or {}).get("flags") or {}
+        jb = job.get("job") or {}
+        fil = sum((f or {}).get("length") or 0 for f in (jb.get("filament") or {}).values())
+        sections = _secs(
+            _sec("OctoPrint", [["Version", ver.get("server")], ["API", ver.get("api")], ["Text", ver.get("text")]]),
+            _sec("Verbindung", [["Zustand", cur.get("state")], ["Anschluss", cur.get("port")], ["Baudrate", cur.get("baudrate")]]),
+            _sec("Temperaturen", temps),
+            _sec("Druckerprofil", [["Name", prof.get("name")], ["Modell", prof.get("model")],
+                                   ["Bauraum", vol and f"{vol.get('width')} × {vol.get('depth')} × {vol.get('height')} mm"],
+                                   ["Düse", _num(ext.get("nozzleDiameter"), "mm", 2)], ["Köpfe", ext.get("count")],
+                                   ["Beheiztes Bett", {True: "ja", False: "nein"}.get(prof.get("heatedBed"))],
+                                   ["Beheizter Bauraum", {True: "ja", False: "nein"}.get(prof.get("heatedChamber"))]]),
+            _sec("Zustand", [[k, "ja"] for k, v in flags.items() if v]),
+            _sec("Auftrag", [["Datei", (jb.get("file") or {}).get("name")], ["Größe", _num(((jb.get("file") or {}).get("size") or 0) / 1e6, "MB", 1) if (jb.get("file") or {}).get("size") else None],
+                             ["Filament", f"{fil / 1000:.1f} m" if fil else None], ["Gestartet von", jb.get("user")],
+                             ["Restzeit-Quelle", (job.get("progress") or {}).get("printTimeLeftOrigin")]]))
+        return {"sections": sections, "raw": {"version": ver, "connection": con, "printer": pr, "job": job, "profile": prof}}
 
     @property
     def url(self):
@@ -325,6 +660,35 @@ class OctoPrint(_HttpPrinter):
 class PrusaLink(_HttpPrinter):
     kind = "prusalink"
     caps = {"files": True, "camera": False, "light": False, "fans": False, "temps": True, "discover": False}
+
+    async def details(self) -> dict:
+        async with self.client() as c:
+            ver = await self._get_json(c, "/api/version") or {}
+            info = await self._get_json(c, "/api/v1/info") or {}
+            st = await self._get_json(c, "/api/v1/status") or {}
+            sto = await self._get_json(c, "/api/v1/storage") or {}
+        if not (ver or info or st):
+            raise RuntimeError("PrusaLink antwortet nicht (Adresse/Zugangsdaten prüfen)")
+        p, job = st.get("printer") or {}, st.get("job") or {}
+        drives = [[d.get("name") or d.get("path"), ("bereit" if d.get("available") else "nicht da")
+                   + (f", {d['free_space'] / 1e9:.1f} GB frei" if d.get("free_space") else "")]
+                  for d in (sto.get("storage_list") or [])]
+        yn = {True: "ja", False: "nein"}
+        sections = _secs(
+            _sec("Drucker", [["Name", info.get("name")], ["Standort", info.get("location")], ["Seriennummer", info.get("serial")],
+                             ["Rechnername", info.get("hostname")], ["Düse", _num(info.get("nozzle_diameter"), "mm", 2)],
+                             ["MMU", yn.get(info.get("mmu"))], ["Min. Extrusionstemperatur", _num(info.get("min_extrusion_temp"), "°C")]]),
+            _sec("Firmware", [["PrusaLink", ver.get("server")], ["Firmware", ver.get("firmware")], ["API", ver.get("api")],
+                              ["Text", ver.get("text")]]),
+            _sec("Status", [["Zustand", p.get("state")], ["Düse", _num(p.get("temp_nozzle"), "°C", 1)], ["Bett", _num(p.get("temp_bed"), "°C", 1)],
+                            ["Lüfter Hotend", _num(p.get("fan_hotend"), "U/min")], ["Bauteillüfter", _num(p.get("fan_print"), "U/min")],
+                            ["Tempo", _num(p.get("speed"), "%")], ["Fluss", _num(p.get("flow"), "%")],
+                            ["Position X/Y/Z", " / ".join(str(_num(p.get(a), nd=2)) for a in ("axis_x", "axis_y", "axis_z") if p.get(a) is not None)],
+                            ["Verbindung", (p.get("status_connect") or {}).get("message")],
+                            ["Hinweis", (p.get("status_printer") or {}).get("message")]]),
+            _sec("Auftrag", [["Nr.", job.get("id")], ["Fortschritt", _num(job.get("progress"), "%")]]),
+            _sec("Speicher", drives))
+        return {"sections": sections, "raw": {"version": ver, "info": info, "status": st, "storage": sto}}
     MAP = {"IDLE": 0, "READY": 0, "BUSY": 13, "PRINTING": 13, "PAUSED": 6, "FINISHED": 9, "STOPPED": 8, "ERROR": -1, "ATTENTION": 6}
 
     @property
@@ -391,6 +755,390 @@ class PrusaLink(_HttpPrinter):
                 (await c.delete(f"{self.url}/api/v1/files/usb/{quote(n.lstrip('/'))}")).raise_for_status()
 
 
+# ---------------------------------------------------------------- Bambu Lab (LAN-Modus) – ungetestet am echten Gerät
+class Bambu(_HttpPrinter):
+    """Bambu-Drucker über MQTT (Status/Befehle) und FTPS (Dateien), siehe bambu.py.
+    Konfiguration: host = IP, user = Seriennummer, password = Zugangscode."""
+    kind = "bambu"
+    caps = {"files": True, "camera": False, "light": True, "fans": False, "temps": True, "discover": False,
+            "filaments": True, "untested": True}
+    mqtt_port, ftp_port = bambu.MQTT_PORT, bambu.FTP_PORT  # für Tests änderbar
+
+    def __init__(self, cfg: dict):
+        self.raw: dict = {}
+        self.modules: list = []
+        self._mq: bambu.Mqtt | None = None
+        self._seq = 0
+        self._waiters: dict = {}
+        self._last_push = 0.0
+        self._last_rx = 0.0
+        self._ams_count: dict = {}
+        self._signer: bambu_sign.Signer | None = None
+        self._sign_error = ""
+        super().__init__(cfg)
+        self._init_signer()
+
+    def _init_signer(self):
+        """Optionales Signatur-Modul: nur aktiv, wenn der Nutzer per „sign_dir" Schlüssel hinterlegt hat.
+        Erlaubt Drucken bei neuer Firmware OHNE Entwicklermodus – die Cloud/Companion-App bleibt nutzbar."""
+        d = (self.cfg.get("sign_dir") or "").strip()
+        if not d:
+            return
+        if not bambu_sign.available():
+            self._sign_error = "Signatur nicht möglich: Krypto-Bibliothek fehlt im Image."
+            return
+        try:
+            self._signer = bambu_sign.Signer(d)
+        except Exception as ex:  # noqa: BLE001
+            self._sign_error = str(ex)
+
+    @property
+    def serial(self) -> str:
+        return (self.cfg.get("user") or "").strip().upper()
+
+    def _check_cfg(self):
+        if not self.ip or not self.serial or not self.cfg.get("password"):
+            raise RuntimeError("Bitte IP, Seriennummer und Zugangscode eintragen.")
+
+    def _new_mqtt(self) -> bambu.Mqtt:
+        return bambu.Mqtt(self.ip, self.mqtt_port, self.cfg.get("password") or "", self.serial)
+
+    # ---------- Verbindung
+    async def _loop(self):
+        wait = 5
+        while True:
+            mq = None
+            try:
+                self._check_cfg()
+                mq = self._new_mqtt()
+                await mq.connect()
+                if self._signer and not self._signer.has_device_key() and mq.peer_cert:
+                    self._signer.set_device_key(mq.peer_cert)
+                self._mq, wait = mq, 5
+                self._last_rx = time.time()
+                await self._push(force=True)
+                await self._request({"info": {"command": "get_version"}}, wait=False)
+                pinger = asyncio.create_task(self._pinger(mq))
+                try:
+                    async for msg in mq.messages():
+                        self._handle(msg)
+                finally:
+                    pinger.cancel()
+                raise RuntimeError("Verbindung vom Drucker getrennt")
+            except asyncio.CancelledError:
+                raise
+            except Exception as ex:  # noqa: BLE001
+                self.connected = False
+                self.last_error = str(ex) or type(ex).__name__
+                if isinstance(ex, (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError)):
+                    self.last_error = f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}"
+            finally:
+                if mq:
+                    mq.close()
+                self._mq = None
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, 60)
+
+    async def _pinger(self, mq):
+        while True:
+            await asyncio.sleep(30)
+            if time.time() - self._last_rx > 120:  # nichts mehr gehört → neu verbinden
+                mq.close()
+                return
+            await mq.ping()
+
+    def close(self):
+        super().close()
+        if self._mq:
+            self._mq.close()
+
+    def _handle(self, msg: dict):
+        self._last_rx = self.updated = time.time()
+        self.connected, self.last_error = True, ""
+        for key in ("print", "info", "system"):
+            part = msg.get(key)
+            if not isinstance(part, dict):
+                continue
+            seq = str(part.get("sequence_id", ""))
+            w = self._waiters.pop(seq, None)
+            if w and not w.done():
+                w.set_result(part)
+            if key == "info" and part.get("command") == "get_version":
+                self.modules = part.get("module") or []
+            if key == "print":
+                _ms = {k: v for k, v in part.items() if k not in ("command", "sequence_id", "result", "reason", "param", "msg")}
+                bambu._merge(self.raw, _ms)
+        self._update()
+
+    def _update(self):
+        p = self.raw
+        state = str(p.get("gcode_state") or "").upper()
+        if state:
+            self._set_code(bambu.STATE_MAP.get(state, 0))
+        pct = p.get("mc_percent")
+        rem = p.get("mc_remaining_time")
+        elapsed = total = None
+        try:
+            rem_s = float(rem) * 60 if rem is not None else None
+            start = float(p.get("gcode_start_time") or 0)
+            if self.code in (13, 6, 16) and rem_s is not None:
+                if start > 1e9:
+                    elapsed = max(0, time.time() - start)
+                elif pct and 0 < float(pct) < 100:
+                    elapsed = rem_s * float(pct) / (100 - float(pct))
+                total = (elapsed or 0) + rem_s
+        except (TypeError, ValueError):
+            pass
+        name = p.get("subtask_name") or p.get("gcode_file") or ""
+        self.data.update(
+            name=("Bambu Lab " + bambu.model_of(self.serial)).strip(),
+            firmware=next((m.get("sw_ver") for m in self.modules if m.get("name") == "ota"), None),
+            filename=name.split("/")[-1] or None, progress=pct, layer=p.get("layer_num"), layers=p.get("total_layer_num"),
+            elapsed=elapsed, total=total, speed_pct=p.get("spd_mag"),
+            nozzle=p.get("nozzle_temper"), nozzle_target=p.get("nozzle_target_temper"),
+            bed=p.get("bed_temper"), bed_target=p.get("bed_target_temper"), chamber=p.get("chamber_temper"))
+
+    def summary(self) -> dict:
+        d = super().summary()
+        lights = self.raw.get("lights_report") or []
+        ch = next((x for x in lights if x.get("node") == "chamber_light"), None)
+        if ch:
+            d["light"] = ch.get("mode") == "on"
+        return d
+
+    async def _request(self, payload: dict, wait: bool = True, timeout: float = 6) -> dict | None:
+        """Befehl schicken. Antwortet der Drucker mit „failed“, gibt es einen verständlichen Fehler."""
+        mq = self._mq
+        if not mq:
+            raise RuntimeError("Keine Verbindung zum Bambu-Drucker. " + (self.last_error or bambu.HINT))
+        self._seq += 1
+        seq = str(self._seq)
+        key = next(iter(payload))
+        payload[key]["sequence_id"] = seq
+        fut = asyncio.get_running_loop().create_future() if wait else None
+        if fut:
+            self._waiters[seq] = fut
+        await mq.publish(payload)
+        if not fut:
+            return None
+        try:
+            res = await asyncio.wait_for(fut, timeout)
+        except asyncio.TimeoutError:
+            self._waiters.pop(seq, None)
+            return None  # nicht jede Firmware bestätigt – kein Fehler
+        if str(res.get("result", "")).lower() in ("fail", "failed", "error"):
+            why = res.get("reason") or res.get("err_code") or "unbekannt"
+            raise RuntimeError(f"Drucker hat abgelehnt ({why}). Ist der Entwicklermodus an?")
+        return res
+
+    async def _push(self, force=False):
+        # Komplettstand anfordern – bei P1/A1 nicht zu oft (macht den Drucker träge)
+        if force or time.time() - self._last_push > 60:
+            self._last_push = time.time()
+            await self._request({"pushing": {"command": "pushall", "version": 1, "push_target": 1}}, wait=False)
+
+    async def poll(self):
+        """Für „Verbindung testen“: kurz verbinden, Komplettstand holen, wieder trennen."""
+        if getattr(self, "_mq", None):
+            await self._push()
+            return
+        for k, v in {"raw": {}, "modules": [], "_seq": 0, "_waiters": {}, "_last_push": 0.0, "_ams_count": {}}.items():
+            if not hasattr(self, k):
+                setattr(self, k, v)
+        self._check_cfg()
+        mq = self._new_mqtt()
+        try:
+            await mq.connect()
+            await mq.publish({"pushing": {"sequence_id": "1", "command": "pushall", "version": 1, "push_target": 1}})
+
+            async def first():
+                async for msg in mq.messages():
+                    self._handle(msg)
+                    if self.raw.get("gcode_state"):
+                        return
+            try:
+                await asyncio.wait_for(first(), 10)
+            except asyncio.TimeoutError:
+                raise RuntimeError("Verbunden, aber keine Statusmeldung. Seriennummer prüfen.") from None
+        except (OSError, asyncio.IncompleteReadError) as ex:
+            raise RuntimeError(f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}") from ex
+        finally:
+            mq.close()
+
+    # ---------- Dateien (FTPS)
+    def _ftp(self) -> bambu.ImplicitFTPS:
+        self._check_cfg()
+        ftp = bambu.ImplicitFTPS(context=bambu.tls_context())
+        try:
+            ftp.connect(self.ip, self.ftp_port, timeout=20)
+            ftp.login(bambu.USER, self.cfg.get("password") or "")
+        except ftplib.error_perm as ex:
+            ftp.close()
+            raise RuntimeError("Dateizugriff abgelehnt (Zugangscode?). " + bambu.HINT) from ex
+        except (OSError, ssl.SSLError) as ex:
+            ftp.close()
+            raise RuntimeError(f"Dateizugriff (FTPS, Port {self.ftp_port}) nicht möglich: {ex}. {bambu.HINT}") from ex
+        ftp.prot_p()
+        return ftp
+
+    async def upload(self, path: Path, filename: str, progress=None):
+        gcode = path.read_bytes()
+        name = bambu.threemf_name(filename)
+        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
+        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+
+        def run():
+            import io
+            ftp = self._ftp()
+            try:
+                ftp.store(name, io.BytesIO(data), len(data), progress)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+        await asyncio.to_thread(run)
+        if progress:
+            progress(1.0)
+
+    def _ams_loaded(self) -> bool:
+        ams = self.raw.get("ams") or {}
+        return any((a.get("tray") or []) for a in ams.get("ams") or []) and str(ams.get("ams_exist_bits", "1")) != "0"
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        name = bambu.threemf_name(filename)
+        n = self._ams_count.get(name, 1)
+        use_ams = self._ams_loaded()
+        cmd = {"print": {
+            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": bambu.print_url(self.serial, name),
+            "file": name, "subtask_name": re.sub(r"\.gcode\.3mf$|\.3mf$", "", name), "md5": "",
+            "bed_type": "auto", "timelapse": bool(timelapse),
+            "bed_leveling": bool(leveling), "auto_bed_leveling": 1 if leveling else 0,
+            "flow_cali": False, "extrude_cali_flag": 0, "vibration_cali": False, "layer_inspect": False,
+            "use_ams": use_ams,
+            "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0"}}
+        if use_ams:  # Filament 1 → AMS-Fach 1, Filament 2 → Fach 2 …
+            cmd["print"]["ams_mapping"] = list(range(n))
+        if self._signer:  # Signatur-Modul aktiv: Befehl signieren (Drucken ohne Entwicklermodus)
+            if not self._signer.has_device_key():
+                raise RuntimeError("Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt. "
+                                   "device.pem in den Signatur-Ordner legen oder Verbindung neu aufbauen.")
+            cmd["print"] = self._signer.wrap_print(cmd["print"])
+        prev, self.code = self.code, 16  # vorher setzen: die Statusmeldung „RUNNING“ kann schon vor der Antwort kommen
+        try:
+            await self._request(cmd)
+        except Exception:
+            self.code = prev
+            raise
+
+    async def files(self) -> list[dict]:
+        def run():
+            ftp = self._ftp()
+            lines: list[str] = []
+            try:
+                ftp.retrlines("LIST", lines.append)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+            out = []
+            for ln in lines:
+                parts = ln.split(None, 8)
+                if len(parts) == 9 and not parts[0].startswith("d") and re.search(r"\.(3mf|gcode)$", parts[8], re.I):
+                    out.append({"name": parts[8], "usedSize": int(parts[4]) if parts[4].isdigit() else None,
+                                "CreateTime": None})
+            return out
+        return await asyncio.to_thread(run)
+
+    async def delete_files(self, names: list[str]):
+        def run():
+            ftp = self._ftp()
+            try:
+                for n in names:
+                    ftp.delete(n.lstrip("/"))
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+        await asyncio.to_thread(run)
+
+    async def video_url(self) -> str:
+        raise RuntimeError("Die Bambu-Kamera wird noch nicht unterstützt.")
+
+    # ---------- Befehle
+    async def pause(self):
+        await self._request({"print": {"command": "pause", "param": ""}})
+
+    async def resume(self):
+        await self._request({"print": {"command": "resume", "param": ""}})
+
+    async def stop(self):
+        await self._request({"print": {"command": "stop", "param": ""}})
+
+    async def action(self, action: str, body: dict):
+        if action == "refresh":
+            await self._push()
+            return {"ok": True}
+        if action == "light":
+            mode = "on" if body.get("on", True) else "off"
+            await self._request({"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": mode,
+                                            "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0}})
+            return {"ok": True}
+        return await super().action(action, body)
+
+    async def filaments(self) -> dict:
+        """AMS-Fächer (Fach 1 = Index 0 …) und die externe Spule."""
+        slots = []
+        for a in (self.raw.get("ams") or {}).get("ams") or []:
+            for t in a.get("tray") or []:
+                if not t.get("tray_type"):
+                    continue
+                idx = int(a.get("id", 0)) * 4 + int(t.get("id", 0))
+                slots.append(_empty(idx) | {"type": t.get("tray_type") or "", "sub": t.get("tray_sub_brands") or "",
+                                            "color": _hex(t.get("tray_color")), "name": t.get("tray_sub_brands") or ""})
+        if slots:
+            return {"source": "AMS", "slots": slots}
+        vt = self.raw.get("vt_tray") or {}
+        if vt.get("tray_type"):
+            slots.append(_empty(0) | {"type": vt.get("tray_type"), "color": _hex(vt.get("tray_color"))})
+        return {"source": "Externe Spule", "slots": slots}
+
+    def _sign_status(self) -> str | None:
+        """Text für die Details: Zustand des optionalen Signatur-Moduls."""
+        if self._sign_error:
+            return f"Fehler: {self._sign_error}"
+        if not self._signer:
+            return None  # nicht eingerichtet → Zeile fällt weg
+        return "aktiv (Druckerschlüssel vorhanden)" if self._signer.has_device_key() \
+            else "aktiv, warte auf Druckerschlüssel"
+
+    async def details(self) -> dict:
+        p = self.raw
+        temp = lambda a, b: (f"{_num(p.get(a), '°C', 1)}" + (f" / {_num(p.get(b), '°C')}" if p.get(b) else "")) if p.get(a) is not None else None  # noqa: E731
+        ams_rows = []
+        for a in (p.get("ams") or {}).get("ams") or []:
+            for t in a.get("tray") or []:
+                if t.get("tray_type"):
+                    ams_rows.append([f"AMS {int(a.get('id', 0)) + 1} Fach {int(t.get('id', 0)) + 1}",
+                                     f"{t.get('tray_sub_brands') or t.get('tray_type')} #{str(t.get('tray_color') or '')[:6]}"
+                                     + (f", {t['remain']} %" if isinstance(t.get("remain"), int) and t["remain"] >= 0 else "")])
+        sections = _secs(
+            _sec("Drucker", [["Modell", bambu.model_of(self.serial)], ["Seriennummer", self.serial], ["IP", self.ip],
+                             ["WLAN-Signal", p.get("wifi_signal")], ["Signatur (Secure-Firmware)", self._sign_status()],
+                             ["Hinweis", "Bambu-Anbindung ist noch ungetestet"]]),
+            _sec("Firmware", [[m.get("name"), m.get("sw_ver")] for m in self.modules if m.get("sw_ver")]),
+            _sec("Status", [["Zustand", p.get("gcode_state")], ["Fortschritt", _num(p.get("mc_percent"), "%")],
+                            ["Restzeit", _num(p.get("mc_remaining_time"), "min")],
+                            ["Schicht", f"{p.get('layer_num')} / {p.get('total_layer_num')}" if p.get("total_layer_num") else None],
+                            ["Düse", temp("nozzle_temper", "nozzle_target_temper")], ["Bett", temp("bed_temper", "bed_target_temper")],
+                            ["Bauraum", temp("chamber_temper", None)], ["Tempostufe", p.get("spd_lvl")],
+                            ["Datei", p.get("subtask_name") or p.get("gcode_file")], ["Fehlercode", p.get("print_error") or None]]),
+            _sec("AMS", ams_rows))
+        return {"sections": sections, "raw": {"print": self.raw, "version": self.modules}}
+
+
 # ---------------------------------------------------------------- Kein Drucker
 class NoPrinter:
     kind = "none"
@@ -414,7 +1162,22 @@ class NoPrinter:
 # ---------------------------------------------------------------- Elegoo (SDCP) mit gleicher Schnittstelle
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
-    caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True}
+    caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
+            "history": True, "timelapse": True, "extra": True, "control": True}
+
+    async def details(self) -> dict:
+        d = self._device_info()
+        a = self.attributes or {}
+        mem = d.get("memory")
+        sections = _secs(
+            _sec("Geräteinfo", [["Name", d["name"]], ["Modell", d["model"]], ["Hersteller", d["brand"]], ["Firmware", d["firmware"]],
+                                ["Protokoll", d["protocol"]], ["IP", d["ip"]], ["MAC", d["mac"]], ["Mainboard", d["mainboard"]],
+                                ["Bauraum", d["size"]], ["Kamera", d["camera"]], ["Kamera-Zuschauer", d["video"]],
+                                ["Cloud-Verbindungen", d["cloud"]], ["USB-Stick", d["usb"]],
+                                ["Freier Speicher", f"{mem / 1e9:.1f} GB" if isinstance(mem, (int, float)) and mem > 1e6 else mem],
+                                ["Netzwerk", d["network"]], ["Fähigkeiten", a.get("Capabilities")]]),
+            _sec("Bauteile", list(d["parts"].items())))
+        return {"sections": sections, "raw": {"status": self.status, "attributes": a}}
 
     def __init__(self, cfg: dict):
         super().__init__()
@@ -434,16 +1197,29 @@ class Elegoo(sdcp.Printer):
         if action == "stop":
             return await self.command(sdcp.CMD_STOP)
         if action == "light":
-            on = bool(body.get("on", True))
-            return await self.command(sdcp.CMD_CONTROL, {"LightStatus": {"SecondLight": on, "RgbLight": [0, 0, 0]}})
+            return await self.set_light(bool(body.get("on", True)))
         if action == "control":
             return await self.command(sdcp.CMD_CONTROL, body)
         if action == "refresh":
             return await self.command(sdcp.CMD_STATUS, wait=False)
+        if action == "timelapse":
+            return await self.command(sdcp.CMD_TIMELAPSE, {"Enable": int(bool(body.get("on", True)))})
+        if action == "skip_preheat":
+            return await self.command(sdcp.CMD_SKIP_PREHEAT, retry=False)
+        if action == "feed_stop":
+            return await self.command(sdcp.CMD_FEED_STOP, retry=False)
+        if action == "rename":
+            name = str(body.get("name") or "").strip()[:40]
+            if not name:
+                raise RuntimeError("Bitte einen Namen eingeben")
+            r = await self.command(sdcp.CMD_RENAME, {"Name": name})
+            await self.command(sdcp.CMD_ATTR, wait=False)
+            return r
         raise RuntimeError("Unbekannte Aktion")
 
 
-CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "none": NoPrinter}
+CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
+           "none": NoPrinter}
 
 
 def slug(name: str) -> str:

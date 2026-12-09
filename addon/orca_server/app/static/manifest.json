@@ -1,1 +1,1 @@
-{"name": "Orca Mobile", "short_name": "Orca", "start_url": "./", "display": "standalone", "background_color": "#17191c", "theme_color": "#1e2124", "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+{"name": "Orca Mobile", "short_name": "Orca", "start_url": "./", "display": "standalone", "background_color": "#17191c", "theme_color": "#1e2124", "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}, {"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]}

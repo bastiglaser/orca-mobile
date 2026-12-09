@@ -1,5 +1,6 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
 import { $, $$, api, enc, S, toast, dialog, emit, label } from './core.js';
+import { QUICK, quickBaseName, quickCustom, saveQuickCustom } from './quick.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
 const MODE_RANK = { simple: 0, advanced: 1, expert: 2, develop: 3 };
@@ -9,6 +10,23 @@ let detail = null;   // {name, system, inherits, values, own}
 let parent = null;   // aufgelöste Werte des Elternprofils (für „geändert“-Markierung)
 const openGroups = new Set();
 let focus = null;    // {keys: Set, title} – aus den Hilfe-Tipps: nur diese Einstellungen zeigen
+let qmode = null;    // Schnellvorlage, die gerade angepasst wird ('quality' | 'speed' | 'strong'), sonst null
+let qEdits = {};     // eigene Werte dieser Vorlage (Arbeitskopie bis „Speichern“)
+let qMachine = null; // Druckerprofil, zu dem qEdits gehört
+// Änderungen landen im Vorlagen-Modus in qEdits, sonst in den normalen Profil-Änderungen
+const ed = () => (qmode ? qEdits : S.edits[type]);
+const qDirty = () => qmode && JSON.stringify(qEdits) !== JSON.stringify(quickCustom(qmode));
+
+/** Schnellvorlage für das aktuelle Druckerprofil anpassen (aus „Vorbereiten“ oder über die Profilauswahl). */
+export async function editQuick(mode) {
+  if (!(await confirmDiscard())) return;
+  type = 'process'; page = 0; focus = null;
+  $$('#set-type button').forEach(x => x.classList.toggle('on', x.dataset.type === 'process'));
+  qmode = QUICK[mode] ? mode : null;
+  qEdits = qmode ? quickCustom(qmode) : {};
+  qMachine = S.state.machine;
+  await loadPresetList();
+}
 
 /** Hilfe-Tipp: genau diese Einstellungen zeigen (Seitenwechsel/Suche hebt den Filter wieder auf). */
 export async function focusKeys(t, keys, title) {
@@ -22,13 +40,16 @@ export async function focusKeys(t, keys, title) {
 export function initSettings() {
   $$('#set-type button').forEach(b => b.addEventListener('click', async () => {
     if (!(await confirmDiscard())) return;
-    type = b.dataset.type; page = 0; focus = null;
+    type = b.dataset.type; page = 0; focus = null; qmode = null;
     $$('#set-type button').forEach(x => x.classList.toggle('on', x === b));
     await loadPresetList();
   }));
   $('#set-preset').addEventListener('change', async e => {
-    if (!(await confirmDiscard())) { e.target.value = detail.name; return; }
-    emit('select-preset', { type, name: e.target.value });
+    const v = e.target.value;
+    if (!(await confirmDiscard())) { e.target.value = qmode ? 'quick:' + qmode : detail.name; return; }
+    if (v.startsWith('quick:')) return editQuick(v.slice(6));
+    if (qmode) { qmode = null; if (v === S.state[type]) return loadPresetList(); }
+    emit('select-preset', { type, name: v });
   });
   $('#set-search').addEventListener('input', () => { focus = null; render(); });
   $('#set-mode').addEventListener('change', render);
@@ -36,13 +57,19 @@ export function initSettings() {
 
 export async function openSettings(t) {
   if (t && t !== type) {
-    type = t; page = 0;
+    type = t; page = 0; qmode = null;
     $$('#set-type button').forEach(x => x.classList.toggle('on', x.dataset.type === t));
   }
   await loadPresetList();
 }
 
 async function confirmDiscard() {
+  if (qmode) {
+    if (!qDirty()) return true;
+    const ok = await dialog('Ungespeicherte Änderungen an der Vorlage verwerfen?', { okText: 'Verwerfen' });
+    if (ok) qEdits = quickCustom(qmode);
+    return !!ok;
+  }
   if (!Object.keys(S.edits[type]).length) return true;
   const ok = await dialog('Ungespeicherte Änderungen verwerfen?', { okText: 'Verwerfen' });
   if (ok) { S.edits[type] = {}; emit('edits-changed'); }
@@ -55,7 +82,15 @@ export async function loadPresetList() {
   const sys = list.filter(p => p.system), usr = list.filter(p => !p.system);
   $('#set-preset').innerHTML =
     (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` +
+    (type === 'process' && list.length ? `<optgroup label="⚡ Schnellvorlagen anpassen">${Object.entries(QUICK).map(([k, q]) =>
+      `<option value="quick:${k}">⚡ ${q.label}${Object.keys(quickCustom(k)).length ? ' ✎' : ''}</option>`).join('')}</optgroup>` : '');
+  if (qmode && type === 'process' && list.length) {
+    $('#set-preset').value = 'quick:' + qmode;
+    if (qMachine !== S.state.machine) { qEdits = quickCustom(qmode); qMachine = S.state.machine; } // Drucker gewechselt
+    return loadQuickDetail();
+  }
+  qmode = null;
   if (cur) $('#set-preset').value = cur;
   if (!list.length) {
     detail = null;
@@ -66,19 +101,34 @@ export async function loadPresetList() {
   await loadDetail($('#set-preset').value);
 }
 
+// Vorlage = Basisprofil + feste Vorlagenwerte („Standard“); eigene Werte kommen als Änderungen obendrauf
+let loadSeq = 0; // nur die zuletzt angestoßene Ladung darf anzeigen (Profil und Vorlage können sich überholen)
+async function loadQuickDetail() {
+  const seq = ++loadSeq, mode = qmode, base = quickBaseName(mode);
+  let bv = {};
+  try { bv = (await api(`presets/process/${enc(base)}`)).values; } catch (_) { bv = {}; }
+  if (seq !== loadSeq || qmode !== mode) return;
+  detail = { name: base, system: true, values: { ...bv, ...QUICK[qmode].set }, quick: true };
+  parent = bv; // Markierung „geändert“: was die Vorlage gegenüber dem Basisprofil ändert
+  render();
+}
+
 async function loadDetail(name) {
   if (!name) return;
-  detail = await api(`presets/${type}/${enc(name)}`);
-  parent = null;
-  if (!detail.system && detail.inherits) {
-    try { parent = (await api(`presets/${type}/${enc(detail.inherits)}`)).values; } catch (_) { parent = null; }
+  const seq = ++loadSeq;
+  const d = await api(`presets/${type}/${enc(name)}`);
+  let par = null;
+  if (!d.system && d.inherits) {
+    try { par = (await api(`presets/${type}/${enc(d.inherits)}`)).values; } catch (_) { par = null; }
   }
+  if (seq !== loadSeq || qmode) return;
+  detail = d; parent = par;
   render();
 }
 
 const layout = () => S.meta.layouts[type === 'machine' ? 'printer' : type];
 const curVal = key => {
-  if (key in S.edits[type]) return S.edits[type][key];
+  if (key in ed()) return ed()[key];
   if (detail.values[key] !== undefined) return detail.values[key];
   const m = S.meta.options[key] || {};
   if (m.nullable) return 'nil';
@@ -91,10 +141,16 @@ const QUICK_NAMES = { quality: 'Max. Qualität', speed: 'Max. Speed', strong: 'S
 function renderQuickNote() {
   const el = $('#set-quick-note');
   if (!el) return;
+  if (qmode) {
+    el.classList.remove('hidden');
+    el.textContent = `⚡ Vorlage „${QUICK[qmode].label}“ nur für „${S.state.machine}“ anpassen (Basis: ${quickBaseName(qmode)}). ` +
+      'Gilt, wenn in „Vorbereiten“ diese Schnellwahl aktiv ist. „Standard“ = Werte wie ausgeliefert.';
+    return;
+  }
   const m = (S.state.quick || {}).mode;
   const on = type === 'process' && QUICK_NAMES[m];
   el.classList.toggle('hidden', !on);
-  if (on) el.textContent = `⚡ In „Vorbereiten“ ist die Schnellwahl „${QUICK_NAMES[m]}“ aktiv. Beim Slicen gilt deren Profil; Änderungen hier wirken erst, wenn du dort wieder „Profil“ wählst.`;
+  if (on) el.textContent = `⚡ In „Vorbereiten“ ist die Schnellwahl „${QUICK_NAMES[m]}“ aktiv. Beim Slicen gilt deren Profil; Änderungen hier wirken erst, wenn du dort wieder „Profil“ wählst. Die Vorlage selbst passt du oben unter „⚡ ${QUICK_NAMES[m]}“ an.`;
 }
 
 function render() {
@@ -172,7 +228,7 @@ function renderOpt(key) {
   const el = document.createElement('div');
   const ref = parent ? parent[key] : undefined;
   const changed = parent && JSON.stringify(detail.values[key]) !== JSON.stringify(ref);
-  const edited = key in S.edits[type];
+  const edited = key in ed();
   const full = m.multiline || m.full_width || m.type === 'points';
   el.className = 'opt' + (full ? ' full' : '') + (changed ? ' changed' : '') + (edited ? ' edited' : '');
   const lbl = document.createElement('div');
@@ -189,9 +245,9 @@ function renderOpt(key) {
     rs.className = 'reset'; rs.title = edited ? 'Änderung zurücknehmen' : 'Auf Elternprofil zurücksetzen';
     rs.textContent = '↺';
     rs.onclick = () => {
-      if (edited) delete S.edits[type][key];
-      else S.edits[type][key] = ref;
-      emit('edits-changed'); el.replaceWith(renderOpt(key)); updateSavebar();
+      if (edited) delete ed()[key];
+      else ed()[key] = ref;
+      if (!qmode) emit('edits-changed'); el.replaceWith(renderOpt(key)); updateSavebar();
     };
     lbl.append(rs);
   }
@@ -217,9 +273,9 @@ function setVal(key, m, raw, old) {
     nv = arr;
   } else nv = raw;
   const base = detail.values[key] !== undefined ? detail.values[key] : undefined;
-  if (base !== undefined && JSON.stringify(nv) === JSON.stringify(base)) delete S.edits[type][key];
-  else S.edits[type][key] = nv;
-  emit('edits-changed');
+  if (base !== undefined && JSON.stringify(nv) === JSON.stringify(base)) delete ed()[key];
+  else ed()[key] = nv;
+  if (!qmode) emit('edits-changed');
   updateSavebar();
 }
 
@@ -268,8 +324,8 @@ function editor(key, m, v) {
     el.addEventListener('change', () => {
       const parts = el.value.split(',').map(s => s.trim()).filter(Boolean);
       const nv = m.type === 'points' ? parts : parts.join(',');
-      if (JSON.stringify(nv) === JSON.stringify(detail.values[key])) delete S.edits[type][key]; else S.edits[type][key] = nv;
-      emit('edits-changed'); el.closest('.opt').replaceWith(renderOpt(key)); updateSavebar();
+      if (JSON.stringify(nv) === JSON.stringify(detail.values[key])) delete ed()[key]; else ed()[key] = nv;
+      if (!qmode) emit('edits-changed'); el.closest('.opt').replaceWith(renderOpt(key)); updateSavebar();
     });
     return el;
   }
@@ -305,12 +361,36 @@ function showTip(text) {
 }
 
 function updateSavebar() {
+  const del = $('[data-act=set-delete]');
+  if (qmode) {
+    const n = Object.keys(qEdits).length;
+    $('#set-dirty').textContent = (qDirty() ? 'Ungespeichert · ' : '') + (n ? `${n === 1 ? '1 eigener Wert' : n + ' eigene Werte'}` : 'Standard der Vorlage');
+    del.textContent = 'Standard';
+    del.title = 'Alle eigenen Werte dieser Vorlage verwerfen';
+    del.classList.toggle('hidden', !Object.keys(quickCustom(qmode)).length && !n);
+    return;
+  }
+  del.textContent = 'Löschen'; del.title = '';
   const n = Object.keys(S.edits[type]).length;
   $('#set-dirty').textContent = n ? `${n} ungespeicherte Änderung${n > 1 ? 'en' : ''} (gilt schon fürs Slicen)` : (detail?.system ? 'Systemprofil' : 'Eigenes Profil');
   $('[data-act=set-delete]').classList.toggle('hidden', !detail || detail.system);
 }
 
+async function quickAction(act) {
+  const lbl = QUICK[qmode].label;
+  if (act === 'set-discard') qEdits = quickCustom(qmode);
+  else if (act === 'set-save') {
+    try { await saveQuickCustom(qmode, qEdits); toast(`Vorlage „${lbl}“ für dieses Druckerprofil gespeichert`); } catch (e) { return toast(e.message, true); }
+  } else if (act === 'set-delete') {
+    if (!(await dialog(`Alle eigenen Werte der Vorlage „${lbl}“ für „${S.state.machine}“ verwerfen und Standard verwenden?`, { okText: 'Standard' }))) return;
+    try { await saveQuickCustom(qmode, {}); qEdits = {}; toast('Standard wiederhergestellt'); } catch (e) { return toast(e.message, true); }
+  }
+  emit('quick-changed');
+  await loadPresetList();
+}
+
 export async function settingsAction(act) {
+  if (qmode) return quickAction(act);
   if (act === 'set-discard') {
     S.edits[type] = {};
     emit('edits-changed');

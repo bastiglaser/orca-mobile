@@ -1,7 +1,7 @@
 configuration:
   printers:
     name: Printers
-    description: Any number of printers. Per entry: name, type (sdcp = Elegoo Centauri Carbon, moonraker = Klipper, octoprint, prusalink, none = slice only), host, api_key (Moonraker/OctoPrint), user + password (PrusaLink), optional vendor (as in Orca, e.g. Elegoo, Voron, Prusa, BBL) and profile (Orca printer profile). Printers can also be added in the app.
+    description: Any number of printers. Per entry: name, type (sdcp = Elegoo Centauri Carbon, moonraker = Klipper, octoprint, prusalink, bambu = Bambu Lab LAN mode (test), none = slice only), host, api_key (Moonraker/OctoPrint), user + password (PrusaLink; for bambu: user = serial number, password = access code), optional vendor (as in Orca, e.g. Elegoo, Voron, Prusa, BBL) and profile (Orca printer profile). Printers can also be added in the app.
   printer_ip:
     name: Printer IP
     description: IP address of the Centauri Carbon (can also be set in the app)

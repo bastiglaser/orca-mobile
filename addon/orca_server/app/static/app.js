@@ -7,8 +7,11 @@ import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
 import { renderHelp } from './help.js';
+import { matchPreset } from './filmatch.js';
+import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
+import { QUICK, quickBaseName, quickCustom, quickValues } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -88,6 +91,9 @@ function bindUi() {
     const a = b.dataset.act;
     if (a === 'add') { $('#modal-add').classList.remove('hidden'); refreshCad(); }
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
+    else if (a === 'nas') { $('#modal-add').classList.add('hidden'); openNas(); }
+    else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
+    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas('G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'view-top') plate.setView('top');
@@ -113,6 +119,7 @@ function bindUi() {
     else if (a === 'slice') slice();
     else if (a === 'slice-all') sliceAll();
     else if (a === 'slot-add') addSlot();
+    else if (a === 'slot-printer') slotsFromPrinter();
     else if (a === 'calib') jobs.openCalib();
     else if (a === 'help') {
       renderHelp(async (t, keys, title) => { $('#modal-help').classList.add('hidden'); const p = settings.focusKeys(t, keys, title); showView('settings'); await p; },
@@ -128,6 +135,7 @@ function bindUi() {
       jobs.renameJob(S.currentJob, $('#pv-name').textContent).then(ok => ok && preview.refreshJobs(S.currentJob));
     }
     else if (a === 'to-queue') preview.queueCurrent();
+    else if (a === 'quick-edit') { showView('settings'); settings.editQuick(quickState().mode); }
     else if (a === 'edit-process') { showView('settings'); settings.openSettings('process'); }
     else if (a === 'edit-filament') { showView('settings'); settings.openSettings('filament'); }
     else if (a === 'pv-top') preview.view('top');
@@ -137,12 +145,14 @@ function bindUi() {
     else if (a === 'pr-switch') psetup.openSwitcher();
     else if (a === 'pr-add') psetup.startWizard();
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
-    else if (a.startsWith('dev-') || a === 'cam') device.deviceAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
   $('#p-pressure').addEventListener('change', e => plate.setPenPressure(e.target.checked));
   $('#obj-vlh').addEventListener('change', e => plate.setVariableLayer(e.target.value));
+  bindNas();
+  $('#exp-target').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#exp-target').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#file-input').addEventListener('change', async e => {
     await plate.uploadFiles([...e.target.files]);
     e.target.value = '';
@@ -160,6 +170,7 @@ function bindUi() {
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
+  on('quick-changed', () => { renderQuick(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
 
@@ -250,6 +261,36 @@ function renderSlots() {
   plate.setSlots(sl.map(x => x.color || '#00a896'));
 }
 
+// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman).
+// Nur auf Knopfdruck, damit nichts ungefragt umgestellt wird. Kopf k bleibt Filament k (T0 = 1 …).
+async function slotsFromPrinter() {
+  let r;
+  try { r = await api('printer/filaments'); } catch (e) { return toast(e.message, true); }
+  const got = (r.slots || []).filter(x => x.type && x.index < 4);
+  if (!got.length) return toast('Der Drucker meldet keine eingelegten Filamente.', true);
+  const old = slots(), names = S.presets.filament.map(p => p.name);
+  const n = Math.max(...got.map(x => x.index)) + 1;
+  const sl = [], miss = [], empty = [];
+  for (let i = 0; i < n; i++) {
+    const g = got.find(x => x.index === i);
+    const keep = old[i] || { name: old[0].name, color: DEFAULT_COLORS[i % 4] };
+    if (!g) { sl.push({ ...keep, color: '#808080' }); empty.push(i + 1); continue; }
+    const name = matchPreset(g, names);
+    if (!name) miss.push(`${i + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}`);
+    sl.push({ name: name || keep.name, color: g.color || keep.color });
+  }
+  if (sl[0].name !== S.state.filament) { S.edits.filament = {}; await saveState({ filament: sl[0].name }); }
+  await saveState({ slots: sl });
+  fillSelect($('#sel-filament'), S.presets.filament, S.state.filament);
+  updateDirtyNote();
+  renderSlots();
+  const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}` +
+    (sl[g.index] && matchPreset(g, names) ? ` → ${sl[g.index].name}` : ''));
+  if (miss.length) lines.push(`Kein passendes Profil für ${miss.join(', ')} – bitte selbst wählen.`);
+  if (empty.length) lines.push(`Kopf ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
+  dialog(`Vom Drucker übernommen (${r.source || 'Drucker'}):\n${lines.join('\n')}`);
+}
+
 async function addSlot() {
   const sl = slots();
   if (sl.length >= 4) return;
@@ -304,21 +345,7 @@ function updateDirtyNote() {
 }
 
 // ---------------------------------------------------------------- Schnellwahl (wie „Max. Qualität / Max. Speed“)
-// Basis sind die abgestimmten Elegoo-Profile derselben Düse, darauf kommen bewährte Anpassungen.
-const QUICK = {
-  quality: { base: /^0\.12mm/, label: 'Max. Qualität', set: {
-    wall_loops: '3', wall_sequence: 'inner-outer-inner wall', seam_position: 'aligned_back', seam_slope_type: 'external',
-    reduce_crossing_wall: '1', only_one_wall_top: '1', top_surface_pattern: 'monotonic', top_shell_layers: '7',
-    bottom_shell_layers: '4', outer_wall_speed: '100', sparse_infill_pattern: 'gyroid', sparse_infill_density: '15%' },
-    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
-  speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
-    wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
-    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
-  strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
-    // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
-    wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
-};
+// Vorlagen und eigene Anpassungen je Druckerprofil: quick.js
 const SUPPORTS = {
   off: { enable_support: '0' },
   tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
@@ -334,20 +361,19 @@ function quickState() { return { mode: 'profile', supports: 'profile', brim: 'pr
 function quickBase() {
   const q = quickState();
   if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
-  const hit = S.presets.process.find(p => p.system && QUICK[q.mode].base.test(p.name));
-  return hit ? hit.name : S.state.process;
+  return quickBaseName(q.mode);
 }
 
 function quickOverrides() {
   const q = quickState();
-  return { ...(QUICK[q.mode]?.set || {}), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
+  return { ...quickValues(q.mode), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
     ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
 }
 
 // Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
 function quickLabel() {
   const q = quickState(), parts = [];
-  if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label);
+  if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
   if (q.supports !== 'profile') parts.push('Stützen: ' + ($('#quick-supports')?.querySelector(`option[value="${q.supports}"]`)?.text || q.supports));
   if (q.brim !== 'profile') parts.push('Rand: ' + ($('#quick-brim')?.querySelector(`option[value="${q.brim}"]`)?.text || q.brim));
   if (q.ironing) parts.push('Glätten');
@@ -371,11 +397,15 @@ function renderQuick() {
     sp.selectedIndex = 0;
   } else if (S.state.process) sp.value = S.state.process;
   const parts = [];
-  if (q.mode !== 'profile') parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}`);
+  if (q.mode !== 'profile') {
+    const n = Object.keys(quickCustom(q.mode)).length;
+    parts.push(`Basis: ${quickBase()} – ${QUICK[q.mode].info}` + (n ? ` · ✎ ${n === 1 ? '1 eigener Wert' : n + ' eigene Werte'} für diesen Drucker` : ''));
+  }
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
   $('#quick-note').textContent = parts.length ? parts.join(' · ') : 'Es gilt dein gewähltes Prozessprofil.';
+  $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
 }
 
 async function setQuick(patch) {
@@ -396,9 +426,15 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 // ---------------------------------------------------------------- Name am Drucker (je Platte)
 function bindSliceName() {
   const inp = $('#slice-name');
-  const show = () => { inp.value = (S.state.plate_names || {})[plate.plates.active] || ''; };
+  const box = inp.closest('.slice-name');
+  const mark = () => box.classList.toggle('empty', !inp.value.trim());
+  const show = () => { inp.value = (S.state.plate_names || {})[plate.plates.active] || ''; mark(); };
   let t;
   inp.addEventListener('input', () => {
+    mark();
+    // Name sofort im Platten-Reiter oben zeigen
+    const tab = document.querySelector('#plate-tabs button.on small.pname');
+    if (tab) { const v = inp.value.trim(); tab.textContent = v; tab.classList.toggle('hidden', !v); }
     clearTimeout(t);
     t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
   });
@@ -542,14 +578,22 @@ async function saveProject() {
 async function exportPlate(kind) {
   const objs = plate.plateForSlicing();
   if (!objs.length) return toast('Keine Teile (ganz) auf der aktuellen Platte', true);
+  const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
+  const make = () => kind === '3mf'
+    ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
+        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
+    : api('export/stl', { method: 'POST', json: { name, objects: objs } });
+  if ($('#exp-target .on')?.dataset.target === 'nas') {
+    let made = null;  // bei „Überschreiben?“ nicht neu exportieren
+    return saveToNas(`${kind.toUpperCase()} aufs NAS`, async (dir, overwrite) => {
+      made ||= await make();
+      return api('nas/save', { method: 'POST', json: { dir, export: made.file, overwrite } });
+    });
+  }
   toast('Exportiere …');
   try {
-    const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
-    const r = kind === '3mf'
-      ? await api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-          filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
-          overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
-      : await api('export/stl', { method: 'POST', json: { name, objects: objs } });
+    const r = await make();
     const a = document.createElement('a');
     a.href = r.url; a.download = r.file.replace(/-[0-9a-f]{6}(\.\w+)$/, '$1');
     document.body.append(a); a.click(); a.remove();

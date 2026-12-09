@@ -1,5 +1,5 @@
 name: Orca Server
-version: "0.8.3"
+version: "0.8.4"
 slug: orca_server
 description: OrcaSlicer als Server – slicen und drucken per Handy (Elegoo, Klipper, OctoPrint, PrusaLink)
 url: https://github.com/bastiglaser/orca-mobile
@@ -14,7 +14,12 @@ ingress: true
 ingress_port: 8765
 panel_icon: mdi:printer-3d-nozzle
 panel_title: Orca
+panel_admin: false
 homeassistant_api: true
+# NAS/Netzwerkspeicher: HA bindet Freigaben unter /share bzw. /media ein (lesen und speichern)
+map:
+  - share:rw
+  - media:rw
 options:
   printers: []
   printer_ip: ""
@@ -25,13 +30,14 @@ options:
 schema:
   printers:
     - name: str
-      type: list(sdcp|moonraker|octoprint|prusalink|none)
+      type: list(sdcp|moonraker|octoprint|prusalink|bambu|none)
       host: str?
       api_key: password?
       user: str?
       password: password?
       vendor: str?
       profile: str?
+      sign_dir: str?
   printer_ip: str?
   access_token: password?
   notify_service: str?

@@ -28,16 +28,21 @@
     <button data-act="fit" title="Alles zeigen">⤢<small>Alles</small></button>
     <button data-act="snap" id="btn-snap" title="Raster">#<small id="snap-l">1 mm</small></button>
     <button data-act="result" id="btn-result" title="Ergebnis ansehen (Löcher abgezogen)">👁<small>Ergebnis</small></button>
+    <button data-act="measure" id="btn-measure" title="Abstand messen">📏<small>Messen</small></button>
   </div>
   <div id="hint" class="hint">Tippe unten auf <b>＋ Form</b> oder <b>Vorlagen</b>.<br>Ein Finger dreht die Ansicht, zwei zoomen.</div>
   <div id="face-bar" class="hidden">
     <div>📌 Tippe jetzt auf die <b>Fläche</b> (z. B. die Wand), auf die das Teil soll.</div>
     <div class="row"><button data-act="face-cancel">Abbrechen</button></div>
   </div>
+  <div id="measure-bar" class="hidden">
+    <div id="ms-text">📏 Tippe auf den <b>ersten Punkt</b> (Ecken rasten ein).</div>
+    <div class="row"><button data-act="ms-done">Fertig</button></div>
+  </div>
   <div id="sketch-bar" class="hidden">
     <div>✏️ Mit dem Finger einen <b>geschlossenen Umriss</b> zeichnen.</div>
     <div class="row"><label class="inl">Höhe mm<input type="number" id="sk-h" value="10" step="0.5" inputmode="decimal"></label>
-      <button data-act="sk-clear">Neu</button><button data-act="sk-cancel">Abbrechen</button><button class="primary" data-act="sk-done">Fertig</button></div>
+      <button data-act="sk-clear">Neu</button><button data-act="prof">📐 Maße</button><button data-act="sk-cancel">Abbrechen</button><button class="primary" data-act="sk-done">Fertig</button></div>
   </div>
   <div id="busy" class="busy hidden">Rechne …</div>
 </main>
@@ -55,6 +60,7 @@
     <div class="colors" id="p-colors"></div>
     <div id="p-tpl" class="hidden"></div>
     <div id="p-params" class="grid3"></div>
+    <div id="p-hs" class="slider hidden"><label id="p-hl">Höhe</label><input type="range" id="p-hr"><b id="p-hv"></b></div>
     <div class="row sub"><b>Lage</b><label class="check"><input type="checkbox" id="p-lock"> Seitenverhältnis halten</label></div>
     <div class="grid3">
       <label>X<input type="number" id="p-x" step="1" inputmode="decimal"></label>
@@ -69,7 +75,13 @@
     <div class="row wrap">
       <button data-act="rot-l">⟲ 15°</button><button data-act="rot-r">⟳ 15°</button><button data-act="rot-90">⟳ 90°</button>
       <button data-act="floor">⤓ Auf Boden</button>
-      <button data-act="face" id="p-face" title="Text oder Logo an eine Wand oder Fläche setzen">📌 Auf Fläche</button>
+      <button data-act="tools" id="p-tools" title="Auf Fläche, Ausrichten, Muster, Spiegeln">🛠 Werkzeuge</button>
+    </div>
+    <div id="p-facerow" class="hidden">
+      <div class="row wrap"><b>📌 Auf Fläche</b>
+        <label class="inl">Abstand mm<input type="number" id="p-foff" step="0.5" inputmode="decimal"></label>
+        <button data-act="face-off" title="Wieder frei bewegen">Lösen</button></div>
+      <div class="note">Mit dem Finger ziehen: das Teil gleitet über die Fläche. ⟲/⟳ dreht es auf der Fläche. Abstand: + steht weiter heraus, − sinkt tiefer ein.</div>
     </div>
   </div>
 </section>
@@ -77,6 +89,7 @@
 <section id="multi-panel" class="hidden">
   <div class="p-head"><b id="m-count">2 ausgewählt</b>
     <button data-act="group" class="primary">⊕ Gruppieren</button><button data-act="align">⇹ Ausrichten</button>
+    <button data-act="tools" title="Werkzeuge">🛠</button>
     <button class="ghost" data-act="dup" title="Duplizieren">⧉</button><button class="ghost danger" data-act="del" title="Löschen">🗑</button></div>
 </section>
 
@@ -95,7 +108,7 @@
 </div></div>
 
 <div id="m-tpl" class="modal hidden"><div class="box">
-  <div class="row space"><b>Vorlagen</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="row space"><b id="tpl-title">Vorlagen</b><button class="ghost" data-act="close">✕</button></div>
   <div class="tiles" id="tpl-tiles"></div>
   <div class="note">Vorlage wählen, mit den Reglern anpassen – sie bleibt danach als Gruppe veränderbar.</div>
 </div></div>
@@ -106,6 +119,7 @@
   <button data-act="designs">📁 Meine Teile</button>
   <button data-act="stl-in">📂 STL hinzufügen</button>
   <button data-act="stl-out">⬇ Als STL herunterladen</button>
+  <button data-act="fit-set" id="btn-fit">⚙ Druckspiel für Schraublöcher</button>
   <button data-act="help">❓ Kurzanleitung</button>
   <div class="note" id="ver"></div>
 </div></div>
@@ -117,12 +131,60 @@
 
 <div id="m-align" class="modal hidden"><div class="box">
   <div class="row space"><b>Ausrichten</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="seg" id="al-ref"><button data-ref="box" class="on">Gemeinsam</button><button data-ref="first">Erstes Teil</button><button data-ref="plate">Druckplatte</button></div>
   <div class="grid3 al">
     <button data-al="x0">⇤ Links</button><button data-al="x5">↔ Mitte X</button><button data-al="x1">⇥ Rechts</button>
     <button data-al="y0">⤓ Vorne</button><button data-al="y5">↕ Mitte Y</button><button data-al="y1">⤒ Hinten</button>
     <button data-al="z0">▁ Unten</button><button data-al="z5">▬ Mitte Z</button><button data-al="z1">▔ Oben</button>
   </div>
-  <div class="note">Richtet alle ausgewählten Teile am gemeinsamen Rahmen aus.</div>
+  <div class="grid3 al" id="al-dist"><button data-al="dx">↔ Verteilen X</button><button data-al="dy">↕ Verteilen Y</button><button data-al="st">⬆ Stapeln</button></div>
+  <div class="note" id="al-note"></div>
+</div></div>
+
+<div id="m-tools" class="modal hidden"><div class="box">
+  <div class="row space"><b>🛠 Werkzeuge</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="tools">
+    <button data-act="face" id="p-face" class="t1"><b>📌 Auf Fläche</b><small>Text, Logo oder Teil an eine Wand setzen</small></button>
+    <button data-act="align-t"><b>⇹ Ausrichten</b><small>mittig auf die Platte, bündig, verteilen, stapeln</small></button>
+    <button data-act="pattern"><b>▦ Muster</b><small>als Reihe, Raster oder im Kreis vervielfältigen</small></button>
+    <button data-act="mirror"><b>⇋ Spiegeln</b><small>links/rechts, vorne/hinten, oben/unten</small></button>
+  </div>
+</div></div>
+
+<div id="m-pattern" class="modal hidden"><div class="box">
+  <div class="row space"><b>▦ Muster</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="seg" id="pt-mode"><button data-pm="row" class="on">Reihe</button><button data-pm="grid">Raster</button><button data-pm="circle">Kreis</button></div>
+  <div class="grid3" id="pt-lin">
+    <label>Anzahl X<input type="number" id="pt-nx" value="3" min="1" step="1" inputmode="numeric"></label>
+    <label>Abstand X mm<input type="number" id="pt-dx" value="25" step="0.5" inputmode="decimal"></label>
+    <label class="pt-grid">Anzahl Y<input type="number" id="pt-ny" value="2" min="1" step="1" inputmode="numeric"></label>
+    <label class="pt-grid">Abstand Y mm<input type="number" id="pt-dy" value="25" step="0.5" inputmode="decimal"></label>
+  </div>
+  <div class="grid3 hidden" id="pt-circ">
+    <label>Anzahl<input type="number" id="pt-n" value="6" min="2" step="1" inputmode="numeric"></label>
+    <label>Radius mm<input type="number" id="pt-r" value="30" step="0.5" inputmode="decimal"></label>
+    <label class="check"><input type="checkbox" id="pt-rot" checked> mitdrehen</label>
+  </div>
+  <div class="note" id="pt-note">Abstand = von Mitte zu Mitte. Das Original bleibt, die Kopien kommen dazu.</div>
+  <button class="primary big" data-act="pt-go">Erzeugen</button>
+</div></div>
+
+<div id="m-mirror" class="modal hidden"><div class="box">
+  <div class="row space"><b>⇋ Spiegeln</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="grid3 al">
+    <button data-mi="0">⇋ Links ↔ Rechts</button><button data-mi="1">⇅ Vorne ↔ Hinten</button><button data-mi="2">⇵ Oben ↔ Unten</button>
+  </div>
+  <label class="check"><input type="checkbox" id="mi-copy"> Als Kopie (Original bleibt, z. B. für symmetrische Teile)</label>
+  <div class="note">Gespiegelt wird um die Mitte der Auswahl. Mit „Als Kopie“ liegt das Spiegelbild direkt daneben.</div>
+</div></div>
+
+<div id="m-prof" class="modal hidden"><div class="box">
+  <div class="row space"><b>📐 Profil mit Maßen</b><button class="ghost" data-act="close">✕</button></div>
+  <div class="seg" id="pf-mode"><button data-pf="extrude" class="on">Hochziehen</button><button data-pf="revolve">Drehkörper</button></div>
+  <label id="pf-lbl">Punkte, je Zeile <b>x ; y</b> in mm<textarea id="pf-pts" rows="7"></textarea></label>
+  <div class="grid3"><label id="pf-hl">Höhe mm<input type="number" id="pf-h" value="10" step="0.5" inputmode="decimal"></label></div>
+  <div class="note" id="pf-note">Der Umriss wird geschlossen (letzter Punkt zurück zum ersten) und hochgezogen.</div>
+  <button class="primary big" data-act="pf-go">Einfügen</button>
 </div></div>
 
 <div id="m-leave" class="modal hidden"><div class="box">
@@ -152,7 +214,9 @@
     <li>Mehrere Teile: <b>☐ Mehrere</b> → antippen → <b>Gruppieren</b>. Erst dann schneidet ein Loch nur seine Gruppe.</li>
     <li><b>👁 Ergebnis</b> zeigt das fertige Teil. <b>➜ An Orca</b> legt es auf die Druckplatte.</li>
     <li><b>↶ Rückgängig</b> geht bis zum letzten Senden zurück – auch wenn du zwischendurch in Orca warst. Nach dem Senden beginnt es von vorne.</li>
-    <li><b>📌 Auf Fläche</b> setzt Text oder Logo senkrecht an eine Wand: Teil wählen, 📌 drücken, auf die Wand tippen.</li>
+    <li><b>🛠 Werkzeuge → 📌 Auf Fläche</b> setzt Text, Logo oder jedes andere Teil an eine Wand: Teil wählen, 📌 drücken, auf die Wand tippen. Danach mit dem Finger über die Wand schieben, drehen oder den Abstand ändern.</li>
+    <li><b>🔩 Schraubloch</b> (unter ＋ Form): Normlöcher M2–M8 mit Senkung, Zylinderkopf, Mutterfalle oder für Einschmelzmuttern. Unter <b>🛠 Werkzeuge</b>: <b>▦ Muster</b> wiederholt Teile, <b>⇋ Spiegeln</b> spiegelt sie. <b>📏 Messen</b> (rechts) zeigt Abstände.</li>
+    <li><b>⇹ Ausrichten</b>: ein Teil auf der Druckplatte mittig setzen, mehrere aneinander ausrichten, verteilen oder stapeln.</li>
   </ol>
   <div class="note"><a href="https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md" target="_blank" rel="noopener">📖 Ausführliches Handbuch mit Bildern</a></div>
   <div class="note">Gedruckt wird nie automatisch – in Orca wie gewohnt slicen und starten.</div>

@@ -310,6 +310,24 @@ def project_config(machine: dict, process: dict, filaments: list[dict], req: dic
     return cfg
 
 
+def gcode_settings(path: Path) -> dict:
+    """Einstellungsblock am Ende eines Orca-/Bambu-/Prusa-G-Codes lesen („; key = value“), nur die letzten 512 kB."""
+    out: dict = {}
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, path.stat().st_size - 512 * 1024))
+            tail = fh.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return out
+    for line in tail.splitlines():
+        if line.startswith(";") and " = " in line:
+            k, _, v = line[1:].partition(" = ")
+            k = k.strip()
+            if k in ("printer_settings_id", "print_settings_id", "filament_settings_id", "filament_colour", "printer_model"):
+                out[k] = v.strip().strip('"')
+    return out
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -369,6 +387,39 @@ class Slicer:
         self.jobs[jid] = job
         job.save()
         asyncio.create_task(self._run(job, req, models))
+        return job
+
+    def import_gcode(self, src: Path, name: str) -> Job:
+        """Fertigen G-Code (z. B. vom NAS) als Auftrag übernehmen: Vorschau, Senden und Warteschlange wie nach dem Slicen.
+        Gestartet wird nichts – das geht nur über die bekannten Knöpfe mit Bestätigung „Platte leer“."""
+        jid = uuid.uuid4().hex[:12]
+        folder = self.jobs_dir / jid
+        folder.mkdir()
+        job = Job(jid, folder, (str(name).strip() or "G-Code")[:80])
+        try:
+            gpath = folder / "result.gcode"
+            shutil.copyfile(src, gpath)
+            info = gcode.parse(gpath, folder / "preview.bin")
+            if not info.get("segments"):
+                raise RuntimeError("Keine Druckbewegungen gefunden – ist das wirklich ein G-Code?")
+            meta = gcode_settings(gpath)
+            info["size"] = gpath.stat().st_size
+            info["machine"] = meta.get("printer_settings_id", "")
+            info["process"] = meta.get("print_settings_id") or "Fertiger G-Code (nicht hier gesliced)"
+            names = [x.strip().strip('"') for x in meta.get("filament_settings_id", "").split(";") if x.strip()]
+            colors = [x.strip() for x in meta.get("filament_colour", "").split(";") if x.strip()]
+            used = info.get("used_tools") or []
+            info["filaments"] = [{"name": names[i] if i < len(names) else f"Filament {i + 1}",
+                                  "color": colors[i] if i < len(colors) else ""} for i in range(max(used, default=0) + 1)] if (names or colors) else []
+            info["warnings"] = []
+            info["imported"] = True
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        job.status, job.result = "fertig", info
+        job.progress = {"percent": 100, "text": "Fertig"}
+        job.save()
+        self.jobs[jid] = job
         return job
 
     async def _run(self, job: Job, req: dict, models: dict):

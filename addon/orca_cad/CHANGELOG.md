@@ -1,5 +1,28 @@
 # Änderungen
 
+## 0.3.0
+- **Behoben: Text, Logos und CAD-Formen schlugen bei Neuinstallation fehl** („module 'manifold3d' has no attribute 'FillRule'“). Die Geometrie-Bibliothek manifold3d ist am 09.12. in Version 4 mit geänderter Schnittstelle erschienen. Orca nutzt jetzt fest Version 3.x
+- **Seitenleiste auch für normale Home-Assistant-Benutzer** (nicht nur Admins), z. B. am Wandtablet mit eigenem Benutzer ([Issue 21](https://github.com/bastiglaser/orca-mobile/issues/21), danke paeppi88). Hinweis: Damit kann jeder HA-Benutzer slicen und Drucke starten (immer nur nach der Bestätigung „Platte ist leer“)
+- **🔖 Beschriftungsschild** (Vorlagen): schlichtes Schild mit Hintergrund und erhabenem Text, ohne Bohrungen. Eine oder zwei Zeilen (mittig), Größe passend zum Text oder fest, wahlweise mit Rahmen, Hintergrund- und Schriftfarbe frei wählbar
+- **Konstruieren**:
+  - **🔩 Schraubloch M2–M8** nach Norm: Durchgang, Senkkopf, Zylinderkopf, Mutterfalle oder Einschmelzmutter
+  - **⚙ Druckspiel** im Menü (gilt für alle Schraublöcher)
+  - **▦ Muster**: Reihe, Raster oder Kreis (Lochkreis)
+  - **⇋ Spiegeln**, auch als Kopie
+  - **📏 Messen**: zwei Punkte antippen, Ecken rasten ein
+  - **📐 Profil mit Maßen** (Punkte eintippen und hochziehen) und **◍ Drehkörper**
+  - **Kanten abrunden oder fasen** bei Würfel und Zylinder
+- **Übersichtlicher**: Auf Fläche, Ausrichten, Muster und Spiegeln liegen gesammelt unter **🛠 Werkzeuge**. ＋ Form ist nach Gruppen sortiert, die Kanten-Einstellungen sind eingeklappt
+- **📁 Gridfinity** als eigener Ordner unter 📐 Vorlagen, mit dem kompletten Satz:
+  - **Gridfinity-Box** jetzt mit Häkchen für Stapelrand, Magnetlöcher (6 × 2 mm), Schraublöcher (M3), Beschriftungslasche und Griffmulde, Fächer in X **und** Y
+  - **Gridfinity-Grundplatte**: dünn (nur Rahmen) oder mit Boden und Magnetlöchern
+  - **Gridfinity-Bithalter** (Sechskant-Löcher, z. B. 1/4"-Bits) und **Gridfinity-Werkzeughalter** (runde Löcher für Schraubendreher, Stifte)
+- Vorlagen können jetzt Häkchen haben, und bei Anzahlen steht kein „mm“ mehr
+- **7 neue Formen**: Halbkugel, Stern, Herz, Pfeil, Langloch, Schale (oben offene Box) und Senkbohrung (für Senkkopfschrauben, kommt gleich als Loch)
+- **Höhe per Schieberegler** unter den Maßen. Die Unterkante bleibt dabei liegen, ↶ macht den ganzen Zug rückgängig
+- **📌 Auf Fläche flexibler**: angepinnte Teile mit dem Finger über die Wand schieben, mit ⟲/⟳ auf der Wand drehen, **Abstand** einstellen (heraus/tiefer) und **Lösen**. Klappt jetzt mit jedem Teil und jeder Vorlage in der richtigen Dicke
+- **⇹ Ausrichten flexibler**: ein einzelnes Teil an der Druckplatte ausrichten (z. B. mittig). Bei mehreren wählbar: am gemeinsamen Rahmen, am ersten Teil oder an der Platte. Neu: **Verteilen** (gleiche Abstände) und **Stapeln**
+
 ## 0.2.1
 - Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Handbuch** mit Bildern ([docs/cad.md](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)), Link in der Hilfe

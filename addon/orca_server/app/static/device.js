@@ -3,9 +3,9 @@ import { $, api, S, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
-const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', none: 'nur slicen' };
+const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octoprint: 'OctoPrint', prusalink: 'PrusaLink', bambu: 'Bambu LAN (Test)', none: 'nur slicen' };
 
-let timer = null, camOn = false, light = false;
+let timer = null, camOn = false, light = false, lastS = null;
 
 export function initDevice() {
   const p = activePrinter();
@@ -14,11 +14,163 @@ export function initDevice() {
   if (p) $('#dev-name').textContent = p.name;
   poll();
   timer = setInterval(poll, 2000);
+  initReconnect();
+}
+
+// ---------------------------------------------------------------- Kamera + Wiederverbinden
+// Nach Netzwechsel (Firmen-WLAN → VPN), Handy-Standby oder Tab im Hintergrund hingen Kamera und Licht,
+// bis Orca neu gestartet wurde. Jetzt: Kamera im Hintergrund aus (gibt den Platz am Drucker frei),
+// beim Zurückkommen / wieder online neu verbinden und die Kamera frisch starten.
+function camSet(on) {
+  camOn = on;
+  const img = $('#dev-cam');
+  img.src = on ? `api/printer/camera?t=${Date.now()}` : '';
+  $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
+  $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+  $('#cam-full').classList.toggle('hidden', !on);
+  img.style.touchAction = on ? 'none' : '';
+  if (!on) zoomReset();
+  if (!on && !camPaused) camFull(false);
+}
+
+// Vollbild: Overlay über die ganze Seite. Im Browser zusätzlich echtes Vollbild und Querformat (wenn erlaubt),
+// in der Android-App nur das Overlay (die App zeigt schon randlos).
+function camFull(on) {
+  const wrap = $('#cam-wrap');
+  if (wrap.classList.contains('full') === on) return;
+  wrap.classList.toggle('full', on);
+  requestAnimationFrame(() => zoomApply($('#dev-cam')));
+  $('#cam-full').textContent = on ? '✕' : '⛶';
+  $('#cam-full').title = on ? 'Vollbild beenden' : 'Vollbild';
+  if (window.OrcaApp) return;
+  if (on) {
+    wrap.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  } else if (document.fullscreenElement) {
+    screen.orientation?.unlock?.();
+    document.exitFullscreen().catch(() => {});
+  }
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) camFull(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') camFull(false); });
+
+// ---------------------------------------------------------------- Zoom (zwei Finger, Mausrad)
+const zoom = { s: 1, x: 0, y: 0 };
+const ZMAX = 6;
+function zoomApply(img) {
+  // nicht aus dem Bild herausschieben: Versatz auf den Rand begrenzen
+  const w = img.clientWidth, h = img.clientHeight;
+  const mx = (w * (zoom.s - 1)) / 2, my = (h * (zoom.s - 1)) / 2;
+  zoom.x = Math.max(-mx, Math.min(mx, zoom.x));
+  zoom.y = Math.max(-my, Math.min(my, zoom.y));
+  img.style.transform = zoom.s > 1 ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` : '';
+  $('#cam-zoom').textContent = zoom.s > 1 ? `🔍 ${zoom.s.toFixed(1)}× · ↺` : '';
+  $('#cam-zoom').classList.toggle('hidden', zoom.s <= 1);
+}
+function zoomReset() { zoom.s = 1; zoom.x = 0; zoom.y = 0; zoomApply($('#dev-cam')); }
+// Zoom um einen Punkt (px relativ zur Bildmitte), der Punkt bleibt unter dem Finger
+function zoomAt(img, ns, cx, cy) {
+  ns = Math.max(1, Math.min(ZMAX, ns));
+  const k = ns / zoom.s;
+  zoom.x = cx - (cx - zoom.x) * k;
+  zoom.y = cy - (cy - zoom.y) * k;
+  zoom.s = ns;
+  if (ns === 1) { zoom.x = 0; zoom.y = 0; }
+  zoomApply(img);
+}
+function initZoom(img) {
+  const pts = new Map();
+  let start = null;
+  const center = () => {
+    const r = $('#cam-wrap').getBoundingClientRect(), p = [...pts.values()];
+    const x = p.reduce((a, q) => a + q.x, 0) / p.length, y = p.reduce((a, q) => a + q.y, 0) / p.length;
+    return { x: x - (r.left + r.width / 2), y: y - (r.top + r.height / 2), ax: x, ay: y };
+  };
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  img.addEventListener('pointerdown', e => {
+    if (!camOn) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    img.setPointerCapture?.(e.pointerId);
+    start = { s: zoom.s, x: zoom.x, y: zoom.y, d: pts.size === 2 ? dist() : 0, c: center() };
+  });
+  img.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const c = center();
+    if (pts.size === 2 && start.d) {
+      // zuerst auf Ausgangslage, dann um den Startmittelpunkt zoomen und mit den Fingern mitschieben
+      zoom.s = start.s; zoom.x = start.x; zoom.y = start.y;
+      zoomAt(img, start.s * dist() / start.d, start.c.x, start.c.y);
+      zoom.x += c.ax - start.c.ax; zoom.y += c.ay - start.c.ay;
+      zoomApply(img);
+    } else if (pts.size === 1 && zoom.s > 1) {
+      zoom.x = start.x + (c.ax - start.c.ax); zoom.y = start.y + (c.ay - start.c.ay);
+      zoomApply(img);
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    start = pts.size ? { s: zoom.s, x: zoom.x, y: zoom.y, d: pts.size === 2 ? dist() : 0, c: center() } : null;
+  };
+  img.addEventListener('pointerup', up);
+  img.addEventListener('pointercancel', up);
+  img.addEventListener('wheel', e => {
+    if (!camOn) return;
+    e.preventDefault();
+    const r = $('#cam-wrap').getBoundingClientRect();
+    zoomAt(img, zoom.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+  }, { passive: false });
+  $('#cam-zoom').addEventListener('click', e => { e.stopPropagation(); zoomReset(); });
+  window.addEventListener('resize', () => zoomApply(img));
+}
+
+let camRetry = 0, camPaused = false;
+async function wakeUp() {
+  try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
+  poll();
+  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); } // Kamera frisch verbinden
+}
+
+function initReconnect() {
+  const img = $('#dev-cam');
+  $('#dm-raw-q').addEventListener('input', renderRaw);
+  $('#cam-thumb').addEventListener('click', e => { e.stopPropagation(); $('#cam-thumb').classList.toggle('big'); });
+  $('#cam-info').addEventListener('click', e => { e.stopPropagation(); $('#cam-info').classList.toggle('compact'); });
+  // Doppeltipp: erst Zoom zurücksetzen, sonst Vollbild an/aus
+  img.addEventListener('dblclick', () => {
+    if (!camOn) return;
+    if (zoom.s > 1) zoomReset(); else camFull(!$('#cam-wrap').classList.contains('full'));
+  });
+  initZoom(img);
+  img.addEventListener('error', () => {
+    if (!camOn || !img.getAttribute('src')) return;
+    if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
+    else {
+      camSet(false);
+      // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
+      api('printer/camera/error').then(r => r.error, () => '').then(why =>
+        toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (camOn) { camPaused = true; camSet(false); }
+    } else wakeUp();
+  });
+  window.addEventListener('online', wakeUp);
+  // Rückfall, falls das Handy beim Display-Aus kein „Seite verdeckt“ meldet (manche Android-WebViews):
+  // Im Standby laufen keine Timer. Fehlen plötzlich > 15 s, war das Gerät weg → neu verbinden.
+  let lastTick = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    if (now - lastTick > 15000 && document.visibilityState === 'visible') wakeUp();
+    lastTick = now;
+  }, 3000);
+  window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
 async function poll() {
   let s;
-  try { s = await api('printer/status'); } catch (_) { return; }
+  try { s = await api('printer/status', { signal: AbortSignal.timeout(8000) }); } catch (_) { return; }
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
@@ -26,7 +178,11 @@ async function poll() {
   pill.textContent = `${p ? p.name : 'Drucker'}: ${txt}${s.progress != null && s.state_code === 13 ? ` ${s.progress} %` : ''}${multi ? ' ▾' : ''}`;
   const caps = s.caps || {};
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
+  document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
+  lastS = s;
+  if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
+  document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
@@ -39,19 +195,74 @@ async function poll() {
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
   $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
-  $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
+  // Mehrere Köpfe (z. B. Snapmaker U1): eine Zeile je Kopf
+  if (s.nozzles) $('#t-noz').innerHTML = s.nozzles.map((n, i) => `<small class="muted">${i + 1}:</small> ${t(n.temp, n.target)}`).join('<br>');
+  else $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
   $('#t-bed').textContent = t(s.bed, s.bed_target);
   $('#t-box').textContent = t(s.chamber);
   light = !!s.light;
+  printInfo(s, left);
+  jobThumb(s);
+}
+
+// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam).
+// Beim Start (auch aus der Warteschlange) meldet der Drucker den Dateinamen oft erst später →
+// Schlüssel ist „aktiv + Dateiname“, und ohne Bild wird alle 10 s neu nachgefragt.
+let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
+async function jobThumb(s) {
+  const img = $('#cam-thumb');
+  const active = s.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const key = active ? `${s.filename || ''}` : null;
+  if (key !== thumbKey) { thumbKey = key; thumbTry = 0; }
+  if (key === null) { thumbJob = null; img.classList.add('hidden'); img.removeAttribute('src'); return; }
+  if (thumbBusy || Date.now() - thumbTry < 10000) return;
+  if (thumbJob && !img.classList.contains('hidden') && thumbTry) return;  // Bild steht schon
+  thumbBusy = true; thumbTry = Date.now();
+  try {
+    const r = await api('printer/job');
+    if (thumbKey !== key) return;
+    if (!r.job) { thumbJob = null; img.classList.add('hidden'); return; }
+    if (r.job === thumbJob && !img.classList.contains('hidden')) return;
+    thumbJob = r.job;
+    img.onload = () => thumbJob === r.job && img.classList.remove('hidden');
+    img.onerror = () => { img.classList.add('hidden'); thumbJob = null; };
+    img.src = `api/jobs/${r.job}/thumb`;
+  } catch (_) { /* kein Bild – nächster Versuch in 10 s */ } finally { thumbBusy = false; }
+}
+
+// Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function printInfo(s, left) {
+  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
+  const f = s.fans || {};
+  const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
+  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`].filter(Boolean);
+  $('#dev-extra').textContent = extra.join(' · ');
+  const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
+  const box = $('#cam-info');
+  if (!s.connected) { box.innerHTML = '<b>Drucker getrennt</b>'; return; }
+  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${s.progress} %` : ''}</b>`
+    + (active ? ` <span>${esc(String(s.filename).split('/').pop())}</span>` : '')
+    + (active ? `<div class="ci-bar"><i style="width:${s.progress || 0}%"></i></div>` : '')
+    + '<div class="ci-more">'
+    + (active && s.layers ? `Schicht ${s.layer} / ${s.layers}` : '')
+    + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
+    + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
+    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + '</div>';
 }
 
 export async function deviceAction(act) {
   try {
     if (false) {
-    } else if (act === 'dev-pause') await api('printer/action/pause', { method: 'POST', json: {} });
+    } else if (act === 'dev-pause') {
+      // Schutz vor versehentlichem Tippen (z. B. beim Licht-Knopf daneben)
+      if (await dialog('Druck pausieren?', { okText: '⏸ Ja, pausieren', cancelText: 'Nein, weiterdrucken' })) await api('printer/action/pause', { method: 'POST', json: {} });
+    }
     else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
     else if (act === 'dev-stop') {
-      if (await dialog('Druck wirklich abbrechen?', { okText: 'Abbrechen des Drucks' })) await api('printer/action/stop', { method: 'POST', json: {} });
+      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) await api('printer/action/stop', { method: 'POST', json: {} });
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
     else if (act === 'dev-apply') {
       const body = {};
@@ -67,11 +278,26 @@ export async function deviceAction(act) {
       await api('printer/action/control', { method: 'POST', json: body });
       toast('Gesendet');
     } else if (act === 'cam') {
-      camOn = !camOn;
-      $('#dev-cam').src = camOn ? `api/printer/camera?t=${Date.now()}` : '';
-      $('#cam-btn').textContent = camOn ? '✕' : '📷 Kamera an';
-      $('#cam-btn').style.cssText = camOn ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
+      camRetry = 0;
+      camSet(!camOn);
+    } else if (act === 'cam-full') {
+      camFull(!$('#cam-wrap').classList.contains('full'));
     } else if (act === 'dev-files') await loadFiles();
+    else if (act === 'dev-more') openMore();
+    else if (act === 'dm-close') $('#modal-devmore').classList.add('hidden');
+    else if (act === 'dev-tl-on' || act === 'dev-tl-off') {
+      await api('printer/action/timelapse', { method: 'POST', json: { on: act === 'dev-tl-on' } });
+      toast(act === 'dev-tl-on' ? 'Zeitraffer an' : 'Zeitraffer aus');
+    } else if (act === 'dev-skip-preheat') {
+      if (await dialog('Vorheizen überspringen? Der Druck startet dann ohne auf die volle Temperatur zu warten.', { okText: '⏭ Ja, überspringen', cancelText: 'Nein' }))
+        await api('printer/action/skip_preheat', { method: 'POST', json: {} });
+    } else if (act === 'dev-feed-stop') {
+      if (await dialog('Filamentvorschub stoppen? (z. B. beim Filament-Laden oder -Wechseln)', { okText: '⏹ Ja, stoppen', cancelText: 'Nein', danger: true }))
+        await api('printer/action/feed_stop', { method: 'POST', json: {} });
+    } else if (act === 'dev-rename') {
+      const n = await dialog('Neuer Name des Druckers (so heißt er auch am Display):', { input: (lastS && lastS.name) || '', okText: 'Umbenennen' });
+      if (n) { await api('printer/action/rename', { method: 'POST', json: { name: n } }); toast('Umbenannt'); }
+    }
     setTimeout(poll, 400);
   } catch (e) { toast(e.message, true); }
 }
@@ -101,4 +327,81 @@ export async function loadFiles() {
       box.append(el);
     }
   } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+}
+
+// ---------------------------------------------------------------- Drucker-Details (Fenster)
+const esc2 = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const kv = rows => rows.filter(r => r[1] != null && r[1] !== '' && r[1] !== '–').map(([k, v]) => `<span>${esc2(k)}</span><b>${esc2(v)}</b>`).join('');
+
+function openMore() {
+  $('#modal-devmore').classList.remove('hidden');
+  if (lastS) renderMore(lastS);
+  loadDetails();
+  loadHistory();
+}
+
+function renderMore(s) {
+  const t = (a, b) => (a == null ? null : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
+  const f = s.fans || {};
+  const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
+  const end = left > 0 && s.state_code === 13 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : null;
+  $('#dm-status').innerHTML = kv([
+    ['Verbindung', s.connected ? 'verbunden' : (s.error || 'getrennt')],
+    ['Zustand', s.state], ['Gerät', s.machine_state], ['Datei', s.filename],
+    ['Fortschritt', s.progress != null ? `${s.progress} %` : null], ['Schicht', s.layers ? `${s.layer} / ${s.layers}` : null],
+    ['Restzeit', left != null ? fmtTime(left) : null], ['Fertig ca.', end],
+    ['Düse', t(s.nozzle, s.nozzle_target)], ['Bett', t(s.bed, s.bed_target)], ['Bauraum', t(s.chamber, s.chamber_target)],
+    ['Bauteillüfter', f.ModelFan != null ? `${f.ModelFan} %` : null], ['Hilfslüfter', f.AuxiliaryFan != null ? `${f.AuxiliaryFan} %` : null],
+    ['Bauraumlüfter', f.BoxFan != null ? `${f.BoxFan} %` : null], ['Tempo', s.speed_pct != null ? `${s.speed_pct} %` : null],
+    ['Licht', s.light == null ? null : (s.light ? 'an' : 'aus')], ['Z-Offset', s.z_offset != null ? `${s.z_offset} mm` : null],
+    ['Kopfposition', s.coord], ['Fehlercode', s.error_code ? s.error_code : null],
+  ]);
+}
+
+// Abschnitte und Rohdaten kommen je Druckertyp vom Server – neue Werte erscheinen ohne Änderung hier
+let dmRaw = [];
+async function loadDetails() {
+  const box = $('#dm-extra');
+  box.innerHTML = '<div class="muted">Lade Drucker-Infos …</div>';
+  try {
+    const d = await api('printer/details');
+    const open = new Set([...box.querySelectorAll('details[open] summary')].map(x => x.textContent));
+    box.innerHTML = (d.sections || []).map(sec => `<details${open.has(sec.title) ? ' open' : ''}><summary>${esc2(sec.title)}</summary><div class="kv">${kv(sec.rows)}</div></details>`).join('');
+    dmRaw = [];
+    const walk = (v, path) => {
+      if (v && typeof v === 'object' && !(Array.isArray(v) && v.every(x => x == null || typeof x !== 'object'))) {
+        Object.entries(v).slice(0, 300).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
+      } else dmRaw.push([path, Array.isArray(v) ? v.join(', ') : (v === null ? '–' : String(v))]);
+    };
+    walk(d.raw || {}, '');
+    renderRaw();
+  } catch (e) { box.innerHTML = `<div class="note err">${esc2(e.message)}</div>`; }
+}
+
+function renderRaw() {
+  const q = ($('#dm-raw-q').value || '').toLowerCase();
+  const rows = dmRaw.filter(([k, v]) => !q || k.toLowerCase().includes(q) || v.toLowerCase().includes(q));
+  $('#dm-raw').innerHTML = rows.slice(0, 500).map(([k, v]) => `<span>${esc2(k)}</span><b>${esc2(v)}</b>`).join('')
+    + (rows.length > 500 ? `<span class="muted">… ${rows.length - 500} weitere, bitte suchen</span><b></b>` : '')
+    + (!rows.length ? '<span class="muted">Nichts gefunden</span><b></b>' : '');
+}
+
+async function loadHistory() {
+  const box = $('#dm-hist');
+  if ($('#dm-hist-box').classList.contains('hidden')) return;
+  box.innerHTML = '<div class="muted">Lade …</div>';
+  try {
+    const h = await api('printer/history');
+    if (!h.length) { box.innerHTML = '<div class="muted">Kein Verlauf am Drucker</div>'; return; }
+    const fmt = ts => ts ? new Date(ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    box.innerHTML = h.map(i => {
+      const dur = i.begin && i.end && i.end > i.begin ? fmtTime(i.end - i.begin) : '';
+      const bad = i.status_code === 2 || i.status_code === 3;
+      return `<div class="item">${i.has_thumb ? `<img loading="lazy" src="api/printer/history/${encodeURIComponent(i.id)}/thumb" alt="">` : ''}
+        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
+        <span class="${bad ? 'err' : ''}">${esc2(i.status)}${i.reason ? ': ' + esc2(i.reason) : ''}</span>
+        ${i.timelapse && !i.has_video ? `<span class="muted"> · Zeitraffer ${esc2(i.timelapse)}</span>` : ''}</div>
+        ${i.has_video ? `<a class="button" href="api/printer/history/${encodeURIComponent(i.id)}/video" download title="Zeitraffer-Video laden">🎬</a>` : ''}</div>`;
+    }).join('');
+  } catch (e) { box.innerHTML = `<div class="note err">${esc2(e.message)}</div>`; }
 }

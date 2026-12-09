@@ -19,7 +19,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import geo, images, templates
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 APP_DIR = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DESIGNS = DATA / "designs"

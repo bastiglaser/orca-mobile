@@ -21,12 +21,28 @@ CHUNK = 1024 * 1024
 
 CMD_STATUS, CMD_ATTR = 0, 1
 CMD_START, CMD_PAUSE, CMD_STOP, CMD_RESUME = 128, 129, 130, 131
+CMD_FEED_STOP, CMD_SKIP_PREHEAT = 132, 133
+CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
-CMD_VIDEO, CMD_CONTROL = 386, 403
+CMD_HISTORY, CMD_TASK = 320, 321
+CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
 
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
                 7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
                 16: "Heizt auf", 18: "Nivelliert", 19: "Nivelliert", 20: "Nivelliert", 21: "Lädt Filament"}
+# Grund für Abbruch/Pause (ErrorStatusReason in den Auftragsdetails), laut OpenCentauri-Doku
+ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer", 6: "Filament verklemmt/verstopft",
+                7: "Automatisches Nivellieren fehlgeschlagen", 12: "USB-Stick während des Drucks entfernt",
+                13: "Referenzfahrt X fehlgeschlagen", 14: "Referenzfahrt Z fehlgeschlagen", 17: "Referenzfahrt fehlgeschlagen",
+                18: "Druck hat sich vom Bett gelöst", 19: "Allgemeiner Druckfehler", 20: "Motor bewegt sich nicht richtig",
+                23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
+                26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
+                33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
+TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
+TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
+MACHINE_STATUS = {0: "Bereit", 1: "Druckt", 2: "Datei wird übertragen", 3: "Kalibriert", 4: "Gerätetest"}
+
+VIDEO_ACK = {1: "alle Kamera-Plätze am Drucker sind belegt", 2: "Drucker hat keine Kamera", 3: "Kamera-Fehler im Drucker"}
 START_ACK = {0: "OK", 1: "Drucker ist beschäftigt", 2: "Datei nicht gefunden", 3: "MD5-Prüfung fehlgeschlagen",
              4: "Datei konnte nicht gelesen werden", 5: "Auflösung passt nicht", 6: "Unbekanntes Dateiformat",
              7: "Datei passt nicht zum Druckermodell"}
@@ -77,6 +93,9 @@ class Printer:
         self._ws = None
         self._task: asyncio.Task | None = None
         self._pending: dict[str, asyncio.Future] = {}
+        self._last_rx = 0.0          # letzte Nachricht vom Drucker (auch "pong") – erkennt tote Verbindungen
+        self._up: asyncio.Event | None = None
+        self._gen = 0                # Nummer der aktuellen Verbindungs-Schleife (alte stören die neue nicht)
 
     # ------------------------------------------------------------ Verbindung
     def set_ip(self, ip: str | None):
@@ -87,39 +106,95 @@ class Printer:
         self.connected, self.status, self.attributes, self.mainboard = False, {}, {}, ""
         if self._task:
             self._task.cancel()
+        self._drop("Drucker geändert")
+        self._gen += 1
         if ip:
-            self._task = asyncio.create_task(self._loop())
+            self._task = asyncio.create_task(self._loop(self._gen))
 
-    async def _loop(self):
-        while True:
+    def reconnect(self):
+        """Verbindung zum Drucker sofort neu aufbauen (z. B. wenn er nicht mehr antwortet)."""
+        if not self.ip:
+            return
+        if self._task:
+            self._task.cancel()
+        self._drop("Verbindung wird neu aufgebaut")
+        self._gen += 1
+        self._task = asyncio.create_task(self._loop(self._gen))
+
+    def _event(self) -> asyncio.Event:
+        if self._up is None:
+            self._up = asyncio.Event()
+        return self._up
+
+    async def wait_connected(self, timeout: float = 8) -> bool:
+        if self._ws:
+            return True
+        try:
+            await asyncio.wait_for(self._event().wait(), timeout)
+        except asyncio.TimeoutError:
+            pass
+        return self._ws is not None
+
+    def _fail_pending(self, why: str):
+        for fut in self._pending.values():
+            if not fut.done():
+                fut.set_exception(ConnectionError(why))
+        self._pending.clear()
+
+    async def _loop(self, gen: int):
+        while gen == self._gen:
             try:
-                async with websockets.connect(f"ws://{self.ip}:3030/websocket", open_timeout=6,
+                async with websockets.connect(f"ws://{self.ip}:3030/websocket", open_timeout=6, close_timeout=2,
                                               ping_interval=None, max_size=8 * 1024 * 1024) as ws:
+                    if gen != self._gen:
+                        return
                     self._ws, self.connected, self.last_error = ws, True, ""
+                    self._last_rx = time.time()
+                    self._event().set()
                     await self._send_raw(CMD_ATTR, {})
                     await self._send_raw(CMD_STATUS, {})
-                    pinger = asyncio.create_task(self._ping(ws))
+                    tasks = {asyncio.create_task(self._reader(ws)), asyncio.create_task(self._ping(ws))}
                     try:
-                        async for msg in ws:
-                            self._handle(msg)
+                        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                     finally:
-                        pinger.cancel()
+                        for t in tasks:
+                            t.cancel()
+                    for t in done:
+                        t.result()  # Fehler (z. B. Watchdog) nach außen geben
             except asyncio.CancelledError:
                 raise
             except Exception as ex:  # noqa: BLE001
-                self.last_error = f"{type(ex).__name__}: {ex}"
-            self._ws, self.connected = None, False
-            await asyncio.sleep(5)
+                if gen == self._gen:
+                    self.last_error = f"{type(ex).__name__}: {ex}"
+            if gen != self._gen:
+                return
+            self._drop("Verbindung zum Drucker getrennt")
+            await asyncio.sleep(3)
+
+    def _drop(self, why: str):
+        self._ws, self.connected = None, False
+        if self._up is not None:
+            self._up.clear()
+        self._fail_pending(why)
+
+    async def _reader(self, ws):
+        async for msg in ws:
+            self._handle(msg)
 
     async def _ping(self, ws):
+        """Alle 10 s ping + Status. Kommt 30 s lang nichts zurück, ist die Verbindung tot (z. B. nach WLAN-Wechsel
+        oder Drucker-Neustart) – dann neu verbinden statt ewig auf einer hängenden Verbindung zu warten."""
         while True:
             await asyncio.sleep(10)
-            await ws.send("ping")
-            await self._send_raw(CMD_STATUS, {})
+            if time.time() - self._last_rx > 30:
+                raise TimeoutError("Drucker antwortet nicht mehr (30 s)")
+            await asyncio.wait_for(ws.send("ping"), 5)
+            await asyncio.wait_for(self._send_raw(CMD_STATUS, {}), 5)
 
     def _handle(self, msg):
         if isinstance(msg, bytes):
             msg = msg.decode("utf-8", errors="ignore")
+        self._last_rx = time.time()
         if msg == "pong":
             return
         try:
@@ -158,14 +233,46 @@ class Printer:
         return None
 
     # ------------------------------------------------------------ Befehle
-    async def command(self, cmd: int, data: dict | None = None, wait=True):
-        return await self._send_raw(cmd, data or {}, wait=wait)
+    async def command(self, cmd: int, data: dict | None = None, wait=True, retry=True, timeout: float = 10):
+        """Befehl senden. Antwortet der Drucker nicht, wird die Verbindung neu aufgebaut und der Befehl einmal
+        wiederholt (nur bei Befehlen, die man gefahrlos doppelt senden darf – nie beim Druckstart)."""
+        if not self._ws and self.ip:
+            await self.wait_connected(8)
+        try:
+            return await self._send_raw(cmd, data or {}, wait=wait, timeout=timeout)
+        except (asyncio.TimeoutError, ConnectionError, RuntimeError, websockets.ConnectionClosed) as ex:
+            if not retry or not self.ip:
+                raise RuntimeError("Drucker antwortet nicht – bitte gleich noch einmal versuchen") from ex
+            self.reconnect()
+            if not await self.wait_connected(10):
+                raise RuntimeError(f"Drucker nicht erreichbar ({self.last_error or 'keine Verbindung'})") from ex
+            return await self._send_raw(cmd, data or {}, wait=wait, timeout=timeout)
+
+    async def wait_file(self, filename: str, timeout: float = 20) -> bool:
+        """Nach dem Upload warten, bis der Drucker die Datei in seiner Liste führt. Der Centauri Carbon prüft
+        die Datei nach dem letzten Stück noch kurz – ein sofortiger Start meldete dann „Datei nicht gefunden“."""
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                names = {str(f.get("name", "")).split("/")[-1] for f in await self.files()}
+                if filename in names:
+                    return True
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(1)
+        return False
 
     async def start_print(self, filename: str, leveling: bool, timelapse: bool, bed_pc: bool = False):
-        ack = await self.command(CMD_START, {"Filename": f"/local/{filename}", "StartLayer": 0,
-                                             "Calibration_switch": int(leveling), "PrintPlatformType": int(bed_pc),
-                                             "Tlp_Switch": int(timelapse)})
-        code = (ack or {}).get("Ack", -1)
+        payload = {"Filename": f"/local/{filename}", "StartLayer": 0, "Calibration_switch": int(leveling),
+                   "PrintPlatformType": int(bed_pc), "Tlp_Switch": int(timelapse)}
+        code = -1
+        for attempt in range(4):
+            # kein automatischer Neuversuch bei fehlender Antwort: sonst könnte ein Druck doppelt starten
+            ack = await self.command(CMD_START, payload, retry=False, timeout=15)
+            code = (ack or {}).get("Ack", -1)
+            if code != 2:  # nur „Datei nicht gefunden“ (Datei noch in Prüfung) kurz abwarten und erneut
+                break
+            await asyncio.sleep(2 + attempt)
         if code != 0:
             raise RuntimeError(f"Drucker hat Start abgelehnt: {START_ACK.get(code, code)}")
 
@@ -177,10 +284,87 @@ class Printer:
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],
                                         "FolderList": []})
 
+    async def history(self, limit: int = 20) -> list[dict]:
+        """Druckverlauf direkt vom Drucker (neueste zuerst)."""
+        r = await self.command(CMD_HISTORY, {}, timeout=10)
+        ids = [i for i in (r or {}).get("HistoryData") or [] if i]
+        if not ids:
+            return []
+        ids = ids[-limit:] if len(ids) > limit else ids
+        d = await self.command(CMD_TASK, {"Id": ids}, timeout=15)
+        out = []
+        for t in (d or {}).get("HistoryDetailList") or []:
+            reason = t.get("ErrorStatusReason") or 0
+            tl = t.get("TimeLapseVideoStatus") or 0
+            out.append({"id": t.get("TaskId"), "name": t.get("TaskName"), "begin": t.get("BeginTime"), "end": t.get("EndTime"),
+                        "status": TASK_STATUS.get(t.get("TaskStatus"), t.get("TaskStatus")), "status_code": t.get("TaskStatus"),
+                        "reason_code": reason, "reason": ERROR_REASON.get(reason, f"Code {reason}" if reason else ""),
+                        "layers": t.get("AlreadyPrintLayer"), "timelapse": TIMELAPSE_STATUS.get(tl, ""),
+                        "has_video": tl == 1 and bool(t.get("TimeLapseVideoUrl")), "has_thumb": bool(t.get("Thumbnail")),
+                        "video_url": t.get("TimeLapseVideoUrl"), "thumb_url": t.get("Thumbnail")})
+        out.sort(key=lambda x: x.get("begin") or 0, reverse=True)
+        return out
+
+    async def task_reason(self, task_id: str | None = None) -> str:
+        """Fehlergrund des aktuellen (oder angegebenen) Auftrags im Klartext, leer wenn keiner."""
+        tid = task_id or (self.status.get("PrintInfo") or {}).get("TaskId")
+        if not tid:
+            return ""
+        d = await self.command(CMD_TASK, {"Id": [tid]}, timeout=8)
+        lst = (d or {}).get("HistoryDetailList") or []
+        code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
+        return ERROR_REASON.get(code, f"Fehlercode {code}")
+
+    def direct_video_url(self) -> str | None:
+        """Kamera-Strom ohne vorherigen Befehl. Der CC liefert auf Port 3031 meist sofort Bilder – so belegt
+        nicht jedes Öffnen der Kamera einen weiteren Zuschauer-Platz per Befehl 386."""
+        return f"http://{self.ip}:3031/video" if self.ip else None
+
+    def _video_slots(self) -> str:
+        a = self.attributes or {}
+        if a.get("MaximumVideoStreamAllowed") is None:
+            return ""
+        return f" (Zuschauer laut Drucker: {a.get('NumberOfVideoStreamConnected')}/{a.get('MaximumVideoStreamAllowed')})"
+
     async def video_url(self) -> str:
         r = await self.command(CMD_VIDEO, {"Enable": 1})
-        url = (r or {}).get("VideoUrl") or f"{self.ip}:3031/video"
+        ack = (r or {}).get("Ack", 0)
+        url = (r or {}).get("VideoUrl")
+        if ack and not url:
+            await self.command(CMD_ATTR, wait=False)  # Zuschauerzahl auffrischen
+            raise RuntimeError(f"Kamera: {VIDEO_ACK.get(ack, f'Drucker meldet Fehler {ack}')}{self._video_slots()}")
+        url = url or f"{self.ip}:3031/video"
         return url if url.startswith("http") else f"http://{url}"
+
+    def light_on(self) -> bool | None:
+        ls = (self.status or {}).get("LightStatus")
+        if not isinstance(ls, dict) or "SecondLight" not in ls:
+            return None
+        return bool(ls.get("SecondLight"))
+
+    async def set_light(self, on: bool):
+        """Licht schalten und prüfen, ob es wirklich geschaltet hat. Früher galt jede Antwort als Erfolg – mit
+        Firmware 1.4.x quittierte der CC den Befehl, schaltete aber nicht. Darum: erst das Format, das mit
+        Firmware 1.4.49 nachweislich geht (Zahl 1/0), danach das alte Format (true/false)."""
+        variants = [{"SecondLight": int(on), "RgbLight": [255, 255, 255] if on else [0, 0, 0]},
+                    {"SecondLight": bool(on), "RgbLight": [0, 0, 0]}]
+        why = ""
+        for v in variants:
+            r = await self.command(CMD_CONTROL, {"LightStatus": v})
+            ack = (r or {}).get("Ack", 0)
+            if ack:
+                why = f"Drucker lehnt ab (Code {ack})"
+                continue
+            if self.light_on() is None:  # Drucker meldet den Lichtzustand nicht → Quittung muss reichen
+                return r
+            end = time.time() + 4
+            while time.time() < end:
+                await self._send_raw(CMD_STATUS, {})
+                await asyncio.sleep(0.5)
+                if self.light_on() == on:
+                    return r
+            why = "Drucker hat den Befehl bestätigt, das Licht aber nicht geschaltet"
+        raise RuntimeError(f"Licht: {why}")
 
     async def upload(self, path: Path, filename: str, progress=None):
         data = path.read_bytes()
@@ -201,12 +385,14 @@ class Printer:
                     raise RuntimeError(f"Upload-Fehler {body.get('code')} {msgs}")
                 if progress:
                     progress(min(total, off + len(chunk)) / total)
+        await self.wait_file(filename)
 
     def summary(self) -> dict:
         s = self.status or {}
         pi = s.get("PrintInfo") or {}
         st = pi.get("Status")
-        return {"ip": self.ip, "connected": self.connected, "error": self.last_error, "updated": self.updated,
+        connected = self.connected and time.time() - self._last_rx < 45
+        return {"ip": self.ip, "connected": connected, "error": self.last_error, "updated": self.updated,
                 "name": self.attributes.get("Name") or self.attributes.get("MachineName"),
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
@@ -219,4 +405,25 @@ class Printer:
                 "bed": s.get("TempOfHotbed"), "bed_target": s.get("TempTargetHotbed"),
                 "chamber": s.get("TempOfBox"), "fans": s.get("CurrentFanSpeed"),
                 "light": (s.get("LightStatus") or {}).get("SecondLight"),
-                "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"), "raw": s}
+                "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"),
+                "machine_state": MACHINE_STATUS.get((s.get("CurrentStatus") or [None])[0] if isinstance(s.get("CurrentStatus"), list) else s.get("CurrentStatus"), ""),
+                "chamber_target": s.get("TempTargetBox"), "error_code": pi.get("ErrorNumber"), "task_id": pi.get("TaskId"),
+                "device": self._device_info(), "raw": s}
+
+    def _device_info(self) -> dict:
+        a = self.attributes or {}
+        dev = a.get("DevicesStatus") or {}
+        names = {"XMotorStatus": "Motor X", "YMotorStatus": "Motor Y", "ZMotorStatus": "Motor Z", "ExtruderMotorStatus": "Extruder",
+                 "TempSensorStatusOfNozzle": "Fühler Düse", "TempSensorStatusOfHotbed": "Fühler Bett"}
+        return {"name": a.get("Name"), "model": a.get("MachineName"), "brand": a.get("BrandName"), "firmware": a.get("FirmwareVersion"),
+                "protocol": a.get("ProtocolVersion"), "ip": a.get("MainboardIP") or self.ip, "mac": a.get("MainboardMAC"),
+                "mainboard": a.get("MainboardID") or self.mainboard, "size": a.get("XYZsize"),
+                "video": (f"{a.get('NumberOfVideoStreamConnected')} / {a.get('MaximumVideoStreamAllowed')}"
+                          if a.get("MaximumVideoStreamAllowed") is not None else None),
+                "cloud": (f"{a.get('NumberOfCloudSDCPServicesConnected')} / {a.get('MaximumCloudSDCPSercicesAllowed')}"
+                          if a.get("MaximumCloudSDCPSercicesAllowed") is not None else None),
+                "usb": {0: "nicht eingesteckt", 1: "eingesteckt"}.get(a.get("UsbDiskStatus"), a.get("UsbDiskStatus")),
+                "memory": a.get("RemainingMemory"), "network": a.get("NetworkStatus"),
+                "camera": {0: "nicht verbunden", 1: "verbunden"}.get(a.get("CameraStatus"), a.get("CameraStatus")),
+                "parts": {names.get(k, k): {0: "getrennt", 1: "OK"}.get(v, v)
+                          for k, v in dev.items() if not isinstance(v, (dict, list))}}

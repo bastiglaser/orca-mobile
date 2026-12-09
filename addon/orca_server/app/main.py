@@ -5,6 +5,8 @@ import asyncio
 import json
 import os
 import re
+import shutil
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,7 +22,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, meshes, orca_cloud, profile_io, sdcp
+from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -55,7 +57,8 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
-                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}}
+                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {},
+                 "quick_custom": {}}  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
@@ -195,6 +198,14 @@ def _error_response(ex: Exception) -> JSONResponse:
 async def errors(request, call_next):
     try:
         return await call_next(request)
+    except RuntimeError as ex:
+        # App/Browser hat die Anfrage abgebrochen, bevor eine Antwort fertig war (z. B. Kamera neu geöffnet):
+        # kein Fehler des Servers, darum ohne langen Fehlertext im Log
+        if str(ex) == "No response returned." and await request.is_disconnected():
+            log.debug("Anfrage abgebrochen: %s %s", request.method, request.url.path)
+            return Response(status_code=204)
+        log.exception("Fehler bei %s %s", request.method, request.url.path)
+        return _error_response(ex)
     except Exception as ex:  # noqa: BLE001
         if isinstance(ex, (KeyError, ValueError, TypeError)):
             log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
@@ -480,6 +491,148 @@ def store_model(m: meshes.Mesh) -> dict:
     return meta_d
 
 
+# --- Dateien vom NAS / Netzwerkspeicher -------------------------------------------------
+# HA bindet SMB/NFS-Freigaben selbst ein (Einstellungen → System → Speicher). Sie erscheinen unter
+# /share/<Name> bzw. /media/<Name>; das Add-on darf dort lesen und schreiben (config.yaml: map share/media).
+# Es legt nur neue Dateien/Ordner an und überschreibt nur nach Rückfrage, gelöscht wird nichts.
+NAS_ROOTS = [Path(p) for p in os.environ.get("NAS_ROOTS", "/share:/media").split(":") if p]
+NAS_EXT = {".stl", ".3mf", ".obj"}
+NAS_SHOW = NAS_EXT | {".gcode"}  # G-Code: laden = fertigen Druckauftrag übernehmen
+NAS_LOAD = NAS_SHOW
+NAS_MAX = 500 * 1024 * 1024  # größere Dateien nicht laden (RAM)
+
+
+def _nas_path(rel: str) -> tuple[Path, Path]:
+    """'share/Drucker/teil.stl' → (Wurzel, echter Pfad). Nichts außerhalb von /share und /media."""
+    parts = [x for x in (rel or "").replace("\\", "/").split("/") if x and x != "."]
+    if not parts:
+        raise HTTPException(400, "Kein Pfad")
+    root = next((r for r in NAS_ROOTS if r.name == parts[0]), None)
+    if root is None:
+        raise HTTPException(404, "Unbekannter Speicherort")
+    real = root.joinpath(*parts[1:]).resolve()
+    if real != root.resolve() and root.resolve() not in real.parents:
+        raise HTTPException(400, "Pfad außerhalb des Speichers")
+    return root, real
+
+
+@app.get("/api/nas")
+def nas_list(path: str = "", all: bool = False):
+    if not path:  # Übersicht: vorhandene Wurzeln
+        roots = [{"name": r.name, "path": r.name, "dir": True} for r in NAS_ROOTS if r.is_dir()]
+        return {"path": "", "entries": roots}
+    _, real = _nas_path(path)
+    if not real.is_dir():
+        raise HTTPException(404, "Ordner nicht gefunden (Netzwerkspeicher getrennt?)")
+    dirs, files = [], []
+    try:
+        items = list(os.scandir(real))
+    except OSError as ex:
+        raise HTTPException(500, f"Ordner nicht lesbar: {ex}") from ex
+    for e in items:
+        if e.name.startswith("."):
+            continue
+        try:
+            if e.is_dir():
+                dirs.append({"name": e.name, "dir": True})
+            elif e.is_file() and Path(e.name).suffix.lower() in (NAS_SHOW if all else NAS_LOAD):
+                st = e.stat()
+                files.append({"name": e.name, "dir": False, "size": st.st_size, "mtime": int(st.st_mtime)})
+        except OSError:
+            continue
+    dirs.sort(key=lambda x: x["name"].lower())
+    files.sort(key=lambda x: x["name"].lower())
+    base = path.strip("/")
+    entries = [{**d, "path": f"{base}/{d['name']}"} for d in dirs] + [{**f, "path": f"{base}/{f['name']}"} for f in files]
+    return {"path": base, "entries": entries[:1000], "more": len(entries) > 1000}
+
+
+def _machine_mismatch(gmachine: str) -> str:
+    """Druckerprofil im G-Code passt nicht zum gewählten Drucker → Profilname für die Warnung, sonst ''."""
+    cur = str(load_state().get("machine") or "")
+    if not gmachine or not cur:
+        return ""
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", t.lower().split("(")[0].replace("nozzle", ""))  # noqa: E731
+    return "" if norm(gmachine) == norm(cur) else gmachine
+
+
+@app.post("/api/nas/load")
+async def nas_load(body: dict = Body(...)):
+    _, real = _nas_path(str(body.get("path") or ""))
+    if not real.is_file() or real.suffix.lower() not in NAS_LOAD:
+        raise HTTPException(404, "Datei nicht gefunden")
+    if real.stat().st_size > NAS_MAX:
+        raise HTTPException(400, "Datei ist zu groß (über 500 MB)")
+    if real.suffix.lower() == ".gcode":
+        # Fertiger G-Code: als Auftrag übernehmen (Vorschau/Senden/Warteschlange). Nie automatisch starten.
+        try:
+            j = await asyncio.to_thread(slicer.import_gcode, real, real.stem)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, f"G-Code konnte nicht gelesen werden: {ex}") from ex
+        return {"job": j.to_dict(), "machine_mismatch": _machine_mismatch(j.result.get("machine", ""))}
+    data = await asyncio.to_thread(real.read_bytes)
+    try:
+        loaded = await asyncio.to_thread(meshes.load_any, data, real.name)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
+    return [store_model(m) for m in loaded]
+
+
+def _nas_dir(rel: str) -> Path:
+    _, real = _nas_path(rel)
+    if not real.is_dir():
+        raise HTTPException(404, "Ordner nicht gefunden (Netzwerkspeicher getrennt?)")
+    return real
+
+
+def _nas_name(name: str) -> str:
+    n = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(name or "")).strip().strip(".")
+    if not n:
+        raise HTTPException(400, "Kein Name")
+    return n[:120]
+
+
+@app.post("/api/nas/mkdir")
+def nas_mkdir(body: dict = Body(...)):
+    d = _nas_dir(str(body.get("dir") or ""))
+    name = _nas_name(body.get("name"))
+    try:
+        (d / name).mkdir(exist_ok=True)
+    except OSError as ex:
+        raise HTTPException(500, f"Ordner konnte nicht angelegt werden: {ex}") from ex
+    return {"path": f"{str(body['dir']).strip('/')}/{name}"}
+
+
+@app.post("/api/nas/save")
+async def nas_save(body: dict = Body(...)):
+    """Export (3MF/STL) oder G-Code eines Slices in einen NAS-Ordner kopieren. Vorhandenes nur mit overwrite."""
+    d = _nas_dir(str(body.get("dir") or ""))
+    if body.get("job"):
+        j = _job(str(body["job"]))
+        src, default = j.folder / "result.gcode", _gcode_name(j)
+    elif body.get("export"):
+        src = EXPORTS / re.sub(r"[^\w\-. ]", "", str(body["export"]))
+        default = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", src.name)
+    else:
+        raise HTTPException(400, "Nichts zum Speichern")
+    if not src.is_file():
+        raise HTTPException(404, "Datei nicht mehr vorhanden – bitte neu erzeugen")
+    name = _nas_name(body.get("name") or default)
+    if Path(name).suffix.lower() != src.suffix.lower():
+        name += src.suffix
+    dst = d / name
+    if dst.exists() and not body.get("overwrite"):
+        raise HTTPException(409, f"„{name}“ gibt es dort schon")
+    tmp = d / f".{name}.orca-tmp"
+    try:
+        await asyncio.to_thread(shutil.copyfile, src, tmp)
+        os.replace(tmp, dst)
+    except OSError as ex:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(500, f"Speichern fehlgeschlagen: {ex}") from ex
+    return {"path": f"{str(body['dir']).strip('/')}/{name}", "name": name, "size": dst.stat().st_size}
+
+
 @app.get("/api/models/{mid}/colors")
 def model_colors(mid: str, layer: str = "color"):
     m = models.get(mid)
@@ -708,9 +861,20 @@ CAD_INBOX = DATA / "cad_inbox.json"
 _cad_cache: dict = {"t": 0.0, "v": None}
 
 
-def _cad_url() -> str:
+def _cad_urls() -> list[str]:
+    """Wo Orca CAD laufen kann: Einstellung/Umgebung, sonst auf demselben Gerät.
+    Die Beta nimmt zuerst „Orca CAD Beta“ (8768), dann das normale Orca CAD (8767); die stabile Version nur 8767."""
     opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    return (opts.get("cad_url") or os.environ.get("CAD_URL") or "http://127.0.0.1:8767").rstrip("/")
+    url = opts.get("cad_url") or os.environ.get("CAD_URL")
+    if url:
+        return [url.rstrip("/")]
+    return (["http://127.0.0.1:8768"] if SELF_PORT == 8766 else []) + ["http://127.0.0.1:8767"]
+
+
+def _cad_url() -> str:
+    """Das zuletzt gefundene Orca CAD (sonst das erste mögliche)."""
+    v = _cad_cache["v"] or {}
+    return v.get("url") or _cad_urls()[0]
 
 
 @app.get("/api/cad/hello")
@@ -726,18 +890,19 @@ async def cad_status():
     v = _cad_cache["v"]
     if v is not None and time.time() - _cad_cache["t"] < (30 if v.get("available") else 5):
         return _cad_cache["v"]
-    url = _cad_url()
     res = {"available": False}
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as c:
-            r = await c.get(url + "/api/info")
-            if r.status_code == 200 and r.json().get("name") == "Orca CAD":
-                d = r.json()
-                port = httpx.URL(url).port or 80
-                res = {"available": True, "version": d.get("version"), "ingress_url": d.get("ingress_url"),
-                       "port": port, "self_url": f"http://127.0.0.1:{SELF_PORT}"}
-    except Exception:  # noqa: BLE001
-        pass
+    async with httpx.AsyncClient(timeout=1.5) as c:
+        for url in _cad_urls():
+            try:
+                r = await c.get(url + "/api/info")
+                if r.status_code == 200 and r.json().get("name") == "Orca CAD":
+                    d = r.json()
+                    port = httpx.URL(url).port or 80
+                    res = {"available": True, "version": d.get("version"), "ingress_url": d.get("ingress_url"),
+                           "port": port, "self_url": f"http://127.0.0.1:{SELF_PORT}", "url": url}
+                    break
+            except Exception:  # noqa: BLE001
+                continue
     _cad_cache.update(t=time.time(), v=res)
     return res
 
@@ -1101,6 +1266,56 @@ def _gcode_name(j) -> str:
     return f"{safe_filename(j.name)}.gcode"
 
 
+def _job_for_file(filename: str | None):
+    """Auftrag zur Datei, die der Drucker gerade druckt (neuester passender, bevorzugt zuletzt gestartet)."""
+    base = str(filename or "").split("/")[-1]
+    if not base:
+        return None
+    started = [h.get("job") for h in reversed(queue.history) if f"{safe_filename(h.get('name') or '')}.gcode" == base]
+    for jid in started:
+        j = slicer.jobs.get(jid)
+        if j and j.status == "fertig":
+            return j
+    hits = [j for j in slicer.jobs.values() if j.status == "fertig" and _gcode_name(j) == base]
+    return max(hits, key=lambda j: j.created) if hits else None
+
+
+@app.get("/api/jobs/{jid}/thumb")
+async def job_thumb(jid: str):
+    """Kleines Bild des gesliceten Objekts (wird beim ersten Abruf gezeichnet und gemerkt)."""
+    j = _job(jid)
+    png = j.folder / "thumb.png"
+    if not png.exists():
+        if not (j.folder / "preview.bin").exists():
+            raise HTTPException(404, "Keine Vorschau")
+        cols = [f.get("color") for f in (j.result or {}).get("filaments") or []]
+        try:
+            await asyncio.to_thread(gcode.thumbnail, j.folder / "preview.bin", png, cols or None)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(404, f"Kein Bild: {ex}") from ex
+    return FileResponse(png, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/printer/job")
+def printer_job():
+    """Welcher Orca-Auftrag läuft gerade auf dem aktiven Drucker? (für das Vorschaubild)"""
+    fn = printer.summary().get("filename")
+    # Zuletzt von Orca auf diesem Drucker gestarteter Auftrag (direkt oder aus der Warteschlange)
+    last, age = None, 1e9
+    for h in reversed(queue.history):
+        if h.get("printer") == queue.pid():
+            c = slicer.jobs.get(h.get("job"))
+            if h.get("result") == "druckt" and c and c.status == "fertig":
+                last, age = c, time.time() - (h.get("started") or 0)
+            break
+    # Frisch gestartet: der Drucker meldet beim Aufheizen/Nivellieren oft noch keinen oder den alten
+    # Dateinamen → in den ersten Minuten gilt der gerade gestartete Auftrag.
+    j = last if last and age < 300 else _job_for_file(fn)
+    if not j and not fn and last and age < 1800:
+        j = last
+    return {"job": j.id if j else None, "name": j.name if j else None}
+
+
 # ---------------------------------------------------------------- Drucker
 @app.get("/api/printer/discover")
 async def printer_discover():
@@ -1187,6 +1402,106 @@ async def printer_test(body: dict = Body(...)):
         return {"ok": False, "text": f"Keine Verbindung: {ex}"}
 
 
+@app.get("/api/printer/filaments")
+async def printer_filaments():
+    """Im Drucker eingelegte Filamente (Klipper/Moonraker: Snapmaker U1, Happy Hare, AFC, Spoolman)."""
+    dev = printer.get()
+    if not getattr(dev, "caps", {}).get("filaments"):
+        raise HTTPException(400, "Dieser Drucker meldet keine eingelegten Filamente.")
+    try:
+        return await dev.filaments()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Drucker hat nicht geantwortet: {ex}") from ex
+
+
+@app.get("/api/printer/details")
+async def printer_details():
+    """Alle Infos, die der aktive Drucker über seine Schnittstelle liefert (Abschnitte + Rohdaten)."""
+    dev = printer.dev
+    if not hasattr(dev, "details"):
+        return {"sections": [], "raw": {}}
+    try:
+        return await dev.details()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, str(ex)) from ex
+
+
+def _dev_host(dev) -> str:
+    from urllib.parse import urlparse
+    return urlparse(dev.url).hostname if getattr(dev, "url", None) else str(dev.ip)
+
+
+@app.get("/api/printer/history")
+async def printer_history():
+    """Druckverlauf direkt vom Drucker (Elegoo), mit Ergebnis, Fehlergrund und Zeitraffer."""
+    dev = printer.dev
+    if not hasattr(dev, "history"):
+        return []
+    try:
+        items = await dev.history()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, str(ex)) from ex
+    return [{k: v for k, v in i.items() if k not in ("video_url", "thumb_url")} for i in items]
+
+
+async def _printer_file_url(task: str, key: str) -> str:
+    dev = printer.dev
+    if not hasattr(dev, "history"):
+        raise HTTPException(404, "Kein Verlauf bei diesem Drucker")
+    hit = next((i for i in await dev.history(50) if i.get("id") == task), None)
+    url = (hit or {}).get(key) or ""
+    if not url:
+        raise HTTPException(404, "Nicht vorhanden")
+    host = _dev_host(dev)
+    if url.startswith(host):
+        url = f"http://{url}"
+    elif url.startswith("/"):
+        url = f"http://{host}{url}"
+    elif not url.startswith("http"):
+        url = f"http://{host}/{url}"
+    # nur vom Drucker selbst laden (keine fremden Adressen)
+    from urllib.parse import urlparse
+    if urlparse(url).hostname != host:
+        raise HTTPException(400, "Adresse gehört nicht zum Drucker")
+    return url
+
+
+@app.get("/api/printer/history/{task}/thumb")
+async def printer_history_thumb(task: str):
+    url = await _printer_file_url(task, "thumb_url")
+    dev = printer.dev
+    async with (dev.client(15) if hasattr(dev, "client") else httpx.AsyncClient(timeout=15)) as c:
+        r = await c.get(url)
+    if r.status_code != 200:
+        raise HTTPException(502, "Bild nicht erreichbar")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/png"), headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/printer/history/{task}/video")
+async def printer_history_video(task: str):
+    """Zeitraffer-Video vom Drucker durchreichen (zum Ansehen oder Speichern)."""
+    url = await _printer_file_url(task, "video_url")
+    client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8))
+    try:
+        r = await client.send(client.build_request("GET", url), stream=True)
+    except Exception as ex:  # noqa: BLE001
+        await client.aclose()
+        raise HTTPException(502, f"Video nicht erreichbar: {ex}") from ex
+
+    async def gen():
+        try:
+            async for chunk in r.aiter_raw():
+                yield chunk
+        finally:
+            await r.aclose()
+            await client.aclose()
+
+    headers = {"Content-Disposition": f'inline; filename="zeitraffer-{task[:8]}.mp4"'}
+    if r.headers.get("content-length"):
+        headers["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "video/mp4"), headers=headers)
+
+
 @app.get("/api/printer/files")
 async def printer_files():
     try:
@@ -1217,29 +1532,111 @@ async def printer_file_delete(body: dict = Body(...)):
     return {"ok": True}
 
 
+# Offene Kamera-Weiterleitungen. Der Drucker liefert nur wenige Videoströme gleichzeitig. Verschwindet ein Browser
+# ohne Abmelden (z. B. WLAN-Wechsel, Handy schläft), hielt sein alter Strom den Platz bis zum Neustart besetzt.
+# Darum gilt: der neueste Zuschauer gewinnt, ältere Ströme werden beendet.
+_cam_streams: list[tuple] = []
+CAM_MAX = 1
+
+
+async def _cam_close(h):
+    if h in _cam_streams:
+        _cam_streams.remove(h)
+    r, client = h
+    try:
+        await r.aclose()
+    finally:
+        await client.aclose()
+
+
+async def _cam_open(url: str, first_timeout: float = 6):
+    """Strom öffnen und auf das erste Bild-Stück warten. Liefert der Drucker nichts (z. B. 200 ohne Daten),
+    gibt es eine Fehlermeldung statt eines schwarzen Kamerabilds ohne Grund."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8))
+    r = None
+    try:
+        r = await client.send(client.build_request("GET", url), stream=True)
+        if r.status_code >= 400:
+            raise RuntimeError(f"Kamera antwortet mit HTTP {r.status_code}")
+        it = r.aiter_raw()
+        first = b""
+        while not first:
+            first = await asyncio.wait_for(it.__anext__(), first_timeout)
+        return r, client, it, first
+    except BaseException as ex:
+        if r is not None:
+            await r.aclose()
+        await client.aclose()
+        if isinstance(ex, StopAsyncIteration):
+            raise RuntimeError("Kamera liefert kein Bild (Strom sofort beendet)") from None
+        if isinstance(ex, asyncio.TimeoutError):
+            raise RuntimeError(f"Kamera liefert {first_timeout:.0f} s lang kein Bild") from None
+        raise
+
+
+async def _cam_connect():
+    """Erst direkt am Kamera-Port versuchen (ohne Befehl an den Drucker), sonst Kamera per Befehl einschalten
+    und erneut versuchen. Gibt den letzten Fehler im Klartext weiter."""
+    while len(_cam_streams) >= CAM_MAX:
+        await _cam_close(_cam_streams[0])
+    errs = []
+    direct = getattr(printer.dev, "direct_video_url", None)
+    if direct and direct():
+        try:
+            return await _cam_open(direct(), 4)
+        except Exception as ex:  # noqa: BLE001
+            errs.append(f"direkt: {ex}")
+    try:
+        url = await printer.video_url()
+        return await _cam_open(url)
+    except Exception as ex:  # noqa: BLE001
+        errs.append(str(ex))
+    msg = errs[-1]
+    log.warning("Kamera nicht verfügbar: %s", " | ".join(errs))
+    raise HTTPException(502, msg)
+
+
+_cam_last_error = {"msg": "", "t": 0.0}
+
+
 @app.get("/api/printer/camera")
 async def printer_camera():
     try:
-        url = await printer.video_url()
-    except Exception as ex:  # noqa: BLE001
-        raise HTTPException(502, str(ex)) from ex
-    client = httpx.AsyncClient(timeout=None)
-    req = client.build_request("GET", url)
-    try:
-        r = await client.send(req, stream=True)
-    except Exception as ex:  # noqa: BLE001
-        await client.aclose()
-        raise HTTPException(502, f"Kamera nicht erreichbar: {ex}") from ex
+        r, client, it, first = await _cam_connect()
+    except HTTPException as ex:
+        _cam_last_error.update(msg=str(ex.detail), t=time.time())
+        raise
+    _cam_last_error.update(msg="", t=time.time())
+    h = (r, client)
+    _cam_streams.append(h)
 
     async def gen():
         try:
-            async for chunk in r.aiter_raw():
+            yield first
+            async for chunk in it:
                 yield chunk
+        except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
+            pass
         finally:
-            await r.aclose()
-            await client.aclose()
+            await _cam_close(h)
 
-    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"))
+    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
+                             headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/printer/camera/error")
+def printer_camera_error():
+    """Grund, warum die Kamera zuletzt nicht ging (für die Meldung in der App – ein Bild kann keinen Text zeigen)."""
+    return {"error": _cam_last_error["msg"] if time.time() - _cam_last_error["t"] < 120 else ""}
+
+
+@app.post("/api/printer/reconnect")
+async def printer_reconnect():
+    """Von der Weboberfläche nach Netzwechsel/Aufwachen: hängt die Verbindung zum Drucker, neu verbinden."""
+    dev = printer.dev
+    if hasattr(dev, "reconnect") and not (dev.connected and time.time() - getattr(dev, "_last_rx", 0) < 15):
+        dev.reconnect()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Warteschlange (nie Autostart)
@@ -1373,6 +1770,17 @@ def calib_apply(body: dict = Body(...)):
 
 
 # ---------------------------------------------------------------- Oberfläche
+@app.middleware("http")
+async def static_no_cache(request, call_next):
+    """Oberfläche (JS/CSS/HTML) nie ungeprüft aus dem Handy-Cache nehmen. Ohne diese Angabe hielt die
+    Android-WebView nach einem Add-on-Update tagelang die alte Oberfläche fest. Mit ETag kostet die
+    Prüfung kaum etwas (304, wenn unverändert)."""
+    resp = await call_next(request)
+    if request.method == "GET" and not request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/")
 def index():
     return FileResponse(APP_DIR / "static/index.html", headers={"Cache-Control": "no-cache"})

@@ -26,7 +26,7 @@ Weitere Werkzeuge: **📐 Vorlagen** (Box mit Deckel, Schild, Wandhaken, Handyst
 
 ## Verknüpfung mit Orca Server
 
-- Beide Add-ons laufen im Host-Netz und finden sich automatisch (Orca Server Beta auf 8766, stabil auf 8765, Orca CAD auf 8767).
+- Beide Add-ons laufen im Host-Netz und finden sich automatisch (Orca Server Beta auf 8766, stabil auf 8765, Orca CAD auf 8767, Orca CAD Beta auf 8768).
 - „An Orca senden“ schickt das verrechnete Teil direkt an den Orca Server; mehrere Farben kommen als Bemalung an.
 - Laufen die Add-ons auf verschiedenen Geräten: hier **Orca-Adresse** eintragen (und ggf. **Orca-Token**), in Orca Server die **Orca-CAD-Adresse**.
 

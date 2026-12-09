@@ -7,7 +7,14 @@
 <title>Orca Mobile</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Orca">
 <link rel="stylesheet" href="style.css">
+<script>/* Android-App polstert die Systemleisten schon selbst → Web-Abstände (für iPhone) dort weglassen */
+if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classList.add('in-app');</script>
 <script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -24,9 +31,10 @@
       <div class="plate-tabs" id="plate-tabs"></div>
       <div id="plate-empty" class="plate-empty hidden">
         <b>Diese Platte ist leer</b>
-        <button class="primary" data-act="add-file">📂 Datei laden</button>
-        <button data-act="cad" class="cad-only hidden">🧱 Neu bauen (CAD)</button>
-        <button data-act="shapes">⬚ Form oder Text</button>
+        <button class="primary wide" data-act="add-file">📂 Datei laden</button>
+        <button data-act="nas">🗄️ Vom NAS</button>
+        <button data-act="shapes">⬚ Form/Text</button>
+        <button data-act="cad" class="cad-only hidden wide">🧱 Neu bauen (CAD)</button>
       </div>
       <div class="floating-tools">
         <button data-act="add" title="Modell hinzufügen">＋</button>
@@ -159,10 +167,12 @@
           <label class="check" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="quick-ironing"> Glätten</label>
         </div>
         <div id="quick-note" class="note"></div>
+        <button class="linkish hidden" id="quick-edit" data-act="quick-edit">✎ Diese Vorlage für meinen Drucker anpassen</button>
         <button class="linkish" data-act="help">💡 Tipps: Welche Einstellung für welches Ergebnis?</button>
       </div>
       <div class="slots-head row space"><b class="small">Filamente <span class="muted" id="slots-hint"></span></b>
-        <button class="ghost small-btn" data-act="slot-add">＋ Filament</button></div>
+        <span class="row" style="margin:0;gap:4px"><button class="ghost small-btn hidden" data-act="slot-printer" title="Eingelegte Filamente vom Drucker übernehmen">⇩ Vom Drucker</button>
+        <button class="ghost small-btn" data-act="slot-add">＋ Filament</button></span></div>
       <div id="slots" class="slots"></div>
       <div id="flush-row" class="row hidden"><label>Spülmenge (Farbwechsel)<select id="flush-factor">
         <option value="0.7">Wenig (70 %)</option><option value="1">Normal</option><option value="1.3">Viel (130 %)</option><option value="1.6">Sehr viel (160 %)</option></select></label></div>
@@ -179,7 +189,7 @@
       </div>
       <div id="dirty-note" class="note hidden"></div>
       <div id="clear-note" class="note hidden"></div>
-      <label class="slice-name">Name am Drucker<input id="slice-name" maxlength="80" placeholder="automatisch, z. B. Halter_PLA_1h23m"></label>
+      <label class="slice-name"><b>🏷 Name am Drucker</b><span class="small">So heißt der Druck am Drucker und in der Liste, damit du ihn wiederfindest</span><input id="slice-name" maxlength="80" placeholder="z. B. Halter Werkstatt (leer = automatisch)"></label>
       <div class="row">
         <button id="btn-slice" class="primary big" data-act="slice">Platte slicen</button>
         <button id="btn-slice-all" class="big hidden" data-act="slice-all">Alle Platten</button>
@@ -222,6 +232,7 @@
           <button data-act="upload-only">Nur hochladen</button>
           <button data-act="to-queue">＋ Warteschlange</button>
           <a id="pv-download" class="button" download>G-Code laden</a>
+          <button data-act="gcode-nas" title="G-Code aufs NAS speichern">🗄️ Aufs NAS</button>
         </div>
         <div class="row wrap">
           <label class="check"><input type="checkbox" id="opt-leveling"> Bett nivellieren</label>
@@ -282,10 +293,11 @@
       </div>
     </div>
     <div class="sheet">
-      <div class="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button></div>
+      <div class="cam-wrap" id="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button><button id="cam-full" class="hidden" data-act="cam-full" title="Vollbild">⛶</button><div id="cam-info" title="Tippen: Details ein/aus"></div><button id="cam-zoom" class="hidden" title="Zoom zurücksetzen"></button><img id="cam-thumb" class="hidden" alt="Gesliceter Auftrag" title="Tippen: größer/kleiner"></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
+      <div id="dev-extra" class="muted small"></div>
       <div class="temps">
         <div><span>Düse</span><b id="t-noz">–</b></div>
         <div><span>Bett</span><b id="t-bed">–</b></div>
@@ -296,27 +308,15 @@
         <button data-act="dev-resume">▶ Weiter</button>
         <button class="danger" data-act="dev-stop">■ Stopp</button>
         <button data-act="dev-light" data-cap="light">💡 Licht</button>
+        <button data-act="dev-more">⚙ Drucker-Details</button>
       </div>
-      <details>
-        <summary>Steuerung (experimentell)</summary>
-        <div class="row wrap">
-          <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
-          <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
-          <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
-        </div>
-        <div class="row wrap" data-cap="fans">
-          <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
-          <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
-          <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
-        </div>
-        <button data-act="dev-apply">Übernehmen</button>
-      </details>
+
     </div>
     <div class="sheet">
       <div class="row space"><b>Dateien auf dem Drucker</b><button class="ghost" data-act="dev-files">↻</button></div>
       <div id="dev-files" class="list"></div>
     </div>
-    <p class="hint" style="text-align:center;margin:16px 0">Orca Mobile – inoffiziell, nutzt OrcaSlicer · Lizenz AGPL-3.0 ·
+    <p class="app-footer">Orca Mobile – inoffiziell, nutzt OrcaSlicer · Lizenz AGPL-3.0 ·
       <a href="https://github.com/bastiglaser/orca-mobile" target="_blank" rel="noopener">Quellcode</a> ·
       <a href="https://github.com/bastiglaser/orca-mobile/tree/main/docs" target="_blank" rel="noopener">Anleitung</a></p>
   </section>
@@ -367,10 +367,43 @@
 <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
 <div id="tooltip" class="hidden"></div>
 
+<div id="modal-devmore" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>⚙ Drucker-Details</b><button class="ghost" data-act="dm-close">✕</button></div>
+  <details open><summary>Status</summary><div id="dm-status" class="kv"></div></details>
+  <details data-cap="control"><summary>Steuerung</summary>
+    <div class="row wrap">
+      <label>Geschwindigkeit<select id="dev-speed"><option value="50">Leise 50 %</option><option value="100">Normal 100 %</option><option value="130">Sport 130 %</option><option value="160">Ludicrous 160 %</option></select></label>
+      <label>Düse °C<input type="number" id="dev-tnoz" step="5"></label>
+      <label>Bett °C<input type="number" id="dev-tbed" step="5"></label>
+    </div>
+    <div class="row wrap" data-cap="fans">
+      <label>Bauteillüfter %<input type="number" id="dev-fan-model" min="0" max="100" step="10"></label>
+      <label>Hilfslüfter %<input type="number" id="dev-fan-aux" min="0" max="100" step="10"></label>
+      <label>Bauraumlüfter %<input type="number" id="dev-fan-box" min="0" max="100" step="10"></label>
+    </div>
+    <button data-act="dev-apply">Übernehmen</button>
+    <div class="row wrap" data-cap="timelapse">
+      <span class="muted">Zeitraffer</span><button data-act="dev-tl-on">🎬 An</button><button data-act="dev-tl-off" class="ghost">Aus</button>
+    </div>
+    <div class="row wrap" data-cap="extra">
+      <button data-act="dev-skip-preheat">⏭ Vorheizen überspringen</button>
+      <button data-act="dev-feed-stop">⏹ Filamentvorschub stoppen</button>
+      <button data-act="dev-rename" class="ghost">✎ Drucker umbenennen</button>
+    </div>
+    <div class="note">Hinweis: Manche Firmware-Versionen sperren Temperatur und Licht während eines Drucks.</div>
+  </details>
+  <details data-cap="history" id="dm-hist-box"><summary>Druckverlauf (vom Drucker)</summary><div id="dm-hist" class="list"></div></details>
+  <div id="dm-extra"></div>
+  <details id="dm-raw-box"><summary>Alle Rohdaten vom Drucker</summary>
+    <input id="dm-raw-q" type="search" placeholder="Suchen, z. B. fan, temp, Z …">
+    <div id="dm-raw" class="kv mono"></div>
+  </details>
+</div></div>
 <div id="modal-printer" class="modal hidden"><div class="modal-box"></div></div>
 <div id="modal-add" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Hinzufügen</b><button class="ghost" data-act="add-close">✕</button></div>
   <button class="primary" data-act="add-file">📂 Datei laden (STL, 3MF, OBJ)</button>
+  <button data-act="nas">🗄️ Vom NAS / Netzwerkspeicher</button>
   <button data-act="shapes">⬚ Form oder Text</button>
   <button data-act="cad" class="cad-only hidden">🧱 Bauen (Orca CAD)</button>
   <button data-act="projects">📁 Projekte &amp; Export</button>
@@ -381,6 +414,7 @@
   <div class="note">Speichert alle Platten mit Teilen, Bemalung, Objekt-Einstellungen, Filamenten und Profilen auf dem Server.</div>
   <div id="proj-list" class="list"></div>
   <b class="small" style="margin-top:6px">Exportieren (aktuelle Platte)</b>
+  <div class="row"><span class="muted small">Ziel</span><div class="seg seg-sm" id="exp-target"><button data-target="dl" class="on">⬇ Herunterladen</button><button data-target="nas">🗄️ NAS</button></div></div>
   <div class="row wrap">
     <button data-act="exp-3mf">⬇ 3MF für OrcaSlicer am PC</button>
     <button data-act="exp-stl">⬇ STL</button>
@@ -423,6 +457,14 @@
   <div class="row space"><b>💡 Tipps: Ziel → Einstellung</b><button class="ghost" data-act="help-close">✕</button></div>
   <div class="small muted">Tippe auf dein Ziel oder Problem. „Prozess ›“ / „Filament ›“ öffnet genau die passenden Einstellungen.</div>
   <div id="help-list"></div>
+</div></div>
+<div id="modal-nas" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b id="nas-title">🗄️ NAS / Netzwerkspeicher</b><button class="ghost" data-act="nas-close">✕</button></div>
+  <div class="row"><button id="nas-up" class="small-btn" title="Eine Ebene höher">⬆</button><span id="nas-path" class="grow small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span></div>
+  <div id="nas-list" class="list" style="max-height:50vh;overflow:auto"></div>
+  <div id="nas-save-bar" class="row hidden"><button id="nas-mkdir">📁＋ Neuer Ordner</button><button id="nas-here" class="primary grow">💾 Hier speichern</button></div>
+  <details class="note" id="nas-hint"><summary>NAS einbinden – so geht's</summary>In Home Assistant: <b>Einstellungen → System → Speicher → Netzwerkspeicher hinzufügen</b>. Name z. B. „3D-Druck“, Verwendung „Medien“ oder „Teilen“, Protokoll SMB (Windows/Synology/QNAP/FRITZ!Box) oder NFS, dann Server, Freigabe und Zugangsdaten eintragen.
+Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. Orca legt dort nur neue Dateien und Ordner an, überschreibt nur nach Rückfrage und löscht nichts.</details>
 </div></div>
 <div id="modal-shapes" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Form &amp; Text hinzufügen</b><button class="ghost" data-act="shapes-close">✕</button></div>
