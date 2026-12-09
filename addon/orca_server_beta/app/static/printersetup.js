@@ -146,8 +146,9 @@ function renderConn() {
     ${f.includes('api_key') ? `<label>API-Schlüssel${t === 'moonraker' ? ' (nur falls in Moonraker aktiviert)' : ''}<input id="wz-key" type="password" placeholder="${w.hasSecret ? 'gespeichert – leer lassen zum Behalten' : ''}" autocomplete="off"></label>` : ''}
     ${t === 'bambu' ? `<div class="row"><label>Seriennummer<input id="wz-user" value="${esc(w.user)}" placeholder="z. B. 01P00A…" autocapitalize="characters"></label><label>Zugangscode<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : '8 Zeichen, am Drucker-Display'}" autocomplete="off"></label></div>` : ''}
     ${t === 'bambu' ? `<details${w.sign_dir ? ' open' : ''}><summary class="muted small">Drucken ohne Entwicklermodus (optional)</summary>
-      <label>Signatur-Ordner<input id="wz-signdir" value="${esc(w.sign_dir)}" placeholder="z. B. /share/orca/bambu" autocapitalize="off"></label>
-      <div class="note small">Ordner mit <b>slicer_key.pem</b> und <b>slicer_cert.pem</b>. Muss unter <b>/share</b> oder <b>/media</b> liegen (nicht /config). Leer lassen, wenn der Entwicklermodus am Drucker an ist. Anleitung: Handbuch → Bambu Lab.</div></details>` : ''}
+      <label>Signatur-Ordner<input id="wz-signdir" value="${esc(w.sign_dir)}" placeholder="/share/orca_mobile/bambu" autocapitalize="off"></label>
+      <div class="row"><button type="button" class="ghost small" data-signdefault>Standardordner verwenden</button></div>
+      <div class="note small">Ordner mit <b>slicer_key.pem</b> und <b>slicer_cert.pem</b>. Das Add-on legt den Ordner <b>/share/orca_mobile/bambu</b> schon an (mit Lies-mich) – lege die Dateien einfach dort hinein und tippe oben auf „Standardordner verwenden". Muss unter <b>/share</b> oder <b>/media</b> liegen, <b>nicht /config</b>. Leer lassen, wenn der Entwicklermodus am Drucker an ist. Nach dem Speichern zeigen die Drucker-Details, ob die Zertifikate gefunden wurden. Anleitung: Handbuch → Bambu Lab.</div></details>` : ''}
     ${f.includes('user') && t !== 'bambu' ? `<div class="row"><label>Benutzer<input id="wz-user" value="${esc(w.user || 'maker')}" autocapitalize="off"></label><label>Passwort<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : 'am Drucker unter Einstellungen → Netzwerk'}"></label></div>` : ''}
     ${t !== 'none' ? '<div class="row"><button data-test>Verbindung testen</button></div><div id="wz-test" class="note"></div>' : ''}
     <button class="primary" data-ok>${w.edit ? 'Speichern' : 'Fertig'}</button>`);
@@ -161,6 +162,10 @@ function renderConn() {
     if ($('#wz-signdir')) w.sign_dir = $('#wz-signdir').value.trim();
   };
   $('#wz-type').onchange = e => { read(); w.type = e.target.value; renderConn(); };
+  box.querySelector('[data-signdefault]')?.addEventListener('click', () => {
+    const el = $('#wz-signdir');
+    if (el) { el.value = '/share/orca_mobile/bambu'; w.sign_dir = el.value; }
+  });
   box.querySelector('[data-disc]')?.addEventListener('click', async () => {
     $('#wz-found').innerHTML = '<div class="muted">Suche …</div>';
     const list = await api('printer/discover').catch(() => []);

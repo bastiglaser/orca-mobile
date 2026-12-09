@@ -904,6 +904,10 @@ class Bambu(_HttpPrinter):
         ch = next((x for x in lights if x.get("node") == "chamber_light"), None)
         if ch:
             d["light"] = ch.get("mode") == "on"
+        st = self._sign_status()
+        if st:  # Signatur-Modul eingerichtet → Status mitschicken, damit die App ihn gut sichtbar zeigt
+            d["sign"] = st
+            d["sign_ok"] = not self._sign_error and bool(self._signer and self._signer.has_device_key())
         return d
 
     async def _request(self, payload: dict, wait: bool = True, timeout: float = 6) -> dict | None:
