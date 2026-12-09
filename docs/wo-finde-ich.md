@@ -101,7 +101,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 
 Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
 
-## Neu seit 0.8.4 (Beta)
+## Neu in 0.8.4
 
 | Funktion | Weg in der App | Sichtbar |
 |---|---|---|
@@ -115,6 +115,7 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 | Drucker-Details, Druckverlauf, Rohdaten | *Gerät* → **⚙ Drucker-Details** | Drucker verbunden |
 | Zeitraffer-Video herunterladen | *Gerät* → ⚙ Drucker-Details → Druckverlauf → 🎬 | Elegoo CC |
 | Filamente vom Drucker übernehmen | *Vorbereiten* → Filamente → **⇩ Vom Drucker** | Klipper/Moonraker, Bambu (AMS) |
+| Spoolman-Spule je Kopf (Snapmaker U1) | Spule am Drucker mit `SET_SPOOL_ID` oder im Filament Manager zuweisen, dann **⇩ Vom Drucker**. Über HelixScreen zugewiesene Spulen sieht Orca nicht, siehe [Bedienung](bedienung.md) | Klipper mit Spoolman |
 | Name am Drucker | *Vorbereiten* → **🏷 Name am Drucker** (steht auch im Platten-Reiter) | immer |
 | Bambu Lab anbinden (Test) | Druckerstatus → ＋ Drucker → BBL → „Bambu Lab im LAN-Modus“, siehe [Bambu Lab](bambu.md) | immer |
 | Als App aufs iPhone/iPad | Safari → Teilen → **Zum Home-Bildschirm**, siehe [iPhone und iPad](ios.md) | iOS |
