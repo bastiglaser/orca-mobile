@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.29
+- **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
+- Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen
+
 ## 0.8.4-beta.28
 - **Behoben: Bambu-Signatur blieb trotz eingetragenem Ordner inaktiv.** Der Pfad `sign_dir` wurde intern beim Aufbau der Druckerverbindung erneut verworfen – darum erschien auch die 🔐-Statuszeile nicht. Jetzt wird er durchgereicht; die Zeile zeigt den Zustand korrekt an
 - **Besser: verständliche Meldung, wenn der Bambu-Drucker die Datei nicht speichern kann (FTP-Fehler 553/550).** Statt „553 Could not create file" steht jetzt der Grund da: beim X1/P1/A1 fehlt meist eine **MicroSD-Karte** (bei H2/P2 ein USB-Stick) mit freiem Platz, nicht gesperrt und richtig formatiert. Danach den Drucker neu starten und erneut senden
