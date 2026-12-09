@@ -1,6 +1,8 @@
 # Änderungen
 
-## 0.8.4
+## 0.8.5
+- **Behoben: Bambu-Signatur (Drucken ohne Entwicklermodus) wurde ignoriert, wenn der Drucker über die Add-on-Konfiguration angelegt war.** Der Pfad `sign_dir` wurde beim Einlesen der Konfig-Drucker verworfen und kam nie beim Signatur-Modul an. Jetzt wird er übernommen
+- **Neu: `sign_dir` lässt sich jetzt direkt in der App einrichten.** Beim Bambu-Drucker gibt es unter „Drucken ohne Entwicklermodus (optional)" ein Feld für den Signatur-Ordner – man muss also nicht mehr die Konfig von Hand bearbeiten. Der Hinweis nennt die Pflicht-Dateien und dass der Ordner unter `/share` oder `/media` liegen muss (nicht `/config`, das sieht das Add-on nicht)
 - **Behoben: Text, Logos und CAD-Formen schlugen bei Neuinstallation fehl** („module 'manifold3d' has no attribute 'FillRule'“). Die Geometrie-Bibliothek manifold3d ist am 09.12. in Version 4 mit geänderter Schnittstelle erschienen. Orca nutzt jetzt fest Version 3.x
 - **Neu (optional, experimentell): Bambu drucken OHNE Entwicklermodus.** Neuere Bambu-Firmware nimmt Druckaufträge sonst nur im „Nur LAN“-/Entwicklermodus an – der macht aber die Bambu-Cloud und die Companion-App (Bambu Handy) unbrauchbar. Mit diesem Modul signiert Orca den Druckbefehl, sodass die Cloud/App weiter läuft. Es ist nur aktiv, wenn man es gezielt einrichtet; für alle anderen ändert sich nichts
 - Einrichtung: beim Bambu-Drucker in der Add-on-Konfiguration `sign_dir` auf einen Ordner setzen (z. B. `/share/orca/bambu`) und dort die eigenen Schlüsseldateien `slicer_key.pem` + `slicer_cert.pem` ablegen. Diese stammen aus Bambus eigener Software und werden aus Lizenzgründen **nicht mitgeliefert**. Anleitung und Details: docs/bambu.md
