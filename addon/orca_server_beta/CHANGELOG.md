@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.30
+- **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
+- **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
+
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen

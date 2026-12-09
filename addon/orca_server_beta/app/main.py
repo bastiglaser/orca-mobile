@@ -1733,6 +1733,9 @@ async def printer_snapshot():
 
 @app.get("/api/printer/plate-check")
 async def printer_plate_check():
+    # Drucker ohne Kamera (z. B. Bambu) können nicht automatisch prüfen – kein Fehler, nur Hinweis.
+    if not printer.caps.get("camera"):
+        return {"similarity": None, "looks_empty": None, "no_camera": True}
     try:
         jpg = await queue.snapshot()
     except Exception as ex:  # noqa: BLE001
