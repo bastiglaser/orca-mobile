@@ -35,6 +35,7 @@ jobs:
           mkdir -p /tmp/data
           nohup python3 tests/mock_orca_cloud.py 8799 > /tmp/mockcloud.log 2>&1 &
           docker run -d --name orca -p 8765:8766 -v /tmp/data:/data --add-host=host.docker.internal:host-gateway \
+            -e CAD_URL=http://host.docker.internal:8767 \
             -e ORCA_CLOUD_API=http://host.docker.internal:8799 -e ORCA_CLOUD_AUTH=http://host.docker.internal:8799 orca-beta
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/info && break; sleep 2; done
       - name: Gesamttest mit echter Orca-CLI
