@@ -123,6 +123,7 @@ Gedruckt wird auch hier **nie automatisch** – der Start muss wie immer bestät
 | „Drucker nicht erreichbar“ | IP prüfen, Drucker an, gleiches Netz (bei VLANs: Ports 8883 und 990 freigeben) |
 | „Verbunden, aber keine Statusmeldung“ | Seriennummer falsch (Groß-/Kleinschreibung ist egal) |
 | „Drucker hat abgelehnt … Entwicklermodus?“ | Entwicklermodus am Drucker einschalten – oder Signatur-Modul einrichten (siehe oben) |
+| „Druckbefehl abgelehnt … Signatur nicht akzeptiert“ | Das Signaturformat passt (noch) nicht zur Firmware. Orca hat sicherheitshalber sofort einen Stopp gesendet – am Drucker prüfen, dass nichts läuft. Bitte das Add-on-Protokoll schicken, damit das Format angepasst werden kann. **Ersten Druck beaufsichtigen** |
 | „Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt“ | `device.pem` in den `sign_dir`-Ordner legen oder kurz die Verbindung neu aufbauen |
 | „Dateizugriff (FTPS) nicht möglich“ | SD-Karte/USB-Speicher eingesteckt? A1/P1 brauchen eine Speicherkarte zum Drucken |
 | „Der Drucker konnte die Datei nicht speichern (553/550)“ | Kein Speicherort: **X1/P1/A1** brauchen eine **MicroSD-Karte**, **H2/P2** einen **USB-Stick** (FAT32/exFAT) – eingesteckt, freier Platz, nicht gesperrt. Danach den Drucker neu starten und erneut senden |

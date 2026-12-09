@@ -118,5 +118,50 @@ def main():
     print("Alle Signatur-Tests bestanden.")
 
 
+def test_safety_stop():
+    """SICHERHEIT: Lehnt der Drucker den signierten Druckbefehl ab, muss Orca sofort einen Stopp senden
+    und einen Fehler werfen – statt den Drucker still weiterlaufen zu lassen."""
+    import asyncio
+
+    from app import printers
+
+    dev = printers.Bambu.__new__(printers.Bambu)
+    dev.cfg = {"user": "01P00A000000000"}   # serial-Präfix 01P = X1/P1/A1 (legacy)
+    dev.code, dev.raw, dev._ams_count, dev._sign_error = 0, {}, {}, ""
+
+    class FakeSigner:
+        def has_device_key(self):
+            return True
+
+        def wrap_print(self, body):
+            return dict(body, header={"sign_string": "x"})
+
+    dev._signer = FakeSigner()
+    calls = []
+
+    async def fake_request(payload, wait=True, timeout=6):
+        calls.append(payload)
+        cmd = payload[next(iter(payload))].get("command")
+        if cmd == "project_file":
+            raise RuntimeError("Drucker hat abgelehnt (mqtt message verify failed).")
+        return None
+
+    dev._request = fake_request
+
+    try:
+        asyncio.run(dev.start_print("Teil.gcode"))
+        raise AssertionError("start_print hätte scheitern müssen")
+    except RuntimeError as ex:
+        assert "STOPP" in str(ex) or "Stopp" in str(ex), ex
+
+    cmds = [p[next(iter(p))].get("command") for p in calls]
+    assert "project_file" in cmds, cmds
+    assert "stop" in cmds, f"kein Sicherheits-Stopp gesendet: {cmds}"
+    assert dev.code == 0, "Zustand nicht zurückgesetzt"
+    print("7) Sicherheit: Ablehnung → Stopp + Fehler: OK")
+
+
 if __name__ == "__main__":
     main()
+    test_safety_stop()
+    print("Alle Sicherheits-Tests bestanden.")
