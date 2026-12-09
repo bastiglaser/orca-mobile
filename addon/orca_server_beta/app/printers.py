@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import bambu, sdcp
+from . import bambu, bambu_sign, sdcp
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -773,7 +773,24 @@ class Bambu(_HttpPrinter):
         self._last_push = 0.0
         self._last_rx = 0.0
         self._ams_count: dict = {}
+        self._signer: bambu_sign.Signer | None = None
+        self._sign_error = ""
         super().__init__(cfg)
+        self._init_signer()
+
+    def _init_signer(self):
+        """Optionales Signatur-Modul: nur aktiv, wenn der Nutzer per „sign_dir" Schlüssel hinterlegt hat.
+        Erlaubt Drucken bei neuer Firmware OHNE Entwicklermodus – die Cloud/Companion-App bleibt nutzbar."""
+        d = (self.cfg.get("sign_dir") or "").strip()
+        if not d:
+            return
+        if not bambu_sign.available():
+            self._sign_error = "Signatur nicht möglich: Krypto-Bibliothek fehlt im Image."
+            return
+        try:
+            self._signer = bambu_sign.Signer(d)
+        except Exception as ex:  # noqa: BLE001
+            self._sign_error = str(ex)
 
     @property
     def serial(self) -> str:
@@ -795,6 +812,8 @@ class Bambu(_HttpPrinter):
                 self._check_cfg()
                 mq = self._new_mqtt()
                 await mq.connect()
+                if self._signer and not self._signer.has_device_key() and mq.peer_cert:
+                    self._signer.set_device_key(mq.peer_cert)
                 self._mq, wait = mq, 5
                 self._last_rx = time.time()
                 await self._push(force=True)
@@ -1000,6 +1019,11 @@ class Bambu(_HttpPrinter):
             "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0"}}
         if use_ams:  # Filament 1 → AMS-Fach 1, Filament 2 → Fach 2 …
             cmd["print"]["ams_mapping"] = list(range(n))
+        if self._signer:  # Signatur-Modul aktiv: Befehl signieren (Drucken ohne Entwicklermodus)
+            if not self._signer.has_device_key():
+                raise RuntimeError("Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt. "
+                                   "device.pem in den Signatur-Ordner legen oder Verbindung neu aufbauen.")
+            cmd["print"] = self._signer.wrap_print(cmd["print"])
         prev, self.code = self.code, 16  # vorher setzen: die Statusmeldung „RUNNING“ kann schon vor der Antwort kommen
         try:
             await self._request(cmd)
@@ -1081,6 +1105,15 @@ class Bambu(_HttpPrinter):
             slots.append(_empty(0) | {"type": vt.get("tray_type"), "color": _hex(vt.get("tray_color"))})
         return {"source": "Externe Spule", "slots": slots}
 
+    def _sign_status(self) -> str | None:
+        """Text für die Details: Zustand des optionalen Signatur-Moduls."""
+        if self._sign_error:
+            return f"Fehler: {self._sign_error}"
+        if not self._signer:
+            return None  # nicht eingerichtet → Zeile fällt weg
+        return "aktiv (Druckerschlüssel vorhanden)" if self._signer.has_device_key() \
+            else "aktiv, warte auf Druckerschlüssel"
+
     async def details(self) -> dict:
         p = self.raw
         temp = lambda a, b: (f"{_num(p.get(a), '°C', 1)}" + (f" / {_num(p.get(b), '°C')}" if p.get(b) else "")) if p.get(a) is not None else None  # noqa: E731
@@ -1093,7 +1126,8 @@ class Bambu(_HttpPrinter):
                                      + (f", {t['remain']} %" if isinstance(t.get("remain"), int) and t["remain"] >= 0 else "")])
         sections = _secs(
             _sec("Drucker", [["Modell", bambu.model_of(self.serial)], ["Seriennummer", self.serial], ["IP", self.ip],
-                             ["WLAN-Signal", p.get("wifi_signal")], ["Hinweis", "Bambu-Anbindung ist noch ungetestet"]]),
+                             ["WLAN-Signal", p.get("wifi_signal")], ["Signatur (Secure-Firmware)", self._sign_status()],
+                             ["Hinweis", "Bambu-Anbindung ist noch ungetestet"]]),
             _sec("Firmware", [[m.get("name"), m.get("sw_ver")] for m in self.modules if m.get("sw_ver")]),
             _sec("Status", [["Zustand", p.get("gcode_state")], ["Fortschritt", _num(p.get("mc_percent"), "%")],
                             ["Restzeit", _num(p.get("mc_remaining_time"), "min")],

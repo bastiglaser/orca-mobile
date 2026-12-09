@@ -1,5 +1,5 @@
 name: Orca Server (Beta)
-version: "0.8.4-beta.23"
+version: "0.8.4-beta.24"
 slug: orca_server_beta
 description: "BETA – neueste Funktionen zuerst (kann Fehler enthalten). Für den Alltag: „Orca Server“."
 url: https://github.com/bastiglaser/orca-mobile
@@ -37,6 +37,7 @@ schema:
       password: password?
       vendor: str?
       profile: str?
+      sign_dir: str?
   printer_ip: str?
   access_token: password?
   notify_service: str?
