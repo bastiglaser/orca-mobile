@@ -24,6 +24,7 @@ import logging
 
 from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
+from .energy import Energy
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer, safe_filename
@@ -50,6 +51,7 @@ printer = PrinterHub()  # aktive Drucker-Anbindung (Elegoo, Moonraker, OctoPrint
 models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
+energy = Energy(DATA, printer, queue, lambda: load_state().get("energy") or {})
 
 DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", "filament": "",
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
@@ -58,7 +60,8 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {},
-                 "quick_custom": {}}  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
+                 "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
+                 "energy": {}}  # Energie & Steckdose: {"price": €/kWh, "printers": {Drucker-ID: {switch, power, energy, auto_off, …}}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
@@ -197,9 +200,11 @@ async def lifespan(_app):
     apply_printers(st)
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
+    en = asyncio.create_task(energy.run())
     yield
     task.cancel()
     hk.cancel()
+    en.cancel()
 
 
 app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
@@ -1809,6 +1814,85 @@ async def printer_reference():
 @app.get("/api/stats")
 def stats():
     return queue.stats()
+
+
+# ---------------------------------------------------------------- Energie & Steckdose (über Home Assistant)
+def _epid(pid: str | None) -> str:
+    pid = pid or printer.active
+    if not pid or pid not in printer.devices:
+        raise HTTPException(404, "Kein Drucker ausgewählt")
+    return pid
+
+
+@app.get("/api/energy")
+async def energy_overview(pid: str | None = None):
+    return await energy.overview(_epid(pid))
+
+
+@app.get("/api/energy/entities")
+async def energy_entities():
+    try:
+        return await energy.entities() | {"blueprints": await energy.blueprints(force=True)}
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Home Assistant nicht erreichbar: {ex}") from ex
+
+
+@app.get("/api/energy/history")
+async def energy_history(pid: str | None = None, hours: float = 24):
+    try:
+        return await energy.power_history(_epid(pid), max(1.0, min(hours, 24 * 7)))
+    except HTTPException:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Verlauf aus Home Assistant nicht lesbar: {ex}") from ex
+
+
+@app.put("/api/energy/config")
+def energy_config(body: dict = Body(...)):
+    pid = _epid(body.get("pid"))
+    st = load_state()
+    en = dict(st.get("energy") or {})
+    prs = dict(en.get("printers") or {})
+
+    def ent(k, prefixes):
+        v = str(body.get(k) or "").strip()
+        if v and not v.startswith(prefixes):
+            raise HTTPException(400, f"Ungültige Entität für „{k}“: {v}")
+        return v
+
+    def num(k, lo, hi, d):
+        try:
+            return max(lo, min(hi, float(body.get(k, d))))
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"Ungültiger Wert für „{k}“") from None
+
+    prs[pid] = {"switch": ent("switch", ("switch.", "input_boolean.")), "power": ent("power", ("sensor.",)),
+                "energy": ent("energy", ("sensor.",)), "auto_off": bool(body.get("auto_off")),
+                "off_delay": num("off_delay", 5, 24 * 60, 60), "off_temp": num("off_temp", 30, 120, 50)}
+    en["printers"] = prs
+    if "price" in body:
+        en["price"] = num("price", 0, 5, 0)
+    st["energy"] = en
+    save_state(st)
+    energy.live.pop(pid, None)
+    return {"ok": True}
+
+
+@app.post("/api/energy/switch")
+async def energy_switch(body: dict = Body(...)):
+    pid = _epid(body.get("pid"))
+    try:
+        return await energy.switch(pid, bool(body.get("on")), bool(body.get("force")))
+    except ValueError as ex:
+        raise HTTPException(409, str(ex)) from ex
+    except httpx.HTTPError as ex:
+        raise HTTPException(502, f"Home Assistant hat nicht geschaltet: {ex}") from ex
+
+
+@app.post("/api/energy/skip")
+def energy_skip(body: dict = Body(...)):
+    energy.skip_auto_off(_epid(body.get("pid")), bool(body.get("skip", True)))
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Kalibrierung

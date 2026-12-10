@@ -1,0 +1,64 @@
+blueprint:
+  name: Orca Mobile – Notabschaltung 3D-Drucker bei Rauch
+  description: >-
+    Schaltet die Steckdose(n) des 3D-Druckers sofort stromlos, wenn ein Rauch-, Hitze- oder Gasmelder
+    auslöst – auch mitten im Druck. Läuft direkt in Home Assistant und greift deshalb auch,
+    wenn das Orca-Server-Add-on gerade nicht läuft. Orca Mobile zeigt im Gerät-Reiter an,
+    ob diese Notabschaltung für die Steckdose des Druckers aktiv ist.
+  domain: automation
+  author: Orca Mobile
+  source_url: https://github.com/bastiglaser/orca-mobile/blob/main/blueprints/orca_mobile_notabschaltung.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    smoke:
+      name: Melder
+      description: Rauch-, Hitze- oder Gasmelder in der Nähe des Druckers (mehrere möglich).
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+              device_class:
+                - smoke
+                - heat
+                - gas
+                - carbon_monoxide
+    switches:
+      name: Steckdose(n) des Druckers
+      description: Wird bei Alarm sofort ausgeschaltet. Dieselbe Steckdose wie in Orca unter „Energie & Steckdose“.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain:
+                - switch
+                - input_boolean
+    extra_actions:
+      name: Zusätzliche Aktionen (optional)
+      description: z. B. Benachrichtigung aufs Handy, Sirene, Licht an.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input smoke
+    to: "on"
+
+actions:
+  - action: homeassistant.turn_off
+    target:
+      entity_id: !input switches
+  - action: persistent_notification.create
+    data:
+      notification_id: orca_mobile_notabschaltung
+      title: "🔥 3D-Drucker notabgeschaltet"
+      message: >-
+        {{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }} hat ausgelöst.
+        Die Steckdose des Druckers wurde stromlos geschaltet. Bitte sofort nachsehen!
+  - choose: []
+    default: !input extra_actions

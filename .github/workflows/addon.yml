@@ -60,6 +60,8 @@ jobs:
           python3 tests/filament_test.py
       - name: Eigene Profile nur beim passenden Drucker (wie OrcaSlicer)
         run: python3 tests/profile_compat_test.py
+      - name: Energie & Steckdose (Auto-Aus, kWh pro Auftrag) gegen simuliertes Home Assistant
+        run: timeout 120 python3 tests/energy_test.py
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)
         run: python3 tests/stress_test.py http://127.0.0.1:8765 --cloud-mock=http://127.0.0.1:8799
       - name: Orca CAD Beta bauen und starten (eigenes Add-on)

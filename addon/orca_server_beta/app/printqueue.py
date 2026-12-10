@@ -158,7 +158,10 @@ class PrintQueue:
                 per[name] = per.get(name, 0) + float(g)
                 total_g += float(g)
             total_c += float(h.get("cost") or 0)
-        return {"prints": len(done), "failed": len([h for h in self.history if h.get("result") == "abgebrochen"]),
+        kwh = [h for h in self.history if h.get("kwh") is not None]
+        return {"kwh": round(sum(h["kwh"] for h in kwh), 2) if kwh else None,
+                "kwh_cost": round(sum(h.get("kwh_cost") or 0 for h in kwh), 2) if kwh else None,
+                "prints": len(done), "failed": len([h for h in self.history if h.get("result") == "abgebrochen"]),
                 "grams": round(total_g, 1), "cost": round(total_c, 2),
                 "per_filament": [{"name": n, "grams": round(g, 1)} for n, g in sorted(per.items(), key=lambda x: -x[1])],
                 "history": list(reversed(self.history[-50:]))}

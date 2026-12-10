@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.33
+- **Neu: ⚡ Energie & Steckdose** (im Reiter ⎙ Gerät, zuklappbar). Eine Steckdose aus Home Assistant (Zigbee/WLAN) je Drucker auswählen, dazu optional Leistungssensor (W) und Energiezähler (kWh). Dann zeigt Orca Leistung und Verlauf der letzten 24 h, den Verbrauch pro Auftrag (kWh und €) und die mittlere Leistung beim Druck
+- **Neu: Drucker per App ein- und ausschalten.** Ausschalten ist gesperrt, solange gedruckt wird oder pausiert ist; bei heißer Düse oder nicht erreichbarem Drucker fragt Orca nach
+- **Neu: Automatisch ausschalten nach dem Druck** (einstellbar): erst wenn der Druck vorbei ist, die Wartezeit (Standard 60 min) abgelaufen ist und die Düse unter 50 °C liegt. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an. „Diesmal nicht“ setzt es einmal aus
+- **Neu: Strom-Prognose** in der Vorschau (Ø-Leistung der letzten Drucke × Druckzeit) und Strom/Stromkosten unter ☰ Aufträge → Verbrauch
+- **Neu: Rauchmelder-Notabschaltung als Home-Assistant-Blueprint** (`blueprints/orca_mobile_notabschaltung.yaml`). Läuft in HA selbst und greift deshalb auch ohne Add-on. Orca zeigt an, ob sie für die Steckdose aktiv ist. Anleitung: docs/energie.md
+
 ## 0.8.4-beta.32
 - **Neu (Bambu, Druck ohne Entwicklermodus – anderer Weg): Anmeldung per Bambu-Konto (Cloud).** Statt den Druckbefehl selbst zu signieren (was die aktuelle Firmware ablehnt), geht Orca jetzt den Weg, den auch Bambu Handy nutzt: Anmeldung am **Bambu-Konto**, der Drucker bleibt im **normalen Cloud-Modus** – **kein Entwicklermodus**, die Companion-App läuft weiter. Im Druckersetup gibt es dafür die Verbindung **„Bambu Lab über Cloud-Konto"**: E-Mail + Passwort, bei Bedarf ein **Code per E-Mail**, dann den eigenen Drucker aus dem Konto wählen. Der Zugangs-Token wird lokal wie ein Passwort gespeichert
 - In diesem Schritt funktionieren **Anmeldung und Live-Status** über die Cloud. Der **Cloud-Druckstart** (Datei in die Cloud laden + starten) folgt im nächsten Update – dann signiert Bambus Cloud den Befehl selbst, das Signatur-Problem entfällt
