@@ -3,6 +3,7 @@ import { $, $$, api, enc, S, on, emit, saveState, toast, dialog } from './core.j
 import * as plate from './plate.js';
 import * as preview from './preview.js';
 import * as device from './device.js';
+import * as energy from './energy.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
@@ -27,6 +28,7 @@ async function boot() {
   preview.initPreview();
   settings.initSettings();
   device.initDevice();
+  energy.initEnergy();
   jobs.initJobs();
   bindUi();
   bindQuick();
@@ -145,6 +147,7 @@ function bindUi() {
     else if (a === 'pr-switch') psetup.openSwitcher();
     else if (a === 'pr-add') psetup.startWizard();
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
+    else if (a.startsWith('en-')) energy.energyAction(a);
     else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.31
+- **Neu: ⚡ Energie & Steckdose** (im Reiter ⎙ Gerät, zuklappbar). Eine Steckdose aus Home Assistant (Zigbee/WLAN) je Drucker auswählen, dazu optional Leistungssensor (W) und Energiezähler (kWh). Dann zeigt Orca Leistung und Verlauf der letzten 24 h, den Verbrauch pro Auftrag (kWh und €) und die mittlere Leistung beim Druck
+- **Neu: Drucker per App ein- und ausschalten.** Ausschalten ist gesperrt, solange gedruckt wird oder pausiert ist; bei heißer Düse oder nicht erreichbarem Drucker fragt Orca nach
+- **Neu: Automatisch ausschalten nach dem Druck** (einstellbar): erst wenn der Druck vorbei ist, die Wartezeit (Standard 60 min) abgelaufen ist und die Düse unter 50 °C liegt. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an. „Diesmal nicht“ setzt es einmal aus
+- **Neu: Strom-Prognose** in der Vorschau (Ø-Leistung der letzten Drucke × Druckzeit) und Strom/Stromkosten unter ☰ Aufträge → Verbrauch
+- **Neu: Rauchmelder-Notabschaltung als Home-Assistant-Blueprint** (`blueprints/orca_mobile_notabschaltung.yaml`). Läuft in HA selbst und greift deshalb auch ohne Add-on. Orca zeigt an, ob sie für die Steckdose aktiv ist. Anleitung: docs/energie.md
+
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen
