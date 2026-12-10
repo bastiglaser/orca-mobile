@@ -290,6 +290,95 @@ async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
             await asyncio.sleep(0.25)
 
 
+_OPTS: dict | None = None
+_NUM_TYPES = {"float", "floats", "percent", "percents", "floatorpercent", "int", "ints"}
+
+
+def _options() -> dict:
+    global _OPTS
+    if _OPTS is None:
+        try:
+            _OPTS = json.loads((Path(__file__).parent / "data" / "settings_meta.json").read_text(encoding="utf-8"))["options"]
+        except (OSError, ValueError, KeyError):
+            _OPTS = {}
+    return _OPTS
+
+
+def _num(x: str) -> str:
+    return ("%.4f" % x).rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
+
+
+def cli_safe(cfg: dict, warnings: list, nozzles: list | None = None, collect: list | None = None) -> dict:
+    """Werte, die die Orca-CLI vor dem Slicen ablehnt („Invalid parameter value(s) included in the 3mf file“, Code 238/-18),
+    in den erlaubten Bereich holen – wie OrcaSlicers Prüfung (PrintConfig.cpp validate / ConfigOptionDef::is_value_valid).
+    Betrifft v. a. fehlerhafte Herstellerprofile (z. B. Anycubic Kobra 3 V2/S1 Max, Creality K2), die die Orca-Oberfläche
+    durchgehen lässt, die CLI aber nicht. Geänderte Werte werden als Hinweis gemeldet (Issue #57)."""
+    opts = _options()
+    changed = []
+    for k, v in list(cfg.items()):
+        od = opts.get(k)
+        if not od or od.get("type") not in _NUM_TYPES:
+            continue
+        lo, hi = od.get("min"), od.get("max")
+        is_int = od.get("type") in ("int", "ints")
+        dflt = od.get("default")
+        dflt = (dflt[0] if isinstance(dflt, list) and dflt else dflt)
+        dflt = str(dflt).split(",")[0] if dflt not in (None, "") else None
+        vals = v if isinstance(v, list) else [v]
+        out, touched = [], False
+        for x in vals:
+            parts = str(x).split(",") if not isinstance(x, list) else [str(y) for y in x]
+            new = []
+            for raw in parts:
+                t = raw.strip()
+                if t == "nil":
+                    # nil ist nur bei „nullable“-Gleitkommawerten erlaubt; bei Ganzzahlen ist es intern INT_MAX -> außerhalb
+                    if (is_int or not od.get("nullable")) and dflt is not None:
+                        new.append(dflt); touched = True
+                        continue
+                    new.append(raw); continue
+                try:
+                    n = float(t.rstrip("%"))
+                except ValueError:
+                    new.append(raw); continue
+                pct = t.endswith("%")
+                m = n
+                if lo is not None and (n < lo or (lo == 0 and n < 0)) and abs(n - lo) > 1e-4:
+                    m = lo
+                if hi is not None and n > hi and abs(n - hi) > 1e-4:
+                    m = hi
+                if m != n:
+                    touched = True
+                    new.append((str(int(m)) if is_int else _num(float(m))) + ("%" if pct else ""))
+                else:
+                    new.append(raw)
+            out.append(",".join(new) if not isinstance(x, list) else new)
+        if touched:
+            cfg[k] = out if isinstance(v, list) else out[0]
+            changed.append(k)
+    # Brücken-Linienbreite darf nicht breiter sein als die kleinste Düse (bei Druckern mit verschiedenen Düsen)
+    try:
+        nd = [float(x) for x in (nozzles or [])]
+        bw = cfg.get("bridge_line_width", opts.get("bridge_line_width", {}).get("default", "100%") if "layer_height" in cfg else "")
+        bw = str((bw or [""])[0] if isinstance(bw, list) else bw or "")
+        if nd and bw:
+            absw = float(bw.rstrip("%")) / 100 * max(nd) if bw.endswith("%") else float(bw)
+            if absw > min(nd) + 1e-6:
+                cfg["bridge_line_width"] = _num(min(nd))
+                changed.append("bridge_line_width")
+    except ValueError:
+        pass
+    if collect is not None:
+        collect.extend(changed)
+        return cfg
+    if changed:
+        names = ", ".join(dict.fromkeys(opts.get(k, {}).get("label_de") or k for k in changed))
+        note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+        if note not in warnings:
+            warnings.append(note)
+    return cfg
+
+
 def project_config(machine: dict, process: dict, filaments: list[dict], req: dict) -> dict:
     """Projekteinstellungen wie in einem Orca-3MF: Drucker + Prozess + Filamente (Filamentwerte als Liste je Slot)."""
     cfg = {}
@@ -520,6 +609,24 @@ class Slicer:
             process["flush_multiplier"] = "1"
         if req.get("bed_type"):
             process["curr_bed_type"] = req["bed_type"]
+        # Werte außerhalb des erlaubten Bereichs (fehlerhafte Herstellerprofile) korrigieren, sonst bricht die CLI mit -18 ab
+        noz = machine.get("nozzle_diameter")
+        noz = noz if isinstance(noz, list) else str(noz or "").split(",")
+        fixed: list = []
+        for d in (machine, process):
+            cli_safe(d, warnings, noz, fixed)
+        for fd, p in zip(fil_dicts, fil_files):
+            n0 = len(fixed)
+            cli_safe(fd, warnings, None, fixed)
+            if len(fixed) > n0:
+                Path(p).write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Hinweis nur für Einstellungen, die man in Orca auch sieht (nicht für versteckte Entwickler-Optionen)
+        fixed = [k for k in fixed if _options().get(k, {}).get("mode") != "develop"]
+        if fixed:
+            names = ", ".join(dict.fromkeys(_options().get(k, {}).get("label_de") or k for k in fixed))
+            note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+            if note not in warnings:
+                warnings.append(note)
         for n, d in (("machine", machine), ("process", process)):
             (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
@@ -603,6 +710,16 @@ class Slicer:
             detail = orca_de(str(res.get("error_string") or ""))
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
+            # Bei ungültigen Werten (-18) nennt Orca die betroffenen Einstellungen nur im Protokoll – hier mit anzeigen
+            bad = re.search(r"Param values in 3mf/config error:\s*\n(.*?)(?:\n\S*run found error|\Z)", job.log, re.S)
+            if bad:
+                opts = _options()
+                lines = []
+                for ln in bad.group(1).strip().splitlines()[:6]:
+                    k, _, why = ln.partition(":")
+                    lab = opts.get(k.strip(), {}).get("label_de")
+                    lines.append(f"• {lab} ({k.strip()}):{why}" if lab else f"• {ln.strip()}")
+                msg += "\nBetroffene Einstellungen:\n" + "\n".join(lines)
             if proc.returncode in (-9, 137, -119):
                 raise OrcaKilled(msg, _uses_gyroid(process, req))
             raise RuntimeError(msg)
