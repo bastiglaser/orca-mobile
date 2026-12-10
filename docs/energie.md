@@ -2,7 +2,7 @@
 
 Orca Mobile kann den Drucker über eine Steckdose aus Home Assistant ein- und ausschalten und zeigt, wie viel Strom er braucht. Du brauchst dafür nur eine schaltbare Steckdose in HA (Zigbee, WLAN, Z-Wave, egal welche Marke). Mit Leistungsmessung (W) und Energiezähler (kWh) gibt es zusätzlich Verlauf, Verbrauch pro Auftrag und eine Prognose.
 
-Gilt ab Orca Server Beta **0.8.4-beta.31**. Funktioniert nur, wenn Orca als Home-Assistant-Add-on (App) läuft.
+Gilt ab Orca Server Beta **0.8.4-beta.33**. Funktioniert nur, wenn Orca als Home-Assistant-Add-on (App) läuft.
 
 ## Einrichten
 

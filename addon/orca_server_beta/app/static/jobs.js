@@ -27,7 +27,8 @@ async function loadSnapshot() {
   img.src = `api/printer/snapshot?t=${Date.now()}`;
   try {
     const c = await api('printer/plate-check');
-    if (c.similarity == null) hint.textContent = 'Tipp: Unter „Aufträge“ ein Bild der leeren Platte speichern, dann vergleicht die App automatisch.';
+    if (c.no_camera) hint.textContent = 'Dieser Drucker hat keine Kamera – bitte direkt am Drucker prüfen, dass die Platte leer ist.';
+    else if (c.similarity == null) hint.textContent = 'Tipp: Unter „Aufträge“ ein Bild der leeren Platte speichern, dann vergleicht die App automatisch.';
     else {
       hint.className = 'note ' + (c.looks_empty ? 'ok' : 'err');
       hint.textContent = c.looks_empty ? `Sieht aus wie die leere Platte (${c.similarity} % ähnlich). Bitte trotzdem selbst prüfen.`

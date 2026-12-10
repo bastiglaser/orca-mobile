@@ -1,11 +1,20 @@
 # Änderungen
 
-## 0.8.4-beta.31
+## 0.8.4-beta.33
 - **Neu: ⚡ Energie & Steckdose** (im Reiter ⎙ Gerät, zuklappbar). Eine Steckdose aus Home Assistant (Zigbee/WLAN) je Drucker auswählen, dazu optional Leistungssensor (W) und Energiezähler (kWh). Dann zeigt Orca Leistung und Verlauf der letzten 24 h, den Verbrauch pro Auftrag (kWh und €) und die mittlere Leistung beim Druck
 - **Neu: Drucker per App ein- und ausschalten.** Ausschalten ist gesperrt, solange gedruckt wird oder pausiert ist; bei heißer Düse oder nicht erreichbarem Drucker fragt Orca nach
 - **Neu: Automatisch ausschalten nach dem Druck** (einstellbar): erst wenn der Druck vorbei ist, die Wartezeit (Standard 60 min) abgelaufen ist und die Düse unter 50 °C liegt. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an. „Diesmal nicht“ setzt es einmal aus
 - **Neu: Strom-Prognose** in der Vorschau (Ø-Leistung der letzten Drucke × Druckzeit) und Strom/Stromkosten unter ☰ Aufträge → Verbrauch
 - **Neu: Rauchmelder-Notabschaltung als Home-Assistant-Blueprint** (`blueprints/orca_mobile_notabschaltung.yaml`). Läuft in HA selbst und greift deshalb auch ohne Add-on. Orca zeigt an, ob sie für die Steckdose aktiv ist. Anleitung: docs/energie.md
+
+## 0.8.4-beta.32
+- **Neu (Bambu, Druck ohne Entwicklermodus – anderer Weg): Anmeldung per Bambu-Konto (Cloud).** Statt den Druckbefehl selbst zu signieren (was die aktuelle Firmware ablehnt), geht Orca jetzt den Weg, den auch Bambu Handy nutzt: Anmeldung am **Bambu-Konto**, der Drucker bleibt im **normalen Cloud-Modus** – **kein Entwicklermodus**, die Companion-App läuft weiter. Im Druckersetup gibt es dafür die Verbindung **„Bambu Lab über Cloud-Konto"**: E-Mail + Passwort, bei Bedarf ein **Code per E-Mail**, dann den eigenen Drucker aus dem Konto wählen. Der Zugangs-Token wird lokal wie ein Passwort gespeichert
+- In diesem Schritt funktionieren **Anmeldung und Live-Status** über die Cloud. Der **Cloud-Druckstart** (Datei in die Cloud laden + starten) folgt im nächsten Update – dann signiert Bambus Cloud den Befehl selbst, das Signatur-Problem entfällt
+- Nur eigenes Konto/eigener Drucker; die inoffizielle Cloud-Schnittstelle ist eine Grauzone (im Handbuch vermerkt). Kein geschlossenes Bambu-Plugin – alles eigener, offener Code
+
+## 0.8.4-beta.31
+- **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
+- **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
 
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
