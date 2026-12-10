@@ -313,6 +313,11 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       </div>
 
     </div>
+    <div class="sheet" id="en-sheet">
+      <details id="en-box"><summary class="en-sum"><b>⚡ Energie &amp; Steckdose</b> <span id="en-sub" class="muted small"></span></summary>
+        <div id="en-body"></div>
+      </details>
+    </div>
     <div class="sheet">
       <div class="row space"><b>Dateien auf dem Drucker</b><button class="ghost" data-act="dev-files">↻</button></div>
       <div id="dev-files" class="list"></div>
@@ -367,6 +372,29 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
 <div id="toast"></div>
 <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><input id="dlg-input" class="hidden"><div class="row end"><button value="cancel" class="ghost">Abbrechen</button><button value="ok" class="primary">OK</button></div></form></dialog>
 <div id="tooltip" class="hidden"></div>
+
+<div id="modal-energy" class="modal hidden"><div class="modal-box">
+  <div class="row space"><b>⚡ Energie &amp; Steckdose einrichten</b><button class="ghost" data-act="en-close">✕</button></div>
+  <div class="note">Gilt für den Drucker <b id="en-pname"></b>. Gewählt wird aus deinen Home-Assistant-Geräten, z. B. einer Zigbee- oder WLAN-Steckdose mit Leistungsmessung. Alles ist optional.</div>
+  <label>Steckdose (zum Ein-/Ausschalten)<select id="en-switch"></select></label>
+  <label>Leistung in W (für Live-Wert und Verlauf)<select id="en-power"></select></label>
+  <label>Energiezähler in kWh (für Verbrauch pro Auftrag)<select id="en-energy"></select></label>
+  <label>Strompreis €/kWh (für alle Drucker)<input id="en-price" type="number" step="0.01" min="0" max="5" placeholder="z. B. 0.32"></label>
+  <details><summary>Automatisch ausschalten nach dem Druck</summary>
+    <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input id="en-auto" type="checkbox" style="width:auto;min-height:0"> Nach dem Druck stromlos schalten</label>
+    <div class="row">
+      <label>Wartezeit nach Druckende (min)<input id="en-delay" type="number" min="5" max="1440" step="5"></label>
+      <label>Erst wenn Düse unter (°C)<input id="en-temp" type="number" min="30" max="120" step="5"></label>
+    </div>
+    <div class="note">Orca schaltet nur ab, wenn ein Druck fertig oder abgebrochen ist, die Wartezeit vorbei ist und die Düse abgekühlt ist. Während ein Druck läuft oder pausiert ist, wird nie abgeschaltet. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an.</div>
+  </details>
+  <details><summary>Rauchmelder-Notabschaltung</summary>
+    <div class="note">Die Notabschaltung läuft direkt in Home Assistant, nicht in Orca. So greift sie auch, wenn Orca gerade nicht läuft oder aktualisiert wird. Bei Rauch schaltet HA die Steckdose sofort ab, auch mitten im Druck.</div>
+    <div id="en-bp" class="note"></div>
+    <a class="button" id="en-bp-link" target="_blank" rel="noopener">🧯 Vorlage in Home Assistant übernehmen</a>
+  </details>
+  <div class="row end"><button class="ghost" data-act="en-close">Abbrechen</button><button class="primary" data-act="en-save">Speichern</button></div>
+</div></div>
 
 <div id="modal-devmore" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>⚙ Drucker-Details</b><button class="ghost" data-act="dm-close">✕</button></div>

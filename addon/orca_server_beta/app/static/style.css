@@ -282,3 +282,12 @@ body.painting .paint-bar { right: 8px; }
 #dev-cam { transform-origin: center center; will-change: transform; }
 #cam-zoom { position: absolute; top: 6px; left: 6px; min-height: 32px; font-size: 13px; z-index: 2; }
 .cam-wrap.full #cam-zoom { top: calc(60px + env(safe-area-inset-top)); left: auto; right: 10px; }
+
+/* Energie & Steckdose */
+#en-box > summary.en-sum { margin-top: 0; color: var(--text); }
+#en-body { display: flex; min-width: 0; flex-direction: column; gap: 8px; margin-top: 8px; }
+.en-plot { position: relative; }
+.en-chart svg { width: 100%; height: auto; display: block; touch-action: none; }
+.en-chart .en-tip { position: absolute; top: 0; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; font-size: 12px; white-space: nowrap; transform: translateX(-50%); }
+.en-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.en-row .grow { flex: 1; }

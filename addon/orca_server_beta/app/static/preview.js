@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { $, $$, api, enc, S, fmtTime, toast, emit } from './core.js';
 import { confirmPlateEmpty, addToQueue } from './jobs.js';
+import { forecast } from './energy.js';
 
 const TYPE_DE = {
   'Outer wall': 'Außenwand', 'Inner wall': 'Innenwand', 'Overhang wall': 'Überhangwand', 'Sparse infill': 'Füllung',
@@ -160,6 +161,10 @@ export async function showJob(id) {
       : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${j.result.process}</b></div>`) +
     (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${f.color || '#888'}"></i> Filament ${i + 1}: ${f.name}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
     (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2)} €</b></div>` : '');
+  forecast(time).then(f => {  // Strom-Prognose aus den gemessenen letzten Drucken (Energie & Steckdose)
+    if (!f || S.currentJob !== id) return;
+    $('#pv-stats').insertAdjacentHTML('beforeend', `<div style="grid-column: span 3"><span>Strom (Prognose aus Ø ${f.avg_w} W der letzten ${f.samples} Drucke)</span><b>ca. ${f.kwh.toFixed(2)} kWh${f.cost != null ? ` · ${f.cost.toFixed(2)} €` : ''}</b></div>`);
+  });
   await loadPreview(id, j.result);
 }
 

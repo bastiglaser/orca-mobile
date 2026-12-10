@@ -175,10 +175,11 @@ export async function loadStats() {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
     $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
-      `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>`;
+      `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
+      (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
     $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
-      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}${h.kwh != null ? ` · ⚡ ${h.kwh.toFixed(2)} kWh` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
   } catch (_) { /* ignore */ }
 }
 

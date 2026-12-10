@@ -1,9 +1,16 @@
 # Änderungen
 
-## 0.8.4-beta.33
+## 0.8.4-beta.34
 - **Behoben: Slicen brach bei manchen Druckern mit „Code 238 / -18 – Invalid parameter value(s) included in the 3mf file“ ab** (Issue #57). Einige mitgelieferte Herstellerprofile enthalten Werte außerhalb des erlaubten Bereichs, die die Orca-Oberfläche durchgehen lässt, die Orca-CLI aber ablehnt. Betroffen waren u. a. **Anycubic Kobra 3 V2, Kobra 3 Max V2, Kobra S1 Max, Kobra X, Creality K2, Snapmaker U1 (0.4+0.6) und SeeMeCNC BOSSdelta 500**. Orca setzt solche Werte jetzt vor dem Slicen in den erlaubten Bereich und zeigt bei sichtbaren Einstellungen einen Hinweis. Getestet: Würfel mit allen ~1200 Druckerprofilen von OrcaSlicer 2.5.3 – kein Abbruch -18 mehr
 - **Besser:** Tritt der Fehler trotzdem auf (z. B. durch einen selbst eingetragenen Wert), nennt die Meldung jetzt die betroffene Einstellung
 - Behoben: Profile des Herstellers BenFab (Datei mit BOM-Zeichen) brachen das Laden der Prozessprofile ab
+
+## 0.8.4-beta.33
+- **Neu: ⚡ Energie & Steckdose** (im Reiter ⎙ Gerät, zuklappbar). Eine Steckdose aus Home Assistant (Zigbee/WLAN) je Drucker auswählen, dazu optional Leistungssensor (W) und Energiezähler (kWh). Dann zeigt Orca Leistung und Verlauf der letzten 24 h, den Verbrauch pro Auftrag (kWh und €) und die mittlere Leistung beim Druck
+- **Neu: Drucker per App ein- und ausschalten.** Ausschalten ist gesperrt, solange gedruckt wird oder pausiert ist; bei heißer Düse oder nicht erreichbarem Drucker fragt Orca nach
+- **Neu: Automatisch ausschalten nach dem Druck** (einstellbar): erst wenn der Druck vorbei ist, die Wartezeit (Standard 60 min) abgelaufen ist und die Düse unter 50 °C liegt. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an. „Diesmal nicht“ setzt es einmal aus
+- **Neu: Strom-Prognose** in der Vorschau (Ø-Leistung der letzten Drucke × Druckzeit) und Strom/Stromkosten unter ☰ Aufträge → Verbrauch
+- **Neu: Rauchmelder-Notabschaltung als Home-Assistant-Blueprint** (`blueprints/orca_mobile_notabschaltung.yaml`). Läuft in HA selbst und greift deshalb auch ohne Add-on. Orca zeigt an, ob sie für die Steckdose aktiv ist. Anleitung: docs/energie.md
 
 ## 0.8.4-beta.32
 - **Neu (Bambu, Druck ohne Entwicklermodus – anderer Weg): Anmeldung per Bambu-Konto (Cloud).** Statt den Druckbefehl selbst zu signieren (was die aktuelle Firmware ablehnt), geht Orca jetzt den Weg, den auch Bambu Handy nutzt: Anmeldung am **Bambu-Konto**, der Drucker bleibt im **normalen Cloud-Modus** – **kein Entwicklermodus**, die Companion-App läuft weiter. Im Druckersetup gibt es dafür die Verbindung **„Bambu Lab über Cloud-Konto"**: E-Mail + Passwort, bei Bedarf ein **Code per E-Mail**, dann den eigenen Drucker aus dem Konto wählen. Der Zugangs-Token wird lokal wie ein Passwort gespeichert
