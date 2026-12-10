@@ -1449,7 +1449,11 @@ async def bambu_cloud_login(body: dict = Body(...)):
     try:
         await cloud.login(password)
     except _bcloud.CodeRequired:
-        # Der Login-Aufruf löst die Code-Mail bereits selbst aus – NICHT noch einmal anfordern (sonst 2 Mails).
+        # Der Login-Aufruf selbst verschickt keinen Code – genau EINEN anfordern (Doppel-Klicks fängt die App ab).
+        try:
+            await cloud.request_code()
+        except _bcloud.CloudError:
+            pass  # Kein harter Fehler: der Nutzer kann „Code erneut senden" drücken.
         return {"status": "code_required", "region": cloud.region}
     except _bcloud.TfaRequired as ex:
         raise HTTPException(400, str(ex)) from ex

@@ -194,15 +194,23 @@ function renderConn() {
   const cloudMsg = (txt, cls = '') => { const el = $('#wz-cloudmsg'); if (el) { el.className = 'note ' + cls; el.textContent = txt; } };
   const renderCloudDevices = devs => {
     const b2 = $('#wz-cloudsel'); if (!b2) return;
-    if (!devs || !devs.length) { b2.innerHTML = w.cloud_user && !w.user ? '<div class="muted small">Keine Drucker im Konto gefunden.</div>' : ''; return; }
-    b2.innerHTML = devs.map(d => `<div class="item"><span class="grow">${esc(d.name || d.dev_id)} ${d.online ? '· online' : '· offline'}<br><small class="muted">${esc(d.dev_id)}${d.model ? ' · ' + esc(d.model) : ''}</small></span><button type="button" data-dev="${esc(d.dev_id)}" data-dname="${esc(d.name || '')}">${w.user === d.dev_id ? 'Gewählt ✔' : 'Wählen'}</button></div>`).join('');
+    if (!(w._authed || w.cloud_user)) { b2.innerHTML = ''; return; }
+    if (!devs || !devs.length) { b2.innerHTML = '<div class="note warn">Im Konto wurde kein Drucker gefunden. Ist der Drucker in der Bambu-App demselben Konto hinzugefügt und online?</div>'; return; }
+    const head = `<div class="muted small" style="margin-top:8px">Drucker im Konto wählen (${devs.length}):</div>`;
+    b2.innerHTML = head + devs.map(d => {
+      const sel = w.user === d.dev_id;
+      return `<div class="item${sel ? ' sel' : ''}"><span class="grow">${sel ? '● ' : '○ '}<b>${esc(d.name || d.dev_id)}</b> ${d.online ? '· online' : '· offline'}<br><small class="muted">${esc(d.dev_id)}${d.model ? ' · ' + esc(d.model) : ''}</small></span><button type="button" data-dev="${esc(d.dev_id)}" data-dname="${esc(d.name || '')}">${sel ? 'Gewählt ✔' : 'Wählen'}</button></div>`;
+    }).join('');
     b2.querySelectorAll('[data-dev]').forEach(bt => bt.onclick = () => { w.user = bt.dataset.dev; if (!w.name) w.name = bt.dataset.dname || ('Bambu ' + bt.dataset.dev); renderConn(); });
   };
   const applyCloud = r => {
     if (!r.token) return cloudMsg('Anmeldung fehlgeschlagen (kein Zugang erhalten). Bitte erneut versuchen.', 'err');
     w.password = r.token; w.cloud_user = r.username || ''; w.region = r.region || w.region; w.hasSecret = true;
     w._authed = true; w._codeStep = false; w._devices = r.devices || [];
-    cloudMsg(r.username ? 'Angemeldet ✔' : 'Angemeldet ✔ (Hinweis: Benutzer-ID nicht ermittelt – Status evtl. eingeschränkt)', 'ok');
+    // Beim Umstellen eines bestehenden Druckers auf Cloud keine alte Seriennummer „vorwählen" –
+    // der Nutzer soll den Drucker bewusst aus der Kontoliste wählen.
+    if (w.user && !w._devices.some(d => d.dev_id === w.user)) w.user = '';
+    cloudMsg('Angemeldet ✔ – bitte unten den Drucker wählen.', 'ok');
     renderConn();
   };
   let busy = false;
@@ -231,14 +239,14 @@ function renderConn() {
     catch (e) { cloudMsg(e.message, 'err'); } finally { busy = false; }
   });
   box.querySelector('[data-cloudreset]')?.addEventListener('click', () => { w.cloud_user = ''; w.password = ''; w.user = ''; w.hasSecret = false; w._authed = false; w._codeStep = false; w._devices = []; renderConn(); });
-  if (t === 'bambu_cloud' && w.cloud_user) renderCloudDevices(w._devices || []);
+  if (t === 'bambu_cloud' && (w._authed || w.cloud_user)) renderCloudDevices(w._devices || []);
   box.querySelector('[data-ok]').onclick = async () => {
     read();
     if (!w.name) return toast('Bitte einen Namen eingeben', true);
     if (f.includes('host') && !w.host) return toast('Bitte die Adresse eingeben', true);
     if (t === 'bambu' && !w.user) return toast('Bitte die Seriennummer eingeben', true);
-    if (t === 'bambu_cloud' && !(w.hasSecret || w.password)) return toast('Bitte erst am Bambu-Konto anmelden', true);
-    if (t === 'bambu_cloud' && !w.user) return toast('Bitte einen Drucker aus dem Konto wählen', true);
+    if (t === 'bambu_cloud' && !(w.hasSecret || w.password)) return cloudMsg('Bitte erst am Bambu-Konto anmelden.', 'err');
+    if (t === 'bambu_cloud' && !w.user) return cloudMsg('Bitte oben einen Drucker aus dem Konto wählen.', 'err');
     const id = w.edit || w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
     const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine, sign_dir: w.sign_dir || '', region: w.region || 'global', cloud_user: w.cloud_user || '' };
     const others = (S.state.printers || []).filter(p => p.id !== id);

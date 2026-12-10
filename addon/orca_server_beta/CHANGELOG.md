@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.36
+- **Behoben (Bambu-Cloud-Login): die Drucker-Auswahl erscheint jetzt zuverlässig.** Nach dem Anmelden werden **alle** Drucker des Kontos als anklickbare Liste (Name + Seriennummer, online/offline) angezeigt. Vorher konnte die Liste fehlen, wenn die Benutzer-ID nicht gelesen wurde – jetzt hängt die Anzeige am Login, nicht an der ID
+- **Behoben: beim Umstellen eines bestehenden Druckers auf Cloud war scheinbar schon ein Drucker „gewählt".** Es wird keine alte Seriennummer mehr vorbelegt – man wählt bewusst aus der Kontoliste
+- **Behoben: Es kam zuerst keine Code-Mail.** Der Code wird beim Anmelden jetzt genau einmal angefordert; der Knopf „Code erneut senden" bleibt als Reserve
+- **Behoben: Fehlermeldungen (z. B. „bitte Drucker wählen") waren hinter dem Fenster versteckt.** Sie erscheinen jetzt sichtbar im Anmelde-Dialog
+
 ## 0.8.4-beta.35
 - **Behoben (Bambu-Cloud-Login): es kamen zwei Code-Mails.** Die Anmeldung fordert den Code jetzt nur noch einmal an (der Login löst die E-Mail bereits selbst aus). Neuer Knopf **„Code erneut senden"**, falls keine Mail ankommt
 - **Behoben: nach Code-Eingabe sprang es trotz erfolgreicher Anmeldung zurück zu E-Mail/Passwort.** Ursache war die Benutzer-ID-Erkennung aus dem Token – sie klappt jetzt zuverlässig (auch bei anders kodierten Tokens). Die Anmeldung bleibt nun bestehen und man kann den Drucker wählen
