@@ -152,13 +152,13 @@ function renderConn() {
       <div class="note small">Ordner mit <b>slicer_key.pem</b> und <b>slicer_cert.pem</b>. Das Add-on legt den Ordner <b>/share/orca_mobile/bambu</b> schon an (mit Lies-mich) – lege die Dateien einfach dort hinein und tippe oben auf „Standardordner verwenden". Muss unter <b>/share</b> oder <b>/media</b> liegen, <b>nicht /config</b>. Leer lassen, wenn der Entwicklermodus am Drucker an ist. Nach dem Speichern zeigen die Drucker-Details, ob die Zertifikate gefunden wurden. Anleitung: Handbuch → Bambu Lab.</div></details>` : ''}
     ${f.includes('user') && t !== 'bambu' ? `<div class="row"><label>Benutzer<input id="wz-user" value="${esc(w.user || 'maker')}" autocapitalize="off"></label><label>Passwort<input id="wz-pw" type="password" placeholder="${w.hasSecret ? 'gespeichert' : 'am Drucker unter Einstellungen → Netzwerk'}"></label></div>` : ''}
     ${t === 'bambu_cloud' ? `<div class="note">Druck über dein <b>Bambu-Konto</b> – der Drucker bleibt im normalen Cloud-Modus, <b>kein Entwicklermodus</b>, die Companion-App läuft weiter. Orca speichert nur einen Zugangs-Token (wie ein Passwort). Anleitung: Handbuch → Bambu Lab.</div>
-      ${w.cloud_user ? `<div class="note ok">Angemeldet ✔ ${w.user ? '· Drucker: <b>' + esc(w.user) + '</b>' : '– bitte unten einen Drucker wählen'}</div>
+      ${(w._authed || w.cloud_user) ? `<div class="note ok">Angemeldet ✔ ${w.user ? '· Drucker: <b>' + esc(w.user) + '</b>' : '– bitte unten einen Drucker wählen'}</div>
       <div class="row"><button type="button" class="ghost small" data-cloudreset>Anderes Konto / neu anmelden</button></div>` : `
       <label>Bambu-Konto (E-Mail)<input id="wz-cemail" value="${esc(w.cemail || '')}" type="email" autocapitalize="off" autocomplete="username"></label>
       <label>Passwort<input id="wz-cpw" type="password" autocomplete="current-password"></label>
       <label>Region<select id="wz-region"><option value="global" ${w.region !== 'china' ? 'selected' : ''}>Europa / USA</option><option value="china" ${w.region === 'china' ? 'selected' : ''}>China</option></select></label>
       <div class="row"><button type="button" class="ghost" data-cloudlogin>Anmelden</button></div>
-      <div id="wz-codebox" class="hidden"><label>Code aus der E-Mail<input id="wz-ccode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-stelliger Code"></label><div class="row"><button type="button" class="ghost" data-cloudcode>Code bestätigen</button></div></div>`}
+      <div id="wz-codebox" class="${w._codeStep ? '' : 'hidden'}"><label>Code aus der E-Mail<input id="wz-ccode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-stelliger Code"></label><div class="row"><button type="button" class="ghost" data-cloudcode>Code bestätigen</button><button type="button" class="ghost small" data-cloudresend>Code erneut senden</button></div></div>`}
       <div id="wz-cloudmsg" class="note"></div>
       <div id="wz-cloudsel" class="list"></div>` : ''}
     ${t !== 'none' && t !== 'bambu_cloud' ? '<div class="row"><button data-test>Verbindung testen</button></div><div id="wz-test" class="note"></div>' : ''}
@@ -198,31 +198,46 @@ function renderConn() {
     b2.innerHTML = devs.map(d => `<div class="item"><span class="grow">${esc(d.name || d.dev_id)} ${d.online ? '· online' : '· offline'}<br><small class="muted">${esc(d.dev_id)}${d.model ? ' · ' + esc(d.model) : ''}</small></span><button type="button" data-dev="${esc(d.dev_id)}" data-dname="${esc(d.name || '')}">${w.user === d.dev_id ? 'Gewählt ✔' : 'Wählen'}</button></div>`).join('');
     b2.querySelectorAll('[data-dev]').forEach(bt => bt.onclick = () => { w.user = bt.dataset.dev; if (!w.name) w.name = bt.dataset.dname || ('Bambu ' + bt.dataset.dev); renderConn(); });
   };
-  const applyCloud = r => { w.password = r.token; w.cloud_user = r.username; w.region = r.region || w.region; w.hasSecret = true; w._devices = r.devices || []; cloudMsg('Angemeldet ✔', 'ok'); renderConn(); };
+  const applyCloud = r => {
+    if (!r.token) return cloudMsg('Anmeldung fehlgeschlagen (kein Zugang erhalten). Bitte erneut versuchen.', 'err');
+    w.password = r.token; w.cloud_user = r.username || ''; w.region = r.region || w.region; w.hasSecret = true;
+    w._authed = true; w._codeStep = false; w._devices = r.devices || [];
+    cloudMsg(r.username ? 'Angemeldet ✔' : 'Angemeldet ✔ (Hinweis: Benutzer-ID nicht ermittelt – Status evtl. eingeschränkt)', 'ok');
+    renderConn();
+  };
+  let busy = false;
   box.querySelector('[data-cloudlogin]')?.addEventListener('click', async () => {
-    w.cemail = $('#wz-cemail').value.trim(); const pw = $('#wz-cpw').value; w.region = $('#wz-region').value;
-    if (!w.cemail || !pw) return cloudMsg('Bitte E-Mail und Passwort eingeben.', 'err');
-    cloudMsg('Melde an …');
+    if (busy) return; busy = true;
     try {
+      w.cemail = $('#wz-cemail').value.trim(); const pw = $('#wz-cpw').value; w.region = $('#wz-region').value;
+      if (!w.cemail || !pw) return cloudMsg('Bitte E-Mail und Passwort eingeben.', 'err');
+      cloudMsg('Melde an …');
       const r = await api('bambu-cloud/login', { method: 'POST', json: { email: w.cemail, password: pw, region: w.region } });
-      if (r.status === 'code_required') { $('#wz-codebox').classList.remove('hidden'); cloudMsg('Code per E-Mail verschickt – bitte eingeben.'); }
+      if (r.status === 'code_required') { w._codeStep = true; $('#wz-codebox').classList.remove('hidden'); cloudMsg('Code per E-Mail verschickt – bitte eingeben (kann 1–2 Min. dauern).'); }
       else applyCloud(r);
-    } catch (e) { cloudMsg(e.message, 'err'); }
+    } catch (e) { cloudMsg(e.message, 'err'); } finally { busy = false; }
   });
   box.querySelector('[data-cloudcode]')?.addEventListener('click', async () => {
-    const code = $('#wz-ccode').value.trim(); if (!code) return cloudMsg('Bitte den Code eingeben.', 'err');
-    cloudMsg('Prüfe Code …');
-    try { applyCloud(await api('bambu-cloud/code', { method: 'POST', json: { email: w.cemail, code, region: w.region } })); }
-    catch (e) { cloudMsg(e.message, 'err'); }
+    if (busy) return; busy = true;
+    try {
+      const code = $('#wz-ccode').value.trim(); if (!code) return cloudMsg('Bitte den Code eingeben.', 'err');
+      cloudMsg('Prüfe Code …');
+      applyCloud(await api('bambu-cloud/code', { method: 'POST', json: { email: w.cemail, code, region: w.region } }));
+    } catch (e) { cloudMsg(e.message, 'err'); } finally { busy = false; }
   });
-  box.querySelector('[data-cloudreset]')?.addEventListener('click', () => { w.cloud_user = ''; w.password = ''; w.user = ''; w.hasSecret = false; w._devices = []; renderConn(); });
+  box.querySelector('[data-cloudresend]')?.addEventListener('click', async () => {
+    if (busy) return; busy = true;
+    try { await api('bambu-cloud/resend', { method: 'POST', json: { email: w.cemail, region: w.region } }); cloudMsg('Neuer Code verschickt.'); }
+    catch (e) { cloudMsg(e.message, 'err'); } finally { busy = false; }
+  });
+  box.querySelector('[data-cloudreset]')?.addEventListener('click', () => { w.cloud_user = ''; w.password = ''; w.user = ''; w.hasSecret = false; w._authed = false; w._codeStep = false; w._devices = []; renderConn(); });
   if (t === 'bambu_cloud' && w.cloud_user) renderCloudDevices(w._devices || []);
   box.querySelector('[data-ok]').onclick = async () => {
     read();
     if (!w.name) return toast('Bitte einen Namen eingeben', true);
     if (f.includes('host') && !w.host) return toast('Bitte die Adresse eingeben', true);
     if (t === 'bambu' && !w.user) return toast('Bitte die Seriennummer eingeben', true);
-    if (t === 'bambu_cloud' && !(w.cloud_user && (w.hasSecret || w.password))) return toast('Bitte erst am Bambu-Konto anmelden', true);
+    if (t === 'bambu_cloud' && !(w.hasSecret || w.password)) return toast('Bitte erst am Bambu-Konto anmelden', true);
     if (t === 'bambu_cloud' && !w.user) return toast('Bitte einen Drucker aus dem Konto wählen', true);
     const id = w.edit || w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
     const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine, sign_dir: w.sign_dir || '', region: w.region || 'global', cloud_user: w.cloud_user || '' };

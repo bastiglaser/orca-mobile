@@ -71,20 +71,27 @@ def _region(region: str | None) -> str:
 
 
 def _uid_from_token(token: str) -> str | None:
-    """Benutzer-ID (für Cloud-MQTT: Benutzername „u_<id>") aus dem JWT-Token lesen, ohne Signaturprüfung."""
-    parts = token.split(".")
+    """Benutzer-ID (für Cloud-MQTT: Benutzername „u_<id>") aus dem JWT-Token lesen, ohne Signaturprüfung.
+    Robust: probiert base64url UND Standard-Base64 (Bambu-Token sind nicht immer rein url-sicher kodiert)."""
+    parts = (token or "").split(".")
     if len(parts) != 3:
         return None
-    try:
-        pad = parts[1] + "=" * (-len(parts[1]) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(pad))
-    except (binascii.Error, ValueError, json.JSONDecodeError):
+    seg = parts[1]
+    pad = seg + "=" * (-len(seg) % 4)
+    payload = None
+    for dec in (base64.urlsafe_b64decode, base64.b64decode):
+        try:
+            payload = json.loads(dec(pad))
+            break
+        except (binascii.Error, ValueError, json.JSONDecodeError):
+            continue
+    if not isinstance(payload, dict):
         return None
-    name = payload.get("username") or payload.get("sub") or ""
-    uid = payload.get("uid")
-    if name.startswith("u_"):
+    name = payload.get("username") or ""
+    if isinstance(name, str) and name.startswith("u_"):
         return name
-    return f"u_{uid}" if uid else None
+    uid = payload.get("uid") or payload.get("userId") or payload.get("sub")
+    return f"u_{uid}" if uid else (name or None)
 
 
 class BambuCloud:
