@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.35
+- **Behoben (Bambu-Cloud-Login): es kamen zwei Code-Mails.** Die Anmeldung fordert den Code jetzt nur noch einmal an (der Login löst die E-Mail bereits selbst aus). Neuer Knopf **„Code erneut senden"**, falls keine Mail ankommt
+- **Behoben: nach Code-Eingabe sprang es trotz erfolgreicher Anmeldung zurück zu E-Mail/Passwort.** Ursache war die Benutzer-ID-Erkennung aus dem Token – sie klappt jetzt zuverlässig (auch bei anders kodierten Tokens). Die Anmeldung bleibt nun bestehen und man kann den Drucker wählen
+- Doppelte Klicks während der Anmeldung werden ignoriert (keine Mehrfach-Anfragen mehr)
+
 ## 0.8.4-beta.34
 - **Behoben: Slicen brach bei manchen Druckern mit „Code 238 / -18 – Invalid parameter value(s) included in the 3mf file“ ab** (Issue #57). Einige mitgelieferte Herstellerprofile enthalten Werte außerhalb des erlaubten Bereichs, die die Orca-Oberfläche durchgehen lässt, die Orca-CLI aber ablehnt. Betroffen waren u. a. **Anycubic Kobra 3 V2, Kobra 3 Max V2, Kobra S1 Max, Kobra X, Creality K2, Snapmaker U1 (0.4+0.6) und SeeMeCNC BOSSdelta 500**. Orca setzt solche Werte jetzt vor dem Slicen in den erlaubten Bereich und zeigt bei sichtbaren Einstellungen einen Hinweis. Getestet: Würfel mit allen ~1200 Druckerprofilen von OrcaSlicer 2.5.3 – kein Abbruch -18 mehr
 - **Besser:** Tritt der Fehler trotzdem auf (z. B. durch einen selbst eingetragenen Wert), nennt die Meldung jetzt die betroffene Einstellung

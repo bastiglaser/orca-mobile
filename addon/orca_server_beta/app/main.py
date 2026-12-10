@@ -1449,16 +1449,27 @@ async def bambu_cloud_login(body: dict = Body(...)):
     try:
         await cloud.login(password)
     except _bcloud.CodeRequired:
-        try:
-            await cloud.request_code()
-        except _bcloud.CloudError as ex:
-            raise HTTPException(400, str(ex)) from ex
+        # Der Login-Aufruf löst die Code-Mail bereits selbst aus – NICHT noch einmal anfordern (sonst 2 Mails).
         return {"status": "code_required", "region": cloud.region}
     except _bcloud.TfaRequired as ex:
         raise HTTPException(400, str(ex)) from ex
     except _bcloud.CloudError as ex:
         raise HTTPException(400, str(ex)) from ex
     return await _bambu_cloud_result(cloud)
+
+
+@app.post("/api/bambu-cloud/resend")
+async def bambu_cloud_resend(body: dict = Body(...)):
+    """Nur auf Wunsch: einen neuen Verifizierungscode per E-Mail anfordern (falls keiner ankam)."""
+    email = (body.get("email") or "").strip()
+    if not email:
+        raise HTTPException(400, "Bitte zuerst die E-Mail eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.request_code()
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return {"status": "sent"}
 
 
 @app.post("/api/bambu-cloud/code")

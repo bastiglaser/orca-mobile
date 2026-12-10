@@ -131,12 +131,25 @@ async def test_region_and_token_401():
     print("5) Region (global/China) + abgelaufener Token: OK")
 
 
+async def test_uid_decode_variants():
+    payload = json.dumps({"username": "u_999"}).encode()
+    seg_url = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    seg_std = base64.standard_b64encode(payload).decode().rstrip("=")
+    assert bc._uid_from_token(f"h.{seg_url}.s") == "u_999"
+    assert bc._uid_from_token(f"h.{seg_std}.s") == "u_999"  # auch Standard-Base64
+    seg_uid = base64.urlsafe_b64encode(json.dumps({"uid": 42}).encode()).decode().rstrip("=")
+    assert bc._uid_from_token(f"h.{seg_uid}.s") == "u_42"  # uid-Feld statt username
+    assert bc._uid_from_token("kein.jwt") is None
+    print("6) uid-Dekodierung (url-/Standard-Base64, uid-Feld): OK")
+
+
 async def main():
     await test_password_login()
     await test_code_flow()
     await test_wrong_and_expired_code()
     await test_devices()
     await test_region_and_token_401()
+    await test_uid_decode_variants()
     print("Alle Bambu-Cloud-Tests bestanden.")
 
 
