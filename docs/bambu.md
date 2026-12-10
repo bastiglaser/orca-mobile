@@ -54,9 +54,22 @@ Wie bei jedem anderen Drucker: slicen → **▶ Drucken** → Platte bestätigen
 
 **AMS:** Ist ein AMS mit Spulen erkannt, druckt der Drucker daraus. Die Zuordnung ist fest: **Filament 1 = AMS-Fach 1, Filament 2 = Fach 2** usw. Lege die Filamente in Orca Mobile also in derselben Reihenfolge an, wie sie im AMS stecken. Ohne AMS wird von der externen Spule gedruckt.
 
-## Drucken OHNE Entwicklermodus (optional, experimentell)
+## Drucken OHNE Entwicklermodus – über dein Bambu-Konto (Cloud, empfohlen)
 
-> ⚠️ **Für Fortgeschrittene und noch nicht am echten Drucker bestätigt.** Nur sinnvoll, wenn du die Bambu-Cloud / Bambu-Handy-App weiter nutzen willst. Sonst ist der Entwicklermodus oben der einfachere Weg.
+Neuere Bambu-Firmware lehnt selbst signierte Druckbefehle ab (Fehler am Drucker: „Überprüfung des MQTT-Befehls fehlgeschlagen“, HMS 0500-0500-0001-0007) – das ist auch in der Community nicht zuverlässig gelöst. Der verlässliche Weg ist der, den auch **Bambu Handy** nutzt: **Anmeldung über dein Bambu-Konto**. Der Drucker bleibt im **normalen Cloud-Modus** (kein Entwicklermodus, die Companion-App läuft weiter), und **Bambus Cloud signiert den Druckbefehl selbst**.
+
+**So geht's:**
+1. Drucker-Status → beim Bambu-Drucker auf **✎ Bearbeiten** (oder einen neuen Drucker anlegen), bei **Verbindung** „**Bambu Lab über Cloud-Konto**“ wählen.
+2. **E-Mail + Passwort** des Bambu-Kontos eingeben, Region (Europa/USA oder China), **Anmelden**. Verlangt das Konto einen **Code per E-Mail**, diesen eingeben.
+3. Den eigenen **Drucker aus dem Konto** auswählen – fertig. Der Zugangs-Token wird **lokal** wie ein Passwort gespeichert (keine Dauerverbindung nötig).
+
+> In diesem Schritt funktionieren **Anmeldung und Live-Status** über die Cloud. Der **Cloud-Druckstart** (Datei in die Cloud laden und starten) folgt im nächsten Update.
+>
+> Hinweise: Es wird **kein geschlossenes Bambu-Plugin** verwendet – alles ist eigener, offener Code. Es ist dein **eigenes Konto und dein eigener Drucker**; die inoffizielle Cloud-Schnittstelle ist eine **Grauzone** (Nutzung auf eigene Verantwortung). Firmware-/Cloud-Änderungen seitens Bambu können den Weg beeinflussen.
+
+## Drucken OHNE Entwicklermodus per Signatur (LAN, experimentell)
+
+> ⚠️ **Für Fortgeschrittene und noch nicht am echten Drucker bestätigt.** Hinweis: Auf aktueller Firmware wird die Signatur derzeit abgelehnt – nutze besser den **Cloud-Weg oben**. Dieser Abschnitt bleibt für ältere Firmware und Neugierige.
 
 Neuere Bambu-Firmware nimmt Druckaufträge nur an, wenn am Drucker der Entwicklermodus (= „Nur LAN“) an ist – **oder** wenn der Druckbefehl kryptografisch **signiert** ist. Mit Signatur bleibt die Cloud/App nutzbar.
 

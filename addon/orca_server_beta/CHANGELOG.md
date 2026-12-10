@@ -1,9 +1,18 @@
 # Änderungen
 
-## 0.8.4-beta.30
+## 0.8.4-beta.33
 - **Behoben: Slicen brach bei manchen Druckern mit „Code 238 / -18 – Invalid parameter value(s) included in the 3mf file“ ab** (Issue #57). Einige mitgelieferte Herstellerprofile enthalten Werte außerhalb des erlaubten Bereichs, die die Orca-Oberfläche durchgehen lässt, die Orca-CLI aber ablehnt. Betroffen waren u. a. **Anycubic Kobra 3 V2, Kobra 3 Max V2, Kobra S1 Max, Kobra X, Creality K2, Snapmaker U1 (0.4+0.6) und SeeMeCNC BOSSdelta 500**. Orca setzt solche Werte jetzt vor dem Slicen in den erlaubten Bereich und zeigt bei sichtbaren Einstellungen einen Hinweis. Getestet: Würfel mit allen ~1200 Druckerprofilen von OrcaSlicer 2.5.3 – kein Abbruch -18 mehr
 - **Besser:** Tritt der Fehler trotzdem auf (z. B. durch einen selbst eingetragenen Wert), nennt die Meldung jetzt die betroffene Einstellung
 - Behoben: Profile des Herstellers BenFab (Datei mit BOM-Zeichen) brachen das Laden der Prozessprofile ab
+
+## 0.8.4-beta.32
+- **Neu (Bambu, Druck ohne Entwicklermodus – anderer Weg): Anmeldung per Bambu-Konto (Cloud).** Statt den Druckbefehl selbst zu signieren (was die aktuelle Firmware ablehnt), geht Orca jetzt den Weg, den auch Bambu Handy nutzt: Anmeldung am **Bambu-Konto**, der Drucker bleibt im **normalen Cloud-Modus** – **kein Entwicklermodus**, die Companion-App läuft weiter. Im Druckersetup gibt es dafür die Verbindung **„Bambu Lab über Cloud-Konto"**: E-Mail + Passwort, bei Bedarf ein **Code per E-Mail**, dann den eigenen Drucker aus dem Konto wählen. Der Zugangs-Token wird lokal wie ein Passwort gespeichert
+- In diesem Schritt funktionieren **Anmeldung und Live-Status** über die Cloud. Der **Cloud-Druckstart** (Datei in die Cloud laden + starten) folgt im nächsten Update – dann signiert Bambus Cloud den Befehl selbst, das Signatur-Problem entfällt
+- Nur eigenes Konto/eigener Drucker; die inoffizielle Cloud-Schnittstelle ist eine Grauzone (im Handbuch vermerkt). Kein geschlossenes Bambu-Plugin – alles eigener, offener Code
+
+## 0.8.4-beta.31
+- **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
+- **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
 
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken

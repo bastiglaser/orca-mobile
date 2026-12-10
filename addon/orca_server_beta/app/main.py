@@ -1416,6 +1416,60 @@ def printer_types():
     return PRINTER_TYPES
 
 
+# ---------------------------------------------------------------- Bambu-Cloud-Anmeldung (Drucken ohne Entwicklermodus)
+from . import bambu_cloud as _bcloud  # noqa: E402
+
+
+async def _bambu_cloud_result(cloud: "_bcloud.BambuCloud") -> dict:
+    """Nach erfolgreicher Anmeldung: Token (als Secret speichern), Benutzername und Geräteliste zurückgeben."""
+    await cloud.ensure_uid()
+    try:
+        devs = await cloud.devices()
+    except _bcloud.CloudError:
+        devs = []
+    return {"status": "ok", "token": cloud.token, "username": cloud.username, "region": cloud.region,
+            "devices": [{"dev_id": d.get("dev_id"), "name": d.get("name"),
+                         "model": d.get("dev_model_name") or d.get("dev_product_name") or "",
+                         "online": bool(d.get("online"))} for d in devs]}
+
+
+@app.post("/api/bambu-cloud/login")
+async def bambu_cloud_login(body: dict = Body(...)):
+    """Schritt 1: mit E-Mail + Passwort am Bambu-Konto anmelden. Verlangt das Konto einen Code,
+    kommt status=code_required zurück; dann /api/bambu-cloud/code aufrufen."""
+    email, password = (body.get("email") or "").strip(), body.get("password") or ""
+    if not email or not password:
+        raise HTTPException(400, "Bitte E-Mail und Passwort des Bambu-Kontos eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.login(password)
+    except _bcloud.CodeRequired:
+        try:
+            await cloud.request_code()
+        except _bcloud.CloudError as ex:
+            raise HTTPException(400, str(ex)) from ex
+        return {"status": "code_required", "region": cloud.region}
+    except _bcloud.TfaRequired as ex:
+        raise HTTPException(400, str(ex)) from ex
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return await _bambu_cloud_result(cloud)
+
+
+@app.post("/api/bambu-cloud/code")
+async def bambu_cloud_code(body: dict = Body(...)):
+    """Schritt 2: den per E-Mail erhaltenen Verifizierungscode einlösen."""
+    email, code = (body.get("email") or "").strip(), body.get("code") or ""
+    if not email or not code:
+        raise HTTPException(400, "Bitte den Code aus der E-Mail eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.submit_code(code)
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return await _bambu_cloud_result(cloud)
+
+
 @app.post("/api/printer/test")
 async def printer_test(body: dict = Body(...)):
     """Verbindung prüfen, ohne die aktuelle Einstellung zu ändern."""
@@ -1733,6 +1787,9 @@ async def printer_snapshot():
 
 @app.get("/api/printer/plate-check")
 async def printer_plate_check():
+    # Drucker ohne Kamera (z. B. Bambu) können nicht automatisch prüfen – kein Fehler, nur Hinweis.
+    if not printer.caps.get("camera"):
+        return {"similarity": None, "looks_empty": None, "no_camera": True}
     try:
         jpg = await queue.snapshot()
     except Exception as ex:  # noqa: BLE001

@@ -26,6 +26,7 @@ TYPES = {
     "octoprint": {"name": "OctoPrint", "fields": ["host", "api_key"]},
     "prusalink": {"name": "PrusaLink (Prusa MK4/MK3.9/XL/Mini/Core One)", "fields": ["host", "user", "password"]},
     "bambu": {"name": "Bambu Lab im LAN-Modus (X1, P1, A1, H2 …) – Test", "fields": ["host", "user", "password"]},
+    "bambu_cloud": {"name": "Bambu Lab über Cloud-Konto (ohne Entwicklermodus) – Test", "fields": ["cloud"]},
     "none": {"name": "Kein Drucker – nur slicen und G-Code herunterladen", "fields": []},
 }
 
@@ -1172,6 +1173,50 @@ class Bambu(_HttpPrinter):
         return {"sections": sections, "raw": {"print": self.raw, "version": self.modules}}
 
 
+class BambuCloud(Bambu):
+    """Bambu-Drucker über die Bambu-CLOUD (Konto-Login statt LAN-Zugangscode).
+
+    Der Drucker bleibt im normalen Cloud-Modus – KEIN Entwicklermodus, die Companion-App läuft weiter.
+    Status und Befehle laufen über die Cloud-MQTT (us/cn.mqtt.bambulab.com), Anmeldung per Bambu-Konto
+    (siehe bambu_cloud.py). cfg: user = Geräte-Seriennummer (dev_id), password = Konto-Token (Secret),
+    cloud_user = „u_<id>", region = global/china. Der Cloud-Druckstart folgt im nächsten Schritt."""
+    kind = "bambu_cloud"
+    caps = {"files": False, "camera": False, "light": True, "fans": False, "temps": True, "discover": False,
+            "filaments": True, "untested": True, "cloud": True}
+
+    @property
+    def cloud_user(self) -> str:
+        return (self.cfg.get("cloud_user") or "").strip()
+
+    @property
+    def region(self) -> str:
+        return (self.cfg.get("region") or "global").strip().lower()
+
+    @property
+    def cloud_host(self) -> str:
+        return bambu.CLOUD_MQTT.get(self.region, bambu.CLOUD_MQTT["global"])
+
+    def _init_signer(self):
+        pass  # Cloud braucht keine eigene Signatur – Bambus Cloud signiert selbst.
+
+    def _check_cfg(self):
+        if not self.serial or not self.cfg.get("password") or not self.cloud_user:
+            raise RuntimeError("Bitte am Bambu-Konto anmelden (unter „Gerät“ → Bambu-Cloud).")
+
+    def _new_mqtt(self) -> bambu.Mqtt:
+        return bambu.Mqtt(self.cloud_host, self.mqtt_port, self.cfg.get("password") or "", self.serial,
+                          user=self.cloud_user, ssl_ctx=bambu.cloud_tls_context())
+
+    async def upload(self, *a, **k):
+        raise RuntimeError("Cloud-Druckstart kommt im nächsten Update. Anmeldung und Live-Status funktionieren schon.")
+
+    async def start_print(self, *a, **k):
+        raise RuntimeError("Cloud-Druckstart kommt im nächsten Update. Anmeldung und Live-Status funktionieren schon.")
+
+    async def files(self) -> list[dict]:
+        return []
+
+
 # ---------------------------------------------------------------- Kein Drucker
 class NoPrinter:
     kind = "none"
@@ -1252,7 +1297,7 @@ class Elegoo(sdcp.Printer):
 
 
 CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
-           "none": NoPrinter}
+           "bambu_cloud": BambuCloud, "none": NoPrinter}
 
 
 def slug(name: str) -> str:
@@ -1274,7 +1319,7 @@ class PrinterHub:
         new = {}
         for p in printers:
             pid = p.get("id") or slug(p.get("name"))
-            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password", "sign_dir")}
+            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password", "sign_dir", "region", "cloud_user")}
             conn["type"] = conn["type"] or "sdcp"
             new[pid] = conn
         for pid in list(self.devices):
