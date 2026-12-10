@@ -46,6 +46,10 @@ jobs:
         run: |
           pip install cryptography
           python3 tests/bambu_sign_test.py
+      - name: Bambu-Cloud-Anmeldung (Druck ohne Entwicklermodus)
+        run: |
+          pip install httpx
+          python3 tests/bambu_cloud_test.py
       - name: End-to-End-Test mit echter Orca-CLI
         run: |
           pip install httpx

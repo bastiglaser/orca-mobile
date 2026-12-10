@@ -28,6 +28,7 @@ import zipfile
 MQTT_PORT = 8883
 FTP_PORT = 990
 USER = "bblp"
+CLOUD_MQTT = {"global": "us.mqtt.bambulab.com", "china": "cn.mqtt.bambulab.com"}  # Bambu-Cloud-Broker
 
 # gcode_state → Zustandscodes wie beim Elegoo (0 Bereit, 13 Druckt, 6 Pausiert, 9 Fertig, 8 Abgebrochen, 16 Heizt auf)
 STATE_MAP = {"IDLE": 0, "INIT": 0, "OFFLINE": 0, "SLICING": 16, "PREPARE": 16, "RUNNING": 13,
@@ -181,15 +182,23 @@ def _merge(dst: dict, src: dict):
             dst[k] = v
 
 
+def cloud_tls_context() -> ssl.SSLContext:
+    """Für die Bambu-Cloud (us/cn.mqtt.bambulab.com): normale, geprüfte TLS-Verbindung."""
+    return ssl.create_default_context()
+
+
 class Mqtt:
-    def __init__(self, host: str, port: int, password: str, serial: str):
+    def __init__(self, host: str, port: int, password: str, serial: str, user: str = USER, ssl_ctx: ssl.SSLContext | None = None):
         self.host, self.port, self.password, self.serial = host, port, password, serial
+        self.user = user  # LAN: „bblp"; Cloud: „u_<id>"
+        self._ssl = ssl_ctx  # None = LAN (selbstsigniert); Cloud übergibt geprüftes TLS
         self.r: asyncio.StreamReader | None = None
         self.w: asyncio.StreamWriter | None = None
         self.peer_cert: bytes | None = None  # TLS-Zertifikat des Druckers (für optionale Signatur)
 
     async def connect(self, timeout=10):
-        self.r, self.w = await asyncio.wait_for(asyncio.open_connection(self.host, self.port, ssl=tls_context()), timeout)
+        ctx = self._ssl or tls_context()
+        self.r, self.w = await asyncio.wait_for(asyncio.open_connection(self.host, self.port, ssl=ctx), timeout)
         try:  # Öffentlichen Schlüssel des Druckers für das optionale Signatur-Modul mitnehmen
             ssl_obj = self.w.get_extra_info("ssl_object")
             if ssl_obj:
@@ -197,7 +206,7 @@ class Mqtt:
         except Exception:  # noqa: BLE001
             self.peer_cert = None
         body = _str("MQTT") + bytes([4, 0xC2]) + struct.pack("!H", 60) + _str(f"orca-mobile-{uuid.uuid4().hex[:8]}") \
-            + _str(USER) + _str(self.password)
+            + _str(self.user) + _str(self.password)
         self.w.write(_packet(0x10, body))
         await self.w.drain()
         head, data = await asyncio.wait_for(_read_packet(self.r), timeout)

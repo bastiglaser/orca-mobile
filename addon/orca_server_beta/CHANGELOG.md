@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.4-beta.32
+- **Neu (Bambu, Druck ohne Entwicklermodus – anderer Weg): Anmeldung per Bambu-Konto (Cloud).** Statt den Druckbefehl selbst zu signieren (was die aktuelle Firmware ablehnt), geht Orca jetzt den Weg, den auch Bambu Handy nutzt: Anmeldung am **Bambu-Konto**, der Drucker bleibt im **normalen Cloud-Modus** – **kein Entwicklermodus**, die Companion-App läuft weiter. Im Druckersetup gibt es dafür die Verbindung **„Bambu Lab über Cloud-Konto"**: E-Mail + Passwort, bei Bedarf ein **Code per E-Mail**, dann den eigenen Drucker aus dem Konto wählen. Der Zugangs-Token wird lokal wie ein Passwort gespeichert
+- In diesem Schritt funktionieren **Anmeldung und Live-Status** über die Cloud. Der **Cloud-Druckstart** (Datei in die Cloud laden + starten) folgt im nächsten Update – dann signiert Bambus Cloud den Befehl selbst, das Signatur-Problem entfällt
+- Nur eigenes Konto/eigener Drucker; die inoffizielle Cloud-Schnittstelle ist eine Grauzone (im Handbuch vermerkt). Kein geschlossenes Bambu-Plugin – alles eigener, offener Code
+
+## 0.8.4-beta.31
+- **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
+- **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
+
 ## 0.8.4-beta.29
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen
