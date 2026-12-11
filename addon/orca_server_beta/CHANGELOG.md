@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.48
+- **Bambu-Cloud: Benutzer-ID zuverlässiger ermitteln.** Manche Konten liefern einen Token, aus dem sich die Benutzer-ID nicht direkt lesen lässt. Orca fragt sie jetzt zusätzlich über einen zweiten Konto-Endpunkt (`/my/profile`) ab und akzeptiert mehr Feldnamen
+- **Klarer Grund sichtbar:** Lässt sich die Benutzer-ID trotzdem nicht ermitteln, zeigt die App jetzt den konkreten Grund direkt in der Fehlerzeile und unter „Drucker-Details → Status" (z. B. HTTP-Code oder welche Felder die Cloud geliefert hat) – statt nur „Bitte am Bambu-Konto anmelden". So lässt sich die Ursache ohne Protokoll-Suche erkennen
+
 ## 0.8.4-beta.47
 - **Bambu-Cloud schonender bei Fehlversuchen:** Wenn sich der Cloud-Drucker nicht verbinden kann, versucht Orca es jetzt höchstens alle 5 Minuten erneut (statt jede Minute), und die Benutzer-ID wird höchstens alle 15 Minuten neu abgefragt. So wird Bambus Cloud nicht mit Anfragen überhäuft und stuft den Zugriff nicht fälschlich als Bot ein (verhindert eine mögliche Sperre)
 

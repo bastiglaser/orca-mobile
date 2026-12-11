@@ -1221,6 +1221,7 @@ class BambuCloud(Bambu):
         super().__init__(cfg)
         self._cloud_file: dict = {}  # zuletzt hochgeladene Datei {name, url}
         self._uid_tried_at = 0.0     # letzte uid-Abfrage (drosselt die Cloud-Abfragen)
+        self._uid_hint = ""          # Klartext-Grund, falls die Benutzer-ID fehlt (für die Anzeige)
         # Der Sendeweg verlangt eine „ip"; im Cloud-Modus gibt es keine – Cloud-Host als Platzhalter,
         # damit der Druckstart nicht mit „Kein Drucker eingerichtet" abbricht.
         if not self.ip:
@@ -1250,16 +1251,22 @@ class BambuCloud(Bambu):
             c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
             uid = await c.ensure_uid()
             if uid:
-                self.cfg["cloud_user"] = uid  # für diese Sitzung übernehmen
+                self.cfg["cloud_user"], self._uid_hint = uid, ""  # für diese Sitzung übernehmen
                 log.info("%s: Benutzer-ID aus Token/Konto ermittelt (%s)", self.kind, uid)
             else:
-                log.warning("%s: keine Benutzer-ID ermittelbar – Cloud-MQTT-Login nicht möglich.", self.kind)
+                self._uid_hint = c.uid_error or "Token nicht lesbar"
+                log.warning("%s: keine Benutzer-ID ermittelbar – %s", self.kind, self._uid_hint)
         except Exception as ex:  # noqa: BLE001
+            self._uid_hint = str(ex)
             log.warning("%s: Benutzer-ID konnte nicht ermittelt werden: %s", self.kind, ex)
 
     def _check_cfg(self):
-        if not self.serial or not self.cfg.get("password") or not self.cloud_user:
+        if not self.serial or not self.cfg.get("password"):
             raise RuntimeError("Bitte am Bambu-Konto anmelden (unter „Gerät“ → Bambu-Cloud).")
+        if not self.cloud_user:
+            # Konkreten Grund anhängen, damit er in der App (Fehlerzeile / Drucker-Details) sichtbar ist.
+            extra = f" [Benutzer-ID nicht ermittelbar: {self._uid_hint}]" if self._uid_hint else ""
+            raise RuntimeError("Bitte am Bambu-Konto anmelden (unter „Gerät“ → Bambu-Cloud)." + extra)
 
     def _new_mqtt(self) -> bambu.Mqtt:
         return bambu.Mqtt(self.cloud_host, self.mqtt_port, self.cfg.get("password") or "", self.serial,
