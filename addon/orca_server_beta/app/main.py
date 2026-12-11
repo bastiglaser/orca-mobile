@@ -1336,7 +1336,7 @@ async def job_thumb(jid: str):
 
 
 @app.get("/api/printer/job")
-def printer_job():
+async def printer_job():
     """Welcher Orca-Auftrag läuft gerade auf dem aktiven Drucker? (für das Vorschaubild)"""
     fn = printer.summary().get("filename")
     # Zuletzt von Orca auf diesem Drucker gestarteter Auftrag (direkt oder aus der Warteschlange)
@@ -1352,7 +1352,21 @@ def printer_job():
     j = last if last and age < 300 else _job_for_file(fn)
     if not j and not fn and last and age < 1800:
         j = last
-    return {"job": j.id if j else None, "name": j.name if j else None}
+    # Kein Orca-Auftrag (z. B. am Drucker-Display gestartet) → Vorschaubild direkt vom Drucker
+    thumb = None
+    if not j and hasattr(printer.dev, "current_thumb"):
+        t = await printer.dev.current_thumb()
+        thumb = t and t[0]
+    return {"job": j.id if j else None, "name": j.name if j else None, "printer_thumb": thumb}
+
+
+@app.get("/api/printer/thumb")
+async def printer_thumb():
+    """Vorschaubild des laufenden Auftrags vom Drucker selbst (über das Add-on, damit es auch per Fernzugriff geht)."""
+    t = await printer.dev.current_thumb() if hasattr(printer.dev, "current_thumb") else None
+    if not t:
+        raise HTTPException(404, "Der Drucker liefert für diesen Auftrag kein Vorschaubild")
+    return Response(t[1], media_type=t[2], headers={"Cache-Control": "max-age=86400"})
 
 
 # ---------------------------------------------------------------- Drucker

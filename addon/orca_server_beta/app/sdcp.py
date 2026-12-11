@@ -321,6 +321,44 @@ class Printer:
         out.sort(key=lambda x: x.get("begin") or 0, reverse=True)
         return out
 
+    _thumb: tuple = ("", "", None, "")  # (TaskId, URL, Bilddaten, Content-Type) des laufenden Auftrags
+
+    async def current_thumb(self) -> tuple[str, bytes, str] | None:
+        """Vorschaubild des laufenden Auftrags direkt vom Drucker – auch wenn am Display gestartet.
+        Weg: Status.PrintInfo.TaskId → Befehl 321 (Auftragsdetails) → Feld „Thumbnail“ (URL am Drucker,
+        beim CC2 auch data:-URI). Ergebnis: (TaskId, Bild, Content-Type) oder None. Je Auftrag nur einmal geholt."""
+        tid = (self.status.get("PrintInfo") or {}).get("TaskId")
+        if not tid:
+            return None
+        if self._thumb[0] == tid and self._thumb[2]:
+            return tid, self._thumb[2], self._thumb[3]
+        try:
+            d = await self.command(CMD_TASK, {"Id": [tid]}, retry=False, timeout=8)
+        except RuntimeError:
+            return None
+        lst = (d or {}).get("HistoryDetailList") or []
+        url = str((lst[0].get("Thumbnail") if lst else "") or "")
+        if not url:
+            return None
+        try:
+            if url.startswith("data:"):
+                import base64
+                head, _, b64 = url.partition(",")
+                data, ctype = base64.b64decode(b64), head[5:].split(";")[0] or "image/png"
+            else:
+                if not url.startswith("http"):
+                    url = f"http://{self.ip}/{url.lstrip('/')}"
+                async with httpx.AsyncClient(timeout=10) as client:
+                    r = await client.get(url, follow_redirects=True)
+                    r.raise_for_status()
+                    data, ctype = r.content, r.headers.get("content-type", "image/png").split(";")[0]
+        except Exception:  # noqa: BLE001 – Bild ist Komfort, nie ein Fehler
+            return None
+        if not data:
+            return None
+        self._thumb = (tid, url, data, ctype)
+        return tid, data, ctype
+
     async def task_reason(self, task_id: str | None = None) -> str:
         """Fehlergrund des aktuellen (oder angegebenen) Auftrags im Klartext, leer wenn keiner."""
         tid = task_id or (self.status.get("PrintInfo") or {}).get("TaskId")

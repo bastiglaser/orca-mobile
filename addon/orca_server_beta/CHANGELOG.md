@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.40
+- **Neu: Auftragsbild auch bei Drucken, die am Centauri Carbon selbst gestartet wurden.** Bisher erschien das kleine Bild unten links im Kamerabild nur bei Aufträgen aus Orca. Jetzt holt Orca es sonst direkt vom Drucker: laufender Auftrag (TaskId) → Auftragsdetails (SDCP-Befehl 321) → Vorschaubild aus der Druckdatei. Das Bild läuft über das Add-on, klappt also auch per Fernzugriff
+- Aufträge aus Orca zeigen weiter das farbige Orca-Bild. Liefert der Drucker kein Bild (z. B. Datei ohne Vorschau), bleibt es einfach weg – kein Fehler
+- Noch ungetestet am echten Drucker (Simulator-Test grün)
+
 ## 0.8.4-beta.39
 - **Behoben (Bambu-Cloud): die Drucker des Kontos werden jetzt gefunden.** Bambus Cloud hatte die Geräteabfrage mit „HTTP 403" abgewiesen, weil sie unseren Client nicht als Browser erkannte. Der Cloud-Zugriff gibt sich jetzt – wie die bekannte Home-Assistant-Bambu-Integration – als echter Browser aus und kommt durch. Betrifft nur das eigene Konto und die eigenen Drucker
 - Technik: HTTP-Aufrufe laufen über `curl_cffi` (Browser-Tarnung) in einem Hintergrund-Thread; neue Abhängigkeit im Add-on
