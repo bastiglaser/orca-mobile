@@ -848,7 +848,7 @@ class Bambu(_HttpPrinter):
                     mq.close()
                 self._mq = None
             await asyncio.sleep(wait)
-            wait = min(wait * 2, 60)
+            wait = min(wait * 2, getattr(self, "_max_wait", 60))
 
     async def _pinger(self, mq):
         while True:
@@ -1213,9 +1213,14 @@ class BambuCloud(Bambu):
     def cloud_host(self) -> str:
         return bambu.CLOUD_MQTT.get(self.region, bambu.CLOUD_MQTT["global"])
 
+    # Cloud schonend behandeln: scheitert der Login, NICHT im Minutentakt neu verbinden (sonst stuft Bambus
+    # Cloudflare die Anfragen womöglich als Bot ein und blockt). Wartezeit zwischen Versuchen bis zu 5 Minuten.
+    _max_wait = 300
+
     def __init__(self, cfg: dict):
         super().__init__(cfg)
         self._cloud_file: dict = {}  # zuletzt hochgeladene Datei {name, url}
+        self._uid_tried_at = 0.0     # letzte uid-Abfrage (drosselt die Cloud-Abfragen)
         # Der Sendeweg verlangt eine „ip"; im Cloud-Modus gibt es keine – Cloud-Host als Platzhalter,
         # damit der Druckstart nicht mit „Kein Drucker eingerichtet" abbricht.
         if not self.ip:
@@ -1232,9 +1237,15 @@ class BambuCloud(Bambu):
     async def _prepare(self):
         """Benutzer-ID (MQTT-Login „u_<id>") sicherstellen. Ältere Drucker haben keinen gespeicherten
         cloud_user (die uid ließ sich beim Anmelden nicht aus dem Token lesen) – hier aus Token/Konto
-        nachholen, damit der Cloud-MQTT-Login gelingt. Kein erneutes Anmelden nötig."""
+        nachholen, damit der Cloud-MQTT-Login gelingt. Kein erneutes Anmelden nötig.
+        Die Abfrage ist gedrosselt (höchstens alle 15 Min), damit wiederholte Fehlversuche die Bambu-Cloud
+        nicht mit Anfragen überhäufen und dort als Bot auffallen."""
         if self.cloud_user or not self.cfg.get("password"):
             return
+        now = time.time()
+        if now - self._uid_tried_at < 900:  # vor <15 Min schon probiert – nicht erneut die Cloud fragen
+            return
+        self._uid_tried_at = now
         try:
             c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
             uid = await c.ensure_uid()

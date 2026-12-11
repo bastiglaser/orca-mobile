@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.47
+- **Bambu-Cloud schonender bei Fehlversuchen:** Wenn sich der Cloud-Drucker nicht verbinden kann, versucht Orca es jetzt höchstens alle 5 Minuten erneut (statt jede Minute), und die Benutzer-ID wird höchstens alle 15 Minuten neu abgefragt. So wird Bambus Cloud nicht mit Anfragen überhäuft und stuft den Zugriff nicht fälschlich als Bot ein (verhindert eine mögliche Sperre)
+
 ## 0.8.4-beta.46
 - **Behoben (Bambu-Cloud): der Cloud-Drucker blieb „getrennt" mit der Meldung „Bitte am Bambu-Konto anmelden", obwohl angemeldet.** Dem gespeicherten Drucker fehlte die Benutzer-ID (uid) für den Cloud-MQTT-Login – beim Anmelden ließ sie sich nicht aus dem Token lesen. Orca ermittelt die uid jetzt beim Verbinden selbst aus dem Token bzw. den Konto-Einstellungen. Das heilt auch bestehende Drucker, ohne neu anzumelden
 - Bleibt die uid unauffindbar, steht der Grund jetzt klar im Add-on-Protokoll (Zeile „Bambu-Cloud uid: …")
