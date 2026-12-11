@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.50
+- **Behoben (Bambu-Cloud): der Zugangs-Token wurde beim Speichern verworfen.** Beim Speichern eines Cloud-Druckers hat das Setup das Token-Feld geleert, weil die Cloud-Ansicht kein Passwort-Feld hat (das Token kommt ja aus der Anmeldung). Dadurch stand nach dem Speichern „Kein Zugang gespeichert" und der Drucker blieb „getrennt" – der eigentliche Grund, warum die Cloud-Verbindung bisher nie zustande kam. Jetzt bleibt der Token beim Speichern erhalten
+- Nach dem Update bitte einmal „Verbindung → Anderes Konto / neu anmelden", anmelden, Drucker wählen, speichern – danach sollte der Cloud-Drucker verbinden
+
 ## 0.8.4-beta.49
 - **Bambu-Cloud: klare Meldung, was wirklich fehlt.** Statt immer nur „Bitte am Bambu-Konto anmelden" sagt die App (Fehlerzeile und Drucker-Details → Status) jetzt konkret: „Kein Drucker gewählt", „Kein Zugang gespeichert – bitte erneut anmelden" oder „Benutzer-ID fehlt". So sieht man sofort, ob z. B. nur der gespeicherte Zugangs-Token fehlt
 - Hinweis dabei: Beim **Umbenennen oder Neu-Anlegen** eines Cloud-Druckers muss man sich einmal neu am Bambu-Konto anmelden, damit der Token wieder hinterlegt ist
