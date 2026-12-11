@@ -264,7 +264,7 @@ function renderSlots() {
   plate.setSlots(sl.map(x => x.color || '#00a896'));
 }
 
-// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman).
+// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman; Elegoo Canvas; Bambu AMS).
 // Nur auf Knopfdruck, damit nichts ungefragt umgestellt wird. Kopf k bleibt Filament k (T0 = 1 …).
 async function slotsFromPrinter() {
   let r;
@@ -290,7 +290,8 @@ async function slotsFromPrinter() {
   const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}` +
     (sl[g.index] && matchPreset(g, names) ? ` → ${sl[g.index].name}` : ''));
   if (miss.length) lines.push(`Kein passendes Profil für ${miss.join(', ')} – bitte selbst wählen.`);
-  if (empty.length) lines.push(`Kopf ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
+  const unit = /canvas|ams/i.test(r.source || '') ? 'Fach' : 'Kopf';
+  if (empty.length) lines.push(`${unit} ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
   dialog(`Vom Drucker übernommen (${r.source || 'Drucker'}):\n${lines.join('\n')}`);
 }
 

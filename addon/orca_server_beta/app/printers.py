@@ -1241,10 +1241,47 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True}
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True}
+
+    @staticmethod
+    def _canvas_slots(info: dict | None) -> list[dict]:
+        """Canvas-Fächer → Slots (Canvas 1 Fach 1 = Index 0 …). Leere Fächer (kein Typ) fallen weg."""
+        out = []
+        for box in (info or {}).get("canvas_list") or []:
+            if box.get("connected") in (0, False):
+                continue
+            for t in box.get("tray_list") or []:
+                typ = str(t.get("filament_type") or "").strip()
+                if not typ or typ == "?" or t.get("status") == 0:
+                    continue
+                clean = lambda v: "" if str(v or "").startswith(("—", "-")) else str(v or "").strip()  # noqa: E731
+                name, vendor = clean(t.get("filament_name")), clean(t.get("brand"))
+                # „PLA Matte“ → Untertyp „Matte“, „PLA“/„PLA Basic“ → Basic bzw. leer
+                sub = name[len(typ):].strip() if name.lower().startswith(typ.lower()) else ""
+                idx = int(box.get("canvas_id") or 0) * 4 + int(t.get("tray_id") or 0)
+                out.append(_empty(idx) | {"type": typ, "sub": sub, "vendor": vendor, "color": _hex(t.get("filament_color")),
+                                          "name": name, "temp": [t.get("min_nozzle_temp"), t.get("max_nozzle_temp")]})
+        return sorted(out, key=lambda x: x["index"])
+
+    async def filaments(self) -> dict:
+        """Was steckt in welchem Canvas-Fach (Befehl 324, Daten vom RFID-Etikett bzw. am Drucker eingestellt)."""
+        info = await self.canvas()
+        if not info:
+            raise RuntimeError("Kein Canvas erkannt – ist es angeschlossen und die Drucker-Firmware aktuell (ab 1.4.x)?")
+        return {"source": "Canvas", "slots": self._canvas_slots(info)}
 
     async def details(self) -> dict:
         d = self._device_info()
+        info = await self.canvas()
+        rows = []
+        for x in self._canvas_slots(info):
+            t = x.get("temp") or [None, None]
+            rows.append([f"Fach {x['index'] + 1}", " ".join(v for v in (x["vendor"], x["name"] or x["type"]) if v)
+                         + (f" {x['color']}" if x["color"] else "") + (f", {t[0]}–{t[1]} °C" if t[0] and t[1] else "")])
+        if info:
+            act = info.get("active_tray_id")
+            rows.append(["Aktives Fach", int(act) + 1 if isinstance(act, int) and act >= 0 else "keins"])
+            rows.append(["Automatisch nachfüllen", "an" if info.get("auto_refill") else "aus"])
         a = self.attributes or {}
         mem = d.get("memory")
         sections = _secs(
@@ -1254,8 +1291,9 @@ class Elegoo(sdcp.Printer):
                                 ["Cloud-Verbindungen", d["cloud"]], ["USB-Stick", d["usb"]],
                                 ["Freier Speicher", f"{mem / 1e9:.1f} GB" if isinstance(mem, (int, float)) and mem > 1e6 else mem],
                                 ["Netzwerk", d["network"]], ["Fähigkeiten", a.get("Capabilities")]]),
-            _sec("Bauteile", list(d["parts"].items())))
-        return {"sections": sections, "raw": {"status": self.status, "attributes": a}}
+            _sec("Bauteile", list(d["parts"].items())),
+            _sec("Canvas", rows))
+        return {"sections": sections, "raw": {"status": self.status, "attributes": a, "canvas": info}}
 
     def __init__(self, cfg: dict):
         super().__init__()
