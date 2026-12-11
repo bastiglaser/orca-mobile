@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.49
+- **Bambu-Cloud: klare Meldung, was wirklich fehlt.** Statt immer nur „Bitte am Bambu-Konto anmelden" sagt die App (Fehlerzeile und Drucker-Details → Status) jetzt konkret: „Kein Drucker gewählt", „Kein Zugang gespeichert – bitte erneut anmelden" oder „Benutzer-ID fehlt". So sieht man sofort, ob z. B. nur der gespeicherte Zugangs-Token fehlt
+- Hinweis dabei: Beim **Umbenennen oder Neu-Anlegen** eines Cloud-Druckers muss man sich einmal neu am Bambu-Konto anmelden, damit der Token wieder hinterlegt ist
+
 ## 0.8.4-beta.48
 - **Bambu-Cloud: Benutzer-ID zuverlässiger ermitteln.** Manche Konten liefern einen Token, aus dem sich die Benutzer-ID nicht direkt lesen lässt. Orca fragt sie jetzt zusätzlich über einen zweiten Konto-Endpunkt (`/my/profile`) ab und akzeptiert mehr Feldnamen
 - **Klarer Grund sichtbar:** Lässt sich die Benutzer-ID trotzdem nicht ermitteln, zeigt die App jetzt den konkreten Grund direkt in der Fehlerzeile und unter „Drucker-Details → Status" (z. B. HTTP-Code oder welche Felder die Cloud geliefert hat) – statt nur „Bitte am Bambu-Konto anmelden". So lässt sich die Ursache ohne Protokoll-Suche erkennen
