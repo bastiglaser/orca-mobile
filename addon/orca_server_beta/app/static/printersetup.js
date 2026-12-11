@@ -171,7 +171,9 @@ function renderConn() {
     // Bei Cloud-Konto gibt es KEIN Benutzer-Eingabefeld – w.user kommt aus der Geräteauswahl.
     // Nur überschreiben, wenn das Feld existiert (sonst würde die Drucker-Auswahl geleert).
     const uEl = $('#wz-user'); if (uEl) w.user = uEl.value.trim();
-    w.password = $('#wz-pw')?.value ?? '';
+    // Cloud-Konto hat KEIN Passwort-Feld – der Token kommt aus der Anmeldung (applyCloud).
+    // Nur überschreiben, wenn das Feld existiert, sonst würde der gespeicherte Token geleert.
+    const pwEl = $('#wz-pw'); if (pwEl) w.password = pwEl.value;
     if ($('#wz-signdir')) w.sign_dir = $('#wz-signdir').value.trim();
   };
   $('#wz-type').onchange = e => { read(); w.type = e.target.value; renderConn(); };
