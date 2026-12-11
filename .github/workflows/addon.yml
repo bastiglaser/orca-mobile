@@ -21,6 +21,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: YAML der Add-ons prüfen (kaputte Übersetzung = Fehler im Supervisor-Protokoll)
+        run: |
+          pip install pyyaml
+          for f in addon/orca_server_beta/config.yaml addon/orca_server_beta/translations/*.yaml addon/orca_cad_beta/translations/*.yaml; do
+            python3 -c "import sys, yaml; yaml.safe_load(open(sys.argv[1]))" "$f" || { echo "Ungültiges YAML: $f"; exit 1; }
+          done
       - name: Add-on-Image bauen (wie Home Assistant es tut)
         run: docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-server addon/orca_server_beta
       - name: Orca-Version im Image
