@@ -1306,9 +1306,16 @@ class BambuCloud(Bambu):
         prev, self.code = self.code, 16  # „RUNNING" kann schon vor der Antwort kommen
         try:
             await self._request(cmd)
-        except Exception:
+        except Exception as ex:
             self.code = prev
-            raise
+            # SICHERHEIT (wie im LAN-Weg): Manche Firmware startet trotz abgelehntem Befehl einen Rohdruck
+            # (ohne Nivellierung/AMS). Sofort Stopp senden, damit nichts unbeaufsichtigt losläuft.
+            await self._safety_stop()
+            raise RuntimeError(
+                f"Cloud-Druckbefehl abgelehnt ({ex}). Sicherheitshalber wurde sofort ein STOPP an den Drucker "
+                "gesendet – bitte am Drucker prüfen, dass nichts druckt. Der Drucker akzeptiert einen direkt "
+                "über die Cloud gesendeten Druckbefehl derzeit nicht (am Display „Überprüfung des MQTT-Befehls "
+                "fehlgeschlagen“). Slicen, Hochladen und Status funktionieren weiter.") from ex
 
     async def files(self) -> list[dict]:
         return []
