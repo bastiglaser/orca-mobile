@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import ftplib
+import logging
 import re
 import ssl
 import time
@@ -17,6 +18,8 @@ from urllib.parse import quote
 import httpx
 
 from . import bambu, bambu_cloud, bambu_sign, sdcp
+
+log = logging.getLogger("orca")
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -813,6 +816,7 @@ class Bambu(_HttpPrinter):
                 self._check_cfg()
                 mq = self._new_mqtt()
                 await mq.connect()
+                log.info("%s: MQTT verbunden (%s:%s, Serie %s)", self.kind, mq.host, mq.port, self.serial)
                 if self._signer and not self._signer.has_device_key() and mq.peer_cert:
                     self._signer.set_device_key(mq.peer_cert)
                 self._mq, wait = mq, 5
@@ -833,6 +837,7 @@ class Bambu(_HttpPrinter):
                 self.last_error = str(ex) or type(ex).__name__
                 if isinstance(ex, (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError)):
                     self.last_error = f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}"
+                log.warning("%s: Verbindung getrennt/fehlgeschlagen: %s", self.kind, self.last_error)
             finally:
                 if mq:
                     mq.close()
@@ -1210,6 +1215,11 @@ class BambuCloud(Bambu):
         # damit der Druckstart nicht mit „Kein Drucker eingerichtet" abbricht.
         if not self.ip:
             self.ip = self.cloud_host
+        # WICHTIG: Die Basis startet die Verbindungsschleife nur, wenn beim super().__init__ schon eine „ip"
+        # steht – die haben wir aber erst oben gesetzt. Also hier nachholen, sonst bleibt der Cloud-Drucker
+        # dauerhaft „getrennt" (Status-MQTT läuft nie an).
+        if self.ip and not self._task:
+            self._task = asyncio.create_task(self._loop())
 
     def _init_signer(self):
         pass  # Cloud braucht keine eigene Signatur – Bambus Cloud signiert selbst.

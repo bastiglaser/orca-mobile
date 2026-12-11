@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.45
+- **Behoben (Bambu-Cloud): der Cloud-Drucker blieb dauerhaft „getrennt".** Die Status-Verbindung (Cloud-MQTT) wurde gar nicht erst gestartet. Jetzt verbindet sich der Cloud-Drucker und zeigt Live-Status – Voraussetzung für den Druckstart
+- **Weniger verwirrend:** Beim Bearbeiten eines gespeicherten Cloud-Druckers steht jetzt „Gespeicherter Drucker: …" statt der Warnung „kein Drucker im Konto"
+- Verbindungsmeldungen (verbunden / getrennt mit Grund) stehen jetzt im Add-on-Protokoll – hilft bei der Fehlersuche
+
 ## 0.8.4-beta.44
 - **Neu: Auftragsbild auch bei Drucken, die am Centauri Carbon selbst gestartet wurden.** Bisher erschien das kleine Bild unten links im Kamerabild nur bei Aufträgen aus Orca. Jetzt holt Orca es sonst direkt vom Drucker: laufender Auftrag (TaskId) → Auftragsdetails (SDCP-Befehl 321) → Vorschaubild aus der Druckdatei. Das Bild läuft über das Add-on, klappt also auch per Fernzugriff
 - Aufträge aus Orca zeigen weiter das farbige Orca-Bild. Liefert der Drucker kein Bild (z. B. Datei ohne Vorschau), bleibt es einfach weg – kein Fehler

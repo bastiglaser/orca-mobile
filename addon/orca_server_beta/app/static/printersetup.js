@@ -198,6 +198,11 @@ function renderConn() {
     const b2 = $('#wz-cloudsel'); if (!b2) return;
     if (!(w._authed || w.cloud_user)) { b2.innerHTML = ''; return; }
     if (!devs || !devs.length) {
+      // Gespeicherter Drucker, der gerade nur bearbeitet wird (nicht frisch angemeldet): nicht alarmieren.
+      if (!w._authed && w.user) {
+        b2.innerHTML = `<div class="note">Gespeicherter Drucker: <b>${esc(w.user)}</b>. Zum Wechseln „Anderes Konto / neu anmelden".</div>`;
+        return;
+      }
       const why = w._devicesErr ? `<br><small class="muted">Grund: ${esc(w._devicesErr)}</small>` : '';
       b2.innerHTML = `<div class="note warn">Im Konto wurde kein Drucker gefunden. Ist der Drucker in der Bambu-App demselben Konto hinzugefügt?${why}</div>`;
       return;
