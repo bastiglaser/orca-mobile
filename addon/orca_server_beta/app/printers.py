@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import bambu, bambu_sign, sdcp
+from . import bambu, bambu_cloud, bambu_sign, sdcp
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -1021,12 +1021,12 @@ class Bambu(_HttpPrinter):
         ams = self.raw.get("ams") or {}
         return any((a.get("tray") or []) for a in ams.get("ams") or []) and str(ams.get("ams_exist_bits", "1")) != "0"
 
-    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
-        name = bambu.threemf_name(filename)
+    def _project_file_cmd(self, name: str, url: str, leveling: bool, timelapse: bool) -> dict:
+        """Druckbefehl „project_file" (gleich für LAN und Cloud; nur die url unterscheidet sich)."""
         n = self._ams_count.get(name, 1)
         use_ams = self._ams_loaded()
         cmd = {"print": {
-            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": bambu.print_url(self.serial, name),
+            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": url,
             "file": name, "subtask_name": re.sub(r"\.gcode\.3mf$|\.3mf$", "", name), "md5": "",
             "bed_type": "auto", "timelapse": bool(timelapse),
             "bed_leveling": bool(leveling), "auto_bed_leveling": 1 if leveling else 0,
@@ -1035,6 +1035,11 @@ class Bambu(_HttpPrinter):
             "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0"}}
         if use_ams:  # Filament 1 → AMS-Fach 1, Filament 2 → Fach 2 …
             cmd["print"]["ams_mapping"] = list(range(n))
+        return cmd
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        name = bambu.threemf_name(filename)
+        cmd = self._project_file_cmd(name, bambu.print_url(self.serial, name), leveling, timelapse)
         if self._signer:  # Signatur-Modul aktiv: Befehl signieren (Drucken ohne Entwicklermodus)
             if not self._signer.has_device_key():
                 raise RuntimeError("Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt. "
@@ -1179,7 +1184,9 @@ class BambuCloud(Bambu):
     Der Drucker bleibt im normalen Cloud-Modus – KEIN Entwicklermodus, die Companion-App läuft weiter.
     Status und Befehle laufen über die Cloud-MQTT (us/cn.mqtt.bambulab.com), Anmeldung per Bambu-Konto
     (siehe bambu_cloud.py). cfg: user = Geräte-Seriennummer (dev_id), password = Konto-Token (Secret),
-    cloud_user = „u_<id>", region = global/china. Der Cloud-Druckstart folgt im nächsten Schritt."""
+    cloud_user = „u_<id>", region = global/china. Druckstart: 3MF in die Cloud laden + project_file über die
+    Cloud-MQTT (Bambu signiert selbst). „Nie automatisch drucken" (plate_checked) wird zentral erzwungen.
+    EXPERIMENTELL/ungetestet am echten Drucker."""
     kind = "bambu_cloud"
     caps = {"files": False, "camera": False, "light": True, "fans": False, "temps": True, "discover": False,
             "filaments": True, "untested": True, "cloud": True}
@@ -1196,6 +1203,14 @@ class BambuCloud(Bambu):
     def cloud_host(self) -> str:
         return bambu.CLOUD_MQTT.get(self.region, bambu.CLOUD_MQTT["global"])
 
+    def __init__(self, cfg: dict):
+        super().__init__(cfg)
+        self._cloud_file: dict = {}  # zuletzt hochgeladene Datei {name, url}
+        # Der Sendeweg verlangt eine „ip"; im Cloud-Modus gibt es keine – Cloud-Host als Platzhalter,
+        # damit der Druckstart nicht mit „Kein Drucker eingerichtet" abbricht.
+        if not self.ip:
+            self.ip = self.cloud_host
+
     def _init_signer(self):
         pass  # Cloud braucht keine eigene Signatur – Bambus Cloud signiert selbst.
 
@@ -1207,11 +1222,38 @@ class BambuCloud(Bambu):
         return bambu.Mqtt(self.cloud_host, self.mqtt_port, self.cfg.get("password") or "", self.serial,
                           user=self.cloud_user, ssl_ctx=bambu.cloud_tls_context())
 
-    async def upload(self, *a, **k):
-        raise RuntimeError("Cloud-Druckstart kommt im nächsten Update. Anmeldung und Live-Status funktionieren schon.")
+    def _cloud_client(self) -> "bambu_cloud.BambuCloud":
+        """Cloud-REST-Client aus den gespeicherten Konto-Daten (Token als „password", Region)."""
+        self._check_cfg()
+        c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
+        c.username = self.cloud_user  # aus der Konfig, spart einen Abruf
+        return c
 
-    async def start_print(self, *a, **k):
-        raise RuntimeError("Cloud-Druckstart kommt im nächsten Update. Anmeldung und Live-Status funktionieren schon.")
+    async def upload(self, path: Path, filename: str, progress=None):
+        """G-Code als schlanke .3mf verpacken und in die Bambu-Cloud laden (kein Entwicklermodus nötig)."""
+        gcode = path.read_bytes()
+        name = bambu.threemf_name(filename)
+        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
+        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+        if progress:
+            progress(0.1)
+        self._cloud_file = await self._cloud_client().upload(name, data)
+        if progress:
+            progress(1.0)
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        """Druck über Bambus Cloud starten: project_file über die Cloud-MQTT. Die Cloud signiert den Befehl
+        selbst – der Drucker akzeptiert ihn im normalen Cloud-Modus (kein Entwicklermodus, keine eigene Signatur)."""
+        name = bambu.threemf_name(filename)
+        if not self._cloud_file or self._cloud_file.get("name") != name:
+            raise RuntimeError("Die Datei wurde noch nicht in die Cloud geladen. Bitte erneut senden.")
+        cmd = self._project_file_cmd(name, self._cloud_file["url"], leveling, timelapse)
+        prev, self.code = self.code, 16  # „RUNNING" kann schon vor der Antwort kommen
+        try:
+            await self._request(cmd)
+        except Exception:
+            self.code = prev
+            raise
 
     async def files(self) -> list[dict]:
         return []

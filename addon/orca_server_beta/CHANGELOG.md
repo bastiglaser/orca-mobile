@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.43
+- **Neu (Bambu-Cloud): Druckstart ohne Entwicklermodus.** Der G-Code wird als schlanke .3mf in dein Bambu-Konto (Cloud) geladen und der Druck über Bambus Cloud gestartet – die Cloud signiert den Befehl selbst, der Drucker bleibt im normalen Cloud-Modus (Companion-App läuft weiter). AMS-Zuordnung Filament 1 → Fach 1 usw. wie im LAN-Modus
+- **„Nie automatisch drucken" bleibt:** der Druck startet erst, nachdem du bestätigt hast, dass die Platte leer ist
+- Noch **experimentell / am echten Drucker ungetestet** – Rückmeldungen willkommen
+
 ## 0.8.4-beta.42
 - **Behoben (Bambu-Cloud): „Speichern" meldete „bitte oben einen Drucker wählen", obwohl einer gewählt war.** Beim Speichern wurde die Drucker-Auswahl versehentlich wieder geleert (es gibt beim Cloud-Konto kein Seriennummer-Eingabefeld). Jetzt bleibt der gewählte Drucker erhalten und das Speichern klappt
 
