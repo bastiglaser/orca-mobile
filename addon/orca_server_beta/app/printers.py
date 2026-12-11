@@ -1261,12 +1261,17 @@ class BambuCloud(Bambu):
             log.warning("%s: Benutzer-ID konnte nicht ermittelt werden: %s", self.kind, ex)
 
     def _check_cfg(self):
-        if not self.serial or not self.cfg.get("password"):
-            raise RuntimeError("Bitte am Bambu-Konto anmelden (unter „Gerät“ → Bambu-Cloud).")
+        # Je nachdem, WAS fehlt, eine eigene Meldung – damit in der App (Fehlerzeile / Drucker-Details → Status)
+        # und im Protokoll sofort klar ist, woran es hakt, statt immer nur „Bitte am Bambu-Konto anmelden".
+        if not self.serial:
+            raise RuntimeError("Kein Drucker gewählt – unter „Verbindung“ einen Drucker aus dem Bambu-Konto auswählen.")
+        if not self.cfg.get("password"):
+            raise RuntimeError("Kein Zugang gespeichert – bitte erneut am Bambu-Konto anmelden "
+                               "(Verbindung → „Anderes Konto / neu anmelden“). Hinweis: Beim Umbenennen/Neu-Anlegen "
+                               "eines Cloud-Druckers muss man sich einmal neu anmelden.")
         if not self.cloud_user:
-            # Konkreten Grund anhängen, damit er in der App (Fehlerzeile / Drucker-Details) sichtbar ist.
-            extra = f" [Benutzer-ID nicht ermittelbar: {self._uid_hint}]" if self._uid_hint else ""
-            raise RuntimeError("Bitte am Bambu-Konto anmelden (unter „Gerät“ → Bambu-Cloud)." + extra)
+            extra = f" [{self._uid_hint}]" if self._uid_hint else ""
+            raise RuntimeError("Benutzer-ID fehlt – bitte erneut am Bambu-Konto anmelden." + extra)
 
     def _new_mqtt(self) -> bambu.Mqtt:
         return bambu.Mqtt(self.cloud_host, self.mqtt_port, self.cfg.get("password") or "", self.serial,
