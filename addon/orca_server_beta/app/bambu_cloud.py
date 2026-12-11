@@ -21,8 +21,11 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 
 import httpx
+
+log = logging.getLogger("orca")
 
 # ---------------------------------------------------------------- Regionen / Endpunkte
 # Global (Europa/USA) und China. Deutschland = global.
@@ -189,7 +192,15 @@ class BambuCloud:
                 raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
             if r.status_code >= 400:
                 raise CloudError(f"Geräteliste nicht abrufbar (HTTP {r.status_code}).")
-            return _json(r).get("devices") or []
+            data = _json(r)
+            devs = _find_devices(data)
+            # Diagnose ins Add-on-Log: was liefert die Bambu-Cloud wirklich? (hilft, wenn 0 Geräte kommen)
+            log.info("Bambu-Cloud bind: HTTP %s, Antwort-Schlüssel %s, %d Gerät(e)",
+                     r.status_code, sorted(data.keys()), len(devs))
+            if not devs:
+                # Rohauszug (gekürzt) nur ins Add-on-Log des Nutzers – zeigt z. B. eine Cloudflare-/Fehlerseite.
+                log.info("Bambu-Cloud bind: leere Geräteliste, Antwort-Auszug: %s", (r.text or "")[:300])
+            return devs
 
     async def ensure_uid(self, client: httpx.AsyncClient | None = None) -> str:
         """Benutzername „u_<id>" für Cloud-MQTT sicherstellen (aus Token, sonst über die Konto-Einstellungen)."""
@@ -224,6 +235,27 @@ class _Borrow:
 
     async def __aexit__(self, *a):
         return False
+
+
+def _find_devices(data: dict) -> list[dict]:
+    """Geräteliste aus der bind-Antwort holen – robust gegen abweichende Formen.
+    Normalfall: {"devices": [...]}. Fallbacks: verschachtelt unter data/result, oder Schlüssel „bindList"."""
+    if not isinstance(data, dict):
+        return []
+    for key in ("devices", "bindList", "device_list"):
+        v = data.get(key)
+        if isinstance(v, list):
+            return v
+    for outer in ("data", "result"):
+        inner = data.get(outer)
+        if isinstance(inner, dict):
+            for key in ("devices", "bindList", "device_list"):
+                v = inner.get(key)
+                if isinstance(v, list):
+                    return v
+        if isinstance(inner, list):
+            return inner
+    return []
 
 
 def _json(r: httpx.Response) -> dict:
