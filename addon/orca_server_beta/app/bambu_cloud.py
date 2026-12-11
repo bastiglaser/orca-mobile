@@ -118,6 +118,7 @@ class BambuCloud:
         self.region = _region(region)
         self.token = token or ""
         self.username = _uid_from_token(self.token) or ""
+        self.uid_error = ""  # Klartext-Grund, falls die Benutzer-ID nicht ermittelbar war
 
     # ---------- Endpunkt-Helfer
     def _url(self, path: str) -> str:
@@ -219,26 +220,46 @@ class BambuCloud:
         return devs
 
     async def ensure_uid(self) -> str:
-        """Benutzername „u_<id>" für Cloud-MQTT sicherstellen (aus Token, sonst über die Konto-Einstellungen).
-        Robust: liest die uid auch aus verschachtelten Antworten (data/result) und meldet im Add-on-Log,
-        falls sie fehlt – ohne die uid kann der Cloud-MQTT-Login nicht aufgebaut werden."""
+        """Benutzername „u_<id>" für Cloud-MQTT sicherstellen. Quelle 1: JWT-Token. Ist der Token kein JWT
+        (manche Konten liefern einen undurchsichtigen Token), über die Konto-Endpunkte nachholen:
+        /my/preference (design-user-service) und als Alternative /my/profile (user-service). Scheitert alles,
+        bleibt in self.uid_error ein Klartext-Grund stehen (fürs Add-on-Protokoll UND die Anzeige in der App)."""
         if self.username:
             return self.username
-        try:
-            r = await self._send("GET", "/v1/design-user-service/my/preference")
-            if r.status_code >= 400:
-                log.warning("Bambu-Cloud uid: /my/preference HTTP %s", r.status_code)
-                return self.username
-            data = _json(r)
-            uid = (data.get("uid") or (data.get("result") or {}).get("uid")
-                   or (data.get("data") or {}).get("uid"))
-            if uid:
-                self.username = f"u_{uid}"
-            else:
-                log.warning("Bambu-Cloud uid: keine uid in /my/preference (Schlüssel %s)", sorted(data.keys()))
-        except CloudError as ex:
-            log.warning("Bambu-Cloud uid: /my/preference fehlgeschlagen: %s", ex)
+        uid = await self._fetch_uid("/v1/design-user-service/my/preference")
+        if not uid:
+            uid = await self._fetch_uid("/v1/user-service/my/profile")
+        if uid:
+            self.username, self.uid_error = f"u_{uid}", ""
+        elif not self.uid_error:
+            self.uid_error = "Token ist kein JWT und die Konto-Endpunkte lieferten keine Benutzer-ID."
         return self.username
+
+    async def _fetch_uid(self, path: str):
+        """Benutzer-ID von einem Konto-Endpunkt holen (mehrere mögliche Feldnamen). Setzt bei Misserfolg
+        self.uid_error mit Klartext-Grund (HTTP-Status bzw. welche Schlüssel kamen)."""
+        label = path.rsplit("/", 1)[-1]
+        try:
+            r = await self._send("GET", path)
+        except CloudError as ex:
+            self.uid_error = f"{label}: {ex}"
+            log.warning("Bambu-Cloud uid: %s", self.uid_error)
+            return None
+        if r.status_code >= 400:
+            self.uid_error = f"{label} HTTP {r.status_code}"
+            log.warning("Bambu-Cloud uid: %s", self.uid_error)
+            return None
+        data = _json(r)
+        if not isinstance(data, dict):
+            self.uid_error = f"{label}: unerwartete Antwort"
+            return None
+        uid = (data.get("uid") or data.get("userId") or data.get("user_id")
+               or (data.get("result") or {}).get("uid") or (data.get("data") or {}).get("uid"))
+        if not uid:
+            self.uid_error = f"{label}: keine uid (Schlüssel {sorted(data.keys())})"
+            log.warning("Bambu-Cloud uid: %s", self.uid_error)
+            return None
+        return uid
 
     # ---------- Datei-Upload in die Cloud (für den Druckstart)
     async def upload(self, filename: str, data: bytes) -> dict:

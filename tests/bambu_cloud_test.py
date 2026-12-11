@@ -162,6 +162,7 @@ async def test_uid_decode_variants():
 
 async def test_ensure_uid_fallback():
     pref = "/v1/design-user-service/my/preference"
+    prof = "/v1/user-service/my/profile"
     # Token ohne lesbare uid → über die Konto-Einstellungen nachholen
     c = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
                {("GET", pref): lambda b, cl: (200, {"uid": 777})})
@@ -170,11 +171,18 @@ async def test_ensure_uid_fallback():
     c2 = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
                 {("GET", pref): lambda b, cl: (200, {"result": {"uid": 55}})})
     assert await c2.ensure_uid() == "u_55"
-    # keine uid auffindbar → leer, kein Absturz
+    # /my/preference ohne uid → Ausweichen auf /my/profile (user_id)
     c3 = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
-                {("GET", pref): lambda b, cl: (200, {"name": "Max"})})
-    assert await c3.ensure_uid() == ""
-    print("9) uid-Fallback über Konto-Einstellungen (auch verschachtelt): OK")
+                {("GET", pref): lambda b, cl: (200, {"name": "Max"}),
+                 ("GET", prof): lambda b, cl: (200, {"user_id": 909})})
+    assert await c3.ensure_uid() == "u_909"
+    # beide ohne uid → leer, kein Absturz, Grund gemerkt
+    c4 = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
+                {("GET", pref): lambda b, cl: (403, "blocked"),
+                 ("GET", prof): lambda b, cl: (200, {"name": "Max"})})
+    assert await c4.ensure_uid() == ""
+    assert c4.uid_error  # Klartext-Grund gesetzt (für Anzeige in der App)
+    print("9) uid-Fallback (/my/preference + /my/profile, Grund gemerkt): OK")
 
 
 async def test_upload():
