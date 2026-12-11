@@ -129,6 +129,24 @@ async def main():
     await until(lambda: p.connected, 15)
     print("9) Wiederverbinden: OK")
     p.close()
+
+    # 10) Cloud-Drucker: Druckbefehl-Aufbau + „erst hochladen"-Schutz (ohne echtes Netz/MQTT)
+    cdev = printers.BambuCloud({"user": "00M00A2B0803759", "password": "tok", "cloud_user": "u_42", "region": "global"})
+    cdev.raw = {}  # kein AMS geladen
+    try:
+        await cdev.start_print("teil.gcode.3mf")
+        raise AssertionError("ohne Upload sollte start_print scheitern")
+    except RuntimeError as ex:
+        assert "hochgeladen" in str(ex) or "Cloud geladen" in str(ex), ex
+    cdev._cloud_file = {"name": "teil.gcode.3mf", "url": "https://cloud/teil.3mf"}
+    cdev._ams_count["teil.gcode.3mf"] = 1
+    cmd = cdev._project_file_cmd("teil.gcode.3mf", cdev._cloud_file["url"], leveling=True, timelapse=False)
+    assert cmd["print"]["command"] == "project_file"
+    assert cmd["print"]["url"] == "https://cloud/teil.3mf"  # Cloud-URL, nicht LAN
+    assert cmd["print"]["param"] == "Metadata/plate_1.gcode"
+    assert cmd["print"]["bed_leveling"] is True
+    assert cdev.ip  # „ip" gesetzt (Cloud-Host), damit der Sendeweg nicht blockt
+    print("10) Cloud-Drucker: Druckbefehl + Upload-Schutz: OK")
     print("Alle Bambu-Tests bestanden.")
 
 

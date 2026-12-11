@@ -31,7 +31,8 @@ def _route(cloud, routes):
     """Ersetzt cloud._send durch eine Fake-Variante, die je (Methode, Pfad) eine Route aufruft.
     Eine Route bekommt (body, cloud) und liefert (status, payload); payload darf dict oder str sein."""
     async def _send(method, path, body=None):
-        fn = routes.get((method, path)) or routes.get(path)
+        bare = path.split("?", 1)[0]  # Query für den Routen-Abgleich abtrennen
+        fn = routes.get((method, path)) or routes.get((method, bare)) or routes.get(path) or routes.get(bare)
         if fn is None:
             raise AssertionError(f"unerwartet: {method} {path} {body}")
         status, payload = fn(body, cloud)
@@ -159,6 +160,38 @@ async def test_uid_decode_variants():
     print("6) uid-Dekodierung (url-/Standard-Base64, uid-Feld): OK")
 
 
+async def test_upload():
+    puts = []
+
+    def up(body, cloud):
+        return 200, {"upload_url": "https://s3.example/or-cloud-upload-prod/abc.3mf?AWSAccessKeyId=x&Signature=y&Expires=1"}
+
+    c = _route(bc.BambuCloud("m@e.com", token=TOKEN),
+               {("GET", "/v1/iot-service/api/user/upload"): up})
+
+    async def fake_put(url, data, content_type=None):
+        puts.append((url, len(data), content_type))
+    c._put = fake_put
+
+    res = await c.upload("teil.gcode.3mf", b"XYZ")
+    assert res["name"] == "teil.gcode.3mf"
+    assert res["url"] == "https://s3.example/or-cloud-upload-prod/abc.3mf"  # ohne Query
+    assert puts and puts[0][1] == 3  # Datei wurde per PUT hochgeladen
+
+    # alternative Antwortform: urls-Liste mit type
+    def up2(body, cloud):
+        return 200, {"urls": [{"type": "filename", "url": "https://s3/x?sig"}, {"type": "size", "url": "https://s3/size?sig"}]}
+    c2 = _route(bc.BambuCloud("m@e.com", token=TOKEN), {("GET", "/v1/iot-service/api/user/upload"): up2})
+    puts2 = []
+    async def fake_put2(url, data, content_type=None):
+        puts2.append(url)
+    c2._put = fake_put2
+    res2 = await c2.upload("t.3mf", b"AB")
+    assert res2["url"] == "https://s3/x"
+    assert any("size" in u for u in puts2)  # auch der Größen-PUT wird gesendet
+    print("8) 3MF-Upload (presigned PUT, beide Antwortformen): OK")
+
+
 def test_find_devices_shapes():
     d = {"dev_id": "1"}
     assert bc._find_devices({"devices": [d]}) == [d]           # Normalfall
@@ -177,6 +210,7 @@ async def main():
     await test_devices()
     await test_region_and_token_401_403()
     await test_uid_decode_variants()
+    await test_upload()
     test_find_devices_shapes()
     print("Alle Bambu-Cloud-Tests bestanden.")
 
