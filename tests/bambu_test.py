@@ -149,6 +149,29 @@ async def main():
     assert cdev._task is not None  # Verbindungsschleife wurde gestartet (sonst bliebe er „getrennt")
     cdev.close()
     print("10) Cloud-Drucker: Druckbefehl + Upload-Schutz + Verbindungsstart: OK")
+
+    # 11) Cloud schonend: uid-Abfrage gedrosselt (nicht bei jedem Verbindungsversuch die Cloud fragen)
+    from app import bambu_cloud as _bc
+    calls = {"n": 0}
+    async def _fake_uid(self):
+        calls["n"] += 1
+        return ""  # uid bleibt unauffindbar
+    orig_uid = _bc.BambuCloud.ensure_uid
+    _bc.BambuCloud.ensure_uid = _fake_uid
+    try:
+        c2 = printers.BambuCloud.__new__(printers.BambuCloud)
+        c2.cfg = {"user": "00M00", "password": "tok", "cloud_user": "", "region": "global"}
+        c2.ip = None; c2._task = None; c2._cloud_file = {}; c2._uid_tried_at = 0.0
+        await c2._prepare(); await c2._prepare()  # zweiter Aufruf sofort danach → gedrosselt
+        assert calls["n"] == 1, f"uid-Abfrage nicht gedrosselt ({calls['n']})"
+        import time as _t
+        c2._uid_tried_at = _t.time() - 901  # Fenster (15 Min) abgelaufen
+        await c2._prepare()
+        assert calls["n"] == 2
+        assert printers.BambuCloud._max_wait >= 300  # bei Fehlversuch längere Wartezeit
+    finally:
+        _bc.BambuCloud.ensure_uid = orig_uid
+    print("11) Cloud: uid-Abfrage gedrosselt + längere Wartezeit: OK")
     print("Alle Bambu-Tests bestanden.")
 
 
