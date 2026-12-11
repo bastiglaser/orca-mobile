@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.46
+- **Behoben (Bambu-Cloud): der Cloud-Drucker blieb „getrennt" mit der Meldung „Bitte am Bambu-Konto anmelden", obwohl angemeldet.** Dem gespeicherten Drucker fehlte die Benutzer-ID (uid) für den Cloud-MQTT-Login – beim Anmelden ließ sie sich nicht aus dem Token lesen. Orca ermittelt die uid jetzt beim Verbinden selbst aus dem Token bzw. den Konto-Einstellungen. Das heilt auch bestehende Drucker, ohne neu anzumelden
+- Bleibt die uid unauffindbar, steht der Grund jetzt klar im Add-on-Protokoll (Zeile „Bambu-Cloud uid: …")
+
 ## 0.8.4-beta.45
 - **Behoben (Bambu-Cloud): der Cloud-Drucker blieb dauerhaft „getrennt".** Die Status-Verbindung (Cloud-MQTT) wurde gar nicht erst gestartet. Jetzt verbindet sich der Cloud-Drucker und zeigt Live-Status – Voraussetzung für den Druckstart
 - **Weniger verwirrend:** Beim Bearbeiten eines gespeicherten Cloud-Druckers steht jetzt „Gespeicherter Drucker: …" statt der Warnung „kein Drucker im Konto"

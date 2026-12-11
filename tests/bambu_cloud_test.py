@@ -160,6 +160,23 @@ async def test_uid_decode_variants():
     print("6) uid-Dekodierung (url-/Standard-Base64, uid-Feld): OK")
 
 
+async def test_ensure_uid_fallback():
+    pref = "/v1/design-user-service/my/preference"
+    # Token ohne lesbare uid → über die Konto-Einstellungen nachholen
+    c = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
+               {("GET", pref): lambda b, cl: (200, {"uid": 777})})
+    assert await c.ensure_uid() == "u_777"
+    # verschachtelte Antwort (uid unter data/result)
+    c2 = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
+                {("GET", pref): lambda b, cl: (200, {"result": {"uid": 55}})})
+    assert await c2.ensure_uid() == "u_55"
+    # keine uid auffindbar → leer, kein Absturz
+    c3 = _route(bc.BambuCloud("m@e.com", token="kein.jwt.hier"),
+                {("GET", pref): lambda b, cl: (200, {"name": "Max"})})
+    assert await c3.ensure_uid() == ""
+    print("9) uid-Fallback über Konto-Einstellungen (auch verschachtelt): OK")
+
+
 async def test_upload():
     puts = []
 
@@ -210,6 +227,7 @@ async def main():
     await test_devices()
     await test_region_and_token_401_403()
     await test_uid_decode_variants()
+    await test_ensure_uid_fallback()
     await test_upload()
     test_find_devices_shapes()
     print("Alle Bambu-Cloud-Tests bestanden.")

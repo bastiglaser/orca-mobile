@@ -219,16 +219,25 @@ class BambuCloud:
         return devs
 
     async def ensure_uid(self) -> str:
-        """Benutzername „u_<id>" für Cloud-MQTT sicherstellen (aus Token, sonst über die Konto-Einstellungen)."""
+        """Benutzername „u_<id>" für Cloud-MQTT sicherstellen (aus Token, sonst über die Konto-Einstellungen).
+        Robust: liest die uid auch aus verschachtelten Antworten (data/result) und meldet im Add-on-Log,
+        falls sie fehlt – ohne die uid kann der Cloud-MQTT-Login nicht aufgebaut werden."""
         if self.username:
             return self.username
         try:
             r = await self._send("GET", "/v1/design-user-service/my/preference")
-            uid = _json(r).get("uid")
+            if r.status_code >= 400:
+                log.warning("Bambu-Cloud uid: /my/preference HTTP %s", r.status_code)
+                return self.username
+            data = _json(r)
+            uid = (data.get("uid") or (data.get("result") or {}).get("uid")
+                   or (data.get("data") or {}).get("uid"))
             if uid:
                 self.username = f"u_{uid}"
-        except CloudError:
-            pass
+            else:
+                log.warning("Bambu-Cloud uid: keine uid in /my/preference (Schlüssel %s)", sorted(data.keys()))
+        except CloudError as ex:
+            log.warning("Bambu-Cloud uid: /my/preference fehlgeschlagen: %s", ex)
         return self.username
 
     # ---------- Datei-Upload in die Cloud (für den Druckstart)
