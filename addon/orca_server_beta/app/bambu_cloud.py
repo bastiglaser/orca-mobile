@@ -42,21 +42,11 @@ _IMPERSONATE = "chrome"
 _API = {"global": "https://api.bambulab.com", "china": "https://api.bambulab.cn"}
 _MQTT = {"global": "us.mqtt.bambulab.com", "china": "cn.mqtt.bambulab.com"}
 
-# Header wie der Bambu-Netzwerk-Agent / OrcaSlicer sie sendet (sonst weist die Cloud den Login ab).
-_HEADERS = {
-    "User-Agent": "bambu_network_agent/01.09.05.01",
-    "X-BBL-Client-Name": "OrcaSlicer",
-    "X-BBL-Client-Type": "slicer",
-    "X-BBL-Client-Version": "01.09.05.51",
-    "X-BBL-Language": "en-US",
-    "X-BBL-OS-Type": "linux",
-    "X-BBL-OS-Version": "6.2.0",
-    "X-BBL-Agent-Version": "01.09.05.01",
-    "X-BBL-Executable-info": "{}",
-    "X-BBL-Agent-OS-Type": "linux",
-    "accept": "application/json",
-    "Content-Type": "application/json",
-}
+# WICHTIG: Mit curl_cffi-Browser-Tarnung senden wir KEINE eigenen Agent-/X-BBL-Header mit. Die würden die
+# vom „impersonate" gesetzten Browser-Header (vor allem User-Agent) überschreiben – dann erkennt Cloudflare
+# uns wieder als Nicht-Browser und blockt /iot-service mit HTTP 403. Genauso macht es die HA-Bibliothek
+# pybambu: beim curl_cffi-Weg nur den Authorization-Header, den Rest liefert die Tarnung. curl_cffi setzt
+# den passenden Content-Type für JSON-Bodys selbst.
 
 
 class CloudError(RuntimeError):
@@ -137,10 +127,8 @@ class BambuCloud:
         return _MQTT[self.region]
 
     def _headers(self) -> dict:
-        h = dict(_HEADERS)
-        if self.token:
-            h["Authorization"] = f"Bearer {self.token}"
-        return h
+        # Nur der Auth-Header – die Browser-Header kommen aus der curl_cffi-Tarnung (siehe Hinweis oben).
+        return {"Authorization": f"Bearer {self.token}"} if self.token else {}
 
     async def _send(self, method: str, path: str, body: dict | None = None) -> _Resp:
         """Eine HTTP-Anfrage mit Browser-Tarnung (curl_cffi) – im Thread, damit der Server nicht blockiert.
@@ -209,11 +197,15 @@ class BambuCloud:
         if not self.token:
             raise CloudError("Nicht angemeldet.")
         r = await self._send("GET", "/v1/iot-service/api/user/bind")
-        if r.status_code == 401:
-            raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
-        if r.status_code == 403:
-            raise CloudError("Bambu-Cloud hat die Geräteabfrage abgewiesen (HTTP 403).")
         if r.status_code >= 400:
+            # Fehler-Rohtext (gekürzt) ins Add-on-Log – zeigt, ob es Cloudflare oder die Bambu-API ist.
+            log.warning("Bambu-Cloud bind: HTTP %s, Antwort-Auszug: %s", r.status_code, (r.text or "")[:300])
+            if r.status_code == 401:
+                raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
+            if r.status_code == 403:
+                if "cloudflare" in (r.text or "").lower():
+                    raise CloudError("Bambu-Cloud (Cloudflare) hat die Geräteabfrage als Bot blockiert (HTTP 403).")
+                raise CloudError("Bambu-Cloud hat die Geräteabfrage abgewiesen (HTTP 403).")
             raise CloudError(f"Geräteliste nicht abrufbar (HTTP {r.status_code}).")
         data = _json(r)
         devs = _find_devices(data)
