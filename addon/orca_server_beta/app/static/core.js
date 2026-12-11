@@ -13,6 +13,7 @@ export async function api(path, opts = {}) {
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail || msg; } catch (_) { /* ignore */ }
+    if (!msg) msg = `Fehler ${r.status}`;  // statusText kann leer sein (HTTP/2, Ingress) – nie eine leere Meldung zeigen
     throw new Error(msg);
   }
   const ct = r.headers.get('content-type') || '';

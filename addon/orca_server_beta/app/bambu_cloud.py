@@ -23,6 +23,7 @@ import base64
 import binascii
 import json
 import logging
+import re
 import urllib.parse
 
 log = logging.getLogger("orca")
@@ -294,6 +295,43 @@ class BambuCloud:
             except CloudError:
                 pass
         return {"name": filename, "url": put_url.split("?", 1)[0]}
+
+    async def start_print(self, dev_id: str, name: str, url: str, *, ams_mapping: list[int] | None = None,
+                          use_ams: bool = False, leveling: bool = True, timelapse: bool = False) -> dict:
+        """Druck über die Bambu-CLOUD-REST-Schnittstelle starten (POST /v1/iot-service/api/user/print).
+        Anders als ein direkt per MQTT gesendeter Befehl signiert Bambus Server den Druckbefehl selbst und
+        schickt ihn an den Drucker – kein Entwicklermodus, keine eigene Signatur nötig (so macht es Bambu Handy).
+        Die volle Server-Antwort wird protokolliert, damit sich der Payload bei Bedarf nachjustieren lässt."""
+        if not self.token:
+            raise CloudError("Nicht angemeldet.")
+        subtask = re.sub(r"\.gcode\.3mf$|\.3mf$", "", name)
+        body: dict = {
+            "dev_id": dev_id,
+            "task_id": "0", "project_id": "0", "subtask_id": "0", "profile_id": "0",
+            "subtask_name": subtask,
+            "url": url, "file": name, "md5": "",
+            "bed_type": "auto",
+            "timelapse": bool(timelapse),
+            "bed_leveling": bool(leveling),
+            "flow_cali": False, "vibration_cali": True, "layer_inspect": False,
+            "use_ams": bool(use_ams),
+        }
+        if use_ams:
+            body["ams_mapping"] = ams_mapping or []
+        r = await self._send("POST", "/v1/iot-service/api/user/print", body)
+        log.info("Bambu-Cloud Druckstart: HTTP %s %s", r.status_code, (r.text or "")[:500])
+        if r.status_code >= 400:
+            if r.status_code == 403 and "cloudflare" in (r.text or "").lower():
+                raise CloudError("Bambu-Cloud (Cloudflare) hat den Druckstart blockiert (HTTP 403).")
+            raise CloudError(f"Druckstart von der Cloud abgelehnt (HTTP {r.status_code}): {(r.text or '').strip()[:200]}")
+        data = _json(r)
+        # Bambu meldet Erfolg meist als code 0 / „success". Ein von 0 abweichender code (bzw. ein error-Feld)
+        # bedeutet Ablehnung – dann mit Klartext-Grund scheitern, statt einen nicht gestarteten Druck zu melden.
+        code = data.get("code")
+        if (code not in (0, None)) or data.get("error"):
+            msg = data.get("message") or data.get("error") or f"code {code}"
+            raise CloudError(f"Druckstart abgelehnt: {msg}")
+        return data
 
     async def _put(self, url: str, data: bytes, content_type: str | None = None) -> None:
         """Rohdaten per PUT hochladen. WICHTIG: KEINE Browser-Tarnung/Zusatz-Header – presigned S3-URLs

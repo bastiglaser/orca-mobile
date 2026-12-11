@@ -1404,7 +1404,9 @@ async def printer_send(jid: str, body: dict = Body(default={})):
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
-        raise HTTPException(502, str(ex)) from ex
+        # 400 statt 502: HA-Ingress reicht den JSON-Body (mit Klartext-Grund) bei 4xx durch, bei 502 nicht –
+        # sonst bleibt in der App nur eine leere Fehlerzeile und der Grund steht allein im Protokoll.
+        raise HTTPException(400, str(ex)) from ex
     return {"ok": True, "file": name}
 
 
@@ -1647,7 +1649,7 @@ async def printer_file_print(body: dict = Body(...)):
     try:
         await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
     except Exception as ex:  # noqa: BLE001
-        raise HTTPException(502, str(ex)) from ex
+        raise HTTPException(400, str(ex)) from ex  # 400 statt 502: Ingress reicht den Klartext-Grund durch
     return {"ok": True}
 
 

@@ -140,15 +140,37 @@ async def main():
         assert "hochgeladen" in str(ex) or "Cloud geladen" in str(ex), ex
     cdev._cloud_file = {"name": "teil.gcode.3mf", "url": "https://cloud/teil.3mf"}
     cdev._ams_count["teil.gcode.3mf"] = 1
-    cmd = cdev._project_file_cmd("teil.gcode.3mf", cdev._cloud_file["url"], leveling=True, timelapse=False)
-    assert cmd["print"]["command"] == "project_file"
-    assert cmd["print"]["url"] == "https://cloud/teil.3mf"  # Cloud-URL, nicht LAN
-    assert cmd["print"]["param"] == "Metadata/plate_1.gcode"
-    assert cmd["print"]["bed_leveling"] is True
+    import json as _json
+    from app import bambu_cloud as _bc
+    # Druckstart läuft jetzt über die Cloud-REST-Schnittstelle (POST /v1/iot-service/api/user/print),
+    # nicht mehr per Cloud-MQTT. _send ersetzen, um den Aufruf ohne echtes Netz zu prüfen.
+    sent = {}
+    async def _fake_send(self, method, path, body=None):
+        sent.update(method=method, path=path, body=body)
+        return _bc._Resp(200, _json.dumps({"code": 0, "message": "success"}))
+    orig_send = _bc.BambuCloud._send
+    _bc.BambuCloud._send = _fake_send
+    try:
+        await cdev.start_print("teil.gcode.3mf", leveling=True, timelapse=False)
+        assert sent["method"] == "POST" and sent["path"] == "/v1/iot-service/api/user/print", sent
+        assert sent["body"]["url"] == "https://cloud/teil.3mf"       # Cloud-URL
+        assert sent["body"]["dev_id"] == "00M00A2B0803759"           # Seriennummer des Druckers
+        assert sent["body"]["bed_leveling"] is True
+        # Abgelehnter Druckstart (code != 0) muss klar scheitern – KEIN „gestartet" vortäuschen
+        async def _reject(self, method, path, body=None):
+            return _bc._Resp(200, _json.dumps({"code": 1, "message": "device busy"}))
+        _bc.BambuCloud._send = _reject
+        try:
+            await cdev.start_print("teil.gcode.3mf", leveling=True)
+            raise AssertionError("abgelehnter Druckstart hätte scheitern müssen")
+        except RuntimeError as ex:
+            assert "device busy" in str(ex) or "abgelehnt" in str(ex), ex
+    finally:
+        _bc.BambuCloud._send = orig_send
     assert cdev.ip  # „ip" gesetzt (Cloud-Host), damit der Sendeweg nicht blockt
     assert cdev._task is not None  # Verbindungsschleife wurde gestartet (sonst bliebe er „getrennt")
     cdev.close()
-    print("10) Cloud-Drucker: Druckbefehl + Upload-Schutz + Verbindungsstart: OK")
+    print("10) Cloud-Drucker: REST-Druckstart + Upload-Schutz + Ablehnung + Verbindungsstart: OK")
 
     # 11) Cloud schonend: uid-Abfrage gedrosselt (nicht bei jedem Verbindungsversuch die Cloud fragen)
     from app import bambu_cloud as _bc

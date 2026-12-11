@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.8.4-beta.52
+- **Bambu-Cloud-Druckstart jetzt über Bambus Druck-Schnittstelle (REST).** Statt den Druckbefehl selbst per Cloud-MQTT zu senden (das lehnt der Drucker als unsigniert ab), meldet Orca den Druck jetzt über `POST /v1/iot-service/api/user/print` an Bambus Server an – **so macht es auch Bambu Handy**. Bambus Server signiert den Befehl selbst und schickt ihn an den Drucker. Kein Entwicklermodus, keine eigene Signatur
+- Die komplette Server-Antwort wird ins Add-on-Protokoll geschrieben – falls Bambu noch ein zusätzliches Feld erwartet, lässt sich der Befehl damit gezielt nachbessern
+- Scheitert der Druckstart, läuft kein Rohdruck los (ein abgelehnter REST-Aufruf startet nichts) und der Grund steht im Klartext in der App
+- **Noch am echten Drucker zu bestätigen** (René testet). Slicen, Hochladen und Live-Status laufen unverändert
+
+## 0.8.4-beta.51
+- **Sicherheit (Bambu-Cloud): bei abgelehntem Druckbefehl sofort Stopp.** Der X1C lehnt einen direkt über die Cloud gesendeten Druckbefehl ab (am Display „Die Überprüfung des MQTT-Befehls ist fehlgeschlagen"). Wie beim LAN-Weg sendet Orca jetzt sofort einen STOPP an den Drucker, damit kein unbeaufsichtigter Rohdruck losläuft, und meldet den Grund im Klartext
+- **Behoben: Druck-Fehler waren in der App unsichtbar.** Scheiterte der Druckstart, kam nur „502 Bad Gateway" ins Protokoll, in der App aber keine Meldung (Home Assistant reicht den Grund bei 502 nicht durch). Jetzt wird der Klartext-Grund in der App angezeigt
+- Hinweis: Der Cloud-Druckstart ist damit noch nicht gelöst – der direkte Weg (Befehl selbst über die Cloud-MQTT senden) wird vom Drucker als unsigniert abgelehnt. Slicen, Hochladen und Live-Status funktionieren weiter. Der richtige Weg (Druckauftrag erst als Cloud-Aufgabe anlegen, damit Bambus Server den Befehl signiert) ist der nächste Schritt
+
 ## 0.8.4-beta.50
 - **Behoben (Bambu-Cloud): der Zugangs-Token wurde beim Speichern verworfen.** Beim Speichern eines Cloud-Druckers hat das Setup das Token-Feld geleert, weil die Cloud-Ansicht kein Passwort-Feld hat (das Token kommt ja aus der Anmeldung). Dadurch stand nach dem Speichern „Kein Zugang gespeichert" und der Drucker blieb „getrennt" – der eigentliche Grund, warum die Cloud-Verbindung bisher nie zustande kam. Jetzt bleibt der Token beim Speichern erhalten
 - Nach dem Update bitte einmal „Verbindung → Anderes Konto / neu anmelden", anmelden, Drucker wählen, speichern – danach sollte der Cloud-Drucker verbinden

@@ -1297,18 +1297,24 @@ class BambuCloud(Bambu):
             progress(1.0)
 
     async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
-        """Druck über Bambus Cloud starten: project_file über die Cloud-MQTT. Die Cloud signiert den Befehl
-        selbst – der Drucker akzeptiert ihn im normalen Cloud-Modus (kein Entwicklermodus, keine eigene Signatur)."""
+        """Druck über Bambus CLOUD-REST-Schnittstelle starten (POST /v1/iot-service/api/user/print).
+        Bambus Server signiert den Druckbefehl selbst und schickt ihn an den Drucker – so macht es Bambu Handy,
+        kein Entwicklermodus/keine eigene Signatur. (Der frühere Weg, project_file direkt per Cloud-MQTT zu
+        senden, wurde vom Drucker als unsigniert abgelehnt – „Überprüfung des MQTT-Befehls fehlgeschlagen".)"""
         name = bambu.threemf_name(filename)
         if not self._cloud_file or self._cloud_file.get("name") != name:
             raise RuntimeError("Die Datei wurde noch nicht in die Cloud geladen. Bitte erneut senden.")
-        cmd = self._project_file_cmd(name, self._cloud_file["url"], leveling, timelapse)
+        use_ams = self._ams_loaded()
+        n = self._ams_count.get(name, 1)
         prev, self.code = self.code, 16  # „RUNNING" kann schon vor der Antwort kommen
         try:
-            await self._request(cmd)
-        except Exception:
+            await self._cloud_client().start_print(
+                self.serial, name, self._cloud_file["url"],
+                ams_mapping=list(range(n)) if use_ams else None, use_ams=use_ams,
+                leveling=leveling, timelapse=timelapse)
+        except Exception as ex:
             self.code = prev
-            raise
+            raise RuntimeError(f"Cloud-Druckstart fehlgeschlagen: {ex}") from ex
 
     async def files(self) -> list[dict]:
         return []
