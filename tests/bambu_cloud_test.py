@@ -44,7 +44,7 @@ def _route(cloud, routes):
 async def test_password_login():
     def login(body, cloud):
         assert body["account"] == "max@example.com"
-        assert cloud._headers()["X-BBL-Client-Name"] == "OrcaSlicer"
+        assert cloud._headers() == {}  # vor Login kein Token → nur Browser-Tarnung, keine eigenen Header
         return 200, {"accessToken": TOKEN, "refreshToken": "r"}
 
     c = _route(bc.BambuCloud("max@example.com"),
@@ -103,7 +103,7 @@ async def test_wrong_and_expired_code():
 
 async def test_devices():
     def bind(body, cloud):
-        assert cloud._headers()["Authorization"] == f"Bearer {TOKEN}"
+        assert cloud._headers() == {"Authorization": f"Bearer {TOKEN}"}  # nur Auth, keine X-BBL-Header
         return 200, {"devices": [
             {"dev_id": "00M00A2B0803759", "name": "X1C", "online": True, "dev_model_name": "BL-P001"}]}
 
@@ -129,14 +129,22 @@ async def test_region_and_token_401_403():
     except bc.CloudError as ex:
         assert "abgelaufen" in str(ex)
 
-    # 403 = Cloudflare blockt – klare Meldung (nicht als generischer Fehler)
+    # 403 allgemein – klare Meldung (nicht als generischer Fehler)
     g2 = _route(bc.BambuCloud("x@y.com", token=TOKEN), {bind: lambda b, cl: (403, "<html>blocked</html>")})
     try:
         await g2.devices()
         raise AssertionError("CloudError (403) erwartet")
     except bc.CloudError as ex:
-        assert "403" in str(ex)
-    print("5) Region + abgelaufener Token (401) + Cloudflare-Block (403): OK")
+        assert "403" in str(ex) and "Cloudflare" not in str(ex)
+    # 403 mit Cloudflare im Body → als Bot-Block benannt
+    g3 = _route(bc.BambuCloud("x@y.com", token=TOKEN),
+                {bind: lambda b, cl: (403, "<html>Attention Required! | Cloudflare</html>")})
+    try:
+        await g3.devices()
+        raise AssertionError("CloudError (Cloudflare-403) erwartet")
+    except bc.CloudError as ex:
+        assert "Cloudflare" in str(ex)
+    print("5) Region + abgelaufener Token (401) + 403 + Cloudflare-Block: OK")
 
 
 async def test_uid_decode_variants():

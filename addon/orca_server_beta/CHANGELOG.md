@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.41
+- **Behoben (Bambu-Cloud, Nachbesserung zu beta.39): Geräteliste wurde weiter mit „HTTP 403" blockiert.** Ursache: wir haben neben der Browser-Tarnung noch unsere eigenen Kennungs-Header (u. a. User-Agent) mitgeschickt – die haben die Tarnung überschrieben, und Cloudflare hat uns wieder als Bot erkannt. Jetzt wird bei der Geräteabfrage **nur** der Anmelde-Token mitgeschickt, alle Browser-Header liefert die Tarnung (genau wie die HA-Bambu-Integration)
+- Bei einem 403 steht der Antwort-Auszug jetzt im Add-on-Protokoll (zeigt, ob es Cloudflare oder die Bambu-API ist); ein echter Cloudflare-Block wird klar benannt
+
 ## 0.8.4-beta.39
 - **Behoben (Bambu-Cloud): die Drucker des Kontos werden jetzt gefunden.** Bambus Cloud hatte die Geräteabfrage mit „HTTP 403" abgewiesen, weil sie unseren Client nicht als Browser erkannte. Der Cloud-Zugriff gibt sich jetzt – wie die bekannte Home-Assistant-Bambu-Integration – als echter Browser aus und kommt durch. Betrifft nur das eigene Konto und die eigenen Drucker
 - Technik: HTTP-Aufrufe laufen über `curl_cffi` (Browser-Tarnung) in einem Hintergrund-Thread; neue Abhängigkeit im Add-on
