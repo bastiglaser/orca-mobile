@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.39
+- **Behoben (Bambu-Cloud): die Drucker des Kontos werden jetzt gefunden.** Bambus Cloud hatte die Geräteabfrage mit „HTTP 403" abgewiesen, weil sie unseren Client nicht als Browser erkannte. Der Cloud-Zugriff gibt sich jetzt – wie die bekannte Home-Assistant-Bambu-Integration – als echter Browser aus und kommt durch. Betrifft nur das eigene Konto und die eigenen Drucker
+- Technik: HTTP-Aufrufe laufen über `curl_cffi` (Browser-Tarnung) in einem Hintergrund-Thread; neue Abhängigkeit im Add-on
+
 ## 0.8.4-beta.38
 - **Neu: Canvas-Fächer am Centauri Carbon auslesen.** Orca fragt den Drucker (SDCP-Befehl 324), welches Filament in welchem Canvas-Fach steckt: Hersteller, Typ, Name (z. B. „ELEGOO PLA Matte“), Farbe und Temperaturbereich – so wie es der Drucker per RFID-Etikett erkennt bzw. am Display eingestellt wurde
 - **Knopf „⇩ Vom Drucker“** bei den Filamenten funktioniert jetzt auch beim Centauri Carbon: Fach 1–4 wird Filament 1–4, mit passender Farbe und passendem Orca-Profil (z. B. „Elegoo PLA Matte @ECC“). Leere Fächer werden gemeldet. Nur auf Knopfdruck, es wird nichts ungefragt umgestellt

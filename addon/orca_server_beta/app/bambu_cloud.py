@@ -18,14 +18,24 @@ das eigene Konto und der eigene Drucker des Nutzers. Die AGB-Grauzone ist in der
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
 import logging
 
-import httpx
-
 log = logging.getLogger("orca")
+
+# curl_cffi gibt sich beim TLS-Handshake und bei den Headern als echter Browser aus. Bambus Cloud (vor
+# allem /iot-service) weist normale HTTP-Clients sonst mit HTTP 403 ab – dieselbe Hürde, die auch die
+# etablierte HA-Bibliothek pybambu so nimmt. Es geht ausschließlich um den Zugriff auf das EIGENE Konto
+# und die EIGENEN Drucker des Nutzers. Import weich halten (Test ersetzt _send, braucht die Lib nicht).
+try:
+    from curl_cffi import requests as _curl  # type: ignore
+except ImportError:  # pragma: no cover
+    _curl = None
+
+_IMPERSONATE = "chrome"
 
 # ---------------------------------------------------------------- Regionen / Endpunkte
 # Global (Europa/USA) und China. Deutschland = global.
@@ -67,6 +77,18 @@ class CodeExpired(CloudError):
 
 class TfaRequired(CloudError):
     """Das Konto verlangt eine Zwei-Faktor-Bestätigung (Authenticator-App)."""
+
+
+class _Resp:
+    """Schlanke HTTP-Antwort (status_code, text, json) – unabhängig vom HTTP-Client, im Test leicht zu bauen."""
+
+    def __init__(self, status_code: int, text: str = ""):
+        self.status_code = status_code
+        self.text = text or ""
+
+    def json(self) -> dict:
+        d = json.loads(self.text) if self.text else {}
+        return d if isinstance(d, dict) else {}
 
 
 def _region(region: str | None) -> str:
@@ -120,50 +142,53 @@ class BambuCloud:
             h["Authorization"] = f"Bearer {self.token}"
         return h
 
-    async def _post(self, client: httpx.AsyncClient, path: str, body: dict) -> httpx.Response:
-        return await client.post(self._url(path), json=body, headers=self._headers())
+    async def _send(self, method: str, path: str, body: dict | None = None) -> _Resp:
+        """Eine HTTP-Anfrage mit Browser-Tarnung (curl_cffi) – im Thread, damit der Server nicht blockiert.
+        Im Test wird diese Methode ersetzt, daher läuft hier im Test kein echter Netzwerkverkehr."""
+        if _curl is None:  # pragma: no cover
+            raise CloudError("Cloud-Client nicht verfügbar (curl_cffi fehlt).")
+        url, headers = self._url(path), self._headers()
+
+        def _do() -> _Resp:
+            r = _curl.request(method, url, headers=headers, json=body, timeout=20, impersonate=_IMPERSONATE)
+            return _Resp(r.status_code, r.text)
+
+        try:
+            return await asyncio.to_thread(_do)
+        except CloudError:
+            raise
+        except Exception as ex:  # curl_cffi / Netzwerk  # pragma: no cover
+            raise CloudError(f"Bambu-Cloud nicht erreichbar: {ex}") from ex
 
     # ---------- Anmeldung
-    async def login(self, password: str, client: httpx.AsyncClient | None = None) -> str:
+    async def login(self, password: str) -> str:
         """Mit E-Mail + Passwort anmelden. Liefert bei Erfolg „ok". Verlangt das Konto einen Code,
         wird CodeRequired ausgelöst (dann request_code + submit_code aufrufen)."""
-        async with _session(client) as c:
-            try:
-                r = await self._post(c, "/v1/user-service/user/login",
-                                     {"account": self.email, "password": password, "apiError": ""})
-            except httpx.HTTPError as ex:
-                raise CloudError(f"Bambu-Cloud nicht erreichbar: {ex}") from ex
-            return self._handle_login(r)
+        r = await self._send("POST", "/v1/user-service/user/login",
+                             {"account": self.email, "password": password, "apiError": ""})
+        return self._handle_login(r)
 
-    async def request_code(self, client: httpx.AsyncClient | None = None) -> None:
+    async def request_code(self) -> None:
         """Verifizierungscode per E-Mail anfordern."""
-        async with _session(client) as c:
-            try:
-                r = await self._post(c, "/v1/user-service/user/sendemail/code",
-                                     {"email": self.email, "type": "codeLogin"})
-            except httpx.HTTPError as ex:
-                raise CloudError(f"Bambu-Cloud nicht erreichbar: {ex}") from ex
-            if r.status_code >= 400:
-                raise CloudError(f"Code konnte nicht angefordert werden (HTTP {r.status_code}).")
+        r = await self._send("POST", "/v1/user-service/user/sendemail/code",
+                             {"email": self.email, "type": "codeLogin"})
+        if r.status_code >= 400:
+            raise CloudError(f"Code konnte nicht angefordert werden (HTTP {r.status_code}).")
 
-    async def submit_code(self, code: str, client: httpx.AsyncClient | None = None) -> str:
+    async def submit_code(self, code: str) -> str:
         """Angeforderten E-Mail-Code einlösen. Liefert bei Erfolg „ok"."""
         code = (code or "").strip()
-        async with _session(client) as c:
-            try:
-                r = await self._post(c, "/v1/user-service/user/login", {"account": self.email, "code": code})
-            except httpx.HTTPError as ex:
-                raise CloudError(f"Bambu-Cloud nicht erreichbar: {ex}") from ex
-            if r.status_code == 400:
-                err = _json(r).get("code")
-                if err == 1:
-                    raise CodeExpired("Der Code ist abgelaufen. Bitte einen neuen anfordern.")
-                if err == 2:
-                    raise CodeIncorrect("Der Verifizierungscode ist falsch.")
-                raise CloudError("Anmeldung mit Code fehlgeschlagen.")
-            return self._handle_login(r)
+        r = await self._send("POST", "/v1/user-service/user/login", {"account": self.email, "code": code})
+        if r.status_code == 400:
+            err = _json(r).get("code")
+            if err == 1:
+                raise CodeExpired("Der Code ist abgelaufen. Bitte einen neuen anfordern.")
+            if err == 2:
+                raise CodeIncorrect("Der Verifizierungscode ist falsch.")
+            raise CloudError("Anmeldung mit Code fehlgeschlagen.")
+        return self._handle_login(r)
 
-    def _handle_login(self, r: httpx.Response) -> str:
+    def _handle_login(self, r: _Resp) -> str:
         data = _json(r)
         token = data.get("accessToken") or ""
         if token:
@@ -179,62 +204,39 @@ class BambuCloud:
         raise CloudError(f"Anmeldung fehlgeschlagen: {msg}")
 
     # ---------- Geräte
-    async def devices(self, client: httpx.AsyncClient | None = None) -> list[dict]:
+    async def devices(self) -> list[dict]:
         """Gebundene Drucker des Kontos: [{dev_id, name, online, dev_model_name, dev_access_code}]."""
         if not self.token:
             raise CloudError("Nicht angemeldet.")
-        async with _session(client) as c:
-            try:
-                r = await c.get(self._url("/v1/iot-service/api/user/bind"), headers=self._headers())
-            except httpx.HTTPError as ex:
-                raise CloudError(f"Bambu-Cloud nicht erreichbar: {ex}") from ex
-            if r.status_code == 401:
-                raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
-            if r.status_code >= 400:
-                raise CloudError(f"Geräteliste nicht abrufbar (HTTP {r.status_code}).")
-            data = _json(r)
-            devs = _find_devices(data)
-            # Diagnose ins Add-on-Log: was liefert die Bambu-Cloud wirklich? (hilft, wenn 0 Geräte kommen)
-            log.info("Bambu-Cloud bind: HTTP %s, Antwort-Schlüssel %s, %d Gerät(e)",
-                     r.status_code, sorted(data.keys()), len(devs))
-            if not devs:
-                # Rohauszug (gekürzt) nur ins Add-on-Log des Nutzers – zeigt z. B. eine Cloudflare-/Fehlerseite.
-                log.info("Bambu-Cloud bind: leere Geräteliste, Antwort-Auszug: %s", (r.text or "")[:300])
-            return devs
+        r = await self._send("GET", "/v1/iot-service/api/user/bind")
+        if r.status_code == 401:
+            raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
+        if r.status_code == 403:
+            raise CloudError("Bambu-Cloud hat die Geräteabfrage abgewiesen (HTTP 403).")
+        if r.status_code >= 400:
+            raise CloudError(f"Geräteliste nicht abrufbar (HTTP {r.status_code}).")
+        data = _json(r)
+        devs = _find_devices(data)
+        # Diagnose ins Add-on-Log: was liefert die Bambu-Cloud wirklich? (hilft, wenn 0 Geräte kommen)
+        log.info("Bambu-Cloud bind: HTTP %s, Antwort-Schlüssel %s, %d Gerät(e)",
+                 r.status_code, sorted(data.keys()), len(devs))
+        if not devs:
+            # Rohauszug (gekürzt) nur ins Add-on-Log des Nutzers – zeigt z. B. eine Cloudflare-/Fehlerseite.
+            log.info("Bambu-Cloud bind: leere Geräteliste, Antwort-Auszug: %s", (r.text or "")[:300])
+        return devs
 
-    async def ensure_uid(self, client: httpx.AsyncClient | None = None) -> str:
+    async def ensure_uid(self) -> str:
         """Benutzername „u_<id>" für Cloud-MQTT sicherstellen (aus Token, sonst über die Konto-Einstellungen)."""
         if self.username:
             return self.username
-        async with _session(client) as c:
-            try:
-                r = await c.get(self._url("/v1/design-user-service/my/preference"), headers=self._headers())
-                uid = _json(r).get("uid")
-                if uid:
-                    self.username = f"u_{uid}"
-            except httpx.HTTPError:
-                pass
+        try:
+            r = await self._send("GET", "/v1/design-user-service/my/preference")
+            uid = _json(r).get("uid")
+            if uid:
+                self.username = f"u_{uid}"
+        except CloudError:
+            pass
         return self.username
-
-
-def _session(client: httpx.AsyncClient | None):
-    """Mitgelieferten Client nutzen (Tests) oder einen eigenen mit Zeitlimit aufmachen."""
-    if client is not None:
-        return _Borrow(client)
-    return httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8))
-
-
-class _Borrow:
-    """Hält einen fremden Client offen (kein Schließen im async-with)."""
-
-    def __init__(self, client: httpx.AsyncClient):
-        self.client = client
-
-    async def __aenter__(self):
-        return self.client
-
-    async def __aexit__(self, *a):
-        return False
 
 
 def _find_devices(data: dict) -> list[dict]:
@@ -258,7 +260,7 @@ def _find_devices(data: dict) -> list[dict]:
     return []
 
 
-def _json(r: httpx.Response) -> dict:
+def _json(r: _Resp) -> dict:
     try:
         d = r.json()
         return d if isinstance(d, dict) else {}
