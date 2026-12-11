@@ -1428,11 +1428,17 @@ from . import bambu_cloud as _bcloud  # noqa: E402
 async def _bambu_cloud_result(cloud: "_bcloud.BambuCloud") -> dict:
     """Nach erfolgreicher Anmeldung: Token (als Secret speichern), Benutzername und Geräteliste zurückgeben."""
     await cloud.ensure_uid()
+    devs, dev_err = [], None
     try:
         devs = await cloud.devices()
-    except _bcloud.CloudError:
-        devs = []
+    except _bcloud.CloudError as ex:
+        dev_err = str(ex)
+        log.warning("Bambu-Cloud Geräteliste fehlgeschlagen: %s", ex)
+    if not devs and not dev_err:
+        log.info("Bambu-Cloud: angemeldet, aber 0 Drucker im Konto gefunden (Benutzer %s, Region %s).",
+                 cloud.username or "?", cloud.region)
     return {"status": "ok", "token": cloud.token, "username": cloud.username, "region": cloud.region,
+            "devices_error": dev_err,
             "devices": [{"dev_id": d.get("dev_id"), "name": d.get("name"),
                          "model": d.get("dev_model_name") or d.get("dev_product_name") or "",
                          "online": bool(d.get("online"))} for d in devs]}

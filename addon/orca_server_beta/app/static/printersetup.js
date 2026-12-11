@@ -195,7 +195,11 @@ function renderConn() {
   const renderCloudDevices = devs => {
     const b2 = $('#wz-cloudsel'); if (!b2) return;
     if (!(w._authed || w.cloud_user)) { b2.innerHTML = ''; return; }
-    if (!devs || !devs.length) { b2.innerHTML = '<div class="note warn">Im Konto wurde kein Drucker gefunden. Ist der Drucker in der Bambu-App demselben Konto hinzugefügt und online?</div>'; return; }
+    if (!devs || !devs.length) {
+      const why = w._devicesErr ? `<br><small class="muted">Grund: ${esc(w._devicesErr)}</small>` : '';
+      b2.innerHTML = `<div class="note warn">Im Konto wurde kein Drucker gefunden. Ist der Drucker in der Bambu-App demselben Konto hinzugefügt?${why}</div>`;
+      return;
+    }
     const head = `<div class="muted small" style="margin-top:8px">Drucker im Konto wählen (${devs.length}):</div>`;
     b2.innerHTML = head + devs.map(d => {
       const sel = w.user === d.dev_id;
@@ -206,7 +210,7 @@ function renderConn() {
   const applyCloud = r => {
     if (!r.token) return cloudMsg('Anmeldung fehlgeschlagen (kein Zugang erhalten). Bitte erneut versuchen.', 'err');
     w.password = r.token; w.cloud_user = r.username || ''; w.region = r.region || w.region; w.hasSecret = true;
-    w._authed = true; w._codeStep = false; w._devices = r.devices || [];
+    w._authed = true; w._codeStep = false; w._devices = r.devices || []; w._devicesErr = r.devices_error || '';
     // Beim Umstellen eines bestehenden Druckers auf Cloud keine alte Seriennummer „vorwählen" –
     // der Nutzer soll den Drucker bewusst aus der Kontoliste wählen.
     if (w.user && !w._devices.some(d => d.dev_id === w.user)) w.user = '';

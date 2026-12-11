@@ -143,6 +143,17 @@ async def test_uid_decode_variants():
     print("6) uid-Dekodierung (url-/Standard-Base64, uid-Feld): OK")
 
 
+def test_find_devices_shapes():
+    d = {"dev_id": "1"}
+    assert bc._find_devices({"devices": [d]}) == [d]           # Normalfall
+    assert bc._find_devices({"bindList": [d]}) == [d]          # alternativer Schlüssel
+    assert bc._find_devices({"data": {"devices": [d]}}) == [d]  # verschachtelt
+    assert bc._find_devices({"result": [d]}) == [d]            # Liste unter result
+    assert bc._find_devices({"message": "success"}) == []      # keine Geräte
+    assert bc._find_devices({}) == []
+    print("7) Geräteliste-Parsen (abweichende Antwort-Formen): OK")
+
+
 async def main():
     await test_password_login()
     await test_code_flow()
@@ -150,6 +161,7 @@ async def main():
     await test_devices()
     await test_region_and_token_401()
     await test_uid_decode_variants()
+    test_find_devices_shapes()
     print("Alle Bambu-Cloud-Tests bestanden.")
 
 

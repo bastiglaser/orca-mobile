@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.37
+- **Bambu-Cloud: Diagnose, wenn kein Drucker im Konto gefunden wird.** Wenn die Geräteliste leer bleibt, steht jetzt im Add-on-Protokoll genau, was die Bambu-Cloud zurückgegeben hat (HTTP-Status, Antwort-Schlüssel, Auszug). So lässt sich erkennen, ob der Token abgelaufen ist, die Cloud blockt oder das Konto wirklich keine Drucker meldet
+- **Der Grund wird auch in der App angezeigt:** Bei leerer Liste steht jetzt (falls vorhanden) die Ursache direkt unter dem Hinweis, statt dass der Fehler unsichtbar verschluckt wird
+- **Robusteres Auslesen der Geräteliste:** auch abweichende Antwort-Formen der Cloud werden erkannt
+
 ## 0.8.4-beta.36
 - **Behoben (Bambu-Cloud-Login): die Drucker-Auswahl erscheint jetzt zuverlässig.** Nach dem Anmelden werden **alle** Drucker des Kontos als anklickbare Liste (Name + Seriennummer, online/offline) angezeigt. Vorher konnte die Liste fehlen, wenn die Benutzer-ID nicht gelesen wurde – jetzt hängt die Anzeige am Login, nicht an der ID
 - **Behoben: beim Umstellen eines bestehenden Druckers auf Cloud war scheinbar schon ein Drucker „gewählt".** Es wird keine alte Seriennummer mehr vorbelegt – man wählt bewusst aus der Kontoliste
