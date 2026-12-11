@@ -217,7 +217,7 @@ async function poll() {
   jobThumb(s);
 }
 
-// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam).
+// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (aus Orca – sonst das Vorschaubild vom Drucker).
 // Beim Start (auch aus der Warteschlange) meldet der Drucker den Dateinamen oft erst später →
 // Schlüssel ist „aktiv + Dateiname“, und ohne Bild wird alle 10 s neu nachgefragt.
 let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
@@ -233,12 +233,14 @@ async function jobThumb(s) {
   try {
     const r = await api('printer/job');
     if (thumbKey !== key) return;
-    if (!r.job) { thumbJob = null; img.classList.add('hidden'); return; }
-    if (r.job === thumbJob && !img.classList.contains('hidden')) return;
-    thumbJob = r.job;
-    img.onload = () => thumbJob === r.job && img.classList.remove('hidden');
+    // Kein Orca-Auftrag (am Drucker-Display gestartet) → Bild, das der Drucker selbst liefert
+    const id = r.job || (r.printer_thumb ? `p:${r.printer_thumb}` : null);
+    if (!id) { thumbJob = null; img.classList.add('hidden'); return; }
+    if (id === thumbJob && !img.classList.contains('hidden')) return;
+    thumbJob = id;
+    img.onload = () => thumbJob === id && img.classList.remove('hidden');
     img.onerror = () => { img.classList.add('hidden'); thumbJob = null; };
-    img.src = `api/jobs/${r.job}/thumb`;
+    img.src = r.job ? `api/jobs/${r.job}/thumb` : `api/printer/thumb?t=${encodeURIComponent(r.printer_thumb)}`;
   } catch (_) { /* kein Bild – nächster Versuch in 10 s */ } finally { thumbBusy = false; }
 }
 

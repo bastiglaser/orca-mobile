@@ -77,6 +77,7 @@ async def ws_handler(request):
                 resp = {"Ack": 2}
             else:
                 STATE["status"], STATE["file"] = 13, fn
+                new_task(fn)
         elif cmd == 129:
             STATE["status"] = 6
         elif cmd == 131:
@@ -122,6 +123,22 @@ async def mode(request):
         if k in request.query:
             STATE[key] = request.query[k]
     return web.json_response({"light_mode": STATE.get("light_mode"), "video": STATE.get("video"), "light": STATE.get("light", 1)})
+
+
+def new_task(fn: str, thumb: bool = True):
+    """Wie der echte CC: jeder Druckstart bekommt eine TaskId, die Auftragsdetails (321) enthalten die Bild-URL."""
+    tid = f"task-run-{len(HISTORY) + 1}"
+    STATE["task"] = tid
+    HISTORY.append({"TaskId": tid, "TaskName": fn, "BeginTime": int(time.time()), "EndTime": 0, "TaskStatus": 0,
+                    "AlreadyPrintLayer": 0, "ErrorStatusReason": 0, "TimeLapseVideoStatus": 0, "TimeLapseVideoUrl": "",
+                    "Thumbnail": f"http://127.0.0.1:3031/thumb/{tid}.png" if thumb else ""})
+
+
+async def display_start(request):
+    """Druck „am Display“ starten (ohne Orca): /mock/start?file=X.gcode[&thumb=0]."""
+    STATE["status"], STATE["file"] = 13, request.query.get("file", "Display.gcode")
+    new_task(STATE["file"], request.query.get("thumb", "1") == "1")
+    return web.json_response({"task": STATE["task"]})
 
 
 async def freeze(request):
@@ -209,6 +226,7 @@ async def main():
     app.router.add_post("/uploadFile/upload", upload)
     app.router.add_get("/mock/freeze", freeze)
     app.router.add_get("/mock/mode", mode)
+    app.router.add_get("/mock/start", display_start)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 3030).start()

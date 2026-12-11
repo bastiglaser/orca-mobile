@@ -111,7 +111,7 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 | Vom NAS laden (leere Platte) | **🗄️ Vom NAS** im Fenster „Diese Platte ist leer“ | Platte leer |
 | Kamera-Vollbild | *Gerät* → Kamera an → **⛶** | Kamera läuft |
 | Kamera zoomen | zwei Finger im Kamerabild, zurück mit **🔍 … ↺** oder Doppeltipp | Kamera läuft |
-| Auftragsbild im Kamerabild | unten links im Kamerabild, Tippen = größer | Auftrag aus Orca gesendet |
+| Auftragsbild im Kamerabild | unten links im Kamerabild, Tippen = größer | Auftrag aus Orca gesendet, beim Elegoo CC auch am Display gestartet |
 | Drucker-Details, Druckverlauf, Rohdaten | *Gerät* → **⚙ Drucker-Details** | Drucker verbunden |
 | Zeitraffer-Video herunterladen | *Gerät* → ⚙ Drucker-Details → Druckverlauf → 🎬 | Elegoo CC |
 | Filamente vom Drucker übernehmen | *Vorbereiten* → Filamente → **⇩ Vom Drucker** | Klipper/Moonraker, Bambu (AMS) |

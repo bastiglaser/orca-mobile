@@ -7,6 +7,7 @@
 4) Firmware 1.4.x: Licht wird nur mit 1/0 geschaltet, true/false quittiert der Drucker ohne zu schalten.
 5) Kamera-Befehl meldet „alle Plätze belegt“ → klare Fehlermeldung statt stiller Ersatz-Adresse.
 6) Canvas (Befehl 324): Fächer mit Typ, Hersteller, Farbe; leeres Fach fällt weg; ohne Canvas klare Meldung.
+7) Druck am Display gestartet: Vorschaubild kommt über TaskId → Auftragsdetails (321) → Thumbnail-URL.
 """
 import asyncio
 import sys
@@ -85,6 +86,24 @@ async def main():
         assert "Canvas" in str(ex), ex
     httpx.get("http://127.0.0.1:3030/mock/mode?canvas=on")
     print(f"6) Canvas: {got} → OK")
+
+    # 7) Am Display gestartet → Bild vom Drucker; ohne Bild-URL → None (kein Fehler)
+    tid = httpx.get("http://127.0.0.1:3030/mock/start?file=Display.gcode").json()["task"]
+    await e.command(sdcp.CMD_STATUS, wait=False)
+    for _ in range(30):
+        if (e.status.get("PrintInfo") or {}).get("TaskId") == tid:
+            break
+        await asyncio.sleep(0.2)
+    t = await e.current_thumb()
+    assert t and t[0] == tid and t[1][:2] == b"\xff\xd8" and t[2] == "image/jpeg", t and t[0]
+    tid2 = httpx.get("http://127.0.0.1:3030/mock/start?file=Ohne.gcode&thumb=0").json()["task"]
+    await e.command(sdcp.CMD_STATUS, wait=False)
+    for _ in range(30):
+        if (e.status.get("PrintInfo") or {}).get("TaskId") == tid2:
+            break
+        await asyncio.sleep(0.2)
+    assert await e.current_thumb() is None
+    print(f"7) Vorschaubild bei Start am Display ({tid}): OK")
     e.close()
 
 
