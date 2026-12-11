@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.42
+- **Behoben (Bambu-Cloud): „Speichern" meldete „bitte oben einen Drucker wählen", obwohl einer gewählt war.** Beim Speichern wurde die Drucker-Auswahl versehentlich wieder geleert (es gibt beim Cloud-Konto kein Seriennummer-Eingabefeld). Jetzt bleibt der gewählte Drucker erhalten und das Speichern klappt
+
 ## 0.8.4-beta.41
 - **Behoben (Bambu-Cloud, Nachbesserung zu beta.39): Geräteliste wurde weiter mit „HTTP 403" blockiert.** Ursache: wir haben neben der Browser-Tarnung noch unsere eigenen Kennungs-Header (u. a. User-Agent) mitgeschickt – die haben die Tarnung überschrieben, und Cloudflare hat uns wieder als Bot erkannt. Jetzt wird bei der Geräteabfrage **nur** der Anmelde-Token mitgeschickt, alle Browser-Header liefert die Tarnung (genau wie die HA-Bambu-Integration)
 - Bei einem 403 steht der Antwort-Auszug jetzt im Add-on-Protokoll (zeigt, ob es Cloudflare oder die Bambu-API ist); ein echter Cloudflare-Block wird klar benannt
