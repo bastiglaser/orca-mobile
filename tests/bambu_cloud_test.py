@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Test der Bambu-Cloud-Anmeldung (ohne echtes Konto, mit httpx-MockTransport).
+"""Test der Bambu-Cloud-Anmeldung (ohne echtes Konto, ohne echten Netzwerkverkehr).
 
 Prüft: Passwort-Login, E-Mail-Code-Ablauf (anfordern + einlösen), falscher/abgelaufener Code,
 Geräteliste, Benutzer-ID aus dem Token, China-/Global-Region.
+
+Statt eines echten HTTP-Clients wird BambuCloud._send ersetzt (die einzige Stelle mit Netzwerk);
+curl_cffi muss dafür nicht installiert sein. Routen liefern (HTTP-Status, Antwort) je (Methode, Pfad).
 """
 import asyncio
 import base64
 import json
 import sys
 from pathlib import Path
-
-import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "addon" / "orca_server_beta"))
@@ -26,109 +27,116 @@ def _jwt(username="u_12345"):
 TOKEN = _jwt()
 
 
-def _client(handler):
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+def _route(cloud, routes):
+    """Ersetzt cloud._send durch eine Fake-Variante, die je (Methode, Pfad) eine Route aufruft.
+    Eine Route bekommt (body, cloud) und liefert (status, payload); payload darf dict oder str sein."""
+    async def _send(method, path, body=None):
+        fn = routes.get((method, path)) or routes.get(path)
+        if fn is None:
+            raise AssertionError(f"unerwartet: {method} {path} {body}")
+        status, payload = fn(body, cloud)
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        return bc._Resp(status, text)
+    cloud._send = _send
+    return cloud
 
 
 async def test_password_login():
-    def h(req):
-        assert req.url.path == "/v1/user-service/user/login"
-        assert json.loads(req.content)["account"] == "max@example.com"
-        assert req.headers["X-BBL-Client-Name"] == "OrcaSlicer"
-        return httpx.Response(200, json={"accessToken": TOKEN, "refreshToken": "r"})
+    def login(body, cloud):
+        assert body["account"] == "max@example.com"
+        assert cloud._headers()["X-BBL-Client-Name"] == "OrcaSlicer"
+        return 200, {"accessToken": TOKEN, "refreshToken": "r"}
 
-    c = bc.BambuCloud("max@example.com")
-    async with _client(h) as cl:
-        assert await c.login("geheim", cl) == "ok"
+    c = _route(bc.BambuCloud("max@example.com"),
+               {("POST", "/v1/user-service/user/login"): login})
+    assert await c.login("geheim") == "ok"
     assert c.token == TOKEN
     assert c.username == "u_12345"  # aus JWT
     print("1) Passwort-Login + Benutzer-ID aus Token: OK")
 
 
 async def test_code_flow():
-    state = {"step": 0}
+    state = {"code_sent": False}
 
-    def h(req):
-        p = req.url.path
-        body = json.loads(req.content) if req.content else {}
-        if p == "/v1/user-service/user/login" and "password" in body:
-            return httpx.Response(200, json={"success": False, "loginType": "verifyCode"})
-        if p == "/v1/user-service/user/sendemail/code":
-            assert body == {"email": "max@example.com", "type": "codeLogin"}
-            state["step"] = 1
-            return httpx.Response(200, json={"success": True})
-        if p == "/v1/user-service/user/login" and "code" in body:
-            assert state["step"] == 1 and body["code"] == "123456"
-            return httpx.Response(200, json={"accessToken": TOKEN})
-        raise AssertionError(f"unerwartet: {p} {body}")
+    def login(body, cloud):
+        if "password" in body:
+            return 200, {"success": False, "loginType": "verifyCode"}
+        assert state["code_sent"] and body["code"] == "123456"
+        return 200, {"accessToken": TOKEN}
 
-    c = bc.BambuCloud("max@example.com")
-    async with _client(h) as cl:
-        try:
-            await c.login("geheim", cl)
-            raise AssertionError("CodeRequired erwartet")
-        except bc.CodeRequired:
-            pass
-        await c.request_code(cl)
-        assert await c.submit_code("123456", cl) == "ok"
+    def sendcode(body, cloud):
+        assert body == {"email": "max@example.com", "type": "codeLogin"}
+        state["code_sent"] = True
+        return 200, {"success": True}
+
+    c = _route(bc.BambuCloud("max@example.com"), {
+        ("POST", "/v1/user-service/user/login"): login,
+        ("POST", "/v1/user-service/user/sendemail/code"): sendcode,
+    })
+    try:
+        await c.login("geheim")
+        raise AssertionError("CodeRequired erwartet")
+    except bc.CodeRequired:
+        pass
+    await c.request_code()
+    assert await c.submit_code("123456") == "ok"
     assert c.token == TOKEN
     print("2) E-Mail-Code-Ablauf (anfordern + einlösen): OK")
 
 
 async def test_wrong_and_expired_code():
-    def wrong(req):
-        return httpx.Response(400, json={"code": 2})
-
-    def expired(req):
-        return httpx.Response(400, json={"code": 1})
-
-    c = bc.BambuCloud("max@example.com")
-    async with _client(wrong) as cl:
-        try:
-            await c.submit_code("000000", cl)
-            raise AssertionError("CodeIncorrect erwartet")
-        except bc.CodeIncorrect:
-            pass
-    async with _client(expired) as cl:
-        try:
-            await c.submit_code("000000", cl)
-            raise AssertionError("CodeExpired erwartet")
-        except bc.CodeExpired:
-            pass
+    login = "/v1/user-service/user/login"
+    c = _route(bc.BambuCloud("max@example.com"), {("POST", login): lambda b, cl: (400, {"code": 2})})
+    try:
+        await c.submit_code("000000")
+        raise AssertionError("CodeIncorrect erwartet")
+    except bc.CodeIncorrect:
+        pass
+    c2 = _route(bc.BambuCloud("max@example.com"), {("POST", login): lambda b, cl: (400, {"code": 1})})
+    try:
+        await c2.submit_code("000000")
+        raise AssertionError("CodeExpired erwartet")
+    except bc.CodeExpired:
+        pass
     print("3) Falscher + abgelaufener Code werden erkannt: OK")
 
 
 async def test_devices():
-    def h(req):
-        assert req.url.path == "/v1/iot-service/api/user/bind"
-        assert req.headers["Authorization"] == f"Bearer {TOKEN}"
-        return httpx.Response(200, json={"devices": [
-            {"dev_id": "00M00A2B0803759", "name": "X1C", "online": True, "dev_model_name": "BL-P001"}]})
+    def bind(body, cloud):
+        assert cloud._headers()["Authorization"] == f"Bearer {TOKEN}"
+        return 200, {"devices": [
+            {"dev_id": "00M00A2B0803759", "name": "X1C", "online": True, "dev_model_name": "BL-P001"}]}
 
-    c = bc.BambuCloud("max@example.com", token=TOKEN)
-    async with _client(h) as cl:
-        devs = await c.devices(cl)
+    c = _route(bc.BambuCloud("max@example.com", token=TOKEN),
+               {("GET", "/v1/iot-service/api/user/bind"): bind})
+    devs = await c.devices()
     assert len(devs) == 1 and devs[0]["dev_id"] == "00M00A2B0803759"
     print("4) Geräteliste des Kontos: OK")
 
 
-async def test_region_and_token_401():
+async def test_region_and_token_401_403():
     c = bc.BambuCloud("x@y.cn", region="China", token=TOKEN)
     assert c.mqtt_host == "cn.mqtt.bambulab.com"
     assert c._url("/a").startswith("https://api.bambulab.cn")
 
-    def h(req):
-        return httpx.Response(401)
-
+    bind = ("GET", "/v1/iot-service/api/user/bind")
     g = bc.BambuCloud("x@y.com", token=TOKEN)
     assert g.mqtt_host == "us.mqtt.bambulab.com"
-    async with _client(h) as cl:
-        try:
-            await g.devices(cl)
-            raise AssertionError("CloudError (abgelaufen) erwartet")
-        except bc.CloudError as ex:
-            assert "abgelaufen" in str(ex)
-    print("5) Region (global/China) + abgelaufener Token: OK")
+    _route(g, {bind: lambda b, cl: (401, "")})
+    try:
+        await g.devices()
+        raise AssertionError("CloudError (abgelaufen) erwartet")
+    except bc.CloudError as ex:
+        assert "abgelaufen" in str(ex)
+
+    # 403 = Cloudflare blockt – klare Meldung (nicht als generischer Fehler)
+    g2 = _route(bc.BambuCloud("x@y.com", token=TOKEN), {bind: lambda b, cl: (403, "<html>blocked</html>")})
+    try:
+        await g2.devices()
+        raise AssertionError("CloudError (403) erwartet")
+    except bc.CloudError as ex:
+        assert "403" in str(ex)
+    print("5) Region + abgelaufener Token (401) + Cloudflare-Block (403): OK")
 
 
 async def test_uid_decode_variants():
@@ -159,7 +167,7 @@ async def main():
     await test_code_flow()
     await test_wrong_and_expired_code()
     await test_devices()
-    await test_region_and_token_401()
+    await test_region_and_token_401_403()
     await test_uid_decode_variants()
     test_find_devices_shapes()
     print("Alle Bambu-Cloud-Tests bestanden.")
