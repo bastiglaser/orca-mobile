@@ -146,7 +146,9 @@ async def main():
     assert cmd["print"]["param"] == "Metadata/plate_1.gcode"
     assert cmd["print"]["bed_leveling"] is True
     assert cdev.ip  # „ip" gesetzt (Cloud-Host), damit der Sendeweg nicht blockt
-    print("10) Cloud-Drucker: Druckbefehl + Upload-Schutz: OK")
+    assert cdev._task is not None  # Verbindungsschleife wurde gestartet (sonst bliebe er „getrennt")
+    cdev.close()
+    print("10) Cloud-Drucker: Druckbefehl + Upload-Schutz + Verbindungsstart: OK")
     print("Alle Bambu-Tests bestanden.")
 
 
