@@ -168,7 +168,9 @@ function renderConn() {
     w.name = $('#wz-name').value.trim();
     w.host = $('#wz-host')?.value.trim() ?? '';
     w.api_key = $('#wz-key')?.value ?? '';
-    w.user = $('#wz-user')?.value.trim() ?? '';
+    // Bei Cloud-Konto gibt es KEIN Benutzer-Eingabefeld – w.user kommt aus der Geräteauswahl.
+    // Nur überschreiben, wenn das Feld existiert (sonst würde die Drucker-Auswahl geleert).
+    const uEl = $('#wz-user'); if (uEl) w.user = uEl.value.trim();
     w.password = $('#wz-pw')?.value ?? '';
     if ($('#wz-signdir')) w.sign_dir = $('#wz-signdir').value.trim();
   };

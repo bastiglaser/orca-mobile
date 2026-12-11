@@ -31,7 +31,8 @@ def _route(cloud, routes):
     """Ersetzt cloud._send durch eine Fake-Variante, die je (Methode, Pfad) eine Route aufruft.
     Eine Route bekommt (body, cloud) und liefert (status, payload); payload darf dict oder str sein."""
     async def _send(method, path, body=None):
-        fn = routes.get((method, path)) or routes.get(path)
+        bare = path.split("?", 1)[0]  # Query für den Routen-Abgleich abtrennen
+        fn = routes.get((method, path)) or routes.get((method, bare)) or routes.get(path) or routes.get(bare)
         if fn is None:
             raise AssertionError(f"unerwartet: {method} {path} {body}")
         status, payload = fn(body, cloud)
@@ -44,7 +45,7 @@ def _route(cloud, routes):
 async def test_password_login():
     def login(body, cloud):
         assert body["account"] == "max@example.com"
-        assert cloud._headers()["X-BBL-Client-Name"] == "OrcaSlicer"
+        assert cloud._headers() == {}  # vor Login kein Token → nur Browser-Tarnung, keine eigenen Header
         return 200, {"accessToken": TOKEN, "refreshToken": "r"}
 
     c = _route(bc.BambuCloud("max@example.com"),
@@ -103,7 +104,7 @@ async def test_wrong_and_expired_code():
 
 async def test_devices():
     def bind(body, cloud):
-        assert cloud._headers()["Authorization"] == f"Bearer {TOKEN}"
+        assert cloud._headers() == {"Authorization": f"Bearer {TOKEN}"}  # nur Auth, keine X-BBL-Header
         return 200, {"devices": [
             {"dev_id": "00M00A2B0803759", "name": "X1C", "online": True, "dev_model_name": "BL-P001"}]}
 
@@ -129,14 +130,22 @@ async def test_region_and_token_401_403():
     except bc.CloudError as ex:
         assert "abgelaufen" in str(ex)
 
-    # 403 = Cloudflare blockt – klare Meldung (nicht als generischer Fehler)
+    # 403 allgemein – klare Meldung (nicht als generischer Fehler)
     g2 = _route(bc.BambuCloud("x@y.com", token=TOKEN), {bind: lambda b, cl: (403, "<html>blocked</html>")})
     try:
         await g2.devices()
         raise AssertionError("CloudError (403) erwartet")
     except bc.CloudError as ex:
-        assert "403" in str(ex)
-    print("5) Region + abgelaufener Token (401) + Cloudflare-Block (403): OK")
+        assert "403" in str(ex) and "Cloudflare" not in str(ex)
+    # 403 mit Cloudflare im Body → als Bot-Block benannt
+    g3 = _route(bc.BambuCloud("x@y.com", token=TOKEN),
+                {bind: lambda b, cl: (403, "<html>Attention Required! | Cloudflare</html>")})
+    try:
+        await g3.devices()
+        raise AssertionError("CloudError (Cloudflare-403) erwartet")
+    except bc.CloudError as ex:
+        assert "Cloudflare" in str(ex)
+    print("5) Region + abgelaufener Token (401) + 403 + Cloudflare-Block: OK")
 
 
 async def test_uid_decode_variants():
@@ -149,6 +158,38 @@ async def test_uid_decode_variants():
     assert bc._uid_from_token(f"h.{seg_uid}.s") == "u_42"  # uid-Feld statt username
     assert bc._uid_from_token("kein.jwt") is None
     print("6) uid-Dekodierung (url-/Standard-Base64, uid-Feld): OK")
+
+
+async def test_upload():
+    puts = []
+
+    def up(body, cloud):
+        return 200, {"upload_url": "https://s3.example/or-cloud-upload-prod/abc.3mf?AWSAccessKeyId=x&Signature=y&Expires=1"}
+
+    c = _route(bc.BambuCloud("m@e.com", token=TOKEN),
+               {("GET", "/v1/iot-service/api/user/upload"): up})
+
+    async def fake_put(url, data, content_type=None):
+        puts.append((url, len(data), content_type))
+    c._put = fake_put
+
+    res = await c.upload("teil.gcode.3mf", b"XYZ")
+    assert res["name"] == "teil.gcode.3mf"
+    assert res["url"] == "https://s3.example/or-cloud-upload-prod/abc.3mf"  # ohne Query
+    assert puts and puts[0][1] == 3  # Datei wurde per PUT hochgeladen
+
+    # alternative Antwortform: urls-Liste mit type
+    def up2(body, cloud):
+        return 200, {"urls": [{"type": "filename", "url": "https://s3/x?sig"}, {"type": "size", "url": "https://s3/size?sig"}]}
+    c2 = _route(bc.BambuCloud("m@e.com", token=TOKEN), {("GET", "/v1/iot-service/api/user/upload"): up2})
+    puts2 = []
+    async def fake_put2(url, data, content_type=None):
+        puts2.append(url)
+    c2._put = fake_put2
+    res2 = await c2.upload("t.3mf", b"AB")
+    assert res2["url"] == "https://s3/x"
+    assert any("size" in u for u in puts2)  # auch der Größen-PUT wird gesendet
+    print("8) 3MF-Upload (presigned PUT, beide Antwortformen): OK")
 
 
 def test_find_devices_shapes():
@@ -169,6 +210,7 @@ async def main():
     await test_devices()
     await test_region_and_token_401_403()
     await test_uid_decode_variants()
+    await test_upload()
     test_find_devices_shapes()
     print("Alle Bambu-Cloud-Tests bestanden.")
 

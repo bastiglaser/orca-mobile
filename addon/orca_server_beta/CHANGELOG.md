@@ -1,10 +1,22 @@
 # Änderungen
 
-## 0.8.4-beta.40
+## 0.8.4-beta.44
 - **Neu: Auftragsbild auch bei Drucken, die am Centauri Carbon selbst gestartet wurden.** Bisher erschien das kleine Bild unten links im Kamerabild nur bei Aufträgen aus Orca. Jetzt holt Orca es sonst direkt vom Drucker: laufender Auftrag (TaskId) → Auftragsdetails (SDCP-Befehl 321) → Vorschaubild aus der Druckdatei. Das Bild läuft über das Add-on, klappt also auch per Fernzugriff
 - Aufträge aus Orca zeigen weiter das farbige Orca-Bild. Liefert der Drucker kein Bild (z. B. Datei ohne Vorschau), bleibt es einfach weg – kein Fehler
 - Noch ungetestet am echten Drucker (Simulator-Test grün)
 - **Behoben: Fehler „Can't read YAML file … translations/de.yaml / en.yaml“ im Supervisor-Protokoll.** Ein Doppelpunkt im Hilfetext zur Option „Drucker“ machte die Übersetzungsdateien ungültig (seit beta.17). Folge war nur, dass die Optionen im Add-on-Konfigurationsfenster ohne Namen/Beschreibung erschienen. Die CI prüft diese Dateien jetzt
+
+## 0.8.4-beta.43
+- **Neu (Bambu-Cloud): Druckstart ohne Entwicklermodus.** Der G-Code wird als schlanke .3mf in dein Bambu-Konto (Cloud) geladen und der Druck über Bambus Cloud gestartet – die Cloud signiert den Befehl selbst, der Drucker bleibt im normalen Cloud-Modus (Companion-App läuft weiter). AMS-Zuordnung Filament 1 → Fach 1 usw. wie im LAN-Modus
+- **„Nie automatisch drucken" bleibt:** der Druck startet erst, nachdem du bestätigt hast, dass die Platte leer ist
+- Noch **experimentell / am echten Drucker ungetestet** – Rückmeldungen willkommen
+
+## 0.8.4-beta.42
+- **Behoben (Bambu-Cloud): „Speichern" meldete „bitte oben einen Drucker wählen", obwohl einer gewählt war.** Beim Speichern wurde die Drucker-Auswahl versehentlich wieder geleert (es gibt beim Cloud-Konto kein Seriennummer-Eingabefeld). Jetzt bleibt der gewählte Drucker erhalten und das Speichern klappt
+
+## 0.8.4-beta.41
+- **Behoben (Bambu-Cloud, Nachbesserung zu beta.39): Geräteliste wurde weiter mit „HTTP 403" blockiert.** Ursache: wir haben neben der Browser-Tarnung noch unsere eigenen Kennungs-Header (u. a. User-Agent) mitgeschickt – die haben die Tarnung überschrieben, und Cloudflare hat uns wieder als Bot erkannt. Jetzt wird bei der Geräteabfrage **nur** der Anmelde-Token mitgeschickt, alle Browser-Header liefert die Tarnung (genau wie die HA-Bambu-Integration)
+- Bei einem 403 steht der Antwort-Auszug jetzt im Add-on-Protokoll (zeigt, ob es Cloudflare oder die Bambu-API ist); ein echter Cloudflare-Block wird klar benannt
 
 ## 0.8.4-beta.39
 - **Behoben (Bambu-Cloud): die Drucker des Kontos werden jetzt gefunden.** Bambus Cloud hatte die Geräteabfrage mit „HTTP 403" abgewiesen, weil sie unseren Client nicht als Browser erkannte. Der Cloud-Zugriff gibt sich jetzt – wie die bekannte Home-Assistant-Bambu-Integration – als echter Browser aus und kommt durch. Betrifft nur das eigene Konto und die eigenen Drucker

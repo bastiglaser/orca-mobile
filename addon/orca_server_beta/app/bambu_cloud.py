@@ -23,6 +23,7 @@ import base64
 import binascii
 import json
 import logging
+import urllib.parse
 
 log = logging.getLogger("orca")
 
@@ -42,21 +43,11 @@ _IMPERSONATE = "chrome"
 _API = {"global": "https://api.bambulab.com", "china": "https://api.bambulab.cn"}
 _MQTT = {"global": "us.mqtt.bambulab.com", "china": "cn.mqtt.bambulab.com"}
 
-# Header wie der Bambu-Netzwerk-Agent / OrcaSlicer sie sendet (sonst weist die Cloud den Login ab).
-_HEADERS = {
-    "User-Agent": "bambu_network_agent/01.09.05.01",
-    "X-BBL-Client-Name": "OrcaSlicer",
-    "X-BBL-Client-Type": "slicer",
-    "X-BBL-Client-Version": "01.09.05.51",
-    "X-BBL-Language": "en-US",
-    "X-BBL-OS-Type": "linux",
-    "X-BBL-OS-Version": "6.2.0",
-    "X-BBL-Agent-Version": "01.09.05.01",
-    "X-BBL-Executable-info": "{}",
-    "X-BBL-Agent-OS-Type": "linux",
-    "accept": "application/json",
-    "Content-Type": "application/json",
-}
+# WICHTIG: Mit curl_cffi-Browser-Tarnung senden wir KEINE eigenen Agent-/X-BBL-Header mit. Die würden die
+# vom „impersonate" gesetzten Browser-Header (vor allem User-Agent) überschreiben – dann erkennt Cloudflare
+# uns wieder als Nicht-Browser und blockt /iot-service mit HTTP 403. Genauso macht es die HA-Bibliothek
+# pybambu: beim curl_cffi-Weg nur den Authorization-Header, den Rest liefert die Tarnung. curl_cffi setzt
+# den passenden Content-Type für JSON-Bodys selbst.
 
 
 class CloudError(RuntimeError):
@@ -137,10 +128,8 @@ class BambuCloud:
         return _MQTT[self.region]
 
     def _headers(self) -> dict:
-        h = dict(_HEADERS)
-        if self.token:
-            h["Authorization"] = f"Bearer {self.token}"
-        return h
+        # Nur der Auth-Header – die Browser-Header kommen aus der curl_cffi-Tarnung (siehe Hinweis oben).
+        return {"Authorization": f"Bearer {self.token}"} if self.token else {}
 
     async def _send(self, method: str, path: str, body: dict | None = None) -> _Resp:
         """Eine HTTP-Anfrage mit Browser-Tarnung (curl_cffi) – im Thread, damit der Server nicht blockiert.
@@ -209,11 +198,15 @@ class BambuCloud:
         if not self.token:
             raise CloudError("Nicht angemeldet.")
         r = await self._send("GET", "/v1/iot-service/api/user/bind")
-        if r.status_code == 401:
-            raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
-        if r.status_code == 403:
-            raise CloudError("Bambu-Cloud hat die Geräteabfrage abgewiesen (HTTP 403).")
         if r.status_code >= 400:
+            # Fehler-Rohtext (gekürzt) ins Add-on-Log – zeigt, ob es Cloudflare oder die Bambu-API ist.
+            log.warning("Bambu-Cloud bind: HTTP %s, Antwort-Auszug: %s", r.status_code, (r.text or "")[:300])
+            if r.status_code == 401:
+                raise CloudError("Token abgelaufen – bitte erneut am Bambu-Konto anmelden.")
+            if r.status_code == 403:
+                if "cloudflare" in (r.text or "").lower():
+                    raise CloudError("Bambu-Cloud (Cloudflare) hat die Geräteabfrage als Bot blockiert (HTTP 403).")
+                raise CloudError("Bambu-Cloud hat die Geräteabfrage abgewiesen (HTTP 403).")
             raise CloudError(f"Geräteliste nicht abrufbar (HTTP {r.status_code}).")
         data = _json(r)
         devs = _find_devices(data)
@@ -237,6 +230,60 @@ class BambuCloud:
         except CloudError:
             pass
         return self.username
+
+    # ---------- Datei-Upload in die Cloud (für den Druckstart)
+    async def upload(self, filename: str, data: bytes) -> dict:
+        """3MF in die Bambu-Cloud laden. Ablauf: presigned Upload-Adresse holen, Datei per PUT hochladen.
+        Liefert {"name", "url"} – url zeigt auf die abgelegte Datei (für den project_file-Druckbefehl)."""
+        if not self.token:
+            raise CloudError("Nicht angemeldet.")
+        q = urllib.parse.urlencode({"filename": filename, "size": len(data)})
+        r = await self._send("GET", f"/v1/iot-service/api/user/upload?{q}")
+        if r.status_code >= 400:
+            log.warning("Bambu-Cloud Upload-Adresse: HTTP %s, Auszug: %s", r.status_code, (r.text or "")[:300])
+            if r.status_code == 403 and "cloudflare" in (r.text or "").lower():
+                raise CloudError("Bambu-Cloud (Cloudflare) hat den Upload blockiert (HTTP 403).")
+            raise CloudError(f"Upload-Adresse nicht erhalten (HTTP {r.status_code}).")
+        info = _json(r)
+        put_url, size_url = info.get("upload_url") or "", ""
+        if not put_url:  # alternative Form: Liste von URLs mit „type"
+            for u in info.get("urls") or []:
+                if u.get("type") == "filename":
+                    put_url = u.get("url") or put_url
+                elif u.get("type") == "size":
+                    size_url = u.get("url") or size_url
+            if not put_url and info.get("urls"):
+                put_url = (info["urls"][0] or {}).get("url") or ""
+        if not put_url:
+            log.warning("Bambu-Cloud Upload: keine Adresse in der Antwort: %s", json.dumps(info)[:300])
+            raise CloudError("Bambu-Cloud lieferte keine Upload-Adresse.")
+        await self._put(put_url, data)
+        if size_url:  # manche Konten erwarten die Größe als zweiten PUT (Fehler hier nicht kritisch)
+            try:
+                await self._put(size_url, str(len(data)).encode(), content_type="text/plain")
+            except CloudError:
+                pass
+        return {"name": filename, "url": put_url.split("?", 1)[0]}
+
+    async def _put(self, url: str, data: bytes, content_type: str | None = None) -> None:
+        """Rohdaten per PUT hochladen. WICHTIG: KEINE Browser-Tarnung/Zusatz-Header – presigned S3-URLs
+        brechen sonst (die Signatur deckt nur bestimmte Felder ab)."""
+        if _curl is None:  # pragma: no cover
+            raise CloudError("Cloud-Client nicht verfügbar (curl_cffi fehlt).")
+        headers = {"Content-Type": content_type} if content_type else {}
+
+        def _do() -> _Resp:
+            rr = _curl.request("PUT", url, data=data, headers=headers, timeout=300)
+            return _Resp(rr.status_code, rr.text)
+
+        try:
+            rr = await asyncio.to_thread(_do)
+        except CloudError:
+            raise
+        except Exception as ex:  # pragma: no cover
+            raise CloudError(f"Datei-Upload fehlgeschlagen: {ex}") from ex
+        if rr.status_code >= 400:
+            raise CloudError(f"Datei-Upload fehlgeschlagen (HTTP {rr.status_code}).")
 
 
 def _find_devices(data: dict) -> list[dict]:
