@@ -804,6 +804,10 @@ class Bambu(_HttpPrinter):
         if not self.ip or not self.serial or not self.cfg.get("password"):
             raise RuntimeError("Bitte IP, Seriennummer und Zugangscode eintragen.")
 
+    async def _prepare(self):
+        """Vor jedem Verbindungsversuch (Standard: nichts). Der Cloud-Drucker holt hier die uid nach."""
+        pass
+
     def _new_mqtt(self) -> bambu.Mqtt:
         return bambu.Mqtt(self.ip, self.mqtt_port, self.cfg.get("password") or "", self.serial)
 
@@ -813,6 +817,7 @@ class Bambu(_HttpPrinter):
         while True:
             mq = None
             try:
+                await self._prepare()
                 self._check_cfg()
                 mq = self._new_mqtt()
                 await mq.connect()
@@ -1223,6 +1228,23 @@ class BambuCloud(Bambu):
 
     def _init_signer(self):
         pass  # Cloud braucht keine eigene Signatur – Bambus Cloud signiert selbst.
+
+    async def _prepare(self):
+        """Benutzer-ID (MQTT-Login „u_<id>") sicherstellen. Ältere Drucker haben keinen gespeicherten
+        cloud_user (die uid ließ sich beim Anmelden nicht aus dem Token lesen) – hier aus Token/Konto
+        nachholen, damit der Cloud-MQTT-Login gelingt. Kein erneutes Anmelden nötig."""
+        if self.cloud_user or not self.cfg.get("password"):
+            return
+        try:
+            c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
+            uid = await c.ensure_uid()
+            if uid:
+                self.cfg["cloud_user"] = uid  # für diese Sitzung übernehmen
+                log.info("%s: Benutzer-ID aus Token/Konto ermittelt (%s)", self.kind, uid)
+            else:
+                log.warning("%s: keine Benutzer-ID ermittelbar – Cloud-MQTT-Login nicht möglich.", self.kind)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("%s: Benutzer-ID konnte nicht ermittelt werden: %s", self.kind, ex)
 
     def _check_cfg(self):
         if not self.serial or not self.cfg.get("password") or not self.cloud_user:
