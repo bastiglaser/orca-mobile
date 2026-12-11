@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.38
+- **Neu: Canvas-Fächer am Centauri Carbon auslesen.** Orca fragt den Drucker (SDCP-Befehl 324), welches Filament in welchem Canvas-Fach steckt: Hersteller, Typ, Name (z. B. „ELEGOO PLA Matte“), Farbe und Temperaturbereich – so wie es der Drucker per RFID-Etikett erkennt bzw. am Display eingestellt wurde
+- **Knopf „⇩ Vom Drucker“** bei den Filamenten funktioniert jetzt auch beim Centauri Carbon: Fach 1–4 wird Filament 1–4, mit passender Farbe und passendem Orca-Profil (z. B. „Elegoo PLA Matte @ECC“). Leere Fächer werden gemeldet. Nur auf Knopfdruck, es wird nichts ungefragt umgestellt
+- **Drucker-Details:** neuer Abschnitt „Canvas“ mit allen Fächern, dem aktiven Fach und „Automatisch nachfüllen“; Rohdaten unter „Alle Rohdaten → canvas“
+- Ohne Canvas oder mit älterer Firmware kommt eine klare Meldung. Noch ungetestet am echten Drucker (Feldformat aus der CC1-Firmware 1.4.49)
+
 ## 0.8.4-beta.37
 - **Bambu-Cloud: Diagnose, wenn kein Drucker im Konto gefunden wird.** Wenn die Geräteliste leer bleibt, steht jetzt im Add-on-Protokoll genau, was die Bambu-Cloud zurückgegeben hat (HTTP-Status, Antwort-Schlüssel, Auszug). So lässt sich erkennen, ob der Token abgelaufen ist, die Cloud blockt oder das Konto wirklich keine Drucker meldet
 - **Der Grund wird auch in der App angezeigt:** Bei leerer Liste steht jetzt (falls vorhanden) die Ursache direkt unter dem Hinweis, statt dass der Fehler unsichtbar verschluckt wird

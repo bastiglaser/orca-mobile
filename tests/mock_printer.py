@@ -38,6 +38,16 @@ HISTORY = [
 ]
 
 
+CANVAS = {"active_canvas_id": 0, "active_tray_id": 1, "auto_refill": 1, "canvas_list": [{"canvas_id": 0, "connected": 1, "tray_list": [
+    {"tray_id": 0, "brand": "ELEGOO", "filament_type": "PLA", "filament_name": "PLA Basic", "filament_code": "0x0000",
+     "filament_color": "#2850DF", "min_nozzle_temp": 190, "max_nozzle_temp": 230, "status": 1},
+    {"tray_id": 1, "brand": "ELEGOO", "filament_type": "PLA", "filament_name": "PLA Matte", "filament_code": "0x0001",
+     "filament_color": "FFFFFF", "min_nozzle_temp": 190, "max_nozzle_temp": 230, "status": 1},
+    {"tray_id": 2, "brand": "—", "filament_type": "?", "filament_name": "—", "filament_color": "", "status": 0},
+    {"tray_id": 3, "brand": "Generic", "filament_type": "PETG", "filament_name": "PETG", "filament_color": "#202020",
+     "min_nozzle_temp": 230, "max_nozzle_temp": 260, "status": 1}]}]}
+
+
 async def ws_handler(request):
     ws = web.WebSocketResponse()
     await ws.prepare(request)
@@ -90,6 +100,11 @@ async def ws_handler(request):
             STATE["name"] = data.get("Name")
         elif cmd == 386:
             resp = {"Ack": 1} if STATE.get("video") == "full" else {"Ack": 0, "VideoUrl": "127.0.0.1:3031/video"}
+        elif cmd == 324:  # Canvas (Format wie CC1-Firmware 1.4.49); canvas=off → kein Canvas
+            if STATE.get("canvas") == "off":
+                resp = {"Ack": 1}
+            else:
+                resp = {"Ack": 0, **CANVAS}
         elif cmd == 403 and "LightStatus" in data:
             v = data["LightStatus"].get("SecondLight")
             # Firmware 1.4.x (Modus light=int): true/false wird quittiert, aber ignoriert – nur 1/0 schaltet
@@ -102,8 +117,8 @@ async def ws_handler(request):
 
 async def mode(request):
     """Verhalten umstellen: light=int (nur Zahl 1/0 schaltet), video=empty (Port 3031 liefert 200 ohne Daten),
-    video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok."""
-    for k, key in (("light", "light_mode"), ("video", "video")):
+    video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok, canvas=off (kein Canvas)."""
+    for k, key in (("light", "light_mode"), ("video", "video"), ("canvas", "canvas")):
         if k in request.query:
             STATE[key] = request.query[k]
     return web.json_response({"light_mode": STATE.get("light_mode"), "video": STATE.get("video"), "light": STATE.get("light", 1)})

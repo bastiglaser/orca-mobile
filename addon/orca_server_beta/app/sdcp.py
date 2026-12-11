@@ -26,6 +26,7 @@ CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
 CMD_HISTORY, CMD_TASK = 320, 321
 CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
+CMD_CANVAS = 324  # Canvas-Fächer (CC1 mit Canvas, Firmware 1.4.x)
 
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
                 7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
@@ -283,6 +284,21 @@ class Printer:
     async def delete_files(self, names: list[str]):
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],
                                         "FolderList": []})
+
+    async def canvas(self) -> dict | None:
+        """Canvas-Zustand (Befehl 324): {active_canvas_id, active_tray_id, auto_refill, canvas_list:[{canvas_id,
+        connected, tray_list:[{tray_id, brand, filament_type, filament_name, filament_color, min/max_nozzle_temp,
+        status}]}]}. None, wenn kein Canvas angeschlossen ist oder die Firmware den Befehl nicht kennt."""
+        if (self.status or {}).get("AmsConnectStatus") == 0:
+            return None
+        try:
+            r = await self.command(CMD_CANVAS, {}, retry=False, timeout=6)
+        except RuntimeError:
+            return None
+        if not r or r.get("Ack", 0) != 0:
+            return None
+        info = r.get("canvas_info") if isinstance(r.get("canvas_info"), dict) else r
+        return info if info.get("canvas_list") else None
 
     async def history(self, limit: int = 20) -> list[dict]:
         """Druckverlauf direkt vom Drucker (neueste zuerst)."""

@@ -6,6 +6,7 @@
 2) Hängende Verbindung (Mock antwortet nicht mehr): Watchdog/Neuversuch bauen neu auf, das Licht geht wieder.
 4) Firmware 1.4.x: Licht wird nur mit 1/0 geschaltet, true/false quittiert der Drucker ohne zu schalten.
 5) Kamera-Befehl meldet „alle Plätze belegt“ → klare Fehlermeldung statt stiller Ersatz-Adresse.
+6) Canvas (Befehl 324): Fächer mit Typ, Hersteller, Farbe; leeres Fach fällt weg; ohne Canvas klare Meldung.
 """
 import asyncio
 import sys
@@ -64,6 +65,27 @@ async def main():
         print(f"5) Kamera belegt → Meldung „{ex}“: OK")
     httpx.get("http://127.0.0.1:3030/mock/mode?video=ok")
     p.set_ip(None)
+
+    # 6) Canvas-Fächer über die Elegoo-Klasse (wie /api/printer/filaments)
+    from app.printers import Elegoo  # noqa: E402
+    e = Elegoo({"host": "127.0.0.1"})
+    assert await e.wait_connected(10)
+    r = await e.filaments()
+    got = [(x["index"], x["vendor"], x["type"], x["sub"], x["color"]) for x in r["slots"]]
+    assert r["source"] == "Canvas" and got == [(0, "ELEGOO", "PLA", "Basic", "#2850df"), (1, "ELEGOO", "PLA", "Matte", "#ffffff"),
+                                               (3, "Generic", "PETG", "", "#202020")], got
+    det = await e.details()
+    can = next(s for s in det["sections"] if s["title"] == "Canvas")
+    assert ["Aktives Fach", 2] in can["rows"], can
+    httpx.get("http://127.0.0.1:3030/mock/mode?canvas=off")
+    try:
+        await e.filaments()
+        raise AssertionError("kein Fehler ohne Canvas")
+    except RuntimeError as ex:
+        assert "Canvas" in str(ex), ex
+    httpx.get("http://127.0.0.1:3030/mock/mode?canvas=on")
+    print(f"6) Canvas: {got} → OK")
+    e.close()
 
 
 asyncio.run(main())
