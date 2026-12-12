@@ -41,7 +41,7 @@ async function boot() {
     machine: S.state.machine, process: quickBase(), filament: S.state.filament, filaments: slots().map(x => x.name), objects: plate.plateForSlicing(),
     bed_type: S.state.bed_type, quick: quickLabel(), quickMode: quickState().mode !== 'profile',
     overrides: { machine: S.edits.machine, filament: S.edits.filament,
-      process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
+      process: procOverrides() },
   }), () => { updateDirtyNote(); return document.querySelector('#view-settings.active') ? settings.loadPresetList() : null; });
   bindSliceName();
   fillBedTypes();
@@ -330,7 +330,7 @@ async function updateClearance() {
     if (procCache.name !== base && base) {
       procCache = { name: base, values: (await api(`presets/process/${enc(base)}`)).values };
     }
-    const p = { ...procCache.values, ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() };
+    const p = { ...procCache.values, ...procOverrides() };
     const m = { ...(S.machineValues || {}), ...S.edits.machine };
     const first = v => parseFloat(Array.isArray(v) ? v[0] : v);
     plate.setClearance({
@@ -394,6 +394,11 @@ function quickOverrides() {
 }
 
 // Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
+// Prozess-Werte fürs Slicen: Schnellwahl, darüber die ungespeicherten Änderungen (z. B. aus dem KI-Text-Import).
+// Eigene Änderungen gewinnen immer – auch bei aktiver Schnellwahl (vorher wurden sie dort still ignoriert).
+function procOverrides() {
+  return { ...quickOverrides(), ...S.edits.process };
+}
 function quickLabel() {
   const q = quickState(), parts = [];
   if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
@@ -485,8 +490,8 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
       bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
-        // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
-        process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
+        // Schnellwahl, darüber ungespeicherte Änderungen (auch aus dem KI-Text-Import)
+        process: procOverrides() },
     };
     let job;
     try { job = await send(body); } catch (e) {
@@ -606,7 +611,7 @@ async function exportPlate(kind) {
   const make = () => kind === '3mf'
     ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
         filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
-        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
+        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: procOverrides() } } })
     : api('export/stl', { method: 'POST', json: { name, objects: objs } });
   if ($('#exp-target .on')?.dataset.target === 'nas') {
     let made = null;  // bei „Überschreiben?“ nicht neu exportieren

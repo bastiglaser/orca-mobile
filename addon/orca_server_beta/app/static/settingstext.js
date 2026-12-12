@@ -43,7 +43,7 @@ function showDiff(r) {
   const h = r.head || {};
   if (h.machine && h.machine !== sel.machine) warn.push(`Text stammt vom Drucker „${h.machine}“, gewählt ist „${sel.machine}“.`);
   if (h.process && h.process !== sel.process && !sel.quick) warn.push(`Text nennt Prozess „${h.process}“, gewählt ist „${sel.process}“.`);
-  if (r.changes.some(c => c.type === 'process') && sel.quickMode) warn.push('In „Vorbereiten“ ist eine Schnellwahl aktiv: Prozess-Änderungen gelten erst, wenn dort wieder „Profil“ gewählt ist.');
+  if (r.changes.some(c => c.type === 'process') && sel.quickMode) warn.push('Schnellwahl aktiv: Die Prozess-Änderungen gelten zusätzlich und haben Vorrang vor der Schnellwahl.');
   let html = `<div class="note ${r.changes.length ? 'ok' : 'warn'}"><b>${r.changes.length ? `${r.changes.length} Änderung(en) gefunden` : 'Keine Änderungen gefunden'}</b>`
     + (r.same ? `<div class="small muted">${r.same} Wert(e) sind schon so eingestellt.</div>` : '')
     + warn.map(w => `<div class="small">⚠ ${esc(w)}</div>`).join('') + '</div>';

@@ -1,6 +1,8 @@
 # Änderungen
 
 ## 0.8.4-beta.60
+- **Behoben: Änderungen aus dem KI-Text kamen beim Slicen nicht an, wenn eine Schnellwahl aktiv war** (Basti, z. B. „Stabil“ + Glätten). Filament-Werte gingen, Prozess-Werte wurden still verworfen – im neuen Slice stand wieder der alte Stand
+- Jetzt gilt: Schnellwahl als Grundlage, darüber deine ungespeicherten Prozess-Änderungen (aus dem KI-Import oder von Hand). Sie haben immer Vorrang. Der Hinweis beim Prüfen sagt das auch so
 - **Behoben: „💾 Als Datei“ beim Text für die KI kam am Handy nicht im Download-Ordner an** (Basti). Android startete den Download der `.md`-Datei, verwarf ihn aber still
 - Die Datei heißt jetzt `….txt` (normaler Text, Inhalt unverändert) – das kennt jedes Handy und jede KI. Beim Einlesen gehen `.md` und `.txt` weiter
 - Kleinigkeit: „Als Datei“ ohne vorher erstellten Text sagt jetzt, was zu tun ist
