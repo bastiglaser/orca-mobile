@@ -301,16 +301,31 @@ public class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url, ua, disposition, mime, length) -> {
+            String guess = URLUtil.guessFileName(url, disposition, mime);
+            if (Build.VERSION.SDK_INT >= 29 && url != null && url.startsWith("http")) {
+                // In der App selbst laden (wie das Hochladen): gleiche Sitzung/Cookies und – wichtig – derselbe Netzweg.
+                // Der Android-Download-Manager läuft als eigener System-Dienst und kommt z. B. nicht durch ein VPN,
+                // das nur für ausgewählte Apps gilt → „Fehler bei Download“.
+                Toast.makeText(this, "Download: " + guess, Toast.LENGTH_SHORT).show();
+                io.execute(() -> {
+                    try {
+                        String saved = downloadToDownloads(url, guess, mime);
+                        main.post(() -> Toast.makeText(this, "Gespeichert in „Download“: " + saved, Toast.LENGTH_LONG).show());
+                    } catch (Exception e) {
+                        main.post(() -> Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                    }
+                });
+                return;
+            }
             try {
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                r.setTitle(name);
+                r.setTitle(guess);
                 r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
                 if (!token().isEmpty()) r.addRequestHeader("X-Orca-Token", token());
                 r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, guess);
                 ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
-                Toast.makeText(this, "Download: " + name, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Download: " + guess, Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
@@ -457,6 +472,68 @@ public class MainActivity extends Activity {
         String body = bos.toString("UTF-8");
         if (code >= 400) throw new Exception(name + ": " + body);
         return body;
+    }
+
+    // ------------------------------------------------------------ Downloads (Export, KI-Text, Profile)
+    /** Datei vom Server laden und unter „Download“ ablegen (MediaStore, ab Android 10). Gibt den Dateinamen zurück. */
+    private String downloadToDownloads(String url, String guess, String mime) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        String cookies = CookieManager.getInstance().getCookie(url); // HA-Ingress-Sitzung
+        if (cookies != null) con.setRequestProperty("Cookie", cookies);
+        if (!token().isEmpty()) con.setRequestProperty("X-Orca-Token", token());
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(180000);
+        int code = con.getResponseCode();
+        if (code >= 400) {
+            InputStream es = con.getErrorStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            int k;
+            while (es != null && (k = es.read(b)) > 0 && bos.size() < 2000) bos.write(b, 0, k);
+            String msg = bos.toString("UTF-8");
+            try { msg = new JSONObject(msg).optString("detail", msg); } catch (Exception ignored) { }
+            throw new Exception("HTTP " + code + (msg.isEmpty() ? "" : " – " + msg));
+        }
+        String name = fileNameFrom(con.getHeaderField("Content-Disposition"), guess);
+        String type = con.getContentType();
+        if (type == null || type.isEmpty()) type = mime;
+        if (type != null && type.contains(";")) type = type.substring(0, type.indexOf(';')).trim();
+        if (type == null || type.isEmpty()) type = "application/octet-stream";
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, type);
+        v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+        android.content.ContentResolver cr = getContentResolver();
+        Uri dest = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (dest == null) throw new Exception("Download-Ordner nicht beschreibbar");
+        try (InputStream in = con.getInputStream(); OutputStream os = cr.openOutputStream(dest)) {
+            if (os == null) throw new Exception("Download-Ordner nicht beschreibbar");
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+        } catch (Exception e) {
+            cr.delete(dest, null, null);
+            throw e;
+        }
+        v.clear();
+        v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+        cr.update(dest, v, null, null);
+        String shown = displayName(dest);
+        return shown != null && !shown.isEmpty() ? shown : name;
+    }
+
+    /** Dateiname aus „Content-Disposition“ (filename*=UTF-8''… bevorzugt), sonst der geratene Name. */
+    static String fileNameFrom(String cd, String fallback) {
+        if (cd != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("filename\\*=(?:UTF-8|utf-8)''([^;]+)").matcher(cd);
+            try {
+                if (m.find()) return java.net.URLDecoder.decode(m.group(1).trim(), "UTF-8");
+            } catch (Exception ignored) { }
+            m = java.util.regex.Pattern.compile("filename=\"?([^\";]+)\"?").matcher(cd);
+            if (m.find()) return m.group(1).trim();
+        }
+        return fallback;
     }
 
     // ------------------------------------------------------------ Selbst-Update über das Add-on
