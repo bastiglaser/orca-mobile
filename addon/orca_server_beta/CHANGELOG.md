@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.55
+- **Neu: Sperrzone – ein fertiges Teil darf auf der Platte liegen bleiben.** ＋ → 🚧 Sperrzone, Rechteck um das zur Seite geschobene Teil ziehen, Höhe eintragen. Orca legt dort keine Teile hin, druckt dort keinen Rand und leitet die Leerfahrten außen herum (+5 mm Abstand). Gilt je Platte, Kachel zeigt 🚧
+- Technik: Die Zone geht als „Kollisionsvolumen“ (`bed_exclude_volumes`, neu in OrcaSlicer 2.5) an Orca. Zusätzlich prüft der Server den fertigen G-Code selbst – Orca selbst warnt nur und druckt bei unmöglicher Umleitung einfach durch. Fährt etwas durch die Zone (Startcode/Spüllinie, Zone teilt die Platte), wird **nicht gedruckt** und die App nennt Zeile und Grund
+- Auto-Nivellierung wird bei Sperrzone für diesen Druck immer ausgeschaltet (auch über die Warteschlange); die Abfrage „Platte leer?“ fragt dann „frei bis auf die Sperrzone?“
+- ▦ Anordnen hält die Zone frei, Teile in der Zone werden rot
+- Nicht umleitbar (steht nicht im G-Code): Referenzfahrt, Düsenreinigung, Filamentwechsel – beim ersten Mal zuschauen
+
 ## 0.8.4-beta.54
 - **Neu: Kopf bewegen direkt beim Kamerabild (🕹).** Unten rechts im Kamerabild, auch im Vollbild als Einblendung. Schrittweite 0,1 / 1 / 10 mm, Tasten X− X+ Y+ Y− Z↑ Z↓ und 🏠 Referenzfahrt X/Y. Zweck: fertige Teile (z. B. PLA) per Kamera beobachten und mit dem Kopf vorsichtig von der Platte schieben, ohne zum Drucker zu gehen
 - Sicherheit (prüft der Server, nicht nur die App): nur wenn kein Druck läuft (auch nicht pausiert), nur die festen Schritte, langsam (20 mm/s, Z 5 mm/s), immer nur eine Bewegung gleichzeitig (Doppeltipp fährt nicht doppelt), Z nie unter 0,2 mm. Die Referenzfahrt fährt bewusst nur X/Y – eine Z-Referenzfahrt würde die Düse in der Bettmitte aufs Bett fahren, wo noch Teile liegen

@@ -25,6 +25,7 @@ async function boot() {
     return;
   }
   plate.initPlate();
+  $('#zone-h').addEventListener('change', e => plate.setZoneHeight(e.target.value));
   preview.initPreview();
   settings.initSettings();
   device.initDevice();
@@ -98,6 +99,9 @@ function bindUi() {
     else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas('G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
+    else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
+    else if (a === 'zone-done') plate.stopZones();
+    else if (a === 'zone-clear') plate.clearZones();
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
@@ -463,6 +467,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
       name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
+      keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
       bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf

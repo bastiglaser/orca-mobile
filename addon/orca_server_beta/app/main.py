@@ -60,7 +60,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
-                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {},
+                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
                  "energy": {}}  # Energie & Steckdose: {"price": €/kWh, "printers": {Drucker-ID: {switch, power, energy, auto_off, …}}}
 
@@ -1383,6 +1383,11 @@ def printer_status():
     return d
 
 
+def _leveling(j, wanted) -> bool:
+    """Auto-Nivellierung nie bei Sperrzone: der Drucker tastet dabei die ganze Platte ab und träfe das liegende Teil."""
+    return bool(wanted) and not ((j.result or {}).get("keepout"))
+
+
 @app.post("/api/printer/send/{jid}")
 async def printer_send(jid: str, body: dict = Body(default={})):
     j = _job(jid)
@@ -1400,7 +1405,7 @@ async def printer_send(jid: str, body: dict = Body(default={})):
             if not body.get("plate_checked"):
                 raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
-            await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
+            await printer.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
             queue.log_start(j, "direkt", printer.active)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
@@ -1831,7 +1836,7 @@ async def _upload_and_start(jid: str, pid: str | None = None):
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
     await dev.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
     st = load_state()
-    await dev.start_print(name, st["leveling"], st["timelapse"])
+    await dev.start_print(name, _leveling(j, st["leveling"]), st["timelapse"])
     upload_progress["state"] = "Druck gestartet"
     queue.log_start(j, "warteschlange", pid)
 

@@ -263,6 +263,34 @@ def project_features():
     print("Projekte: gespeichert, geöffnet, gelöscht ✔")
 
 
+def keepout():
+    """Sperrzone (Teil liegt noch auf der Platte): kein Teil darin, Leerfahrten außen herum, sonst klarer Fehler."""
+    m = ok(c.post("/api/models", files={"file": ("ko.stl", cube_stl(), "application/octet-stream")}))[0]
+
+    def run(zones, objs=((40, 128), (216, 128))):
+        jb = ok(c.post("/api/slice", json={"objects": [{"id": m["id"], "matrix": mat(x, y)} for x, y in objs],
+                                           "machine": st["machine"], "process": proc, "filament": fil, "keepout": zones}))
+        for _ in range(900):
+            jb = ok(c.get(f"/api/jobs/{jb['id']}"))
+            if jb["status"] in ("fertig", "fehler"):
+                return jb
+            time.sleep(0.3)
+        raise AssertionError("Sperrzonen-Slice hängt")
+
+    jb = run([{"x0": 30, "y0": 120, "x1": 60, "y1": 150, "h": 10}])
+    assert jb["status"] == "fehler" and "Sperrzone" in jb["error"], jb
+    jb = run([{"x0": "a", "y0": 0, "x1": 1, "y1": 1}])
+    assert jb["status"] == "fehler" and "Sperrzone" in jb["error"], jb
+    if REAL:
+        jb = run([{"x0": 118, "y0": 60, "x1": 138, "y1": 200, "h": 20}])
+        assert jb["status"] == "fertig", jb.get("error")
+        assert jb["result"]["keepout"] and any("Sperrzone aktiv" in w for w in jb["result"]["warnings"]), jb["result"]
+        # Zone teilt die Platte: Orca findet keinen Weg außen herum → nicht drucken
+        jb = run([{"x0": 118, "y0": -2, "x1": 138, "y1": 258, "h": 20}])
+        assert jb["status"] == "fehler" and "Sperrzone wird nicht eingehalten" in jb["error"], jb
+    print("Sperrzone: Teil darin abgelehnt" + (", Umleitung ok, geteilte Platte abgelehnt" if REAL else ""))
+
+
 if REAL:
     assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"
     print("Mehrfarbig: Werkzeuge im G-Code", j["result"]["used_tools"], "Gramm je Filament", j["result"].get("grams"))
@@ -347,6 +375,7 @@ if REAL:
     mushroom_warning()
     object_tools()
     project_features()
+    keepout()
     sys.exit(0)
 
 # Drucker (Mock)
@@ -495,6 +524,7 @@ def nas():
 
 
 nas()
+keepout()
 object_tools()
 project_features()
 if not REAL:

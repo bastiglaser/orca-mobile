@@ -134,6 +134,8 @@ export async function refreshJobs(selectId) {
   await showJob(id);
 }
 
+let curKeepout = 0;  // Sperrzonen im gewählten Slice
+
 export async function showJob(id) {
   const j = await api('jobs/' + id);
   S.currentJob = id;
@@ -147,6 +149,12 @@ export async function showJob(id) {
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
   const mm = parseFloat(st['filament used [mm]']);
   const warns = j.result.warnings || [];
+  // Sperrzone: Auto-Nivellierung würde die ganze Platte abtasten und das liegende Teil treffen → aus
+  curKeepout = (j.result.keepout || []).length;
+  const lv = $('#opt-leveling');
+  lv.disabled = !!curKeepout;
+  if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
+  lv.closest('label').title = curKeepout ? 'Bei Sperrzone aus: die Nivellierung tastet die ganze Platte ab' : '';
   const escW = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   $('#pv-stats').innerHTML =
     (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${escW(w)}</div>`).join('')}</div>` : '') +
@@ -313,7 +321,8 @@ export function queueCurrent() {
 
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
-  if (start && !(await confirmPlateEmpty())) return;
+  const ko = !!curKeepout;
+  if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko }))) return;
   const st = $('#send-status');
   st.className = 'note';
   st.textContent = 'Übertrage an den Drucker …';
@@ -325,7 +334,7 @@ export async function sendToPrinter(start) {
   }, 700);
   try {
     await api(`printer/send/${enc(S.currentJob)}`, { method: 'POST', json: { start, plate_checked: start,
-      leveling: $('#opt-leveling').checked, timelapse: $('#opt-timelapse').checked } });
+      leveling: !ko && $('#opt-leveling').checked, timelapse: $('#opt-timelapse').checked } });
     st.className = 'note ok';
     st.textContent = start ? 'Druck gestartet ✔' : 'Datei hochgeladen ✔';
     toast(start ? 'Druck gestartet' : 'Hochgeladen');

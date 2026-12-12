@@ -54,6 +54,14 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
           <button class="small-btn primary" data-act="paint-done">✔ Fertig</button></div>
         <div class="muted small" id="p-hint">🖌 malen · 🪣 Fläche füllen · ⌫ radieren · 2 Finger drehen/zoomen</div>
       </div>
+      <div id="zone-bar" class="paint-bar hidden">
+        <b class="small">🚧 Sperrzone – hier liegt noch ein Teil</b>
+        <div class="muted small">Mit dem Finger ein Rechteck großzügig um das liegende Teil ziehen. Dort platziert Orca nichts und der Kopf fährt außen herum (+5 mm Abstand, gestrichelt). Zone antippen = löschen.</div>
+        <div class="row" style="margin:0"><label class="small" style="white-space:nowrap">Höhe (mm) <input type="number" id="zone-h" min="0" step="1" style="width:64px"></label>
+          <span style="flex:1"></span>
+          <button class="small-btn ghost" data-act="zone-clear" title="Alle Sperrzonen dieser Platte löschen">🗑 Alle</button>
+          <button class="small-btn primary" data-act="zone-done">✔ Fertig</button></div>
+      </div>
       <input type="file" id="file-input" accept=".stl,.3mf,.obj,.step,.stp,model/stl,application/vnd.ms-pki.stl,application/octet-stream" multiple hidden>
       <div id="drop-hint" class="hint">Tippe auf ＋ und wähle STL, 3MF, OBJ oder STEP</div>
     </div>
@@ -447,6 +455,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <button data-act="shapes">⬚ Form oder Text</button>
   <button data-act="cad" class="cad-only hidden">🧱 Bauen (Orca CAD)</button>
   <button data-act="projects">📁 Projekte &amp; Export</button>
+  <button data-act="zones">🚧 Sperrzone (Teil liegt noch auf der Platte)</button>
 </div></div>
 <div id="modal-projects" class="modal hidden"><div class="modal-box">
   <div class="row space"><b>Projekte &amp; Export</b><button class="ghost" data-act="projects-close">✕</button></div>
@@ -535,7 +544,7 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
     <b id="mc-title">Ist die Druckplatte leer?</b>
     <div class="cam-wrap"><img id="mc-img" alt=""><span id="mc-loading" class="muted">Lade Kamerabild …</span></div>
     <div id="mc-hint" class="note"></div>
-    <label class="check"><input type="checkbox" id="mc-ok"> Ich habe geprüft: Die Platte ist leer und sauber.</label>
+    <label class="check"><input type="checkbox" id="mc-ok"> <span id="mc-ok-text">Ich habe geprüft: Die Platte ist leer und sauber.</span></label>
     <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>Weiter</button></div>
   </div>
 </div>

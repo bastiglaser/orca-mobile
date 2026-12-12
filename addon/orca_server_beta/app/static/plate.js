@@ -176,7 +176,7 @@ function colorObject(o) {
   m.color.set(base);
   // Beim Bemalen keine Auswahl-Tönung, damit die Farben echt aussehen
   const painting = paint.on && paint.obj === o;
-  m.emissive.set(!o.inside ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
+  m.emissive.set(!o.inside || o.inZone ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
   m.needsUpdate = true;
 }
 
@@ -401,6 +401,8 @@ function updateObject(o) {
   const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
   o.inside = inside;
+  o.inZone = zonesFor(o.plate).some(z => bb.min.x < z.x1 + ZONE_MARGIN && bb.max.x > z.x0 - ZONE_MARGIN &&
+    bb.min.y < z.y1 + ZONE_MARGIN && bb.max.y > z.y0 - ZONE_MARGIN);
   colorObject(o);
   refreshClearance();
   if (o.modifiers?.length) drawModifiers();
@@ -559,6 +561,11 @@ export function arrange() {
     const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
     cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
   }
+  // Sperrzonen dieser Platte (liegendes Teil) samt Sicherheitsabstand freihalten
+  for (const z of zonesFor(plates.active)) {
+    const m = ZONE_MARGIN + 1 + gap / 2;
+    cut(z.x0 - m, z.y0 - m, z.x1 - z.x0 + 2 * m, z.y1 - z.y0 + 2 * m);
+  }
   const items = onPlate().map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()), ex: supportExtra(o) }))
     .sort((p, q) => Math.max(q.s.x, q.s.y) * Math.min(q.s.x, q.s.y) - Math.max(p.s.x, p.s.y) * Math.min(p.s.x, p.s.y));
   const rest = [];
@@ -612,6 +619,7 @@ export function showPlate(idx = plates.active) {
   if (selected && selected.plate !== plates.active) select(null);
   refreshClearance();
   drawModifiers();
+  drawZones();
   document.dispatchEvent(new Event('plate-shown'));
   const tabs = $('#plate-tabs');
   if (!tabs) return;
@@ -620,7 +628,8 @@ export function showPlate(idx = plates.active) {
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   tabs.innerHTML = counts.map((n, i) => {
     const nm = (names[i] || '').trim();
-    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile">Platte ${i + 1}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
+    const zn = zonesFor(i).length;
+    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile${zn ? ' · Sperrzone' : ''}">Platte ${i + 1}${zn ? ' 🚧' : ''}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
   }).join('') +
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
@@ -643,6 +652,7 @@ async function deletePlate(idx, n) {
     objects.forEach(o => { if (o.plate > idx) o.plate--; });
     plates.count--;
   }
+  shiftZones(idx, only);
   refreshClearance();
   showPlate(only ? 0 : Math.max(0, idx - 1));
   persist();
@@ -976,6 +986,13 @@ function setupPointer(canvas) {
   canvas.addEventListener('pointerdown', e => {
     touches++;
     downAt = { x: e.clientX, y: e.clientY };
+    if (zone.on) {
+      if (touches > 1) { zone.draft = null; drawZones(); controls.enabled = true; return; }
+      ray.setFromCamera(ndc(e), camera);
+      const p = new THREE.Vector3();
+      if (ray.ray.intersectPlane(plane, p)) { zone.draft = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, id: e.pointerId }; controls.enabled = false; }
+      return;
+    }
     if (paint.on) {
       if (e.pointerType === 'pen' && !paint.pen) { paint.pen = true; renderPaintBar(); }
       // mit Stift: Finger/Handballen malen nie, sie drehen und zoomen nur
@@ -998,6 +1015,13 @@ function setupPointer(canvas) {
     }
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
+    if (zone.on) {
+      if (!zone.draft || e.pointerId !== zone.draft.id) return;
+      ray.setFromCamera(ndc(e), camera);
+      const p = new THREE.Vector3();
+      if (ray.ray.intersectPlane(plane, p)) { zone.draft.x1 = p.x; zone.draft.y1 = p.y; drawZones(); }
+      return;
+    }
     if (paint.on) {
       if (painting && e.pointerId === paintId && paint.tool !== 'fill') {
         // Stift liefert viele Zwischenpunkte – alle nutzen, damit die Linie lückenlos wird
@@ -1016,6 +1040,14 @@ function setupPointer(canvas) {
   });
   const up = e => {
     touches = Math.max(0, touches - 1);
+    if (zone.on) {
+      const d = zone.draft;
+      if (d && e.pointerId === d.id) finishZoneDraft(d);
+      zone.draft = null;
+      controls.enabled = true;
+      drawZones();
+      return;
+    }
     if (paint.on) {
       if (e.pointerId === paintId || !painting) { painting = false; paintId = null; controls.enabled = true; }
       if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') ring.visible = false;
@@ -1197,4 +1229,122 @@ export async function replaceModel(uid, info) {
   updateObject(o);
   persist();
   return o;
+}
+
+// ---------------------------------------------------------------- Sperrzonen (Teil liegt noch auf der Platte)
+// Je Platte Rechtecke + Höhe des liegenden Teils. Der Server gibt sie Orca als Kollisionsvolumen: keine Teile, kein
+// Rand und keine Leerfahrten dort. Gespeichert in S.state.keepout { plattenNr: [{x0,y0,x1,y1,h}] }.
+const ZONE_MARGIN = 5;  // wie KEEPOUT_MARGIN im Server
+export const zone = { on: false, draft: null, h: 20 };
+const zoneGroup = new THREE.Group();
+
+export function zonesFor(idx = plates.active) {
+  return ((S.state && S.state.keepout) || {})[idx] || [];
+}
+
+function saveZones(idx, list) {
+  const all = { ...((S.state && S.state.keepout) || {}) };
+  if (list.length) all[idx] = list; else delete all[idx];
+  S.state.keepout = all;  // sofort anzeigen, Server folgt
+  saveState({ keepout: all }).catch(e => toast('Sperrzone nicht gespeichert: ' + e.message, true));
+  objects.forEach(o => { if (o.plate === idx) updateObject(o); });
+  drawZones();
+  showPlateTabsOnly();
+}
+
+function shiftZones(idx, only) {
+  const old = (S.state && S.state.keepout) || {};
+  if (!Object.keys(old).length) return;
+  const all = {};
+  for (const [k, v] of Object.entries(old)) {
+    const i = +k;
+    if (i === idx) continue;  // gelöschte/geleerte Platte: Zone weg
+    all[only || i < idx ? i : i - 1] = v;
+  }
+  S.state.keepout = all;
+  saveState({ keepout: all }).catch(() => {});
+}
+
+function showPlateTabsOnly() { showPlate(plates.active); }
+
+function zoneMesh(z, draft) {
+  const g = new THREE.Group();
+  const w = Math.abs(z.x1 - z.x0), d = Math.abs(z.y1 - z.y0), h = z.h > 0 ? z.h : 8;
+  const cx = (z.x0 + z.x1) / 2, cy = (z.y0 + z.y1) / 2;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, d, h),
+    new THREE.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: draft ? .25 : .35, depthWrite: false }));
+  box.position.set(cx, cy, h / 2);
+  g.add(box);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: 0xffb74d }));
+  edges.position.copy(box.position);
+  g.add(edges);
+  // Sicherheitsabstand gestrichelt auf der Platte
+  const m = ZONE_MARGIN, x0 = Math.min(z.x0, z.x1) - m, x1 = Math.max(z.x0, z.x1) + m, y0 = Math.min(z.y0, z.y1) - m, y1 = Math.max(z.y0, z.y1) + m;
+  const pts = [x0, y0, .2, x1, y0, .2, x1, y0, .2, x1, y1, .2, x1, y1, .2, x0, y1, .2, x0, y1, .2, x0, y0, .2];
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const dash = new THREE.LineSegments(lg, new THREE.LineDashedMaterial({ color: 0xff9800, dashSize: 3, gapSize: 2 }));
+  dash.computeLineDistances();
+  g.add(dash);
+  return g;
+}
+
+function drawZones() {
+  if (!scene) return;
+  if (!zoneGroup.parent) scene.add(zoneGroup);
+  zoneGroup.clear();
+  zonesFor(plates.active).forEach(z => zoneGroup.add(zoneMesh(z)));
+  if (zone.draft) zoneGroup.add(zoneMesh({ ...zone.draft, h: zone.h }, true));
+}
+
+function finishZoneDraft(d) {
+  const minx = bed.minx || 0, miny = bed.miny || 0;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const z = { x0: clamp(Math.min(d.x0, d.x1), minx, minx + bed.w), y0: clamp(Math.min(d.y0, d.y1), miny, miny + bed.d),
+    x1: clamp(Math.max(d.x0, d.x1), minx, minx + bed.w), y1: clamp(Math.max(d.y0, d.y1), miny, miny + bed.d), h: zone.h };
+  const list = zonesFor(plates.active);
+  if (z.x1 - z.x0 < 3 || z.y1 - z.y0 < 3) {
+    // nur angetippt: Zone unter dem Finger löschen
+    const k = list.findIndex(q => d.x0 >= q.x0 && d.x0 <= q.x1 && d.y0 >= q.y0 && d.y0 <= q.y1);
+    if (k >= 0) { saveZones(plates.active, list.filter((_, i) => i !== k)); toast(`Sperrzone ${k + 1} entfernt`); }
+    return;
+  }
+  if (list.length >= 10) return toast('Höchstens 10 Sperrzonen je Platte', true);
+  const r = v => Math.round(v * 10) / 10;
+  saveZones(plates.active, [...list, { x0: r(z.x0), y0: r(z.y0), x1: r(z.x1), y1: r(z.y1), h: r(z.h) }]);
+  const bad = objects.filter(o => o.plate === plates.active && o.inZone).length;
+  toast(bad ? `Sperrzone ${list.length + 1} gesetzt – ${bad} Teil(e) liegen darin (rot): „Anordnen“ tippen` : `Sperrzone ${list.length + 1} gesetzt`);
+}
+
+export function startZones() {
+  if (paint.on) return;
+  select(null);
+  zone.on = true;
+  document.body.classList.add('zoning');
+  $('#zone-bar').classList.remove('hidden');
+  $('#zone-h').value = zone.h;
+  setView('top');
+  drawZones();
+}
+
+export function stopZones() {
+  zone.on = false;
+  zone.draft = null;
+  document.body.classList.remove('zoning');
+  $('#zone-bar').classList.add('hidden');
+  drawZones();
+}
+
+export function clearZones() {
+  if (!zonesFor().length) return;
+  saveZones(plates.active, []);
+  toast('Sperrzonen dieser Platte entfernt');
+}
+
+export function setZoneHeight(v) {
+  const h = Math.max(0, Math.min(bed.h || 250, Number(v) || 0));
+  zone.h = h;
+  // Höhe gilt auch für die zuletzt gezeichnete Zone (meist will man genau die anpassen)
+  const list = zonesFor();
+  if (list.length) saveZones(plates.active, list.map((z, i) => i === list.length - 1 ? { ...z, h } : z));
 }
