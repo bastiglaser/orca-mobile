@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.8.4-beta.54
+## 0.8.4-beta.55
 - **Neu: Sperrzone – ein fertiges Teil darf auf der Platte liegen bleiben.** ＋ → 🚧 Sperrzone, Rechteck um das zur Seite geschobene Teil ziehen, Höhe eintragen. Orca legt dort keine Teile hin, druckt dort keinen Rand und leitet die Leerfahrten außen herum (+5 mm Abstand). Gilt je Platte, Kachel zeigt 🚧
 - Technik: Die Zone geht als „Kollisionsvolumen“ (`bed_exclude_volumes`, neu in OrcaSlicer 2.5) an Orca. Zusätzlich prüft der Server den fertigen G-Code selbst – Orca selbst warnt nur und druckt bei unmöglicher Umleitung einfach durch. Fährt etwas durch die Zone (Startcode/Spüllinie, Zone teilt die Platte), wird **nicht gedruckt** und die App nennt Zeile und Grund
 - Auto-Nivellierung wird bei Sperrzone für diesen Druck immer ausgeschaltet (auch über die Warteschlange); die Abfrage „Platte leer?“ fragt dann „frei bis auf die Sperrzone?“
