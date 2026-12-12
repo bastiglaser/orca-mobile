@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.54
+- **Neu: Kopf bewegen direkt beim Kamerabild (🕹).** Unten rechts im Kamerabild, auch im Vollbild als Einblendung. Schrittweite 0,1 / 1 / 10 mm, Tasten X− X+ Y+ Y− Z↑ Z↓ und 🏠 Referenzfahrt X/Y. Zweck: fertige Teile (z. B. PLA) per Kamera beobachten und mit dem Kopf vorsichtig von der Platte schieben, ohne zum Drucker zu gehen
+- Sicherheit (prüft der Server, nicht nur die App): nur wenn kein Druck läuft (auch nicht pausiert), nur die festen Schritte, langsam (20 mm/s, Z 5 mm/s), immer nur eine Bewegung gleichzeitig (Doppeltipp fährt nicht doppelt), Z nie unter 0,2 mm. Die Referenzfahrt fährt bewusst nur X/Y – eine Z-Referenzfahrt würde die Düse in der Bettmitte aufs Bett fahren, wo noch Teile liegen
+- Für **Elegoo Centauri Carbon**, **Klipper/Moonraker** und **OctoPrint**. Kopfposition wird angezeigt (CC, Klipper)
+- **Centauri Carbon: noch am echten Drucker zu bestätigen.** Die Referenzfahrt (SDCP-Befehl 402) nutzt auch die HA-Integration für den CC. Für das Bewegen (Befehl 401) ist das Datenformat nicht öffentlich dokumentiert – Orca prüft darum an der gemeldeten Kopfposition, ob sich wirklich etwas bewegt hat, und schreibt Antwort und Position ins Add-on-Protokoll („SDCP Bewegen …“). Bewegt sich nichts, kommt eine klare Meldung statt Stillschweigen
+
 ## 0.8.4-beta.53
 - **Neu: STEP-Dateien (.step/.stp) laden** – direkt aus dem CAD-Programm (Fusion, FreeCAD, Onshape, SolidWorks …), ohne vorher STL zu exportieren. Geht über ＋ → 📂 Datei laden, Teilen → Orca Mobile und 🗄 Vom NAS
 - Umgewandelt wird mit OpenCASCADE (dieselbe CAD-Bibliothek, die OrcaSlicer für STEP nutzt) in einem eigenen Prozess: eine kaputte Datei kann den Server nicht abstürzen lassen und der Arbeitsspeicher ist danach sofort wieder frei (Raspberry Pi)

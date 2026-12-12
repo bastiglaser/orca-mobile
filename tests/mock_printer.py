@@ -8,7 +8,8 @@ import time
 
 from aiohttp import web
 
-STATE = {"files": {}, "status": 0, "file": "", "uploads": {}, "ready": {}}
+STATE = {"files": {}, "status": 0, "file": "", "uploads": {}, "ready": {}, "pos": [120.5, 98.0, 1.2]}
+HOME = [0.0, 0.0, 0.0]
 CHECK_DELAY = 1.5  # wie der echte CC: nach dem Upload ist die Datei kurz „in Prüfung“ und lässt sich nicht starten
 
 
@@ -22,7 +23,7 @@ def status_msg():
                        "PrintInfo": {"Status": STATE["status"], "CurrentLayer": 5, "TotalLayer": 20,
                                      "Filename": STATE["file"], "Progress": 25, "CurrentTicks": 100, "TotalTicks": 400,
                                      "PrintSpeedPct": 100, "TaskId": STATE.get("task", ""), "ErrorNumber": 0},
-                       "ZOffset": 0.02, "CurrenCoord": "120.5,98.0,1.2", "TempTargetBox": 0,
+                       "ZOffset": 0.02, "CurrenCoord": ",".join(f"{v:g}" for v in STATE["pos"]), "TempTargetBox": 0,
                        "TempOfNozzle": 215.3, "TempTargetNozzle": 220, "TempOfHotbed": 59.8, "TempTargetHotbed": 60,
                        "TempOfBox": 31, "CurrentFanSpeed": {"ModelFan": 100, "AuxiliaryFan": 0, "BoxFan": 20},
                        "LightStatus": {"SecondLight": STATE.get("light", 1)}},
@@ -106,6 +107,20 @@ async def ws_handler(request):
                 resp = {"Ack": 1}
             else:
                 resp = {"Ack": 0, **CANVAS}
+        elif cmd == 401:  # Bewegen: wie vermutet {"Axis": "X", "Step": mm}; move=distance → nur {"Distance"} gilt
+            key = "Distance" if STATE.get("move") == "distance" else "Step"
+            ax = "XYZ".find(str(data.get("Axis")))
+            if key not in data or ax < 0 or STATE["status"] == 13:
+                resp = {"Ack": 1}
+            elif STATE.get("move") == "ignore":
+                pass
+            else:
+                STATE["pos"][ax] = round(STATE["pos"][ax] + float(data[key]), 3)
+                STATE.setdefault("moves", []).append(dict(data))
+        elif cmd == 402:  # Referenzfahrt
+            for a in str(data.get("Axis")):
+                STATE["pos"]["XYZ".index(a)] = HOME["XYZ".index(a)]
+            STATE.setdefault("homes", []).append(data.get("Axis"))
         elif cmd == 403 and "LightStatus" in data:
             v = data["LightStatus"].get("SecondLight")
             # Firmware 1.4.x (Modus light=int): true/false wird quittiert, aber ignoriert – nur 1/0 schaltet
@@ -118,8 +133,9 @@ async def ws_handler(request):
 
 async def mode(request):
     """Verhalten umstellen: light=int (nur Zahl 1/0 schaltet), video=empty (Port 3031 liefert 200 ohne Daten),
-    video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok, canvas=off (kein Canvas)."""
-    for k, key in (("light", "light_mode"), ("video", "video"), ("canvas", "canvas")):
+    video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok, canvas=off (kein Canvas),
+    move=distance (Bewegen nur mit {"Distance"}), move=ignore (quittiert, bewegt sich aber nicht), move=step."""
+    for k, key in (("light", "light_mode"), ("video", "video"), ("canvas", "canvas"), ("move", "move")):
         if k in request.query:
             STATE[key] = request.query[k]
     return web.json_response({"light_mode": STATE.get("light_mode"), "video": STATE.get("video"), "light": STATE.get("light", 1)})
