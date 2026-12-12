@@ -43,8 +43,19 @@ In der Vorschau jeweils **＋ Warteschlange**, oder nach **Alle Platten** alle e
 **Wie heißt die Datei am Drucker?**
 So, wie im Feld **Name am Drucker** steht. Leer ergibt einen automatischen Namen wie `Halter_PLA_1h23m`. Umbenennen geht auch später mit ✏️.
 
-**Mein Drucker wird nicht direkt unterstützt (z. B. Bambu Lab).**
-Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**.
+**Mein Drucker wird nicht direkt unterstützt.**
+Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**. Bambu Lab ist inzwischen als Test angebunden, siehe [Bambu Lab](bambu.md).
+
+## Kalibrierung
+
+**Ist die Kalibrierung das Calibration-Menü von OrcaSlicer?**
+Nein, eine eigene Umsetzung mit fünf Tests (Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom). Der Wert wird per Tipp ins Filamentprofil übernommen. Siehe [Kalibrierung](kalibrierung.md).
+
+**Gibt es Input Shaping, VFA, Cornering oder einen Toleranztest?**
+Nein. Dafür Orca am PC nutzen.
+
+**Geht der Pressure-Advance-Test bei jedem Drucker?**
+Nur mit Klipper-Firmware (Centauri Carbon, Klipper/Moonraker). Bei Marlin, Prusa und Bambu wirkt er nicht.
 
 ## Profile
 

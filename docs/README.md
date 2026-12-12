@@ -10,6 +10,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | eine bestimmte Funktion finden („Wo ist Spiegeln?“) | **[Wo finde ich …?](wo-finde-ich.md)** – alle Funktionen von A bis Z mit Weg |
 | wissen, wie ein Druck Schritt für Schritt abläuft | **[Bedienungsanleitung](bedienung.md)** – nach Arbeitsschritten geordnet |
 | eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
+| wissen, was Orca Mobile **nicht** kann (z. B. Input Shaping, VFA) | **[README → Was es nicht kann](../README.md#-was-es-nicht-kann)** · [Kalibrierung → Nicht enthalten](kalibrierung.md#nicht-enthalten) |
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
 | STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
@@ -61,7 +62,7 @@ Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Dr
 | [Warteschlange & Sicherheit](warteschlange.md) | „Platte ist leer“, Kamera-Prüfung, Benachrichtigungen |
 | [Orca CAD](cad.md) | Eigene Teile bauen: Formen, Löcher, Text und Logo an die Wand, Vorlagen, Wechsel mit Orca |
 | [Ressourcen](ressourcen.md) | Wie viel RAM, Speicher und Zeit Orca Server, Orca CAD und die App brauchen, welche Hardware reicht |
-| [Kalibrierung](kalibrierung.md) | Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom |
+| [Kalibrierung](kalibrierung.md) | Eigene Umsetzung (nicht das Calibration-Menü von Orca am PC): Temperatur, Fluss, Pressure Advance (nur Klipper), Rückzug, max. Volumenstrom |
 | [Häufige Fragen](faq.md) | Kurze Antworten auf typische Fragen |
 | [Fehlerbehebung](fehlerbehebung.md) | Fehlermeldungen, Orca-Fehlercodes, typische Probleme |
 | [Technik & Entwicklung](technik.md) | Aufbau, API, Tests, eigene Builds |
