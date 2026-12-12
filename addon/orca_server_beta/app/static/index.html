@@ -356,7 +356,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       </div>
       <div class="row">
         <select id="set-preset"></select>
-        <button class="ghost" data-act="oprof" title="Eigene Profile aus OrcaSlicer (PC, Orca Cloud) übernehmen">⇅ PC/Cloud</button>
+        <button class="ghost" data-act="oprof" title="Profile austauschen: OrcaSlicer am PC, Orca Cloud, als Text für KI">⇅ PC/Cloud</button>
       </div>
       <div id="set-quick-note" class="note warn hidden"></div>
       <div class="row">
@@ -471,7 +471,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <div class="note">Das 3MF enthält Drucker-, Prozess- und Filamentprofile, Objekt-Einstellungen, Bemalung, Modifier, Höhenbereiche und variable Schichthöhe – es lässt sich in OrcaSlicer am PC direkt weiterbearbeiten.</div>
 </div></div>
 <div id="modal-oprof" class="modal hidden"><div class="modal-box">
-  <div class="row space"><b>⇅ Eigene Profile (OrcaSlicer am PC)</b><button class="ghost" data-act="oprof-close">✕</button></div>
+  <div class="row space"><b>⇅ Profile austauschen</b><button class="ghost" data-act="oprof-close">✕</button></div>
   <details class="tip" open id="cl-box"><summary><span class="tip-ic">☁️</span><span><b>Orca Cloud <span class="badge-beta">Beta</span></b><small id="cl-sub">Profile mit deinem Orca-Konto abgleichen</small></span></summary>
     <div id="cl-out">
       <div class="col" id="cl-login">
@@ -499,6 +499,19 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <button class="primary" data-act="oprof-file">Datei wählen …</button>
     <input type="file" id="oprof-input" hidden>
     <div class="small muted">Zurück zum PC: <button class="linkish" data-act="oprof-export">alle eigenen Profile als ZIP</button> – in OrcaSlicer über <b>Datei › Importieren › Konfigurationen importieren</b>.</div>
+  </details>
+  <details class="tip" id="stx-box"><summary><span class="tip-ic">📝</span><span><b>Als Text (für KI)</b><small>Einstellungen mit Claude, Gemini oder ChatGPT besprechen</small></span></summary>
+    <div class="small">Exportiert Drucker, Prozess, Filamente, deine Änderungen und die Schnellwahl – so, wie gerade gesliced würde. Ohne Zugangsdaten.</div>
+    <button class="primary" data-act="stx-export">Einstellungen als Text erstellen</button>
+    <div id="stx-out-box" class="col hidden">
+      <textarea id="stx-out" rows="6" readonly spellcheck="false"></textarea>
+      <div class="row"><button data-act="stx-copy">📋 Kopieren</button><button id="stx-save" data-act="stx-save">💾 Als Datei</button></div>
+    </div>
+    <div class="small"><b>Zurück:</b> Antwort der KI (oder eine Datei) einfügen. Übernommen werden nur bekannte Orca-Einstellungen mit gültigen Werten – du siehst vorher jede Änderung.</div>
+    <textarea id="stx-in" rows="4" spellcheck="false" placeholder="z. B.&#10;[process]&#10;wall_loops = 3&#10;sparse_infill_density = 20%"></textarea>
+    <div class="row"><button class="primary" data-act="stx-check">Prüfen</button><button class="ghost" data-act="stx-file">Datei wählen …</button></div>
+    <input type="file" id="stx-file" accept=".md,.txt,.ini,text/*" hidden>
+    <div id="stx-result"></div>
   </details>
   <div id="oprof-result"></div>
 </div></div>

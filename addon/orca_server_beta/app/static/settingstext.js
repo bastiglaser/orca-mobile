@@ -1,0 +1,99 @@
+// Slice-Einstellungen als Text: exportieren (Kopieren/Datei, z. B. für Claude oder Gemini) und wieder einlesen.
+// Übernommen wird nur als ungespeicherte Änderung – Systemprofile bleiben unangetastet, „Speichern“ legt ein eigenes Profil an.
+import { $, api, S, toast, emit } from './core.js';
+
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TYPE_DE = { machine: 'Drucker', process: 'Prozess', filament: 'Filament' };
+let getSel = null;      // liefert die aktuelle Auswahl wie beim Slicen (aus app.js)
+let afterApply = null;  // Einstellungen neu zeichnen
+let lastText = '';
+let pending = null;     // geprüfte Unterschiede, warten auf „Übernehmen“
+
+export function initSettingsText(selFn, refreshFn) {
+  getSel = selFn; afterApply = refreshFn;
+  $('#stx-file').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 2_000_000) return toast('Datei zu groß für Einstellungen', true);
+    $('#stx-in').value = await f.text();
+    settingsTextAction('stx-check');
+  });
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* WebView ohne https */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function showDiff(r) {
+  const box = $('#stx-result');
+  const sel = getSel();
+  const warn = [];
+  const h = r.head || {};
+  if (h.machine && h.machine !== sel.machine) warn.push(`Text stammt vom Drucker „${h.machine}“, gewählt ist „${sel.machine}“.`);
+  if (h.process && h.process !== sel.process && !sel.quick) warn.push(`Text nennt Prozess „${h.process}“, gewählt ist „${sel.process}“.`);
+  if (r.changes.some(c => c.type === 'process') && sel.quickMode) warn.push('In „Vorbereiten“ ist eine Schnellwahl aktiv: Prozess-Änderungen gelten erst, wenn dort wieder „Profil“ gewählt ist.');
+  let html = `<div class="note ${r.changes.length ? 'ok' : 'warn'}"><b>${r.changes.length ? `${r.changes.length} Änderung(en) gefunden` : 'Keine Änderungen gefunden'}</b>`
+    + (r.same ? `<div class="small muted">${r.same} Wert(e) sind schon so eingestellt.</div>` : '')
+    + warn.map(w => `<div class="small">⚠ ${esc(w)}</div>`).join('') + '</div>';
+  if (r.changes.length) {
+    html += '<div class="list stx-list">' + r.changes.map((c, i) => `<label class="stx-row"><input type="checkbox" data-i="${i}" checked>
+      <span><b>${esc(c.label)}</b> <span class="muted small">${TYPE_DE[c.type]} · ${esc(c.key)}</span><br>
+      <span class="small"><s class="muted">${esc(c.old.slice(0, 60)) || '–'}</s> → <b>${esc(c.new.slice(0, 60))}</b></span></span></label>`).join('') + '</div>';
+  }
+  const skipped = [...r.errors.map(e => `✘ ${esc(e.label)} (${esc(e.key)} = ${esc(e.value)}): ${esc(e.reason)}`),
+    ...(r.unknown || []).map(k => `✘ ${esc(k)}: unbekannter Schlüssel`),
+    ...(r.secret || []).map(k => `✘ ${esc(k)}: Zugangsdaten werden nie übernommen`)];
+  if (skipped.length) html += `<details class="note warn"><summary>${skipped.length} Zeile(n) nicht übernommen</summary><div class="small">${skipped.join('<br>')}</div></details>`;
+  if (r.changes.length) html += '<button class="primary" data-act="stx-apply">Übernehmen (noch nicht gespeichert)</button>';
+  box.innerHTML = html;
+}
+
+export async function settingsTextAction(a, btn) {
+  try {
+    if (a === 'stx-export') {
+      if (btn) btn.disabled = true;
+      let r;
+      try { r = await api('settings-text/export', { method: 'POST', json: getSel() }); } finally { if (btn) btn.disabled = false; }
+      lastText = r.text;
+      $('#stx-out').value = r.text;
+      $('#stx-out-box').classList.remove('hidden');
+      $('#stx-save').dataset.url = r.url;
+      return toast('Einstellungen als Text erstellt');
+    }
+    if (a === 'stx-copy') return toast((await copy(lastText)) ? 'Kopiert – jetzt in den KI-Chat einfügen' : 'Kopieren nicht möglich – bitte „Als Datei“ nehmen', !lastText);
+    if (a === 'stx-save') {
+      const el = document.createElement('a');
+      el.href = btn.dataset.url; el.download = '';
+      document.body.append(el); el.click(); el.remove();
+      return toast('Datei wird heruntergeladen');
+    }
+    if (a === 'stx-file') return $('#stx-file').click();
+    if (a === 'stx-check') {
+      const text = $('#stx-in').value;
+      if (!text.trim()) return toast('Erst Text einfügen (z. B. die Antwort der KI)', true);
+      const s = getSel();
+      pending = await api('settings-text/parse', { method: 'POST', json: { ...s, text, filament: s.filaments[0] || s.filament } });
+      return showDiff(pending);
+    }
+    if (a === 'stx-apply') {
+      if (!pending) return;
+      const on = [...document.querySelectorAll('#stx-result input[type=checkbox]')].filter(x => x.checked).map(x => pending.changes[+x.dataset.i]);
+      if (!on.length) return toast('Nichts ausgewählt', true);
+      for (const c of on) S.edits[c.type][c.key] = c.value;
+      emit('edits-changed');
+      pending = null;
+      $('#stx-result').innerHTML = `<div class="note ok"><b>${on.length} Änderung(en) übernommen.</b><div class="small">Sie gelten schon fürs Slicen. Dauerhaft: Einstellungen → „Speichern“ (Systemprofile werden dabei als eigenes Profil gespeichert).</div></div>`;
+      $('#stx-in').value = '';
+      if (afterApply) await afterApply();
+      return toast(`${on.length} Änderung(en) übernommen`);
+    }
+  } catch (e) { toast(e.message, true); }
+}
