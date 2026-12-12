@@ -35,14 +35,10 @@ RUN set -eux; \
 
 # Profile aller Hersteller als JSON aus dem Orca-Quellcode derselben Version (das AppImage enthält sie nur
 # gepackt als .opc). Geladen werden zur Laufzeit nur die Hersteller der eingerichteten Drucker.
-RUN set -eux; \
-    git clone -q --depth 1 --branch "${ORCA_VERSION}" --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer /tmp/src; \
-    cd /tmp/src; \
-    git sparse-checkout set --no-cone '/resources/profiles/*.json' '/resources/profiles/**/*.json'; \
-    mkdir -p /opt/orca-profiles; \
-    cp -r resources/profiles/* /opt/orca-profiles/; \
-    rm -rf /tmp/src; \
-    test -f /opt/orca-profiles/Elegoo.json
+# Mehrere Wege mit Wiederholung (git, dann Quellcode-Archiv), damit ein GitHub-Aussetzer das Update nicht abbricht.
+COPY fetch-profiles.sh /usr/local/bin/fetch-profiles.sh
+RUN sh /usr/local/bin/fetch-profiles.sh "${ORCA_VERSION}" /opt/orca-profiles \
+    && test -f /opt/orca-profiles/Elegoo.json
 
 COPY orca-cli /usr/local/bin/orca-cli
 RUN chmod +x /usr/local/bin/orca-cli
