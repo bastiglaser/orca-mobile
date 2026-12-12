@@ -78,6 +78,16 @@ Oben links über der 3D-Ansicht stehen kleine Kacheln: „Platte 1 · 7 Teile“
 ### Grau markierte Fläche
 Manche Drucker haben eine Sperrfläche (Centauri Carbon: vorne rechts). Dort darf kein Teil liegen. **▦ Anordnen** beachtet sie automatisch.
 
+### 🚧 Sperrzone (Teil liegt noch auf der Platte)
+Du hast ein fertiges Teil nur zur Seite geschoben und willst daneben weiterdrucken? *＋ →* **🚧 Sperrzone**, dann in der Draufsicht mit dem Finger ein Rechteck **großzügig** um das liegende Teil ziehen und die **Höhe** des Teils eintragen. **✔ Fertig.**
+
+- Orca legt dort **keine Teile** hin, druckt dort **keinen Rand** und leitet **Leerfahrten außen herum** (zusätzlich 5 mm Abstand, gestrichelt). Oberhalb der eingetragenen Höhe darf der Kopf drüber fahren.
+- **▦ Anordnen** hält die Zone frei. Teile, die hineinragen, werden rot.
+- Die **Auto-Nivellierung** wird für diesen Druck automatisch ausgeschaltet (sie tastet die ganze Platte ab).
+- Nach dem Slicen prüft der Server den G-Code selbst. Fährt eine Bewegung trotzdem durch die Zone (z. B. die Spüllinie des Startcodes oder die Zone teilt die Platte), wird **nicht gedruckt** und die App sagt, warum.
+- Nicht im G-Code und deshalb nicht umleitbar: Bewegungen, die der Drucker selbst macht (Referenzfahrt, Düsenreinigung, Filamentwechsel). Beim ersten Druck mit Sperrzone zuschauen.
+- Die Zone gilt je Platte (Kachel zeigt 🚧). Antippen im Sperrzonen-Modus löscht eine Zone, **🗑 Alle** löscht alle dieser Platte.
+
 ### Druckreihenfolge „Objekt für Objekt“
 Steht in den Prozess-Einstellungen *Sonstiges → Druckreihenfolge* auf „Nach Objekt“, zeigt die 3D-Ansicht Abstandsbereiche um jedes Teil (rot = Kollision) und die Höhe der X-Achse. Details: [Einstellungen](einstellungen.md#druckreihenfolge-objekt-für-objekt).
 

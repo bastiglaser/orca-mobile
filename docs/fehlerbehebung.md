@@ -56,6 +56,17 @@ Die App übersetzt die Fehlercodes der Orca-CLI. Häufige Meldungen:
 
 Manche Drucker haben eine Sperrfläche (beim Centauri Carbon vorne rechts, in der Ansicht grau). Teil verschieben oder „Anordnen“ tippen.
 
+## „Sperrzone wird nicht eingehalten – nicht gedruckt“
+
+Der fertige G-Code würde durch eine von dir gezeichnete Sperrzone fahren. Die Meldung nennt den Grund:
+- **Startcode/Spüllinie** des Druckers läuft dort (beim Centauri Carbon vorne in der Mitte und am linken Rand): Das liegende Teil dorthin schieben, wo der Startcode nicht hinfährt.
+- **Kein Weg außen herum**: Die Zone teilt die Platte (z. B. von vorne bis hinten). Zone kleiner zeichnen oder alle neuen Teile auf eine Seite legen.
+- **Gedruckt in der Zone** (Skirt): Skirt ausschalten.
+
+## „liegt in der Sperrzone“
+
+Ein neues Teil liegt in deiner Sperrzone oder näher als 5 mm daran. Verschieben oder „Anordnen“ tippen.
+
 ## „Druckwege verschiedener Teile kommen sich in die Quere“
 
 Zwei Teile überlappen sich oder stehen zu dicht. Auseinanderschieben oder „Anordnen“.

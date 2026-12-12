@@ -218,6 +218,8 @@ body.painting .plate-empty { display: none !important; }
 
 body.painting #slice-panel, body.painting #object-panel, body.painting .plate-tabs, body.painting .floating-tools { display: none !important; }
 body.painting .paint-bar { right: 8px; }
+body.zoning #slice-panel, body.zoning #object-panel, body.zoning .floating-tools { display: none !important; }
+body.zoning #zone-bar { right: 8px; }
 .seg-sm { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-sm button { border: 0; border-radius: 0; min-height: 36px; padding: 0 12px; background: transparent; }
 .seg-sm button.on { background: var(--accent); }

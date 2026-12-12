@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.54
+- **Neu: Sperrzone – ein fertiges Teil darf auf der Platte liegen bleiben.** ＋ → 🚧 Sperrzone, Rechteck um das zur Seite geschobene Teil ziehen, Höhe eintragen. Orca legt dort keine Teile hin, druckt dort keinen Rand und leitet die Leerfahrten außen herum (+5 mm Abstand). Gilt je Platte, Kachel zeigt 🚧
+- Technik: Die Zone geht als „Kollisionsvolumen“ (`bed_exclude_volumes`, neu in OrcaSlicer 2.5) an Orca. Zusätzlich prüft der Server den fertigen G-Code selbst – Orca selbst warnt nur und druckt bei unmöglicher Umleitung einfach durch. Fährt etwas durch die Zone (Startcode/Spüllinie, Zone teilt die Platte), wird **nicht gedruckt** und die App nennt Zeile und Grund
+- Auto-Nivellierung wird bei Sperrzone für diesen Druck immer ausgeschaltet (auch über die Warteschlange); die Abfrage „Platte leer?“ fragt dann „frei bis auf die Sperrzone?“
+- ▦ Anordnen hält die Zone frei, Teile in der Zone werden rot
+- Nicht umleitbar (steht nicht im G-Code): Referenzfahrt, Düsenreinigung, Filamentwechsel – beim ersten Mal zuschauen
+
 ## 0.8.4-beta.53
 - **Neu: STEP-Dateien (.step/.stp) laden** – direkt aus dem CAD-Programm (Fusion, FreeCAD, Onshape, SolidWorks …), ohne vorher STL zu exportieren. Geht über ＋ → 📂 Datei laden, Teilen → Orca Mobile und 🗄 Vom NAS
 - Umgewandelt wird mit OpenCASCADE (dieselbe CAD-Bibliothek, die OrcaSlicer für STEP nutzt) in einem eigenen Prozess: eine kaputte Datei kann den Server nicht abstürzen lassen und der Arbeitsspeicher ist danach sofort wieder frei (Raspberry Pi)

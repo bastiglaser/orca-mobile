@@ -4,10 +4,14 @@ import { $, $$, api, enc, S, toast, emit, dialog } from './core.js';
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
 
-export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?') {
+export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}) {
   return new Promise(res => {
     checkResolve = res;
     $('#mc-title').textContent = title;
+    // Mit Sperrzone darf genau dort noch ein Teil liegen – sonst muss die Platte leer sein
+    $('#mc-ok-text').textContent = opts.keepout
+      ? 'Ich habe geprüft: Die Platte ist frei – nur in der Sperrzone (🚧) liegt noch ein Teil.'
+      : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
     $('#modal-check').classList.remove('hidden');
