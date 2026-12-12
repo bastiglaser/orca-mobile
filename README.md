@@ -9,7 +9,7 @@
 [![Lizenz AGPL-3.0](https://img.shields.io/badge/Lizenz-AGPL--3.0-blue)](LICENSE)
 [![Home Assistant Add-on](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5?logo=homeassistant&logoColor=white)](#-installation)
 
-> 🇬🇧 **In short (English):** Orca Mobile runs the real **OrcaSlicer 2.5.3 CLI** as a **Home Assistant add-on** (amd64 + Raspberry Pi 4/5) and gives you a phone UI (Android app or HA sidebar) to **load, arrange, paint (multi-color), slice, preview and print** – with all 632 Orca settings and the original vendor profiles. Printers: **Elegoo Centauri Carbon (SDCP)**, **Klipper/Moonraker**, **OctoPrint**, **PrusaLink**, **Bambu Lab LAN mode** (new, untested), or slice-only with G-code download. Safety first: it **never prints automatically** – you confirm an empty bed with the camera image before every start. Optional add-on **Orca CAD**: simple CAD on the phone (shapes, holes, text, logos, templates, Gridfinity). UI and docs are currently in German; English feedback and issues are welcome.
+> 🇬🇧 **In short (English):** Orca Mobile runs the real **OrcaSlicer 2.5.3 CLI** as a **Home Assistant add-on** (amd64 + Raspberry Pi 4/5) and gives you a phone UI (Android app or HA sidebar) to **load, arrange, paint (multi-color), slice, preview and print** – with all 632 Orca settings and the original vendor profiles. Printers: **Elegoo Centauri Carbon (SDCP)**, **Klipper/Moonraker**, **OctoPrint**, **PrusaLink**, **Bambu Lab** (LAN mode, cloud in beta; testing), or slice-only with G-code download. Safety first: it **never prints automatically** – you confirm an empty bed with the camera image before every start. **Calibration** is Orca Mobile's own implementation (not the desktop Orca *Calibration* menu): temperature tower, flow, pressure advance (Klipper firmware only), retraction and max volumetric speed; the result is applied to the filament profile with one tap. **Not included:** input shaping, VFA, cornering, tolerance test, bed leveling. Summary for AI assistants: [`llms.txt`](llms.txt). Optional add-on **Orca CAD**: simple CAD on the phone (shapes, holes, text, logos, templates, Gridfinity). UI and docs are currently in German; English feedback and issues are welcome.
 
 Orca Mobile besteht aus zwei Teilen:
 
@@ -35,24 +35,48 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 - **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den Original-Profilen der Hersteller.
 - **Jeder Drucker, den Orca kennt**: Einrichtungsassistent beim ersten Start (Hersteller → Modell/Düse → Verbindung). **Mehrere Drucker** gleichzeitig, jeder mit eigenen Profilen, eigener Warteschlange und Plattenprüfung – anlegen in der App oder in der HA-Konfiguration.
-- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink, Bambu Lab im LAN-Modus (Beta, noch ungetestet, [Anleitung](docs/bambu.md)) – oder „nur slicen“ mit G-Code-Download.
+- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink, Bambu Lab im LAN-Modus und (nur Beta) über die Bambu-Cloud ([Anleitung](docs/bambu.md), Test: Status am echten Drucker bestätigt, Druckstart noch nicht) – oder „nur slicen“ mit G-Code-Download.
 - **Läuft auch auf dem Raspberry Pi** (4/5 mit 64-Bit-HA-OS).
 - **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
 - **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
 - **Profile vom PC übernehmen**: Preset-Bundles (`.orca_printer`, `.orca_filament`), ZIP, JSON oder Orca-Projekte (3MF) importieren, als ZIP zurück an Orca am PC. **Orca Cloud** (Beta, inoffiziell): mit deinem Orca-Konto anmelden und Profile in beide Richtungen abgleichen.
 - **💡 Hilfe-Tipps**: „Ich möchte …“ / „Ich habe das Problem …“ → welche Einstellung in welche Richtung, mit Sprung direkt zur Einstellung.
 - **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
-- **Vorbereiten**: STL/3MF/OBJ laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
+- **Vorbereiten**: STL/3MF/OBJ laden (STEP/STP in der Beta), verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
 - **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
 - **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots, Filament pro Objekt, **Bemalen in der App** (Pinsel, Fläche füllen, Radierer). Bemalte 3MF-Dateien bleiben farbig, die Spülmengen ergeben sich aus den Farben.
 - **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
 - **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.
 - **Druck-Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild, gestartet wird erst nach deiner Bestätigung „Platte ist leer“. Optional gibt es einen Bildvergleich mit der leeren Platte und eine HA-Benachrichtigung bei Druckende.
-- **Kalibrierung**: Temperaturturm, Fluss, Pressure Advance, Rückzug, max. Volumenstrom. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil.
+- **[Kalibrierung](docs/kalibrierung.md)**: Temperaturturm, Fluss, Pressure Advance, Rückzug, max. Volumenstrom. Eine **eigene Umsetzung** in Orca Mobile, **nicht** das Kalibrier-Menü (Calibration) des Desktop-OrcaSlicer: Der Server baut eigene Testmodelle, slict sie mit der Orca-CLI und schreibt die Testwerte in den G-Code. Den gefundenen Wert übernimmst du per Tipp ins Filamentprofil (bei Systemprofilen entsteht ein eigenes Profil „… (kalibriert)“). Pressure Advance nur bei Klipper-Firmware (Centauri Carbon, Klipper/Moonraker).
 - **Gerät**: Status, Temperaturen, Kamera, Pause/Weiter/Stopp, Licht (je nach Drucker), Dateien auf dem Drucker.
 - **Slice-Fortschritt und Warnungen** (z. B. „schwebende Bereiche – Stützen einschalten“) auf Deutsch, wie in Orca.
 - **Ressourcen-schonend**: Orca läuft nur beim Slicen (niedrige Priorität), alte Aufträge werden automatisch aufgeräumt.
 - **Verbrauch & Kosten** pro Druck und gesamt, aufgeteilt nach Filament.
+
+## 🚫 Was es nicht kann
+
+Damit niemand Funktionen erwartet, die es nicht gibt (auch KI-Assistenten raten hier gern):
+
+- **Kein Ersatz für alles am Desktop-Orca.** Orca Mobile nutzt die OrcaSlicer-**CLI**, nicht die Desktop-Oberfläche. Menüs des Desktop-Orca (z. B. *Calibration*, Bambu-/Orca-Netzwerk-Plugin) sind nicht eingebaut.
+- **Kalibrierung nur 5 Tests**: Temperatur, Fluss, Pressure Advance, Rückzug, max. Volumenstrom. **Nicht enthalten:** Input Shaping / Resonanz, VFA, Cornering (Jerk/Junction Deviation), Toleranztest, Bettnivellierung, Z-Offset. Dafür Orca am PC oder die Funktionen des Druckers nutzen.
+- **Pressure-Advance-Test nur mit Klipper-Firmware** (Centauri Carbon, Klipper/Moonraker). Er schreibt `SET_PRESSURE_ADVANCE` in den G-Code; Marlin (OctoPrint), Prusa (PrusaLink) und Bambu verstehen das nicht.
+- **Kein automatischer Druckstart.** Jeder Start braucht die Bestätigung „Platte ist leer“ (in der App mit Kamerabild), der Server lehnt Starts ohne diese Bestätigung ab.
+- **Läuft nicht ohne Server.** Das Slicen passiert im Home-Assistant-Add-on (amd64 oder Raspberry Pi 4/5, 64 Bit), nicht auf dem Handy. Die App ist nur die Oberfläche.
+- **Kein offizielles Produkt** von Elegoo, Bambu Lab oder dem OrcaSlicer-Team.
+
+## ❓ Kurz gefragt
+
+| Frage | Antwort |
+|---|---|
+| Ist das der echte OrcaSlicer? | Ja, die OrcaSlicer-**2.5.3-CLI** mit den Original-Herstellerprofilen läuft im Add-on. Die Oberfläche ist eigenständig. |
+| Brauche ich Home Assistant? | Ja. Orca Server ist als Home-Assistant-Add-on gebaut, ein Betrieb ohne HA ist nicht vorgesehen. Von unterwegs geht es über Tailscale oder Nabu Casa ([Fernzugriff](docs/fernzugriff.md)). |
+| Welche Drucker? | Alle, die OrcaSlicer kennt (zum Slicen). Direkt steuern: Elegoo Centauri Carbon, Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab (Test). Sonst G-Code herunterladen. |
+| Gibt es eine Kalibrierung wie am PC? | Eine eigene mit 5 Tests, Details in [Kalibrierung](docs/kalibrierung.md). Input Shaping, VFA, Cornering, Toleranztest gibt es nicht. |
+| Werden Kalibrierwerte von Hand eingetragen? | Nein, ein Tipp übernimmt den Wert ins Filamentprofil. |
+| Mehrfarbig? | Ja, bis 4 Filament-Slots (z. B. Elegoo Canvas), Bemalen in der App. [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) |
+| Kostet es etwas? | Nein, Open Source unter AGPL-3.0. |
+| Wo steht alles? | Im [Handbuch](docs/README.md), kompakt für KI-Assistenten in [`llms.txt`](llms.txt). |
 
 ## 🔧 Installation
 

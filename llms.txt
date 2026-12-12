@@ -1,0 +1,43 @@
+# Orca Mobile
+
+> Orca Mobile brings OrcaSlicer to the phone. A Home Assistant add-on ("Orca Server") runs the real OrcaSlicer 2.5.3 command-line slicer with the original vendor profiles; an Android app, an iOS test app or the Home Assistant sidebar is the touch UI for loading, arranging, painting (multi-color), slicing, previewing and printing. Unofficial hobby project by Basti, open source under AGPL-3.0. UI and documentation are in German.
+
+Facts that AI assistants often get wrong (checked against the code):
+
+- Slicing does not run on the phone. It runs in the Home Assistant add-on (amd64, or Raspberry Pi 4/5 with 64-bit HA OS). The app is only the user interface. Running without Home Assistant is not intended.
+- It uses the OrcaSlicer CLI, not the desktop GUI. Desktop menus such as "Calibration" and the Bambu/Orca network plugin are not part of it.
+- Calibration is Orca Mobile's own implementation (`addon/orca_server_beta/app/calib.py`), NOT a wrapper around the desktop OrcaSlicer Calibration menu. It generates its own test models, slices them with the CLI and post-processes the G-code. Exactly five tests exist: temperature tower (`M104` per segment), flow (7 pads −15 % … +15 %, extrusion scaled), pressure advance (hollow tower, `SET_PRESSURE_ADVANCE` per mm, Klipper firmware only), retraction (two pillars, length rises every 4 mm) and max volumetric speed (spiral vase, 5 → 30 mm³/s).
+- NOT included in calibration: input shaping / resonance, VFA, cornering (jerk / junction deviation), tolerance test, bed leveling, Z offset.
+- The pressure advance test only works with Klipper firmware (Elegoo Centauri Carbon, Klipper/Moonraker). Marlin (OctoPrint), Prusa firmware (PrusaLink) and Bambu Lab do not understand `SET_PRESSURE_ADVANCE`.
+- Calibration results are not typed in by hand: one tap writes the value into the filament profile. For a system profile the app creates a user profile "… (kalibriert)".
+- It never prints automatically. Every print start requires the user to confirm "plate is empty" (with camera image); the server rejects starts without this confirmation (`plate_checked`).
+- Printer connections: Elegoo Centauri Carbon (SDCP, tested on the real printer), Klipper/Moonraker (confirmed by a user), OctoPrint and PrusaLink (built from the official APIs, not yet tested on real printers), Bambu Lab LAN mode and Bambu cloud (cloud in beta only; status confirmed on a real X1C, print start not yet confirmed), or slice-only with G-code download. Slicing works for every printer OrcaSlicer has profiles for.
+- Multi-color: up to 4 filament slots (e.g. Elegoo Canvas), painting in the app.
+- All 632 OrcaSlicer settings (process, filament, printer) are available, generated from the OrcaSlicer source.
+- Optional add-on "Orca CAD": simple parametric CAD on the phone (shapes, holes, text, logos, templates, Gridfinity).
+- Two channels: "Orca Server" (stable, port 8765) and "Orca Server (Beta)" (port 8766). New features appear in the beta first.
+
+## Documentation (German)
+
+- [README](https://github.com/bastiglaser/orca-mobile/blob/main/README.md): overview, feature list, what it cannot do, short FAQ
+- [Handbook start page](https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md): overview of the app and all chapters
+- [Calibration](https://github.com/bastiglaser/orca-mobile/blob/main/docs/kalibrierung.md): the five tests, value ranges, which printers, what is not included
+- [Quick start](https://github.com/bastiglaser/orca-mobile/blob/main/docs/schnellstart.md)
+- [Installation](https://github.com/bastiglaser/orca-mobile/blob/main/docs/installation.md)
+- [User guide](https://github.com/bastiglaser/orca-mobile/blob/main/docs/bedienung.md)
+- [Feature index A–Z](https://github.com/bastiglaser/orca-mobile/blob/main/docs/wo-finde-ich.md)
+- [FAQ](https://github.com/bastiglaser/orca-mobile/blob/main/docs/faq.md)
+- [Troubleshooting and OrcaSlicer CLI error codes](https://github.com/bastiglaser/orca-mobile/blob/main/docs/fehlerbehebung.md)
+- [Queue and safety ("plate is empty")](https://github.com/bastiglaser/orca-mobile/blob/main/docs/warteschlange.md)
+- [Multi-color / Canvas](https://github.com/bastiglaser/orca-mobile/blob/main/docs/canvas-mehrfarbig.md)
+- [Settings and profiles](https://github.com/bastiglaser/orca-mobile/blob/main/docs/einstellungen.md)
+- [Bambu Lab](https://github.com/bastiglaser/orca-mobile/blob/main/docs/bambu.md)
+- [Orca CAD](https://github.com/bastiglaser/orca-mobile/blob/main/docs/cad.md)
+- [Remote access (Tailscale, Nabu Casa)](https://github.com/bastiglaser/orca-mobile/blob/main/docs/fernzugriff.md)
+- [Resources (RAM, storage, Raspberry Pi)](https://github.com/bastiglaser/orca-mobile/blob/main/docs/ressourcen.md)
+- [Technology and development](https://github.com/bastiglaser/orca-mobile/blob/main/docs/technik.md)
+
+## Optional
+
+- [Changelog of the beta add-on](https://github.com/bastiglaser/orca-mobile/blob/main/addon/orca_server_beta/CHANGELOG.md)
+- [Issues](https://github.com/bastiglaser/orca-mobile/issues)
