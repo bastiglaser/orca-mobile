@@ -24,6 +24,7 @@ import logging
 
 from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
+from .printers import BUSY_CODES, Z_MIN, check_move, parse_coord
 from .energy import Energy
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -1421,6 +1422,58 @@ async def printer_action(action: str, body: dict = Body(default={})):
         return await printer.action(action, body)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, str(ex)) from ex
+
+
+# ---------------------------------------------------------------- Achsen von Hand (Tasten beim Kamerabild)
+_move_lock = asyncio.Lock()
+
+
+def _move_guard():
+    """Nur wenn der Drucker verbunden ist, Bewegen kann und kein Druck läuft. Fehler als 4xx (HA zeigt den Text)."""
+    dev = printer.dev
+    if not (getattr(dev, "caps", {}) or {}).get("move"):
+        raise HTTPException(400, "Bewegen wird für diesen Drucker nicht unterstützt")
+    s = dev.summary()
+    if not s.get("connected"):
+        raise HTTPException(409, "Drucker ist nicht verbunden")
+    cur = s.get("current_status")
+    cur = cur[0] if isinstance(cur, list) and cur else cur
+    if s.get("state_code") in BUSY_CODES or cur not in (0, None):
+        raise HTTPException(409, "Bewegen geht nur, wenn kein Druck läuft (auch nicht pausiert)")
+    if _move_lock.locked():
+        raise HTTPException(409, "Die letzte Bewegung läuft noch – kurz warten")
+    return dev, s
+
+
+@app.post("/api/printer/move")
+async def printer_move(body: dict = Body(...)):
+    axis, dist = check_move(body.get("axis"), body.get("dist"))
+    dev, s = _move_guard()
+    xyz = parse_coord(s.get("coord"))
+    if axis == "Z" and dist < 0 and xyz and xyz[2] + dist < Z_MIN:
+        raise HTTPException(400, f"Düse wäre zu nah am Bett (Z {xyz[2]:.1f} mm) – kleineren Schritt wählen")
+    async with _move_lock:
+        try:
+            await dev.move(axis, dist)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, str(ex)) from ex
+    log.info("Bewegen %s %+g mm", axis, dist)
+    return {"ok": True, "coord": dev.summary().get("coord")}
+
+
+@app.post("/api/printer/home")
+async def printer_home(body: dict = Body(default={})):
+    axes = str(body.get("axes") or "XY").upper()
+    if axes not in ("XY", "XYZ"):
+        raise HTTPException(400, "Referenzfahrt nur für X/Y oder alle Achsen")
+    dev, _ = _move_guard()
+    async with _move_lock:
+        try:
+            await dev.home(axes)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, str(ex)) from ex
+    log.info("Referenzfahrt %s", axes)
+    return {"ok": True, "coord": dev.summary().get("coord")}
 
 
 # ---------------------------------------------------------------- Einrichtung (Hersteller, Drucker, Anbindung)

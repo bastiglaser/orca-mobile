@@ -293,3 +293,25 @@ body.zoning #zone-bar { right: 8px; }
 .en-chart .en-tip { position: absolute; top: 0; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; font-size: 12px; white-space: nowrap; transform: translateX(-50%); }
 .en-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .en-row .grow { flex: 1; }
+
+/* Kopf bewegen (Tasten beim Kamerabild) – unter dem Bild, im Vollbild als Einblendung unten rechts */
+#cam-jog { position: absolute; right: 6px; bottom: 6px; min-height: 36px; font-size: 18px; z-index: 2; opacity: .9; }
+.cam-wrap.full #cam-jog { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+#jog-pad { margin: 8px 0; padding: 8px; border-radius: 10px; background: var(--panel2); max-width: 320px; }
+#jog-pad.busy .jog-grid button, #jog-pad.busy .jog-steps button { opacity: .35; pointer-events: none; }
+.jog-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.jog-steps button { min-height: 32px; padding: 0 10px; }
+.jog-steps button.on { background: var(--accent, #19b394); color: #fff; }
+.jog-grid { display: grid; grid-template-columns: repeat(4, 56px); grid-template-rows: repeat(3, 48px); gap: 6px; }
+.jog-grid button { min-height: 0; padding: 0; font-size: 16px; font-weight: 600; }
+.jog-grid [data-mv="Y,1"] { grid-area: 1 / 2; }
+.jog-grid [data-mv="X,-1"] { grid-area: 2 / 1; }
+.jog-grid [data-act=jog-home] { grid-area: 2 / 2; }
+.jog-grid [data-mv="X,1"] { grid-area: 2 / 3; }
+.jog-grid [data-mv="Y,-1"] { grid-area: 3 / 2; }
+.jog-grid .jog-z1 { grid-area: 1 / 4; }
+.jog-grid .jog-z2 { grid-area: 3 / 4; }
+.jog-info { margin-top: 6px; min-height: 1em; }
+.cam-wrap.full #jog-pad { position: absolute; right: 10px; bottom: calc(56px + env(safe-area-inset-bottom)); margin: 0; z-index: 3;
+  background: rgba(0,0,0,.6); color: #fff; }
+.cam-wrap.full #jog-pad .muted { color: #ddd; }

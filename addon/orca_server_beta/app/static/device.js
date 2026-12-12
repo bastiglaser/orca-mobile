@@ -15,6 +15,51 @@ export function initDevice() {
   poll();
   timer = setInterval(poll, 2000);
   initReconnect();
+  initJog();
+}
+
+// ---------------------------------------------------------------- Kopf bewegen (Tasten beim Kamerabild)
+// Zweck: fertige PLA-Teile per Kamera beobachten und mit dem Kopf vorsichtig von der Platte schieben.
+// Sicherheit: Server erlaubt nur ±0,1/1/10 mm, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
+let jogStep = 1, jogBusy = false;
+function initJog() {
+  const pad = $('#jog-pad');
+  pad.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+    jogStep = Number(b.dataset.step);
+    pad.querySelectorAll('[data-step]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  pad.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', async () => {
+    if (jogBusy) return;  // Doppeltipp: keine zweite Bewegung hinterher
+    const [axis, dir] = b.dataset.mv.split(',');
+    jogBusy = true; b.classList.add('on');
+    jogInfo(`${axis} ${dir > 0 ? '+' : '−'}${String(jogStep).replace('.', ',')} mm …`);
+    try {
+      const r = await api('printer/move', { method: 'POST', json: { axis, dist: Number(dir) * jogStep } });
+      if (r.coord) lastS = { ...(lastS || {}), coord: r.coord };
+      jogInfo();
+    } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; b.classList.remove('on'); }
+  }));
+}
+function jogInfo(text, err) {
+  const el = $('#jog-info');
+  const c = lastS && lastS.coord ? String(lastS.coord).split(',').map(v => Number(v).toFixed(1).replace('.', ',')) : null;
+  el.textContent = text || (c ? `Position X ${c[0]} · Y ${c[1]} · Z ${c[2]}` : 'Nur ohne laufenden Druck');
+  el.classList.toggle('err', !!err);
+}
+function jogState(s) {
+  const caps = s.caps || {};
+  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  $('#cam-jog').classList.toggle('hidden', !caps.move);
+  if (!caps.move) $('#jog-pad').classList.add('hidden');
+  $('#jog-pad').classList.toggle('busy', busy);
+  if (!jogBusy && !$('#jog-info').classList.contains('err')) jogInfo(busy ? (s.connected ? 'Gesperrt: Druck läuft' : 'Drucker getrennt') : '');
+}
+async function jogHome() {
+  // Bewusst nur X/Y: eine Z-Referenzfahrt fährt die Düse in der Bettmitte aufs Bett – dort liegen ja noch Teile
+  if (!(await dialog('Referenzfahrt X/Y? Der Kopf fährt an den Rand, die Höhe (Z) bleibt. Nötig, wenn der Drucker nach dem Druck die Motoren ausgeschaltet hat.',
+    { okText: '🏠 X/Y fahren', cancelText: 'Abbrechen' }))) return;
+  jogBusy = true; jogInfo('Referenzfahrt X/Y …');
+  try { await api('printer/home', { method: 'POST', json: { axes: 'XY' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
 }
 
 // ---------------------------------------------------------------- Kamera + Wiederverbinden
@@ -39,6 +84,8 @@ function camFull(on) {
   const wrap = $('#cam-wrap');
   if (wrap.classList.contains('full') === on) return;
   wrap.classList.toggle('full', on);
+  // Bewegungstasten: im Vollbild als Einblendung über dem Bild, sonst unter dem Bild
+  if (on) wrap.append($('#jog-pad')); else wrap.after($('#jog-pad'));
   requestAnimationFrame(() => zoomApply($('#dev-cam')));
   $('#cam-full').textContent = on ? '✕' : '⛶';
   $('#cam-full').title = on ? 'Vollbild beenden' : 'Vollbild';
@@ -180,6 +227,7 @@ async function poll() {
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
   lastS = s;
+  jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
@@ -296,6 +344,15 @@ export async function deviceAction(act) {
       camSet(!camOn);
     } else if (act === 'cam-full') {
       camFull(!$('#cam-wrap').classList.contains('full'));
+    } else if (act === 'jog') {
+      const pad = $('#jog-pad');
+      pad.classList.toggle('hidden');
+      $('#jog-info').classList.remove('err');
+      if (!pad.classList.contains('hidden') && lastS) jogState(lastS);
+      return;
+    } else if (act === 'jog-home') {
+      await jogHome();
+      return;
     } else if (act === 'dev-files') await loadFiles();
     else if (act === 'dev-more') openMore();
     else if (act === 'dm-close') $('#modal-devmore').classList.add('hidden');
