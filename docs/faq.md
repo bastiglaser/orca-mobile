@@ -62,6 +62,9 @@ Nur mit Klipper-Firmware (Centauri Carbon, Klipper/Moonraker). Bei Marlin, Prusa
 **Kann ich meine Profile vom PC nutzen?**
 Ja: *Einstellungen → ⇅ PC/Cloud*. Entweder als Datei (Preset-Bundle, ZIP, JSON, 3MF) oder über Orca Cloud.
 
+**Kann ich meine Einstellungen mit einer KI (Claude, Gemini, ChatGPT) besprechen?**
+Ja: *Einstellungen → ⇅ PC/Cloud → 📝 Als Text*. Text kopieren, in den KI-Chat einfügen; die Antwort der KI dort wieder einfügen → Prüfen → Übernehmen. Ungültige Werte werden nicht übernommen.
+
 **Ist Orca Cloud sicher?**
 Die Funktion ist inoffiziell und nutzt denselben Weg wie OrcaSlicer am PC. Gespeichert wird nur ein Anmelde-Token auf deinem Home-Assistant-Rechner, nicht das Passwort. In der Cloud wird nie etwas gelöscht.
 

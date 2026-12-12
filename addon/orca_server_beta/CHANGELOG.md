@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.56
+- **Neu: Slice-Einstellungen als Text – zum Besprechen mit einer KI (Claude, Gemini, ChatGPT).** Einstellungen → ⇅ PC/Cloud → 📝 Als Text
+- Export: Drucker, Prozess, Filamente, ungespeicherte Änderungen und Schnellwahl – genau das, was gerade gesliced würde. Oben die Abweichungen vom Systemprofil als Tabelle (deutscher Name, Orca-Schlüssel, Wert, Systemwert), unten alle Werte als `schluessel = wert`. 📋 Kopieren oder 💾 Als Datei (.md). Zugangsdaten (Drucker-Adresse, API-Schlüssel, Passwörter) sind nie dabei
+- Import: Antwort der KI oder Datei einfügen → Prüfen. Gelesen werden nur echte Orca-Einstellungen; Werte werden gegen Typ, Min/Max und Auswahlliste geprüft (vgl. Orca-Abbruch -18), Fließtext der KI wird ignoriert. Vorher siehst du jede Änderung alt → neu und kannst einzelne abwählen
+- Übernommen wird als ungespeicherte Änderung (gilt sofort fürs Slicen); Systemprofile werden nie überschrieben, „Speichern“ legt wie gewohnt ein eigenes Profil an
+- Getestet: Export → Import ergibt bei allen 73 Elegoo-Druckerprofilen keine Abweichung
+
 ## 0.8.4-beta.55
 - **Neu: Sperrzone – ein fertiges Teil darf auf der Platte liegen bleiben.** ＋ → 🚧 Sperrzone, Rechteck um das zur Seite geschobene Teil ziehen, Höhe eintragen. Orca legt dort keine Teile hin, druckt dort keinen Rand und leitet die Leerfahrten außen herum (+5 mm Abstand). Gilt je Platte, Kachel zeigt 🚧
 - Technik: Die Zone geht als „Kollisionsvolumen“ (`bed_exclude_volumes`, neu in OrcaSlicer 2.5) an Orca. Zusätzlich prüft der Server den fertigen G-Code selbst – Orca selbst warnt nur und druckt bei unmöglicher Umleitung einfach durch. Fährt etwas durch die Zone (Startcode/Spüllinie, Zone teilt die Platte), wird **nicht gedruckt** und die App nennt Zeile und Grund

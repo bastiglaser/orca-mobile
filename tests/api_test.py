@@ -523,6 +523,22 @@ def nas():
             print("G-Code vom NAS geladen:", j["name"], j["result"]["layers"], "Schichten, Drucker:", j["result"].get("machine"))
 
 
+def settings_text():
+    """Einstellungen als Text: Export ohne Zugangsdaten, Import nur gültiger Werte, nichts wird gespeichert."""
+    sel = {"machine": st["machine"], "process": proc, "filament": fil, "filaments": [fil],
+           "overrides": {"process": {"wall_loops": "4"}}}
+    ex = ok(c.post("/api/settings-text/export", json=sel))
+    assert "orca-mobile-settings v1" in ex["text"] and "wall_loops = 4" in ex["text"] and "printhost_apikey" not in ex["text"]
+    assert c.get("/" + ex["url"]).status_code == 200
+    same = ok(c.post("/api/settings-text/parse", json={**sel, "text": ex["text"]}))
+    assert not same["changes"] and not same["errors"], same
+    r = ok(c.post("/api/settings-text/parse", json={**sel, "text": "[process]\nwall_loops = 3\nsparse_infill_density = 500%\nfoo_bar = 1"}))
+    assert [x["key"] for x in r["changes"]] == ["wall_loops"] and r["errors"][0]["key"] == "sparse_infill_density", r
+    assert c.post("/api/settings-text/parse", json={**sel, "text": " "}).status_code == 400
+    print("Einstellungen als Text: Export/Import OK")
+
+
+settings_text()
 nas()
 keepout()
 object_tools()

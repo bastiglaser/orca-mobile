@@ -22,7 +22,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
+from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, Z_MIN, check_move, parse_coord
 from .energy import Energy
@@ -1089,7 +1089,7 @@ def export_download(fn: str):
     if not p.exists():
         raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
     nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
-    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip"}.get(p.suffix, "model/stl"))
+    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip", ".md": "text/markdown; charset=utf-8"}.get(p.suffix, "model/stl"))
 
 
 PROJECT_KEYS = ("plate", "plates", "slots", "quick", "machine", "process", "filament", "bed_type", "flush_factor", "active_printer")
@@ -2037,6 +2037,44 @@ def calib_apply(body: dict = Body(...)):
         vals["enable_pressure_advance"] = ["1"]
     store.save_user("filament", target, inherits, vals, load_state().get("machine"))
     return {"name": target}
+
+
+# ---------------------------------------------------------------- Einstellungen als Text (für KI)
+def _sel_check(body: dict):
+    if not body.get("machine") or not body.get("process"):
+        raise HTTPException(400, "Drucker- und Prozessprofil fehlen")
+
+
+@app.post("/api/settings-text/export")
+def settings_text_export(body: dict = Body(...)):
+    """Aktuelle Slice-Einstellungen als Markdown-Text (Auswahl, Abweichungen, alle Werte). Ohne Zugangsdaten."""
+    _sel_check(body)
+    text = settings_text.export_text(store, META, body)
+    name = "Orca-Einstellungen " + re.sub(r"[^\w\- ]", "_", body["process"])[:40]
+    res = _save_export(text.encode("utf-8"), name, "md")
+    return {"text": text, **res}
+
+
+@app.post("/api/settings-text/parse")
+def settings_text_parse(body: dict = Body(...)):
+    """Text (Export oder KI-Antwort) lesen und Unterschiede zur aktuellen Auswahl liefern – übernimmt noch nichts."""
+    _sel_check(body)
+    text = body.get("text") or ""
+    if not isinstance(text, str) or not text.strip():
+        raise HTTPException(400, "Kein Text eingefügt")
+    if len(text) > 2_000_000:
+        raise HTTPException(400, "Text zu lang (max. 2 MB)")
+    parsed = settings_text.parse_text(text, META)
+    ov = body.get("overrides") or {}
+    cur = {}
+    for t, name in (("process", body["process"]), ("filament", body.get("filament") or ""), ("machine", body["machine"])):
+        try:
+            cur[t] = {**store.resolve(t, name), **(ov.get(t) or {})} if name else {}
+        except KeyError:
+            cur[t] = dict(ov.get(t) or {})
+    res = settings_text.diff(parsed, cur, META)
+    res.update(unknown=parsed["unknown"], secret=parsed["secret"], head=parsed["head"])
+    return res
 
 
 # ---------------------------------------------------------------- Oberfläche
