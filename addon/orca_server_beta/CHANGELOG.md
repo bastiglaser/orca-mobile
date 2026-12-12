@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.59
+- **Behoben: Update brach beim Bauen ab** („failed to build … git clone … exit code 128“). Beim Installieren lädt Home Assistant die Drucker-Profile von GitHub; ein kurzer Aussetzer von GitHub oder der Internetverbindung ließ bisher das ganze Update scheitern
+- Die Profile werden jetzt mit bis zu 8 Versuchen auf drei Wegen geladen (git mit Filter, git ohne Filter, Quellcode-Archiv), mit Pausen dazwischen. Klappt gar nichts, steht im Protokoll ein klarer Hinweis (Internet/DNS des HA-Hosts prüfen)
+- Sonst keine Änderung an der App
+
 ## 0.8.4-beta.58
 - **Einstellungen als Text jetzt mit Teilen und aus dem fertigen Slice.** Ziel: Platte einmal slicen, ansehen, dann mit einer KI besprechen, welches Teil was braucht
 - **📝 in der Vorschau** (neben ✏️): exportiert genau die Werte, mit denen der G-Code entstanden ist (so wie Orca sie bekommen hat), dazu Druckzeit, Gewicht, Schichten und Warnungen. Im Fenster „📝 Als Text“ wählbar: „Aktuelle Platte“ oder „Slice in der Vorschau“
