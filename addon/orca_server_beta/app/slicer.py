@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import os
 import shutil
@@ -150,17 +151,34 @@ _MOVE = re.compile(r"^(G[0-3])(?:\s|$)")
 _LEVEL = re.compile(r"^(G29|BED_MESH_CALIBRATE)\b", re.I)
 
 
+def _arc_segments(x, y, nx, ny, i, j, cw, step=1.0):
+    """G2/G3-Bogen (Mittelpunkt x+I, y+J) als Folge kurzer Strecken (Sehne ≤ step mm, höchstens 720 Stücke)."""
+    cx, cy = x + i, y + j
+    r = math.hypot(i, j)
+    if r < 1e-6:
+        return [((x, y), (nx, ny))]
+    a0, a1 = math.atan2(y - cy, x - cx), math.atan2(ny - cy, nx - cx)
+    sweep = (a0 - a1) if cw else (a1 - a0)
+    sweep %= 2 * math.pi
+    if sweep < 1e-9:  # Start = Ende → Vollkreis
+        sweep = 2 * math.pi
+    n = max(1, min(720, math.ceil(r * sweep / step)))
+    sgn = -1 if cw else 1
+    pts = [(cx + r * math.cos(a0 + sgn * sweep * t / n), cy + r * math.sin(a0 + sgn * sweep * t / n)) for t in range(n + 1)]
+    pts[-1] = (nx, ny)
+    return list(zip(pts, pts[1:]))
+
+
 def keepout_check(path: Path, zones: list[dict]) -> dict:
     """Fertigen G-Code gegen die Sperrzonen prüfen (unabhängig von Orca): Welche Bewegung fährt unterhalb der
     Zonenhöhe durch eine Zone? Getrennt nach Startcode, Druck und Endcode. Z ist nach G28 unbekannt → als 0 gewertet."""
     g = KEEPOUT_MARGIN - 0.5
     boxes = [(z["x0"] - g, z["y0"] - g, z["x1"] + g, z["y1"] + g, z["h"] or 1e9) for z in zones]
 
-    def hits(ax, ay, bx, by, z, grow=0.0):
+    def hits(ax, ay, bx, by, z):
         for k, (x0, y0, x1, y1, h) in enumerate(boxes):
             if z > h:
                 continue
-            x0, y0, x1, y1 = x0 - grow, y0 - grow, x1 + grow, y1 + grow
             t0, t1, dx, dy = 0.0, 1.0, bx - ax, by - ay
             ok = True
             for p_, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
@@ -224,12 +242,16 @@ def keepout_check(path: Path, zones: list[dict]) -> dict:
             if extr and sec != "start":
                 last_extr = n
             if x is not None and y is not None and nx is not None and ny is not None:
-                grow = 0.0
-                if m.group(1) in ("G2", "G3") and ("I" in d or "J" in d):
-                    r = (d.get("I", 0) ** 2 + d.get("J", 0) ** 2) ** 0.5
-                    c = ((nx - x) ** 2 + (ny - y) ** 2) ** 0.5
-                    grow = r if c < 1e-6 else min(r, r + (max(0.0, r * r - c * c / 4)) ** 0.5)
-                k = hits(x, y, nx, ny, z, grow)
+                if m.group(1) in ("G2", "G3") and ("I" in d or "J" in d) and not rel:
+                    # Bogen in kurze Stücke zerlegen und die prüfen. Früher wurde die Zone um den ganzen Radius
+                    # vergrößert – bei fast geraden Bögen (Radius oft > 100 mm) gab das Fehlalarme weit weg von der Zone.
+                    k = None
+                    for (ax, ay), (bx, by) in _arc_segments(x, y, nx, ny, d.get("I", 0), d.get("J", 0), m.group(1) == "G2"):
+                        k = hits(ax, ay, bx, by, z)
+                        if k is not None:
+                            break
+                else:
+                    k = hits(x, y, nx, ny, z)
                 if k is not None and len(found) < 2000:
                     found.append({"line": n, "sec": sec, "zone": k + 1, "extrude": extr, "z": round(z, 2), "code": code[:60]})
             x, y = nx, ny

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.61
+- **Behoben: Sperrzone meldete „Es würde in Sperrzone gedruckt“, obwohl alles frei war** (Basti, runde Teile). Orca fasst runde Linien zu Bögen zusammen (G2/G3, beim Centauri Carbon an). Die Prüfung hat dafür die Zone um den ganzen Bogenradius vergrößert – bei fast geraden Bögen oft über 100 mm, also Fehlalarm weit weg von der Zone
+- Bögen werden jetzt in kurze Stücke (≤ 1 mm) zerlegt und genau geprüft. Echte Verstöße werden weiter erkannt (neuer Test)
+
 ## 0.8.4-beta.60
 - **Behoben: Änderungen aus dem KI-Text kamen beim Slicen nicht an, wenn eine Schnellwahl aktiv war** (Basti, z. B. „Stabil“ + Glätten). Filament-Werte gingen, Prozess-Werte wurden still verworfen – im neuen Slice stand wieder der alte Stand
 - Jetzt gilt **die letzte Auswahl**: Änderungen (KI-Import oder von Hand) nach der Schnellwahl gelten obendrauf. Tippst du danach wieder auf eine Schnellwahl (z. B. „Max. Qualität“), ersetzt sie deine Änderungen an genau ihren Werten (Meldung „… eigene Änderung(en) daran ersetzt“); andere Änderungen bleiben
