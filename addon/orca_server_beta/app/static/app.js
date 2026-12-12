@@ -437,7 +437,15 @@ function renderQuick() {
 }
 
 async function setQuick(patch) {
+  // Die letzte Auswahl zählt: eigene Prozess-Änderungen an Werten, die diese Schnellwahl (alt oder neu) setzt, fallen weg
+  const before = Object.keys(quickOverrides());
   await saveState({ quick: { ...quickState(), ...patch } });
+  const drop = [...new Set([...before, ...Object.keys(quickOverrides())])].filter(k => k in S.edits.process);
+  if (drop.length) {
+    drop.forEach(k => delete S.edits.process[k]);
+    emit('edits-changed');
+    toast(`Schnellwahl übernommen – ${drop.length} eigene Änderung(en) daran ersetzt`);
+  }
   renderQuick();
   updateClearance();
 }
