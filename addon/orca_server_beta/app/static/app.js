@@ -11,7 +11,7 @@ import { renderHelp } from './help.js';
 import { matchPreset } from './filmatch.js';
 import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
-import { initSettingsText, settingsTextAction } from './settingstext.js';
+import { initSettingsText, settingsTextAction, openSettingsText } from './settingstext.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { QUICK, quickBaseName, quickCustom, quickValues } from './quick.js';
 
@@ -38,7 +38,7 @@ async function boot() {
   bindOrcaProfiles();
   // Einstellungen als Text: dieselbe Auswahl wie beim Slicen (Schnellwahl, ungespeicherte Änderungen)
   initSettingsText(() => ({
-    machine: S.state.machine, process: quickBase(), filament: S.state.filament, filaments: slots().map(x => x.name),
+    machine: S.state.machine, process: quickBase(), filament: S.state.filament, filaments: slots().map(x => x.name), objects: plate.plateForSlicing(),
     bed_type: S.state.bed_type, quick: quickLabel(), quickMode: quickState().mode !== 'profile',
     overrides: { machine: S.edits.machine, filament: S.edits.filament,
       process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
@@ -143,6 +143,12 @@ function bindUi() {
     else if (a === 'help-close') $('#modal-help').classList.add('hidden');
     else if (a === 'oprof' || a.startsWith('oprof-') || a.startsWith('cl-')) orcaProfilesAction(a, b);
     else if (a.startsWith('stx-')) settingsTextAction(a, b);
+    else if (a === 'pv-ai' && S.currentJob) {
+      orcaProfilesAction('oprof').then(() => {
+        $('#cl-box').open = false; $('#stx-box').open = true; openSettingsText(S.currentJob);
+        $('#stx-box').scrollIntoView({ block: 'start' });
+      });
+    }
     else if (a.startsWith('cal-')) jobs.calibAction(a);
     else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-') || a.startsWith('sl-') || a.startsWith('st-')) jobs.jobsAction(a);
     else if (a === 'pv-del') deleteCurrentJob();

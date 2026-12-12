@@ -585,6 +585,30 @@ def gcode_settings(path: Path) -> dict:
     return out
 
 
+def save_settings_snapshot(folder: Path, req: dict, prep: dict, name: str):
+    """Genau die Werte dieses Slice + Kennzahlen der Teile merken (für „Einstellungen dieses Slice als Text“).
+    Klein und gepackt (~20 KB), bleibt nach dem Aufräumen des Auftrags erhalten."""
+    import gzip
+    from . import settings_text
+    try:
+        infos = []
+        for prt, o in zip(prep["parts"], req["objects"]):
+            try:
+                infos.append(settings_text.part_info(prt["mesh"], prt["matrix"], {**o, "extruder": prt.get("extruder")}))
+            except Exception:  # noqa: BLE001
+                infos.append({"name": prt["mesh"].name, "size": [0, 0, 0], "volume_cm3": 0, "bed_contact_mm2": 0,
+                              "overhang_mm2": 0, "overhang_pct": 0})
+        snap = {"sel": {"machine": req["machine"], "process": req["process"], "filament": req.get("filament"),
+                        "filaments": [{"name": x["name"], "color": x.get("color", "")} for x in prep["slots"]],
+                        "bed_type": req.get("bed_type", ""), "quick": req.get("quick") or ""},
+                "values": {"machine": prep["machine"], "process": prep["process"], "filaments": prep["fil_dicts"]},
+                "parts": infos}
+        (folder / "settings.json.gz").write_bytes(gzip.compress(json.dumps(snap, ensure_ascii=False).encode("utf-8")))
+    except Exception as ex:  # noqa: BLE001 – nur Zusatzinfo, darf das Slicen nie stören
+        import logging
+        logging.getLogger("orca").warning("Einstellungen des Slice nicht gespeichert: %s", ex)
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -822,12 +846,14 @@ class Slicer:
             process["post_process"] = []
             (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
         meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
-        return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots, "zones": zones}
+        return {"machine": machine, "process": process, "fil_files": fil_files, "fil_dicts": fil_dicts, "slots": slots, "zones": zones,
+                "parts": parts}
 
     async def _slice(self, job: Job, req: dict, models: dict):
         f = job.folder
         prep = await asyncio.to_thread(self.prepare, req, models, f, job.warnings)
         machine, process, fil_files, slots = prep["machine"], prep["process"], prep["fil_files"], prep["slots"]
+        save_settings_snapshot(f, req, prep, job.name)
 
         out = f / "out"
         out.mkdir(exist_ok=True)

@@ -255,9 +255,12 @@ Alle Orca-Einstellungen. Ausführlich: [Einstellungen & Profile](einstellungen.m
 - **📦 Datei übernehmen**: `.orca_printer`, `.orca_filament`, ZIP, JSON oder ein Orca-Projekt (3MF). In OrcaSlicer am PC: *Datei › Exportieren › Preset-Bundle exportieren*. Danach **Jetzt auswählen** stellt alles ein.
 - **Zurück zum PC**: „alle eigenen Profile als ZIP“, in Orca über *Datei › Importieren › Konfigurationen importieren*.
 - **☁️ Orca Cloud (Beta, inoffiziell)**: mit E-Mail und Passwort anmelden, oder mit Google/Apple/GitHub: Der Browser zeigt danach „localhost – nicht erreichbar“, das ist richtig. Adresse kopieren und einfügen → **Anmeldung abschließen**. Dann **☁ → Handy** (holen) oder **Handy → ☁** (hochladen). In der Cloud wird nie etwas gelöscht oder ein neuerer Stand überschrieben.
-- **📝 Als Text (für KI)**: **Einstellungen als Text erstellen** schreibt Drucker, Prozess, Filamente, deine ungespeicherten Änderungen und die Schnellwahl in eine Textdatei – genau das, was gerade gesliced würde, ohne Zugangsdaten. Oben steht, was vom Systemprofil abweicht (deutscher Name, Orca-Schlüssel, Wert), unten alle Werte. **📋 Kopieren** oder **💾 Als Datei** und in Claude, Gemini oder ChatGPT einfügen.
-  - **Zurück**: die Antwort der KI (oder eine Datei) einfügen → **Prüfen**. Gelesen werden nur Zeilen `schluessel = wert` mit echten Orca-Einstellungen; Werte außerhalb der erlaubten Grenzen, unbekannte Auswahlwerte und Zugangsdaten werden aufgelistet, aber nicht übernommen. Jede Änderung (alt → neu) lässt sich einzeln abhaken.
-  - **Übernehmen** setzt sie als ungespeicherte Änderung (gilt sofort fürs Slicen). Dauerhaft über **Speichern** – Systemprofile bleiben dabei unangetastet, es entsteht ein eigenes Profil.
+- **📝 Als Text (für KI)**: Einstellungen und Teile als Text, um sie mit Claude, Gemini oder ChatGPT zu besprechen. Ohne Zugangsdaten.
+  - **Quelle**: „Aktuelle Platte“ (so würde jetzt gesliced) oder der **Slice in der Vorschau** (genau die Werte, mit denen der G-Code entstanden ist, plus Druckzeit, Gewicht, Warnungen). Aus der Vorschau direkt über **📝** neben ✏️.
+  - **Wofür sind die Teile?** (optional): z. B. „Teil 1: Wandhalter, muss 3 kg tragen. Teil 2: Deko“. Steht dann oben im Text.
+  - Im Text: Auswahl, Teile auf der Platte (Größe, Volumen, Auflagefläche, Überhänge, Einstellungen je Teil, Modifier, Höhenbereiche), Abweichungen vom Systemprofil und alle Werte. **📋 Kopieren** oder **💾 Als Datei** und in den KI-Chat einfügen.
+  - **Zurück**: Antwort der KI (oder Datei) einfügen → **Prüfen**. Gelesen werden nur Zeilen `schluessel = wert` mit echten Orca-Einstellungen; `[process]` gilt für die ganze Platte, `[teil 2]` nur für Teil 2. Werte außerhalb der Grenzen, unbekannte Auswahlwerte und Zugangsdaten werden aufgelistet, aber nicht übernommen. Jede Änderung (alt → neu) lässt sich einzeln abwählen.
+  - **Übernehmen**: Profilwerte als ungespeicherte Änderung (gilt sofort fürs Slicen, dauerhaft über **Speichern** als eigenes Profil – Systemprofile bleiben unangetastet), Teilwerte direkt als Objekt-Einstellung des Teils. Dann neu slicen und in der Vorschau prüfen.
 
 ---
 

@@ -1121,7 +1121,7 @@ export async function uploadFiles(files) {
 
 export function plateForSlicing(idx = plates.active) {
   // nur Teile dieser Platte, die ganz auf der Platte liegen
-  return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice(),
+  return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, uid: o.uid, name: o.name, matrix: o.mesh.matrixWorld.elements.slice(),
     extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings,
     modifiers: (o.modifiers || []).map(m => ({ shape: m.shape, size: [m.sx, m.sy, m.sz], center: modCenter(o, m), settings: cleanSet(m.settings), name: m.name })),
     ranges: (o.ranges || []).map(r => ({ min_z: r.min_z, max_z: r.max_z, settings: cleanSet(r.settings) })).filter(r => r.max_z > r.min_z && Object.keys(r.settings).length),
@@ -1216,6 +1216,16 @@ export function plateCount(idx) { return objects.filter(o => o.plate === idx).le
 
 // ---------------------------------------------------------------- Orca CAD (Verknüpfung)
 export const selectedObject = () => selected;
+/** Einstellung eines Teils setzen (Import aus Text/KI). '' entfernt sie wieder. */
+export function setObjectSetting(uid, key, value) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return false;
+  o.settings = o.settings || {};
+  if (value === '' || value == null) delete o.settings[key]; else o.settings[key] = String(value);
+  if (o === selected) fillPanel();
+  persist();
+  return true;
+}
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();
 

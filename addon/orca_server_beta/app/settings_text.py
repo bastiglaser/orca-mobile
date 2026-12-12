@@ -18,6 +18,10 @@ SECRET = re.compile(r"printhost_(apikey|password|user|cafile|authorization)|prin
 VEC = {"bools", "ints", "floats", "percents", "floatsorpercents", "strings", "floatsornil", "enums", "points"}
 LINE = re.compile(r"^\s*(?:[-*]\s*)?`?([a-z][a-z0-9_]*)`?\s*[=:]\s*(.*?)\s*$")
 SECTION = re.compile(r"^\s*\[\s*(process|prozess|filament|machine|printer|drucker)(?:\s*(\d+))?\s*\]\s*$", re.I)
+# Stellt die App selbst ein (Platte, Farbe der Slots, Spülmengen) – beim Import nicht als Änderung lesen
+APP_MANAGED = {"curr_bed_type", "filament_colour", "flush_volumes_matrix", "flush_multiplier", "flush_volumes_vector",
+               "bed_exclude_volumes", "bed_exclude_volume_mode", "post_process"}
+PART = re.compile(r"^\s*\[\s*(?:teil|part|objekt|object)\s*(\d+)\b[^\]]*\]\s*$", re.I)
 SECTION_TYPE = {"process": "process", "prozess": "process", "filament": "filament",
                 "machine": "machine", "printer": "machine", "drucker": "machine"}
 
@@ -96,45 +100,132 @@ def _ordered_keys(meta: dict, t: str, values: dict):
         yield "Sonstiges", rest
 
 
-def export_text(store, meta: dict, sel: dict, version: str = "") -> str:
-    """sel: machine, process, filaments [Namen], overrides {machine, process, filament}, quick (Text), bed_type."""
+def sections_current(store, sel: dict) -> list[dict]:
+    """Bereiche aus der aktuellen Auswahl (Profile + ungespeicherte Änderungen/Schnellwahl)."""
     ov = sel.get("overrides") or {}
-    fils = [f for f in (sel.get("filaments") or []) if f] or [sel.get("filament") or ""]
-    parts = [("process", sel["process"], ov.get("process") or {}, ""),
-             *[("filament", f, (ov.get("filament") or {}) if i == 0 else {}, str(i + 1)) for i, f in enumerate(fils) if f],
-             ("machine", sel["machine"], ov.get("machine") or {}, "")]
-    L = [f"# Orca Mobile – Slice-Einstellungen", f"<!-- {MARK} -->", "",
+    fils = [f if isinstance(f, str) else (f or {}).get("name", "") for f in (sel.get("filaments") or [])]
+    fils = [f for f in fils if f] or [sel.get("filament") or ""]
+    out = []
+    for t, name, o, idx in [("process", sel["process"], ov.get("process") or {}, ""),
+                            *[("filament", f, (ov.get("filament") or {}) if f == (sel.get("filament") or fils[0]) else {}, str(i + 1))
+                              for i, f in enumerate(fils) if f],
+                            ("machine", sel["machine"], ov.get("machine") or {}, "")]:
+        try:
+            vals = dict(store.resolve(t, name))
+        except KeyError:
+            out.append({"t": t, "idx": idx, "name": name, "missing": True})
+            continue
+        vals.update(o)
+        base_name, base = _system_base(store, t, name)
+        out.append({"t": t, "idx": idx, "name": name, "vals": vals, "base_name": base_name, "base": base, "n_over": len(o)})
+    return out
+
+
+def sections_saved(store, saved: dict) -> list[dict]:
+    """Bereiche aus einem fertigen Slice: genau die Werte, mit denen Orca den G-Code erzeugt hat."""
+    sel, vals = saved["sel"], saved["values"]
+    items = [("process", sel["process"], vals["process"], "")]
+    items += [("filament", f["name"], v, str(i + 1)) for i, (f, v) in enumerate(zip(sel["filaments"], vals["filaments"]))]
+    items.append(("machine", sel["machine"], vals["machine"], ""))
+    out = []
+    for t, name, v, idx in items:
+        try:
+            base_name, base = _system_base(store, t, name)
+        except Exception:  # noqa: BLE001
+            base_name, base = "", {}
+        v = {k: x for k, x in v.items() if k not in ("type", "name", "from", "inherits", "compatible_printers",
+                                                   "compatible_printers_condition", "compatible_prints",
+                                                   "compatible_prints_condition", "print_settings_id",
+                                                   "filament_settings_id", "printer_settings_id")}
+        out.append({"t": t, "idx": idx, "name": name, "vals": v, "base_name": base_name, "base": base, "n_over": 0})
+    return out
+
+
+def _part_lines(meta: dict, parts: list[dict]) -> list[str]:
+    L = ["## Teile auf der Platte", ""]
+    for i, p in enumerate(parts, 1):
+        sz = " × ".join(f"{x:.1f}" for x in p["size"])
+        L.append(f"### Teil {i}: {p['name']}")
+        L.append(f"- Größe (X × Y × Z): {sz} mm · Volumen {p['volume_cm3']:.1f} cm³ · Filament {p.get('extruder', 1)}")
+        L.append(f"- Auflagefläche auf der Platte: {p['bed_contact_mm2']:.0f} mm²"
+                 + (" (sehr klein – Haftung/Kippen beachten)" if p["bed_contact_mm2"] < 0.05 * max(1.0, p["size"][0] * p["size"][1]) else ""))
+        L.append(f"- Überhänge flacher als 45°: {p['overhang_mm2']:.0f} mm² ({p['overhang_pct']:.0f} % der Oberfläche)")
+        if p.get("painted"):
+            L.append(f"- Bemalt: {', '.join(p['painted'])}")
+        if p.get("settings"):
+            L.append("- Eigene Einstellungen dieses Teils: " + ", ".join(f"{_label(meta, k)} (`{k}`) = {fmt(v)}" for k, v in p["settings"].items()))
+        for m in p.get("modifiers") or []:
+            L.append(f"- Modifier „{m.get('name') or m.get('shape')}“ ({m.get('shape')}, {' × '.join(f'{float(x):.0f}' for x in m.get('size') or [])} mm): "
+                     + ", ".join(f"`{k}` = {fmt(v)}" for k, v in (m.get("settings") or {}).items()))
+        for r in p.get("ranges") or []:
+            L.append(f"- Höhenbereich {float(r['min_z']):.1f}–{float(r['max_z']):.1f} mm: " + ", ".join(f"`{k}` = {fmt(v)}" for k, v in (r.get("settings") or {}).items()))
+        if p.get("variable_layer"):
+            L.append("- Variable Schichthöhe: an")
+        L.append("")
+    return L
+
+
+def export_text(store, meta: dict, sel: dict, version: str = "", sections: list | None = None,
+                parts: list | None = None, purpose: str = "", result: dict | None = None) -> str:
+    """sel: machine, process, filaments [Namen], overrides {machine, process, filament}, quick (Text), bed_type."""
+    if sections is None:
+        sections = sections_current(store, sel)
+    fils = [f if isinstance(f, str) else (f or {}).get("name", "") for f in (sel.get("filaments") or [])]
+    fils = [f for f in fils if f] or [sel.get("filament") or ""]
+    L = ["# Orca Mobile – Slice-Einstellungen", f"<!-- {MARK} -->", "",
          f"Erstellt {time.strftime('%d.%m.%Y %H:%M')} · OrcaSlicer {meta.get('orca_version', '')}"
-         + (f" · Orca Mobile {version}" if version else ""), "",
-         "## Auswahl", f"- Drucker: {sel['machine']}", f"- Prozess: {sel['process']}"]
+         + (f" · Orca Mobile {version}" if version else ""), ""]
+    if result is not None:
+        L.insert(3, f"Stand: Einstellungen des fertigen Slice „{result.get('name', '')}“ (genau diese Werte hat Orca benutzt).")
+    L += ["## Auswahl", f"- Drucker: {sel['machine']}", f"- Prozess: {sel['process']}"]
     L += [f"- Filament {i + 1}: {f}" for i, f in enumerate(fils) if f]
     if sel.get("bed_type"):
         L.append(f"- Druckplatte: {sel['bed_type']}")
     L.append(f"- Schnellwahl: {sel.get('quick') or 'aus (es gilt das Prozessprofil)'}")
-    L += ["", "## Hinweis für die KI",
+    L.append("")
+    if purpose and purpose.strip():
+        L += ["## Wofür sind die Teile? (Angabe des Nutzers)", purpose.strip()[:4000], ""]
+    if result:
+        st = result.get("stats") or {}
+        line = []
+        tm = st.get("estimated printing time (normal mode)") or st.get("total estimated time") or st.get("model printing time")
+        if tm:
+            line.append(f"Druckzeit {tm}")
+        if result.get("grams"):
+            line.append(f"Filament {sum(result['grams']):.1f} g")
+        if result.get("layers"):
+            line.append(f"{result['layers']} Schichten")
+        if result.get("max_z"):
+            line.append(f"Höhe {float(result['max_z']):.2f} mm")
+        L += ["## Ergebnis des Slice", "- " + " · ".join(line) if line else "- –"]
+        L += [f"- Warnung: {w}" for w in (result.get("warnings") or [])[:10]]
+        L.append("")
+    if parts:
+        L += _part_lines(meta, parts)
+    L += ["## Hinweis für die KI",
           "Das sind die Einstellungen von OrcaSlicer (Orca Mobile). Die Schlüssel sind die Original-Schlüssel von OrcaSlicer.",
-          "Änderungsvorschläge bitte als Codeblock im selben Format zurückgeben, nur die geänderten Zeilen, z. B.:",
-          "```ini", "[process]", "wall_loops = 3", "sparse_infill_density = 20%", "```",
-          "Diesen Block kann ich in Orca Mobile unter Einstellungen → ⇅ → Text importieren einfügen.",
+          "Bitte prüfe sie für den genannten Zweck und schlage Verbesserungen mit kurzer Begründung vor.",
+          "Änderungen bitte als Codeblock im selben Format zurückgeben, nur die geänderten Zeilen. "
+          "[process] gilt für die ganze Platte, [teil N] nur für Teil N (Prozess-Einstellungen), z. B.:",
+          "```ini", "[process]", "wall_loops = 3", "sparse_infill_density = 20%", "", "[teil 1]", "sparse_infill_density = 40%", "```",
+          "Diesen Block kann ich in Orca Mobile unter Einstellungen → ⇅ PC/Cloud → 📝 Als Text einfügen.",
           "Listen (mehrere Werte) sind mit Komma getrennt, Zeilenumbrüche in G-Code stehen als \\n.", ""]
     blocks = []
-    for t, name, o, idx in parts:
-        try:
-            vals = dict(store.resolve(t, name))
-        except KeyError:
+    for sx in sections:
+        t, idx, name = sx["t"], sx["idx"], sx["name"]
+        title = f"{TYPE_DE[t]}{(' ' + idx) if idx else ''}: {name}"
+        if sx.get("missing"):
             L += [f"> {TYPE_DE[t]}profil „{name}“ nicht gefunden", ""]
             continue
-        base_name, base = _system_base(store, t, name)
-        vals.update(o)
+        vals, base_name, base = sx["vals"], sx["base_name"], sx["base"]
         sec = f"{t} {idx}" if t == "filament" else t
-        title = f"{TYPE_DE[t]}{(' ' + idx) if idx else ''}: {name}"
         changed = [k for k in vals if not k.startswith("_") and not SECRET.search(k) and k in meta["options"]
                    and (vals[k] != base.get(k))]
         L.append(f"## {title}")
         if base_name and base_name != name:
             L.append(f"Basiert auf dem Systemprofil „{base_name}“.")
-        if o:
-            L.append(f"Darin {len(o)} ungespeicherte Änderung(en)/Schnellwahl-Werte.")
+        if sx.get("n_over"):
+            L.append(f"Darin {sx['n_over']} ungespeicherte Änderung(en)/Schnellwahl-Werte.")
         if changed:
             L += ["", f"Geändert gegenüber {'„' + base_name + '“' if base_name else 'Standard'}:", "",
                   "| Einstellung | Schlüssel | Wert | System |", "|---|---|---|---|"]
@@ -153,6 +244,32 @@ def export_text(store, meta: dict, sel: dict, version: str = "") -> str:
         blocks.append("\n".join(blk))
     L += ["## Alle Werte", "", "```ini", "\n\n".join(blocks), "```", ""]
     return "\n".join(L)
+
+
+def part_info(mesh, matrix, obj: dict | None = None) -> dict:
+    """Kennzahlen eines Teils für die KI: Maße, Volumen, Auflagefläche, Überhänge (wie es auf der Platte liegt)."""
+    import numpy as np
+    obj = obj or {}
+    mat = np.asarray(matrix, dtype=np.float64)
+    v = mesh.vertices @ mat[:3, :3].T + mat[:3, 3]
+    tri = v[mesh.faces]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    area = ln / 2
+    nz = np.divide(n[:, 2], ln, out=np.zeros_like(ln), where=ln > 0)
+    zmin = float(v[:, 2].min()) if len(v) else 0.0
+    zmax_f = tri[:, :, 2].max(axis=1) if len(tri) else np.zeros(0)
+    on_bed = (nz < -0.99) & (zmax_f < zmin + 0.05)
+    over = (nz < -0.7071) & ~on_bed & (zmax_f > zmin + 0.3)
+    vol = abs(float(np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum()) / 6.0)
+    total = float(area.sum()) or 1.0
+    painted = [lbl for lbl, lay in (("Farbe", "color"), ("Stützen", "supports"), ("Naht", "seam")) if mesh.layer_painted(lay)]
+    return {"name": mesh.name, "size": [round(float(x), 2) for x in (v.max(axis=0) - v.min(axis=0))] if len(v) else [0, 0, 0],
+            "volume_cm3": round(vol / 1000, 2), "bed_contact_mm2": round(float(area[on_bed].sum()), 1),
+            "overhang_mm2": round(float(area[over].sum()), 1), "overhang_pct": round(100 * float(area[over].sum()) / total, 1),
+            "extruder": obj.get("extruder") or 1, "painted": painted, "uid": obj.get("uid"),
+            "settings": {k: x for k, x in (obj.get("settings") or {}).items() if x not in ("", None)},
+            "modifiers": obj.get("modifiers") or [], "ranges": obj.get("ranges") or [], "variable_layer": bool(obj.get("variable_layer"))}
 
 
 # ---------------------------------------------------------------- Import
@@ -223,17 +340,27 @@ def parse_text(text: str, meta: dict) -> dict:
     """Text → {typ: {schlüssel: rohwert}}, dazu übersprungene Zeilen und die Auswahl aus dem Kopf (falls vorhanden)."""
     kt = key_types(meta)
     res = {"process": {}, "filament": {}, "machine": {}}
+    parts: dict[int, dict] = {}
     unknown, secret, head, extra = [], [], {}, []
     cur = None
     in_code = False
+    in_hint = False
     for line in (text or "").splitlines():
         s = line.strip()
+        if s.startswith("## "):  # Beispiel im „Hinweis für die KI“ nicht als Änderung lesen
+            in_hint = s.startswith("## Hinweis für die KI")
+        if in_hint:
+            continue
         if s.startswith("```"):
             in_code = not in_code
             continue
         hm = re.match(r"^-\s*(Drucker|Prozess|Filament 1|Filament)\s*:\s*(.+)$", s)
         if hm and not in_code:
             head[{"Drucker": "machine", "Prozess": "process"}.get(hm.group(1), "filament")] = hm.group(2).strip()
+            continue
+        pm = PART.match(s)
+        if pm:
+            cur = ("part", int(pm.group(1)))
             continue
         sm = SECTION.match(s)
         if sm:
@@ -256,7 +383,15 @@ def parse_text(text: str, meta: dict) -> dict:
         if SECRET.search(k):
             secret.append(k)
             continue
-        if cur == "skip":
+        if cur == "skip" or k in APP_MANAGED:
+            continue
+        if v.startswith("`") and v.endswith("`") and len(v) > 1:
+            v = v[1:-1]
+        if isinstance(cur, tuple):  # [teil N]: nur Prozess-Einstellungen gibt es je Teil
+            if kt.get(k) == "process":
+                parts.setdefault(cur[1], {})[k] = v
+            else:
+                unknown.append(k)
             continue
         t = cur if cur in res and kt.get(k, cur) == cur else kt.get(k)
         if not t:
@@ -265,7 +400,42 @@ def parse_text(text: str, meta: dict) -> dict:
         if v.startswith("`") and v.endswith("`") and len(v) > 1:
             v = v[1:-1]
         res[t][k] = v
-    return {"values": res, "unknown": sorted(set(unknown)), "secret": sorted(set(secret)), "head": head, "extra": extra}
+    return {"values": res, "parts": parts, "unknown": sorted(set(unknown)), "secret": sorted(set(secret)), "head": head, "extra": extra}
+
+
+def _changes(t: str, vals: dict, cur: dict, meta: dict, out: dict, scalar: bool = False):
+    for k, raw in vals.items():
+        m = meta["options"][k]
+        if k in cur and fmt(cur[k], m.get("type", "")) == raw.strip():
+            out["same"] += 1  # unverändert (auch ältere Schreibweisen wie „zig-zag“, die Orca selbst noch annimmt)
+            continue
+        try:
+            nv = check_value(m, raw)
+        except ValueError as ex:
+            out["errors"].append({"type": t, "key": k, "label": _label(meta, k), "value": raw[:120], "reason": str(ex)})
+            continue
+        old = cur.get(k, m.get("default"))
+        if scalar:  # Teil-Einstellungen sind in der App einfache Texte
+            nv = nv[0] if isinstance(nv, list) and nv else ("" if isinstance(nv, list) else nv)
+            o1 = old[0] if isinstance(old, list) and old else old
+            if str(o1) == nv:
+                out["same"] += 1
+                continue
+            yield {"type": t, "key": k, "label": _label(meta, k), "old": fmt(old, m.get("type", "")) if old is not None else "",
+                   "new": nv, "value": nv}
+            continue
+        if isinstance(old, list) and isinstance(nv, list) and len(nv) == 1 and len(old) > 1 and t != "filament":
+            nv = nv * len(old)  # ein Wert für alle (z. B. alle Extruder)
+        if isinstance(old, list) and not isinstance(nv, list):
+            nv = [nv]
+        if not isinstance(old, list) and isinstance(nv, list):
+            nv = nv[0] if nv else ""
+        if old == nv:
+            out["same"] += 1
+            continue
+        mt = m.get("type", "")
+        yield {"type": t, "key": k, "label": _label(meta, k), "old": fmt(old, mt) if old is not None else "",
+               "new": fmt(nv, mt), "value": nv}
 
 
 def diff(parsed: dict, current: dict, meta: dict) -> dict:
@@ -278,28 +448,16 @@ def diff(parsed: dict, current: dict, meta: dict) -> dict:
         else:
             parsed["unknown"] = sorted({*parsed["unknown"], k})
     for t, vals in parsed["values"].items():
-        cur = current.get(t) or {}
-        for k, raw in vals.items():
-            m = meta["options"][k]
-            if k in cur and fmt(cur[k], m.get("type", "")) == raw.strip():
-                out["same"] += 1  # unverändert (auch ältere Schreibweisen wie „zig-zag“, die Orca selbst noch annimmt)
-                continue
-            try:
-                nv = check_value(m, raw)
-            except ValueError as ex:
-                out["errors"].append({"type": t, "key": k, "label": _label(meta, k), "value": raw[:120], "reason": str(ex)})
-                continue
-            old = cur.get(k, m.get("default"))
-            if isinstance(old, list) and isinstance(nv, list) and len(nv) == 1 and len(old) > 1 and t != "filament":
-                nv = nv * len(old)  # ein Wert für alle (z. B. alle Extruder)
-            if isinstance(old, list) and not isinstance(nv, list):
-                nv = [nv]
-            if not isinstance(old, list) and isinstance(nv, list):
-                nv = nv[0] if nv else ""
-            if old == nv:
-                out["same"] += 1
-                continue
-            mt = m.get("type", "")
-            out["changes"].append({"type": t, "key": k, "label": _label(meta, k), "old": fmt(old, mt) if old is not None else "",
-                                   "new": fmt(nv, mt), "value": nv})
+        for c in _changes(t, vals, current.get(t) or {}, meta, out):
+            out["changes"].append(c)
+    plist = current.get("parts") or []
+    for n, vals in sorted((parsed.get("parts") or {}).items()):
+        if not 1 <= n <= len(plist):
+            out["errors"].extend({"type": "part", "key": k, "label": _label(meta, k), "value": v[:120],
+                                  "reason": f"Teil {n} gibt es auf der Platte nicht"} for k, v in vals.items())
+            continue
+        p = plist[n - 1]
+        cur = {**(current.get("process") or {}), **(p.get("settings") or {})}
+        for c in _changes("process", vals, cur, meta, out, scalar=True):
+            out["changes"].append({**c, "type": "part", "part": n, "part_name": p.get("name", ""), "uid": p.get("uid")})
     return out

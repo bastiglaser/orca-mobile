@@ -94,6 +94,33 @@ except ValueError as ex:
     assert "max" in str(ex)
 assert st.check_value(META["options"]["wall_loops"], "3") == "3"
 print("4) Min/Max-Prüfung: OK")
+# Teile: Kennzahlen + Einstellungen je Teil
+import numpy as np  # noqa: E402
+from app.meshes import Mesh  # noqa: E402
+
+
+def box(x0, y0, z0, x1, y1, z1):
+    v = np.array([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], float)
+    f = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+    return v, f
+
+
+v1, f1 = box(0, 0, 0, 10, 10, 30)
+v2, f2 = box(-15, -5, 30, 25, 15, 35)
+mesh = Mesh("T-Halter", np.vstack([v1, v2]), np.vstack([f1, f2 + 8]))
+info = st.part_info(mesh, np.eye(4), {"uid": 7, "settings": {"wall_loops": "4"}})
+assert info["size"] == [40.0, 20.0, 35.0] and abs(info["volume_cm3"] - 7.0) < 0.01, info
+assert info["bed_contact_mm2"] == 100.0 and info["overhang_mm2"] == 800.0, info
+txt2 = st.export_text(store, META, sel, parts=[{**info, "name": "T-Halter"}], purpose="Teil 1: Wandhalter, 3 kg")
+assert "### Teil 1: T-Halter" in txt2 and "Wandhalter, 3 kg" in txt2 and "Wandschleifen (`wall_loops`) = 4" in txt2
+r = st.diff(st.parse_text(txt2, META), cur, META)
+assert not r["changes"] and not r["errors"], "Beispiel im KI-Hinweis darf nicht gelesen werden: %s" % r
+ai2 = "[teil 1: T-Halter]\nsparse_infill_density = 40%\nwall_loops = 4\nnozzle_temperature = 230\n[teil 3]\nwall_loops = 2\n"
+p2 = st.parse_text(ai2, META)
+r = st.diff(p2, {**cur, "parts": [{"uid": 7, "name": "T-Halter", "settings": {"wall_loops": "4"}}]}, META)
+assert [(c["type"], c["part"], c["key"], c["value"]) for c in r["changes"]] == [("part", 1, "sparse_infill_density", "40%")], r
+assert "nozzle_temperature" in p2["unknown"] and r["errors"][0]["reason"].startswith("Teil 3"), (p2, r)
+print("5) Teile: Maße/Auflage/Überhang, Einstellungen je Teil, Import [teil N]: OK")
 print("Alle Tests OK")
 if "-v" in sys.argv:
     print(txt)
