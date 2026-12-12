@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.53
+- **Neu: STEP-Dateien (.step/.stp) laden** – direkt aus dem CAD-Programm (Fusion, FreeCAD, Onshape, SolidWorks …), ohne vorher STL zu exportieren. Geht über ＋ → 📂 Datei laden, Teilen → Orca Mobile und 🗄 Vom NAS
+- Umgewandelt wird mit OpenCASCADE (dieselbe CAD-Bibliothek, die OrcaSlicer für STEP nutzt) in einem eigenen Prozess: eine kaputte Datei kann den Server nicht abstürzen lassen und der Arbeitsspeicher ist danach sofort wieder frei (Raspberry Pi)
+- Genauigkeit 0,05 mm (weit unter Düse und Schichthöhe). Alle Körper einer STEP-Datei bleiben ein Objekt, so wie sie im CAD zueinander liegen
+- Kaputte oder leere STEP-Dateien ergeben eine verständliche Meldung statt eines Fehlers
+- Wunsch aus dem simon42-Forum
+
 ## 0.8.4-beta.52
 - **Bambu-Cloud-Druckstart jetzt über Bambus Druck-Schnittstelle (REST).** Statt den Druckbefehl selbst per Cloud-MQTT zu senden (das lehnt der Drucker als unsigniert ab), meldet Orca den Druck jetzt über `POST /v1/iot-service/api/user/print` an Bambus Server an – **so macht es auch Bambu Handy**. Bambus Server signiert den Befehl selbst und schickt ihn an den Drucker. Kein Entwicklermodus, keine eigene Signatur
 - Die komplette Server-Antwort wird ins Add-on-Protokoll geschrieben – falls Bambu noch ein zusätzliches Feld erwartet, lässt sich der Befehl damit gezielt nachbessern

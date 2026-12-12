@@ -21,7 +21,8 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `app/main.py` | REST-API, Zustand, Token-Schutz |
 | `app/profiles.py` | System-/Eigene Profile, Vererbung, Kompatibilität |
 | `app/slicer.py` | Aufträge, CLI-Aufruf, Spülmatrix, Fehlercodes |
-| `app/meshes.py` | STL/OBJ/3MF lesen, Orca-3MF schreiben, Bemalung |
+| `app/step_import.py` | STEP → Dreiecke mit OpenCASCADE (`cascadio`), eigener Prozess mit Zeitgrenze |
+| `app/meshes.py` | STL/OBJ/3MF/STEP lesen, Orca-3MF schreiben, Bemalung |
 | `app/gcode.py` | G-Code → Vorschau & Statistik |
 | `app/sdcp.py` | Elegoo-Protokoll SDCP (Status, Upload, Start, Kamera, Suche) |
 | `app/bambu.py` | Bambu Lab LAN: kleiner MQTT-Client (TLS 8883), FTPS mit implizitem TLS (990), G-Code → `.gcode.3mf` |
@@ -38,7 +39,7 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 |---|---|
 | `GET /api/meta` | Einstellungsseiten, Optionen, Texte |
 | `GET/PUT /api/state` | gewählte Profile, Schnellwahl, Slots, Platten |
-| `POST /api/models` | Modell hochladen (STL/OBJ/3MF) |
+| `POST /api/models` | Modell hochladen (STL/OBJ/3MF/STEP) |
 | `PUT /api/models/{id}/paint` | Bemalung speichern |
 | `POST /api/models/{id}/cut` | Schneiden |
 | `POST /api/slice` | Slicen (Platte, Objekte, Overrides) |

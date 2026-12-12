@@ -69,6 +69,12 @@ with zipfile.ZipFile(buf, "w") as z:
     z.writestr("3D/3dmodel.model", model)
 m3 = ok(c.post("/api/models", files={"file": ("tetra.3mf", buf.getvalue(), "application/octet-stream")}))
 assert len(m3) == 2, m3
+# STEP (CAD): Quader 40×30×20 mit Bohrung Ø16 → ein Objekt mit richtigen Maßen
+step = (Path(__file__).parent / "data" / "quader_bohrung.step").read_bytes()
+ms = ok(c.post("/api/models", files={"file": ("quader_bohrung.step", step, "application/octet-stream")}))
+assert len(ms) == 1 and ms[0]["triangles"] > 50, ms
+assert [round(x) for x in ms[0]["size"]] == [40, 30, 20], ms
+print("STEP ok:", ms[0])
 print("Modelle:", m1, m3)
 mesh = ok(c.get(f"/api/models/{m1['id']}/mesh")).content
 assert len(mesh) == 84 + 12 * 50

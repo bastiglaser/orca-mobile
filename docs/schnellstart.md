@@ -28,7 +28,7 @@ Danach einmal die Platte leer räumen und unter **Aufträge → 📷 Aktuelles B
 
 | Schritt | Wo | Was tippen |
 |---|---|---|
-| Modell laden | Vorbereiten | **＋ → 📂 Datei laden** (STL, 3MF, OBJ) oder in einer anderen App **Teilen → Orca Mobile** |
+| Modell laden | Vorbereiten | **＋ → 📂 Datei laden** (STL, 3MF, OBJ, STEP) oder in einer anderen App **Teilen → Orca Mobile** |
 | Anordnen | Vorbereiten | **▦** (rechts) |
 | Qualität wählen | Vorbereiten, unten | **Profil / Max. Qualität / Max. Speed / Stabil**, darunter Stützen und Rand |
 | Filament wählen | Vorbereiten → Filamente | Profil in Slot 1 wählen |
