@@ -535,7 +535,7 @@ def store_model(m: meshes.Mesh) -> dict:
 # /share/<Name> bzw. /media/<Name>; das Add-on darf dort lesen und schreiben (config.yaml: map share/media).
 # Es legt nur neue Dateien/Ordner an und überschreibt nur nach Rückfrage, gelöscht wird nichts.
 NAS_ROOTS = [Path(p) for p in os.environ.get("NAS_ROOTS", "/share:/media").split(":") if p]
-NAS_EXT = {".stl", ".3mf", ".obj"}
+NAS_EXT = {".stl", ".3mf", ".obj", ".step", ".stp"}
 NAS_SHOW = NAS_EXT | {".gcode"}  # G-Code: laden = fertigen Druckauftrag übernehmen
 NAS_LOAD = NAS_SHOW
 NAS_MAX = 500 * 1024 * 1024  # größere Dateien nicht laden (RAM)

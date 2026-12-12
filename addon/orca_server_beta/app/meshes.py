@@ -1,4 +1,4 @@
-"""Einlesen von STL/OBJ/3MF und Schreiben eines 3MF für die Orca-CLI."""
+"""Einlesen von STL/OBJ/3MF/STEP und Schreiben eines 3MF für die Orca-CLI."""
 from __future__ import annotations
 
 import io
@@ -162,6 +162,7 @@ def load_stl(data: bytes, name: str) -> list[Mesh]:
         raise ValueError("STL konnte nicht gelesen werden")
     tris = np.array(nums, dtype=np.float64).reshape(-1, 3, 3)
     v, f = _merge_vertices(tris)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]  # Pol-Dreiecke ohne Fläche weg
     return [Mesh(name, v, f)]
 
 
@@ -300,7 +301,19 @@ def _load_any(data: bytes, filename: str) -> list[Mesh]:
         return load_obj(data, base)
     if ext == "3mf":
         return load_3mf(data, base)
-    raise ValueError(f"Dateityp .{ext} wird nicht unterstützt (STL, OBJ, 3MF)")
+    if ext in ("step", "stp"):
+        return load_step(data, base)
+    raise ValueError(f"Dateityp .{ext} wird nicht unterstützt (STL, OBJ, 3MF, STEP)")
+
+
+def load_step(data: bytes, name: str) -> list[Mesh]:
+    """STEP/STP: OpenCASCADE wandelt in Dreiecke um (eigener Prozess, siehe step_import). Alle Körper einer
+    Datei bleiben ein Objekt, damit Baugruppen zueinander passend liegen bleiben (wie STL)."""
+    from . import step_import
+    tris = step_import.glb_triangles(step_import.step_to_glb(data))
+    v, f = _merge_vertices(tris)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]  # Pol-Dreiecke ohne Fläche weg
+    return [Mesh(name, v, f)]
 
 
 # ---------------------------------------------------------------- 3MF schreiben

@@ -215,7 +215,7 @@ def _():
 @check("Bedienfehler beim Upload: leer, Müll, falsche Endung, kaputtes 3MF, 0-Dreiecke")
 def _():
     cases = [("leer.stl", b""), ("muell.stl", b"\x00\x01garbage" * 10), ("bild.jpg", b"\xff\xd8\xff" + b"0" * 100),
-             ("kaputt.3mf", b"PK\x03\x04kaputt"), ("null.stl", b"\0" * 80 + struct.pack("<I", 0)),
+             ("kaputt.3mf", b"PK\x03\x04kaputt"), ("kaputt.step", b"ISO-10303-21;\nkaputt"), ("null.stl", b"\0" * 80 + struct.pack("<I", 0)),
              ("text.obj", b"das ist kein obj")]
     for n, d in cases:
         r = c.post("/api/models", files={"file": (n, d, "application/octet-stream")})
