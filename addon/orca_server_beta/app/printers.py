@@ -21,6 +21,52 @@ from . import bambu, bambu_cloud, bambu_sign, sdcp
 
 log = logging.getLogger("orca")
 
+# ---------------------------------------------------------------- Achsen von Hand bewegen (Tasten beim Kamerabild)
+# Zweck: nach dem Druck gelöste Teile mit dem Kopf vorsichtig von der Platte schieben, ohne zum Drucker zu gehen.
+# Sicherheit: nur kleine feste Schritte, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
+MOVE_STEPS = (0.1, 1.0, 10.0)
+MOVE_F_XY, MOVE_F_Z = 1200, 300          # mm/min: 20 mm/s waagrecht, 5 mm/s senkrecht
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
+Z_MIN = 0.2                              # Z nie tiefer als 0,2 mm fahren (Düse nicht aufs Bett)
+
+
+def check_move(axis: str, dist) -> tuple[str, float]:
+    """Achse und Weg prüfen: nur X/Y/Z und die festen Schritte ±0,1/1/10 mm."""
+    axis = str(axis or "").upper()
+    if axis not in ("X", "Y", "Z"):
+        raise ValueError("Achse muss X, Y oder Z sein")
+    try:
+        d = float(dist)
+    except (TypeError, ValueError):
+        raise ValueError("Weg muss eine Zahl sein") from None
+    if round(abs(d), 3) not in MOVE_STEPS:
+        raise ValueError("Erlaubt sind nur Schritte von 0,1 / 1 / 10 mm")
+    return axis, d
+
+
+def gcode_move(axis: str, dist: float) -> str:
+    """Relativ fahren und danach wieder absolut – langsam."""
+    f = MOVE_F_Z if axis == "Z" else MOVE_F_XY
+    return f"G91\nG1 {axis}{dist:g} F{f}\nG90"
+
+
+def parse_coord(c) -> list[float] | None:
+    """„x,y,z“ (SDCP) bzw. Liste → [x, y, z]."""
+    try:
+        v = [float(x) for x in (c.split(",") if isinstance(c, str) else c)][:3]
+        return v if len(v) == 3 else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _klipper_err(text: str) -> str:
+    t = text or ""
+    if "home" in t.lower():
+        return "Achse noch nicht referenziert – erst „🏠 X/Y“ tippen"
+    if "out of range" in t.lower() or "move out" in t.lower():
+        return "Ziel liegt außerhalb des Druckbereichs"
+    return t[:200] or "Drucker hat abgelehnt"
+
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
 TYPES = {
@@ -130,7 +176,7 @@ class _HttpPrinter:
                 "nozzle": d.get("nozzle"), "nozzle_target": d.get("nozzle_target"),
                 "nozzles": d.get("nozzles"),
                 "bed": d.get("bed"), "bed_target": d.get("bed_target"), "chamber": d.get("chamber"),
-                "fans": None, "light": None, "z_offset": None, "coord": None, "raw": {}}
+                "fans": None, "light": None, "z_offset": None, "coord": d.get("coord"), "raw": {}}
 
     async def video_url(self) -> str:
         raise RuntimeError("Für diesen Drucker ist keine Kamera eingerichtet.")
@@ -162,6 +208,12 @@ class _HttpPrinter:
 
     async def control(self, body: dict):
         raise RuntimeError("Wird für diesen Drucker nicht unterstützt.")
+
+    async def move(self, axis: str, dist: float):
+        raise RuntimeError("Bewegen wird für diesen Drucker nicht unterstützt.")
+
+    async def home(self, axes: str):
+        raise RuntimeError("Referenzfahrt wird für diesen Drucker nicht unterstützt.")
 
 
 # ---------------------------------------------------------------- Klipper / Moonraker
@@ -279,7 +331,7 @@ def spool_to_slot(sp: dict) -> dict:
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
     caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True,
-            "control": True, "history": True}
+            "control": True, "history": True, "move": True}
     HIST = {"completed": (1, "Fertig"), "cancelled": (3, "Abgebrochen"), "error": (2, "Fehler"),
             "klippy_shutdown": (2, "Klipper abgeschaltet"), "klippy_disconnect": (2, "Klipper getrennt"),
             "interrupted": (2, "Unterbrochen"), "in_progress": (0, "Läuft")}
@@ -387,7 +439,7 @@ class Moonraker(_HttpPrinter):
     async def poll(self):
         async with self.client() as c:
             await self._objects(c)
-            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": ""}
+            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": "", "toolhead": ""}
             q.update({e: "" for e in self._extruders()})
             r = await c.get(f"{self.url}/printer/objects/query", params=q)
             r.raise_for_status()
@@ -413,6 +465,27 @@ class Moonraker(_HttpPrinter):
                          nozzle=ex.get("temperature"), nozzle_target=ex.get("target"),
                          nozzles=heads if len(heads) > 1 else None,
                          bed=bed.get("temperature"), bed_target=bed.get("target"))
+        th = st.get("toolhead") or {}
+        pos, homed = th.get("position") or [], str(th.get("homed_axes") or "")
+        # Position nur, wenn referenziert – sonst sind die Zahlen bedeutungslos
+        self.data["coord"] = ",".join(f"{v:.2f}" for v in pos[:3]) if len(pos) >= 3 and "z" in homed else None
+        self.data["homed"] = homed
+
+    async def _gcode(self, script: str):
+        async with self.client(timeout=60) as c:
+            r = await c.post(f"{self.url}/printer/gcode/script", params={"script": script})
+        if r.status_code >= 400:
+            try:
+                msg = r.json()["error"]["message"]
+            except Exception:  # noqa: BLE001
+                msg = r.text
+            raise RuntimeError(_klipper_err(str(msg)))
+
+    async def move(self, axis: str, dist: float):
+        await self._gcode(gcode_move(axis, dist))
+
+    async def home(self, axes: str):
+        await self._gcode("G28 " + " ".join(axes))
 
     # ------------------------------------------------ eingelegte Filamente (Issue 22)
     async def filaments(self) -> dict:
@@ -530,7 +603,8 @@ class Moonraker(_HttpPrinter):
 # ---------------------------------------------------------------- OctoPrint
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True,
+            "move": True}
 
     async def details(self) -> dict:
         async with self.client() as c:
@@ -638,6 +712,19 @@ class OctoPrint(_HttpPrinter):
             if "PrintSpeedPct" in body:
                 await c.post(f"{self.url}/api/printer/printhead", json={"command": "feedrate", "factor": int(body["PrintSpeedPct"])})
         return {"ok": True}
+
+    async def _printhead(self, payload: dict):
+        async with self.client() as c:
+            r = await c.post(f"{self.url}/api/printer/printhead", json=payload)
+        if r.status_code >= 400:
+            raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+
+    async def move(self, axis: str, dist: float):
+        await self._printhead({"command": "jog", axis.lower(): dist, "absolute": False,
+                               "speed": MOVE_F_Z if axis == "Z" else MOVE_F_XY})
+
+    async def home(self, axes: str):
+        await self._printhead({"command": "home", "axes": [a.lower() for a in axes]})
 
     async def files(self) -> list[dict]:
         async with self.client() as c:
@@ -1344,7 +1431,7 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True}
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True}
 
     @staticmethod
     def _canvas_slots(info: dict | None) -> list[dict]:

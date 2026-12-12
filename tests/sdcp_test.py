@@ -8,6 +8,8 @@
 5) Kamera-Befehl meldet „alle Plätze belegt“ → klare Fehlermeldung statt stiller Ersatz-Adresse.
 6) Canvas (Befehl 324): Fächer mit Typ, Hersteller, Farbe; leeres Fach fällt weg; ohne Canvas klare Meldung.
 7) Druck am Display gestartet: Vorschaubild kommt über TaskId → Auftragsdetails (321) → Thumbnail-URL.
+8) Kopf bewegen (401) und Referenzfahrt (402): Position ändert sich; anderes Datenformat wird nach Ablehnung
+   probiert; quittiert ohne Bewegung → klare Meldung.
 """
 import asyncio
 import sys
@@ -104,6 +106,28 @@ async def main():
         await asyncio.sleep(0.2)
     assert await e.current_thumb() is None
     print(f"7) Vorschaubild bei Start am Display ({tid}): OK")
+
+    # 8) Bewegen/Referenzfahrt (Druck aus dem Schritt davor erst stoppen)
+    await e.command(sdcp.CMD_STOP)
+    await e.command(sdcp.CMD_STATUS, wait=False)
+    await asyncio.sleep(0.5)
+    x0 = e.xyz()
+    await e.move("X", 10.0)
+    assert e.xyz()[0] == round(x0[0] + 10, 3), (x0, e.xyz())
+    await e.move("Z", -0.1)
+    httpx.get("http://127.0.0.1:3030/mock/mode?move=distance")
+    await e.move("Y", 1.0)                           # erstes Format abgelehnt → zweites gilt
+    assert e.xyz()[1] == round(x0[1] + 1, 3), e.xyz()
+    httpx.get("http://127.0.0.1:3030/mock/mode?move=ignore")
+    try:
+        await e.move("X", 1.0)
+        raise AssertionError("keine Meldung, obwohl sich nichts bewegt hat")
+    except RuntimeError as ex:
+        assert "keine neue Position" in str(ex), ex
+    httpx.get("http://127.0.0.1:3030/mock/mode?move=step")
+    await e.home("XY")
+    assert e.xyz()[:2] == [0.0, 0.0] and e.xyz()[2] != 0, e.xyz()
+    print(f"8) Bewegen und Referenzfahrt X/Y: OK ({e.xyz()})")
     e.close()
 
 

@@ -8,7 +8,7 @@ import uvicorn
 from fastapi import FastAPI, File, Form, Request, UploadFile
 
 app = FastAPI()
-S = {"state": "standby", "file": "", "t0": 0.0, "files": {}}
+S = {"state": "standby", "file": "", "t0": 0.0, "files": {}, "pos": [120.5, 98.2, 3.4], "homed": "xyz", "gcode": []}
 DUR = 6.0
 
 
@@ -70,13 +70,48 @@ def query(request: Request):
         **{h: {"temperature": 214.8 - 10 * i, "target": 215 if i == 0 else 0} for i, h in enumerate(HEADS)},
         "heater_bed": {"temperature": 59.9, "target": 60},
         "gcode_move": {"speed_factor": 1.0, "extrude_factor": 0.95, "homing_origin": [0, 0, -0.04, 0]},
-        "toolhead": {"extruder": "extruder", "position": [120.5, 98.2, 3.4, 812.0], "homed_axes": "xyz",
+        "toolhead": {"extruder": "extruder", "position": [*S["pos"], 812.0], "homed_axes": S["homed"],
                      "max_velocity": 300, "max_accel": 5000, "square_corner_velocity": 5.0},
         "fan": {"speed": 0.55}, "heater_fan hotend_fan": {"speed": 1.0},
         "temperature_sensor chamber": {"temperature": 34.2},
         "filament_switch_sensor runout": {"filament_detected": True, "enabled": True},
         "bed_mesh": {"profile_name": "default"},
         **{k: v for k, v in U1_OBJ.items() if U1 and k in request.query_params}}}}
+
+
+@app.post("/printer/gcode/script")
+def gcode_script(script: str):
+    """Nur was Orca beim Bewegen schickt: G91/G90, G1 relativ, G28 – wie Klipper mit „Must home axis first“."""
+    import re
+    from fastapi.responses import JSONResponse
+    S["gcode"].append(script)
+    rel = False
+    for line in script.splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "G91":
+            rel = True
+        elif w[0] == "G90":
+            rel = False
+        elif w[0] == "G28":
+            axes = [a.lower() for a in w[1:]] or ["x", "y", "z"]
+            for a in axes:
+                S["pos"]["xyz".index(a)] = 0.0
+            S["homed"] = "".join(sorted(set(S["homed"]) | set(axes), key="xyz".index))
+        elif w[0] == "G1":
+            for m in re.finditer(r"([XYZ])(-?[\d.]+)", line):
+                a, v = m.group(1).lower(), float(m.group(2))
+                if a not in S["homed"]:
+                    return JSONResponse({"error": {"code": 400, "message": "Must home axis first: 0.000 0.000 0.000 [0.000]"}}, 400)
+                S["pos"]["xyz".index(a)] = round(S["pos"]["xyz".index(a)] + v if rel else v, 3)
+    return {"result": "ok"}
+
+
+@app.post("/mock/unhome")
+def unhome():
+    S["homed"] = ""
+    return {"ok": True}
 
 
 @app.get("/server/info")

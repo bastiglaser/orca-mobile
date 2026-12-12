@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import socket
 import time
 import uuid
@@ -27,6 +28,12 @@ CMD_FILES, CMD_DELETE = 258, 259
 CMD_HISTORY, CMD_TASK = 320, 321
 CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
 CMD_CANVAS = 324  # Canvas-Fächer (CC1 mit Canvas, Firmware 1.4.x)
+# Achsen von Hand: 402 Referenzfahrt {"Axis": "X"|"Y"|"Z"|"XYZ"} nutzt auch die HA-Integration elegoo-homeassistant
+# beim CC1. 401 Bewegen ist dort nur als Nummer bekannt – das Datenformat ist (noch) nicht dokumentiert, darum
+# prüft move() an der gemeldeten Kopfposition, ob sich wirklich etwas bewegt hat.
+CMD_MOVE, CMD_HOME = 401, 402
+
+log = logging.getLogger("orca")
 
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
                 7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
@@ -419,6 +426,70 @@ class Printer:
                     return r
             why = "Drucker hat den Befehl bestätigt, das Licht aber nicht geschaltet"
         raise RuntimeError(f"Licht: {why}")
+
+    # ------------------------------------------------------------ Achsen von Hand bewegen
+    def xyz(self) -> list[float] | None:
+        try:
+            v = [float(x) for x in str((self.status or {}).get("CurrenCoord") or "").split(",")][:3]
+        except ValueError:
+            return None
+        return v if len(v) == 3 else None
+
+    async def _settle(self, before: list[float] | None, timeout: float = 6.0, need_change: bool = True) -> bool | None:
+        """Position abfragen, bis sie sich geändert hat (need_change) bzw. zur Ruhe gekommen ist.
+        None = Drucker meldet keine Position."""
+        if before is None:
+            return None
+        t0 = time.time()
+        end, last, moved = t0 + timeout, before, False
+        while time.time() < end:
+            if not need_change and not moved and time.time() - t0 > 4:
+                return False  # stand schon am Ziel (z. B. Referenzpunkt) – nichts mehr abzuwarten
+            await self._send_raw(CMD_STATUS, {})
+            await asyncio.sleep(0.5)
+            now = self.xyz()
+            if not now:
+                continue
+            if any(abs(a - b) > 0.05 for a, b in zip(now, before)):
+                moved = True
+                if need_change:
+                    return True
+            if not need_change and moved and now == last:
+                return True
+            last = now
+        return moved
+
+    async def move(self, axis: str, dist: float):
+        """Kopf/Bett relativ bewegen. Nie wiederholen (retry=False) – eine Bewegung darf nicht doppelt laufen.
+        Lehnt der Drucker ein Format ab (Ack ≠ 0), hat er sich nicht bewegt → das zweite Format ist gefahrlos."""
+        before = self.xyz()
+        why = ""
+        for data in ({"Axis": axis, "Step": dist}, {"Axis": axis, "Distance": dist}):
+            r = await self.command(CMD_MOVE, data, retry=False)
+            ack = (r or {}).get("Ack", 0)
+            log.info("SDCP Bewegen %s → Antwort %s, Position vorher %s", data, r, before)
+            if ack:
+                why = f"Code {ack}"
+                continue
+            moved = await self._settle(before)
+            log.info("SDCP Bewegen: Position nachher %s (%s)", self.xyz(), "bewegt" if moved else "keine Änderung")
+            if moved is False:
+                raise RuntimeError("Drucker hat den Befehl bestätigt, meldet aber keine neue Position. "
+                                   "Evtl. erst „🏠 X/Y“ (Referenzfahrt) tippen")
+            return r
+        raise RuntimeError(f"Drucker lehnt Bewegen ab ({why}) – diese Firmware kennt den Befehl evtl. nicht")
+
+    async def home(self, axes: str):
+        """Referenzfahrt. X und Y nacheinander (der CC kennt nur X, Y, Z oder XYZ); vor der nächsten Achse warten,
+        bis die Position zur Ruhe kommt."""
+        for a in (["XYZ"] if axes == "XYZ" else list(axes)):
+            before = self.xyz()
+            r = await self.command(CMD_HOME, {"Axis": a}, retry=False, timeout=60)
+            ack = (r or {}).get("Ack", 0)
+            log.info("SDCP Referenzfahrt %s → Antwort %s", a, r)
+            if ack:
+                raise RuntimeError(f"Drucker lehnt Referenzfahrt {a} ab (Code {ack})")
+            await self._settle(before, timeout=40 if "Z" in a else 20, need_change=False)
 
     async def upload(self, path: Path, filename: str, progress=None):
         data = path.read_bytes()
