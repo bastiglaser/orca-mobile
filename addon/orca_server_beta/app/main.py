@@ -2078,7 +2078,7 @@ def job_settings_text(jid: str, body: dict = Body(default={})):
     j = _job(jid)
     f = j.folder / "settings.json.gz"
     if not f.exists():
-        raise HTTPException(404, "Für diesen Slice sind keine Einstellungen gespeichert (älter als Beta 0.8.4-beta.57 oder fertiger G-Code) – bitte neu slicen.")
+        raise HTTPException(404, "Für diesen Slice sind keine Einstellungen gespeichert (älter als Beta 0.8.4-beta.58 oder fertiger G-Code) – bitte neu slicen.")
     snap = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
     sel = snap["sel"]
     text = settings_text.export_text(store, META, sel, sections=settings_text.sections_saved(store, snap),

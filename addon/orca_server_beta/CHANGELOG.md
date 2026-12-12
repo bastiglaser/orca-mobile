@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.8.4-beta.57
+## 0.8.4-beta.58
 - **Einstellungen als Text jetzt mit Teilen und aus dem fertigen Slice.** Ziel: Platte einmal slicen, ansehen, dann mit einer KI besprechen, welches Teil was braucht
 - **📝 in der Vorschau** (neben ✏️): exportiert genau die Werte, mit denen der G-Code entstanden ist (so wie Orca sie bekommen hat), dazu Druckzeit, Gewicht, Schichten und Warnungen. Im Fenster „📝 Als Text“ wählbar: „Aktuelle Platte“ oder „Slice in der Vorschau“
 - **Teile auf der Platte** im Text: Größe, Volumen, Auflagefläche (Warnung bei sehr kleiner Auflage), Überhänge flacher als 45°, Filament, eigene Einstellungen je Teil, Modifier, Höhenbereiche, Bemalung
@@ -8,6 +8,12 @@
 - **Import je Teil:** `[teil 2]` in der KI-Antwort setzt Prozess-Einstellungen nur für Teil 2 (als Objekt-Einstellung). Nicht vorhandene Teile und Nicht-Prozess-Werte werden mit Grund abgelehnt
 - Werte, die die App selbst setzt (Druckplatte, Slot-Farbe, Spülmengen), und das Beispiel im KI-Hinweis werden beim Import nicht als Änderung gelesen
 - Slices aus älteren Versionen haben keine gespeicherten Werte – dann einmal neu slicen
+
+## 0.8.4-beta.57
+- **Behoben: Nach „Stopp“ sah es aus, als liefe der Druck noch** (Basti am Centauri Carbon). Der CC behält nach dem Abbruch Schicht und Datei des alten Auftrags, die App zeigte darum „Bereit“ mit „Schicht 125 / 253“ und alle Druckknöpfe
+- Schicht, Datei und Fortschritt stehen nur noch da, solange gedruckt wird (bei Gestoppt/Fertig mit Vermerk, bei „Bereit“ gar nicht)
+- Knöpfe passend zum Zustand: ⏸ Pause nur beim Drucken, ▶ Weiter nur wenn pausiert, ■ Stopp solange etwas läuft
+- Hängt der Drucker wirklich (Zustand „Bereit/Gestoppt“, aber der Drucker meldet weiter „Druckt“, oder „Wird gestoppt“ länger als 1 Minute), zeigt die App das rot mit Tipp (am Display bestätigen, sonst aus/ein) und ■ Stopp bleibt da, um den Stopp erneut zu senden
 
 ## 0.8.4-beta.56
 - **Neu: Slice-Einstellungen als Text – zum Besprechen mit einer KI (Claude, Gemini, ChatGPT).** Einstellungen → ⇅ PC/Cloud → 📝 Als Text
