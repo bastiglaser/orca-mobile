@@ -10,6 +10,8 @@
 7) Druck am Display gestartet: Vorschaubild kommt über TaskId → Auftragsdetails (321) → Thumbnail-URL.
 8) Kopf bewegen (401) und Referenzfahrt (402): Position ändert sich; anderes Datenformat wird nach Ablehnung
    probiert; quittiert ohne Bewegung → klare Meldung.
+9) Nach Stopp hängt der Drucker (Basti 12.12.): „Bereit“, aber Maschine meldet noch „Druckt“ → Hinweis + Stopp
+   bleibt möglich; „Wird gestoppt“ über 90 s → Hinweis; normal „Bereit“ → kein Hinweis.
 """
 import asyncio
 import sys
@@ -129,6 +131,25 @@ async def main():
     assert e.xyz()[:2] == [0.0, 0.0] and e.xyz()[2] != 0, e.xyz()
     print(f"8) Bewegen und Referenzfahrt X/Y: OK ({e.xyz()})")
     e.close()
+    stuck_test()
+
+
+def stuck_test():
+    q = sdcp.Printer()
+    old = {"CurrentLayer": 125, "TotalLayer": 253, "Filename": "x.gcode"}
+    q.status = {"CurrentStatus": [0], "PrintInfo": {"Status": 0, **old}}
+    s = q.summary()
+    assert not s["hint"] and not s["machine_busy"], s
+    q.status = {"CurrentStatus": [1], "PrintInfo": {"Status": 0, **old}}
+    assert not q.summary()["hint"]                    # kurz nach dem Stopp: noch kein Hinweis
+    q._stuck_since -= 30
+    s = q.summary()
+    assert "Display" in s["hint"] and s["machine_busy"], s
+    q.status = {"CurrentStatus": [1], "PrintInfo": {"Status": 7, **old}}
+    assert not q.summary()["hint"]
+    q._stopping_since -= 100
+    assert "Stoppt seit" in q.summary()["hint"]
+    print("9) Hängender Stopp: Hinweis + Stopp-Knopf bleibt: OK")
 
 
 asyncio.run(main())

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.57
+- **Behoben: Nach „Stopp“ sah es aus, als liefe der Druck noch** (Basti am Centauri Carbon). Der CC behält nach dem Abbruch Schicht und Datei des alten Auftrags, die App zeigte darum „Bereit“ mit „Schicht 125 / 253“ und alle Druckknöpfe
+- Schicht, Datei und Fortschritt stehen nur noch da, solange gedruckt wird (bei Gestoppt/Fertig mit Vermerk, bei „Bereit“ gar nicht)
+- Knöpfe passend zum Zustand: ⏸ Pause nur beim Drucken, ▶ Weiter nur wenn pausiert, ■ Stopp solange etwas läuft
+- Hängt der Drucker wirklich (Zustand „Bereit/Gestoppt“, aber der Drucker meldet weiter „Druckt“, oder „Wird gestoppt“ länger als 1 Minute), zeigt die App das rot mit Tipp (am Display bestätigen, sonst aus/ein) und ■ Stopp bleibt da, um den Stopp erneut zu senden
+
 ## 0.8.4-beta.56
 - **Neu: Slice-Einstellungen als Text – zum Besprechen mit einer KI (Claude, Gemini, ChatGPT).** Einstellungen → ⇅ PC/Cloud → 📝 Als Text
 - Export: Drucker, Prozess, Filamente, ungespeicherte Änderungen und Schnellwahl – genau das, was gerade gesliced würde. Oben die Abweichungen vom Systemprofil als Tabelle (deutscher Name, Orca-Schlüssel, Wert, Systemwert), unten alle Werte als `schluessel = wert`. 📋 Kopieren oder 💾 Als Datei (.md). Zugangsdaten (Drucker-Adresse, API-Schlüssel, Passwörter) sind nie dabei

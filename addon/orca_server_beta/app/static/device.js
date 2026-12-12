@@ -46,6 +46,8 @@ function jogInfo(text, err) {
   el.textContent = text || (c ? `Position X ${c[0]} · Y ${c[1]} · Z ${c[2]}` : 'Nur ohne laufenden Druck');
   el.classList.toggle('err', !!err);
 }
+// Zustände, in denen ein Druck läuft (SDCP-Codes; andere Drucker melden 13/16)
+const RUNNING = [1, 2, 10, 13, 16, 18, 19, 20, 21];
 function jogState(s) {
   const caps = s.caps || {};
   const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
@@ -248,10 +250,21 @@ async function poll() {
     }
   }
   if (p) $('#dev-name').textContent = p.name + (s.connected && s.firmware ? ` (${s.firmware})` : '');
-  $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
-  $('#dev-file').textContent = s.filename || '';
-  $('#dev-progress').style.width = `${s.progress || 0}%`;
-  $('#dev-layers').textContent = s.layers ? `Schicht ${s.layer} / ${s.layers}` : '';
+  $('#dev-state').textContent = s.connected ? s.state + (s.hint ? ` – ${s.hint}` : '') : (s.error ? `Fehler: ${s.error}` : '–');
+  $('#dev-state').classList.toggle('err', !!(s.connected && s.hint));
+  // Nach Stopp/Ende behält z. B. der CC Schicht und Datei des alten Auftrags → nur zeigen, solange er läuft
+  // (bei Gestoppt/Fertig mit Vermerk, bei „Bereit“ gar nicht)
+  const run = s.connected && RUNNING.includes(s.state_code), paused = s.connected && [5, 6].includes(s.state_code);
+  const ended = s.connected && [8, 9].includes(s.state_code);
+  const live = run || paused || s.state_code === 7;
+  $('#dev-file').textContent = live || ended ? (s.filename || '') : '';
+  $('#dev-progress').style.width = `${live || ended ? (s.progress || 0) : 0}%`;
+  $('#dev-layers').textContent = s.layers && (live || ended) ? `Schicht ${s.layer} / ${s.layers}${ended ? (s.state_code === 8 ? ' (abgebrochen)' : '') : ''}` : '';
+  // Knöpfe passend zum Zustand: Pause nur beim Drucken, Weiter nur wenn pausiert, Stopp solange etwas läuft
+  // oder der Drucker selbst noch „Druckt“ meldet (dann kann man den Stopp erneut senden)
+  $('[data-act=dev-pause]').classList.toggle('hidden', !run);
+  $('[data-act=dev-resume]').classList.toggle('hidden', !paused);
+  $('[data-act=dev-stop]').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
   $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
