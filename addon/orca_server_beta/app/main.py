@@ -1089,7 +1089,7 @@ def export_download(fn: str):
     if not p.exists():
         raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
     nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
-    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip", ".md": "text/markdown; charset=utf-8"}.get(p.suffix, "model/stl"))
+    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8"}.get(p.suffix, "model/stl"))
 
 
 PROJECT_KEYS = ("plate", "plates", "slots", "quick", "machine", "process", "filament", "bed_type", "flush_factor", "active_printer")
@@ -2067,7 +2067,7 @@ def settings_text_export(body: dict = Body(...)):
     text = settings_text.export_text(store, META, body, parts=_plate_parts(body.get("objects")),
                                      purpose=str(body.get("purpose") or ""))
     name = "Orca-Einstellungen " + re.sub(r"[^\w\- ]", "_", body["process"])[:40]
-    res = _save_export(text.encode("utf-8"), name, "md")
+    res = _save_export(text.encode("utf-8"), name, "txt")
     return {"text": text, **res}
 
 
@@ -2084,7 +2084,7 @@ def job_settings_text(jid: str, body: dict = Body(default={})):
     text = settings_text.export_text(store, META, sel, sections=settings_text.sections_saved(store, snap),
                                      parts=snap.get("parts"), purpose=str((body or {}).get("purpose") or ""),
                                      result={**(j.result or {}), "name": j.name})
-    res = _save_export(text.encode("utf-8"), "Orca-Slice " + re.sub(r"[^\w\- ]", "_", j.name)[:40], "md")
+    res = _save_export(text.encode("utf-8"), "Orca-Slice " + re.sub(r"[^\w\- ]", "_", j.name)[:40], "txt")
     return {"text": text, **res}
 
 
