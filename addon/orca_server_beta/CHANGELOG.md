@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.60
+- **Behoben: Änderungen aus dem KI-Text kamen beim Slicen nicht an, wenn eine Schnellwahl aktiv war** (Basti, z. B. „Stabil“ + Glätten). Filament-Werte gingen, Prozess-Werte wurden still verworfen – im neuen Slice stand wieder der alte Stand
+- Jetzt gilt **die letzte Auswahl**: Änderungen (KI-Import oder von Hand) nach der Schnellwahl gelten obendrauf. Tippst du danach wieder auf eine Schnellwahl (z. B. „Max. Qualität“), ersetzt sie deine Änderungen an genau ihren Werten (Meldung „… eigene Änderung(en) daran ersetzt“); andere Änderungen bleiben
+- **Behoben: „💾 Als Datei“ beim Text für die KI kam am Handy nicht im Download-Ordner an** (Basti). Android startete den Download der `.md`-Datei, verwarf ihn aber still
+- Die Datei heißt jetzt `….txt` (normaler Text, Inhalt unverändert) – das kennt jedes Handy und jede KI. Beim Einlesen gehen `.md` und `.txt` weiter
+- Kleinigkeit: „Als Datei“ ohne vorher erstellten Text sagt jetzt, was zu tun ist
+
 ## 0.8.4-beta.59
 - **Behoben: Update brach beim Bauen ab** („failed to build … git clone … exit code 128“). Beim Installieren lädt Home Assistant die Drucker-Profile von GitHub; ein kurzer Aussetzer von GitHub oder der Internetverbindung ließ bisher das ganze Update scheitern
 - Die Profile werden jetzt mit bis zu 8 Versuchen auf drei Wegen geladen (git mit Filter, git ohne Filter, Quellcode-Archiv), mit Pausen dazwischen. Klappt gar nichts, steht im Protokoll ein klarer Hinweis (Internet/DNS des HA-Hosts prüfen)
@@ -22,7 +29,7 @@
 
 ## 0.8.4-beta.56
 - **Neu: Slice-Einstellungen als Text – zum Besprechen mit einer KI (Claude, Gemini, ChatGPT).** Einstellungen → ⇅ PC/Cloud → 📝 Als Text
-- Export: Drucker, Prozess, Filamente, ungespeicherte Änderungen und Schnellwahl – genau das, was gerade gesliced würde. Oben die Abweichungen vom Systemprofil als Tabelle (deutscher Name, Orca-Schlüssel, Wert, Systemwert), unten alle Werte als `schluessel = wert`. 📋 Kopieren oder 💾 Als Datei (.md). Zugangsdaten (Drucker-Adresse, API-Schlüssel, Passwörter) sind nie dabei
+- Export: Drucker, Prozess, Filamente, ungespeicherte Änderungen und Schnellwahl – genau das, was gerade gesliced würde. Oben die Abweichungen vom Systemprofil als Tabelle (deutscher Name, Orca-Schlüssel, Wert, Systemwert), unten alle Werte als `schluessel = wert`. 📋 Kopieren oder 💾 Als Datei (.md, ab beta.60 .txt). Zugangsdaten (Drucker-Adresse, API-Schlüssel, Passwörter) sind nie dabei
 - Import: Antwort der KI oder Datei einfügen → Prüfen. Gelesen werden nur echte Orca-Einstellungen; Werte werden gegen Typ, Min/Max und Auswahlliste geprüft (vgl. Orca-Abbruch -18), Fließtext der KI wird ignoriert. Vorher siehst du jede Änderung alt → neu und kannst einzelne abwählen
 - Übernommen wird als ungespeicherte Änderung (gilt sofort fürs Slicen); Systemprofile werden nie überschrieben, „Speichern“ legt wie gewohnt ein eigenes Profil an
 - Getestet: Export → Import ergibt bei allen 73 Elegoo-Druckerprofilen keine Abweichung

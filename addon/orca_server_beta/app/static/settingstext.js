@@ -43,7 +43,7 @@ function showDiff(r) {
   const h = r.head || {};
   if (h.machine && h.machine !== sel.machine) warn.push(`Text stammt vom Drucker „${h.machine}“, gewählt ist „${sel.machine}“.`);
   if (h.process && h.process !== sel.process && !sel.quick) warn.push(`Text nennt Prozess „${h.process}“, gewählt ist „${sel.process}“.`);
-  if (r.changes.some(c => c.type === 'process') && sel.quickMode) warn.push('In „Vorbereiten“ ist eine Schnellwahl aktiv: Prozess-Änderungen gelten erst, wenn dort wieder „Profil“ gewählt ist.');
+  if (r.changes.some(c => c.type === 'process') && sel.quickMode) warn.push('Schnellwahl aktiv: Die Prozess-Änderungen gelten zusätzlich und haben Vorrang vor der Schnellwahl.');
   let html = `<div class="note ${r.changes.length ? 'ok' : 'warn'}"><b>${r.changes.length ? `${r.changes.length} Änderung(en) gefunden` : 'Keine Änderungen gefunden'}</b>`
     + (r.same ? `<div class="small muted">${r.same} Wert(e) sind schon so eingestellt.</div>` : '')
     + warn.map(w => `<div class="small">⚠ ${esc(w)}</div>`).join('') + '</div>';
@@ -75,12 +75,14 @@ export async function settingsTextAction(a, btn) {
       $('#stx-out').value = r.text;
       $('#stx-out-box').classList.remove('hidden');
       $('#stx-save').dataset.url = r.url;
+      $('#stx-save').dataset.file = r.file.replace(/-[0-9a-f]{6}(\.\w+)$/, '$1');
       return toast('Einstellungen als Text erstellt');
     }
     if (a === 'stx-copy') return toast((await copy(lastText)) ? 'Kopiert – jetzt in den KI-Chat einfügen' : 'Kopieren nicht möglich – bitte „Als Datei“ nehmen', !lastText);
     if (a === 'stx-save') {
+      if (!btn.dataset.url) return toast('Erst „Text erstellen“ tippen', true);
       const el = document.createElement('a');
-      el.href = btn.dataset.url; el.download = '';
+      el.href = btn.dataset.url; el.download = btn.dataset.file || '';
       document.body.append(el); el.click(); el.remove();
       return toast('Datei wird heruntergeladen');
     }
