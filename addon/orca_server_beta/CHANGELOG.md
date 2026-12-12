@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.4-beta.57
+- **Einstellungen als Text jetzt mit Teilen und aus dem fertigen Slice.** Ziel: Platte einmal slicen, ansehen, dann mit einer KI besprechen, welches Teil was braucht
+- **📝 in der Vorschau** (neben ✏️): exportiert genau die Werte, mit denen der G-Code entstanden ist (so wie Orca sie bekommen hat), dazu Druckzeit, Gewicht, Schichten und Warnungen. Im Fenster „📝 Als Text“ wählbar: „Aktuelle Platte“ oder „Slice in der Vorschau“
+- **Teile auf der Platte** im Text: Größe, Volumen, Auflagefläche (Warnung bei sehr kleiner Auflage), Überhänge flacher als 45°, Filament, eigene Einstellungen je Teil, Modifier, Höhenbereiche, Bemalung
+- **Feld „Wofür sind die Teile?“** (optional, bleibt gespeichert) – kommt oben in den Text, damit die KI den Zweck kennt
+- **Import je Teil:** `[teil 2]` in der KI-Antwort setzt Prozess-Einstellungen nur für Teil 2 (als Objekt-Einstellung). Nicht vorhandene Teile und Nicht-Prozess-Werte werden mit Grund abgelehnt
+- Werte, die die App selbst setzt (Druckplatte, Slot-Farbe, Spülmengen), und das Beispiel im KI-Hinweis werden beim Import nicht als Änderung gelesen
+- Slices aus älteren Versionen haben keine gespeicherten Werte – dann einmal neu slicen
+
 ## 0.8.4-beta.56
 - **Neu: Slice-Einstellungen als Text – zum Besprechen mit einer KI (Claude, Gemini, ChatGPT).** Einstellungen → ⇅ PC/Cloud → 📝 Als Text
 - Export: Drucker, Prozess, Filamente, ungespeicherte Änderungen und Schnellwahl – genau das, was gerade gesliced würde. Oben die Abweichungen vom Systemprofil als Tabelle (deutscher Name, Orca-Schlüssel, Wert, Systemwert), unten alle Werte als `schluessel = wert`. 📋 Kopieren oder 💾 Als Datei (.md). Zugangsdaten (Drucker-Adresse, API-Schlüssel, Passwörter) sind nie dabei

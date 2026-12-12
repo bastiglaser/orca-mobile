@@ -2045,13 +2045,46 @@ def _sel_check(body: dict):
         raise HTTPException(400, "Drucker- und Prozessprofil fehlen")
 
 
+def _plate_parts(objects) -> list[dict]:
+    """Kennzahlen der Teile auf der Platte (Maße, Volumen, Auflage, Überhänge) aus den geladenen Modellen."""
+    out = []
+    for o in (objects or [])[:60]:
+        if not isinstance(o, dict) or o.get("id") not in models:
+            continue
+        mesh = models[o["id"]]
+        mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T
+        info = settings_text.part_info(mesh, mat, o)
+        if o.get("name"):
+            info["name"] = str(o["name"])[:80]
+        out.append(info)
+    return out
+
+
 @app.post("/api/settings-text/export")
 def settings_text_export(body: dict = Body(...)):
-    """Aktuelle Slice-Einstellungen als Markdown-Text (Auswahl, Abweichungen, alle Werte). Ohne Zugangsdaten."""
+    """Aktuelle Slice-Einstellungen als Markdown-Text (Auswahl, Teile, Abweichungen, alle Werte). Ohne Zugangsdaten."""
     _sel_check(body)
-    text = settings_text.export_text(store, META, body)
+    text = settings_text.export_text(store, META, body, parts=_plate_parts(body.get("objects")),
+                                     purpose=str(body.get("purpose") or ""))
     name = "Orca-Einstellungen " + re.sub(r"[^\w\- ]", "_", body["process"])[:40]
     res = _save_export(text.encode("utf-8"), name, "md")
+    return {"text": text, **res}
+
+
+@app.post("/api/jobs/{jid}/settings-text")
+def job_settings_text(jid: str, body: dict = Body(default={})):
+    """Einstellungen genau dieses Slice (wie Orca sie benutzt hat) + Teile + Ergebnis als Text."""
+    import gzip
+    j = _job(jid)
+    f = j.folder / "settings.json.gz"
+    if not f.exists():
+        raise HTTPException(404, "Für diesen Slice sind keine Einstellungen gespeichert (älter als Beta 0.8.4-beta.57 oder fertiger G-Code) – bitte neu slicen.")
+    snap = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+    sel = snap["sel"]
+    text = settings_text.export_text(store, META, sel, sections=settings_text.sections_saved(store, snap),
+                                     parts=snap.get("parts"), purpose=str((body or {}).get("purpose") or ""),
+                                     result={**(j.result or {}), "name": j.name})
+    res = _save_export(text.encode("utf-8"), "Orca-Slice " + re.sub(r"[^\w\- ]", "_", j.name)[:40], "md")
     return {"text": text, **res}
 
 
@@ -2072,6 +2105,7 @@ def settings_text_parse(body: dict = Body(...)):
             cur[t] = {**store.resolve(t, name), **(ov.get(t) or {})} if name else {}
         except KeyError:
             cur[t] = dict(ov.get(t) or {})
+    cur["parts"] = [p for p in (body.get("parts") or []) if isinstance(p, dict)]
     res = settings_text.diff(parsed, cur, META)
     res.update(unknown=parsed["unknown"], secret=parsed["secret"], head=parsed["head"])
     return res

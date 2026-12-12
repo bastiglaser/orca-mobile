@@ -535,6 +535,11 @@ def settings_text():
     r = ok(c.post("/api/settings-text/parse", json={**sel, "text": "[process]\nwall_loops = 3\nsparse_infill_density = 500%\nfoo_bar = 1"}))
     assert [x["key"] for x in r["changes"]] == ["wall_loops"] and r["errors"][0]["key"] == "sparse_infill_density", r
     assert c.post("/api/settings-text/parse", json={**sel, "text": " "}).status_code == 400
+    done = [j for j in ok(c.get("/api/jobs")) if j["status"] == "fertig" and not j["result"].get("imported")]
+    if done:
+        t = ok(c.post(f"/api/jobs/{done[0]['id']}/settings-text", json={"purpose": "Testzweck"}))["text"]
+        if True:
+            assert "## Teile auf der Platte" in t and "Testzweck" in t and "fertigen Slice" in t, t[:800]
     print("Einstellungen als Text: Export/Import OK")
 
 

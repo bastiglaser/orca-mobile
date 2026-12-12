@@ -1,9 +1,10 @@
 // Slice-Einstellungen als Text: exportieren (Kopieren/Datei, z. B. für Claude oder Gemini) und wieder einlesen.
 // Übernommen wird nur als ungespeicherte Änderung – Systemprofile bleiben unangetastet, „Speichern“ legt ein eigenes Profil an.
 import { $, api, S, toast, emit } from './core.js';
+import { setObjectSetting } from './plate.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const TYPE_DE = { machine: 'Drucker', process: 'Prozess', filament: 'Filament' };
+const TYPE_DE = { machine: 'Drucker', process: 'Prozess', filament: 'Filament', part: 'Teil' };
 let getSel = null;      // liefert die aktuelle Auswahl wie beim Slicen (aus app.js)
 let afterApply = null;  // Einstellungen neu zeichnen
 let lastText = '';
@@ -11,6 +12,9 @@ let pending = null;     // geprüfte Unterschiede, warten auf „Übernehmen“
 
 export function initSettingsText(selFn, refreshFn) {
   getSel = selFn; afterApply = refreshFn;
+  const pu = $('#stx-purpose');
+  try { pu.value = localStorage.getItem('orca_stx_purpose') || ''; } catch (_) { /* egal */ }
+  pu.addEventListener('input', () => { try { localStorage.setItem('orca_stx_purpose', pu.value); } catch (_) { /* egal */ } });
   $('#stx-file').addEventListener('change', async e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -45,7 +49,7 @@ function showDiff(r) {
     + warn.map(w => `<div class="small">⚠ ${esc(w)}</div>`).join('') + '</div>';
   if (r.changes.length) {
     html += '<div class="list stx-list">' + r.changes.map((c, i) => `<label class="stx-row"><input type="checkbox" data-i="${i}" checked>
-      <span><b>${esc(c.label)}</b> <span class="muted small">${TYPE_DE[c.type]} · ${esc(c.key)}</span><br>
+      <span><b>${esc(c.label)}</b> <span class="muted small">${c.type === 'part' ? `Teil ${c.part} „${esc(c.part_name)}“` : TYPE_DE[c.type]} · ${esc(c.key)}</span><br>
       <span class="small"><s class="muted">${esc(c.old.slice(0, 60)) || '–'}</s> → <b>${esc(c.new.slice(0, 60))}</b></span></span></label>`).join('') + '</div>';
   }
   const skipped = [...r.errors.map(e => `✘ ${esc(e.label)} (${esc(e.key)} = ${esc(e.value)}): ${esc(e.reason)}`),
@@ -60,8 +64,13 @@ export async function settingsTextAction(a, btn) {
   try {
     if (a === 'stx-export') {
       if (btn) btn.disabled = true;
+      const purpose = $('#stx-purpose').value;
+      const job = $('#stx-src').value;
       let r;
-      try { r = await api('settings-text/export', { method: 'POST', json: getSel() }); } finally { if (btn) btn.disabled = false; }
+      try {
+        r = job ? await api(`jobs/${job}/settings-text`, { method: 'POST', json: { purpose } })
+          : await api('settings-text/export', { method: 'POST', json: { ...getSel(), purpose } });
+      } finally { if (btn) btn.disabled = false; }
       lastText = r.text;
       $('#stx-out').value = r.text;
       $('#stx-out-box').classList.remove('hidden');
@@ -80,20 +89,35 @@ export async function settingsTextAction(a, btn) {
       const text = $('#stx-in').value;
       if (!text.trim()) return toast('Erst Text einfügen (z. B. die Antwort der KI)', true);
       const s = getSel();
-      pending = await api('settings-text/parse', { method: 'POST', json: { ...s, text, filament: s.filaments[0] || s.filament } });
+      const parts = (s.objects || []).map(o => ({ uid: o.uid, name: o.name, settings: o.settings || {} }));
+      pending = await api('settings-text/parse', { method: 'POST', json: { ...s, objects: undefined, parts, text, filament: s.filaments[0] || s.filament } });
       return showDiff(pending);
     }
     if (a === 'stx-apply') {
       if (!pending) return;
       const on = [...document.querySelectorAll('#stx-result input[type=checkbox]')].filter(x => x.checked).map(x => pending.changes[+x.dataset.i]);
       if (!on.length) return toast('Nichts ausgewählt', true);
-      for (const c of on) S.edits[c.type][c.key] = c.value;
+      let lost = 0;
+      for (const c of on) {
+        if (c.type === 'part') { if (!setObjectSetting(c.uid, c.key, c.value)) lost++; } else S.edits[c.type][c.key] = c.value;
+      }
+      if (lost) toast(`${lost} Teil-Einstellung(en) nicht übernommen – Teil nicht mehr auf der Platte`, true);
       emit('edits-changed');
       pending = null;
-      $('#stx-result').innerHTML = `<div class="note ok"><b>${on.length} Änderung(en) übernommen.</b><div class="small">Sie gelten schon fürs Slicen. Dauerhaft: Einstellungen → „Speichern“ (Systemprofile werden dabei als eigenes Profil gespeichert).</div></div>`;
+      $('#stx-result').innerHTML = `<div class="note ok"><b>${on.length} Änderung(en) übernommen.</b><div class="small">Sie gelten schon fürs Slicen. Teil-Einstellungen hängen am Teil (Objekt-Einstellungen). Profilwerte dauerhaft: Einstellungen → „Speichern“ (Systemprofile werden dabei als eigenes Profil gespeichert).</div></div>`;
       $('#stx-in').value = '';
       if (afterApply) await afterApply();
       return toast(`${on.length} Änderung(en) übernommen`);
     }
   } catch (e) { toast(e.message, true); }
+}
+
+/** Quelle für den Export auffrischen: aktuelle Platte oder der Slice aus der Vorschau. */
+export function openSettingsText(jobId = null) {
+  const sel = $('#stx-src');
+  const name = ($('#pv-name')?.textContent || '').trim();
+  sel.innerHTML = '<option value="">Aktuelle Platte (so würde jetzt gesliced)</option>'
+    + (S.currentJob ? `<option value="${esc(S.currentJob)}">Slice in der Vorschau: ${esc(name || 'letzter Slice')}</option>` : '');
+  sel.value = jobId && S.currentJob === jobId ? jobId : '';
+  $('#stx-out-box').classList.add('hidden');
 }

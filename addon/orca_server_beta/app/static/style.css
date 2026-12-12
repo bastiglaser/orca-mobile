@@ -316,6 +316,7 @@ body.zoning #zone-bar { right: 8px; }
   background: rgba(0,0,0,.6); color: #fff; }
 .cam-wrap.full #jog-pad .muted { color: #ddd; }
 /* Einstellungen als Text */
+#stx-purpose { width: 100%; }
 #stx-out, #stx-in { width: 100%; font: 12px/1.35 ui-monospace, monospace; }
 .stx-list { max-height: 40vh; overflow-y: auto; }
 .stx-row { flex-direction: row !important; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line, #333); color: var(--text); font-size: 14px; }

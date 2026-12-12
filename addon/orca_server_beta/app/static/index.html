@@ -222,7 +222,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <div class="sheet">
       <div id="pv-empty" class="note">Noch nichts gesliced. Gehe zu „Vorbereiten“ und tippe auf „Platte slicen“.</div>
       <div id="pv-content" class="hidden">
-        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost" data-act="pv-ren" title="Umbenennen (Dateiname am Drucker)">✏️</button><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
+        <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost" data-act="pv-ren" title="Umbenennen (Dateiname am Drucker)">✏️</button><button class="ghost" data-act="pv-ai" title="Einstellungen dieses Slice als Text – mit KI besprechen">📝</button><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
         <div class="small muted" id="pv-file"></div>
         <div class="stats" id="pv-stats"></div>
         <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
@@ -501,7 +501,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <div class="small muted">Zurück zum PC: <button class="linkish" data-act="oprof-export">alle eigenen Profile als ZIP</button> – in OrcaSlicer über <b>Datei › Importieren › Konfigurationen importieren</b>.</div>
   </details>
   <details class="tip" id="stx-box"><summary><span class="tip-ic">📝</span><span><b>Als Text (für KI)</b><small>Einstellungen mit Claude, Gemini oder ChatGPT besprechen</small></span></summary>
-    <div class="small">Exportiert Drucker, Prozess, Filamente, deine Änderungen und die Schnellwahl – so, wie gerade gesliced würde. Ohne Zugangsdaten.</div>
+    <div class="small">Exportiert Drucker, Prozess, Filamente, deine Änderungen, die Schnellwahl und die Teile auf der Platte (Maße, Auflage, Überhänge, Einstellungen je Teil). Ohne Zugangsdaten.</div>
+    <select id="stx-src"><option value="">Aktuelle Platte (so würde jetzt gesliced)</option></select>
+    <textarea id="stx-purpose" rows="2" placeholder="Wofür sind die Teile? (optional) z. B. Teil 1: Wandhalter, muss 3 kg tragen. Teil 2: nur Deko, schnell drucken"></textarea>
     <button class="primary" data-act="stx-export">Einstellungen als Text erstellen</button>
     <div id="stx-out-box" class="col hidden">
       <textarea id="stx-out" rows="6" readonly spellcheck="false"></textarea>
