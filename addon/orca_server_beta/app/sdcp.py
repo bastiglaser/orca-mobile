@@ -104,6 +104,8 @@ class Printer:
         self._last_rx = 0.0          # letzte Nachricht vom Drucker (auch "pong") – erkennt tote Verbindungen
         self._up: asyncio.Event | None = None
         self._gen = 0                # Nummer der aktuellen Verbindungs-Schleife (alte stören die neue nicht)
+        self._stopping_since = 0.0   # seit wann der Drucker „Wird gestoppt“ (7) meldet
+        self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
 
     # ------------------------------------------------------------ Verbindung
     def set_ip(self, ip: str | None):
@@ -517,11 +519,31 @@ class Printer:
         pi = s.get("PrintInfo") or {}
         st = pi.get("Status")
         connected = self.connected and time.time() - self._last_rx < 45
+        cs = s.get("CurrentStatus")
+        machine = cs[0] if isinstance(cs, list) and cs else cs
+        # Nach einem Stopp behält der CC Schicht/Datei des alten Auftrags in PrintInfo. Gilt nur als „läuft“,
+        # wenn der Zustand das sagt. Hängt er (Basti 12.12.: „Bereit“, aber Drucker meint, es läuft noch),
+        # sagen wir das klar und lassen „Stopp“ erreichbar.
+        if st == 7:
+            self._stopping_since = self._stopping_since or time.time()
+        else:
+            self._stopping_since = 0.0
+        stuck = st in (0, 8, 9) and machine == 1
+        if stuck:
+            self._stuck_since = self._stuck_since or time.time()
+        else:
+            self._stuck_since = 0.0
+        hint = ""
+        if st == 7 and time.time() - self._stopping_since > 90:
+            hint = "Stoppt seit über 1 Minute – bitte am Drucker-Display prüfen/bestätigen, sonst Drucker aus- und einschalten."
+        elif stuck and time.time() - self._stuck_since > 20:
+            hint = "Druck ist beendet, der Drucker meldet aber noch „Druckt“ – bitte am Display bestätigen oder „Stopp“ erneut senden."
         return {"ip": self.ip, "connected": connected, "error": self.last_error, "updated": self.updated,
                 "name": self.attributes.get("Name") or self.attributes.get("MachineName"),
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
-                "state_code": st, "current_status": s.get("CurrentStatus"),
+                "state_code": st, "current_status": s.get("CurrentStatus"), "hint": hint,
+                "machine_busy": machine == 1,
                 "filename": pi.get("Filename"), "progress": pi.get("Progress"),
                 "layer": pi.get("CurrentLayer"), "layers": pi.get("TotalLayer"),
                 "ticks": pi.get("CurrentTicks"), "total_ticks": pi.get("TotalTicks"),
@@ -531,7 +553,7 @@ class Printer:
                 "chamber": s.get("TempOfBox"), "fans": s.get("CurrentFanSpeed"),
                 "light": (s.get("LightStatus") or {}).get("SecondLight"),
                 "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"),
-                "machine_state": MACHINE_STATUS.get((s.get("CurrentStatus") or [None])[0] if isinstance(s.get("CurrentStatus"), list) else s.get("CurrentStatus"), ""),
+                "machine_state": MACHINE_STATUS.get(machine, ""),
                 "chamber_target": s.get("TempTargetBox"), "error_code": pi.get("ErrorNumber"), "task_id": pi.get("TaskId"),
                 "device": self._device_info(), "raw": s}
 

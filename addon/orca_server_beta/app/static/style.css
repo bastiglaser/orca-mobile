@@ -322,3 +322,4 @@ body.zoning #zone-bar { right: 8px; }
 .stx-row input { width: 20px; min-height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
 .stx-row > span { flex: 1; min-width: 0; }
 .stx-row s { word-break: break-all; }
+#dev-state.err { color: var(--danger); font-weight: 600; }
