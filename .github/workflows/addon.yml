@@ -6,6 +6,11 @@ on:
     paths: ["addon/**", "tests/**", ".github/workflows/addon.yml"]
   workflow_dispatch:
 
+# Für das Veröffentlichen des fertigen Add-on-Images in GHCR (Job „publish“)
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   test:
     # amd64 (Intel-NUC & Co.) und aarch64 (Raspberry Pi 4/5) – jeweils mit echter Orca-CLI
@@ -87,3 +92,67 @@ jobs:
           docker logs cad 2>&1 | tail -40 || true
           docker logs orca | tail -100
           for f in /tmp/data/jobs/*/job.json; do echo "== $f"; python3 -c "import json,sys;d=json.load(open('$f'));print(d['status'],d['error']);print(d['log'][-4000:])"; done || true
+
+  # Fertiges Beta-Image je Architektur nach GHCR – NUR nach grünen Tests (beide Architekturen) und nur von main.
+  # Home Assistant lädt es, sobald config.yaml „image:“ enthält (separater Schritt, erst wenn das Image abrufbar ist).
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version und Image-Name bestimmen
+        id: v
+        run: |
+          ver=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' addon/orca_server_beta/config.yaml)
+          test -n "$ver"
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$owner/orca-server-beta-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+      - name: Gibt es dieses Image schon? (nie überschreiben – dann neue Beta-Nummer)
+        id: exists
+        run: |
+          if docker manifest inspect "${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}" >/dev/null 2>&1; then
+            echo "Image ${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }} existiert schon – wird nicht überschrieben."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@v3
+        if: steps.exists.outputs.skip != 'true'
+      - uses: docker/login-action@v3
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image bauen und nach GHCR schieben
+        if: steps.exists.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: addon/orca_server_beta
+          build-args: BUILD_ARCH=${{ matrix.arch }}
+          push: true
+          tags: ${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.ver }}
+          cache-from: type=registry,ref=${{ steps.v.outputs.image }}:buildcache
+          cache-to: type=registry,ref=${{ steps.v.outputs.image }}:buildcache,mode=max
+      - name: Ohne Anmeldung abrufbar? (so zieht Home Assistant)
+        run: |
+          docker logout ghcr.io || true
+          if docker manifest inspect "${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}" >/dev/null 2>&1; then
+            echo "OK: ${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }} ist öffentlich abrufbar."
+          else
+            echo "::warning::Image ist noch NICHT öffentlich. GitHub → Profil → Packages → orca-server-beta-${{ matrix.arch }} → Package settings → Visibility = Public. Bis dahin darf config.yaml kein image: enthalten."
+          fi
