@@ -650,6 +650,9 @@ async def nas_save(body: dict = Body(...)):
     if body.get("job"):
         j = _job(str(body["job"]))
         src, default = j.folder / "result.gcode", _gcode_name(j)
+        g3 = j.folder / "result.gcode.3mf"  # Bambu: Orcas fertige .gcode.3mf (mit Vorschau), sonst normaler G-Code
+        if g3.is_file() and body.get("format") != "gcode":
+            src, default = g3, default + ".3mf"
     elif body.get("export"):
         src = EXPORTS / re.sub(r"[^\w\-. ]", "", str(body["export"]))
         default = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", src.name)
@@ -1295,6 +1298,24 @@ def clear_history():
 def job_gcode(jid: str):
     j = _job(jid)
     return FileResponse(j.folder / "result.gcode", filename=_gcode_name(j), media_type="text/plain")
+
+
+@app.get("/api/jobs/{jid}/gcode3mf")
+def job_gcode3mf(jid: str):
+    j = _job(jid)
+    p = j.folder / "result.gcode.3mf"
+    if not p.is_file():
+        raise HTTPException(404, "Für diesen Slice gibt es keine .gcode.3mf (nur Bambu-Drucker)")
+    return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
+
+
+@app.get("/api/jobs/{jid}/gcode3mf")
+def job_gcode3mf(jid: str):
+    j = _job(jid)
+    p = j.folder / "result.gcode.3mf"
+    if not p.is_file():
+        raise HTTPException(404, "Für diesen Slice gibt es keine .gcode.3mf (nur Bambu-Drucker)")
+    return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
 
 
 @app.get("/api/jobs/{jid}/preview")

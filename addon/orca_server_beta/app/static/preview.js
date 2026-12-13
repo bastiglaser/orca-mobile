@@ -144,6 +144,7 @@ export async function showJob(id) {
   $('#pv-name').textContent = j.name;
   $('#pv-file').textContent = j.file ? `Datei am Drucker: ${j.file}` : '';
   $('#pv-download').href = `api/jobs/${id}/gcode`;
+  S.currentGcode3mf = !!j.result.gcode3mf;
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';

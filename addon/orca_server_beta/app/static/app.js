@@ -104,7 +104,7 @@ function bindUi() {
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
     else if (a === 'nas') { $('#modal-add').classList.add('hidden'); openNas(); }
     else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
-    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas('G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
+    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas(S.currentGcode3mf ? '.gcode.3mf aufs NAS (Bambu)' : 'G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
