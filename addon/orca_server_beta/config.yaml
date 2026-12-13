@@ -1,6 +1,8 @@
 name: Orca Server (Beta)
-version: "0.8.4-beta.62"
+version: "0.8.4-beta.63"
 slug: orca_server_beta
+# Fertiges Image aus GHCR (wird von addon.yml nach den Tests gebaut) – HA baut nicht mehr lokal
+image: ghcr.io/bastiglaser/orca-server-beta-{arch}
 description: "BETA – neueste Funktionen zuerst (kann Fehler enthalten). Für den Alltag: „Orca Server“."
 url: https://github.com/bastiglaser/orca-mobile
 arch:
