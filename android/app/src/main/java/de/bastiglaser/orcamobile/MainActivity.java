@@ -54,6 +54,8 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     private static final int REQ_FILES = 41;
+    private static final int REQ_SAVE_TEXT = 42;
+    private String pendingText; // Text, der nach der Ordnerwahl gespeichert wird
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
@@ -323,6 +325,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SAVE_TEXT) {
+            String text = pendingText;
+            pendingText = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || text == null) return;
+            Uri dest = data.getData();
+            io.execute(() -> {
+                try (OutputStream os = getContentResolver().openOutputStream(dest, "wt")) {
+                    if (os == null) throw new Exception("Datei nicht beschreibbar");
+                    os.write(text.getBytes(StandardCharsets.UTF_8));
+                    main.post(() -> Toast.makeText(this, "Gespeichert: " + displayName(dest), Toast.LENGTH_LONG).show());
+                } catch (Exception e) {
+                    main.post(() -> Toast.makeText(this, "Speichern fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
         if (requestCode != REQ_FILES || fileCallback == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {
@@ -536,6 +554,27 @@ public class MainActivity extends Activity {
         public void haLogout() {
             prefs.edit().remove("ha_refresh").apply();
             main.post(MainActivity.this::haLogin);
+        }
+
+        /** Text (z. B. Slice-Einstellungen für die KI) über den Android-Speicherdialog als Datei sichern.
+         *  Der Text kommt direkt aus der Oberfläche – ohne erneuten Download, daher auch über Nabu Casa/VPN sicher. */
+        @JavascriptInterface
+        public boolean saveText(String name, String text) {
+            if (text == null || name == null || name.isEmpty()) return false;
+            main.post(() -> {
+                try {
+                    pendingText = text;
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, REQ_SAVE_TEXT);
+                } catch (Exception e) {
+                    pendingText = null;
+                    Toast.makeText(MainActivity.this, "Speichern nicht möglich: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+            return true;
         }
 
         @JavascriptInterface
