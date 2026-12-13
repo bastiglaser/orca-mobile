@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.65
+- **Android-App: alle Downloads über den Speicherdialog** (G-Code laden, 3MF/STL/ZIP-Export, Zeitraffer-Video). Bisher übergab die App die Adresse an den Android-Downloadmanager, der die Home-Assistant-Anmeldung nicht kennt und über Nabu Casa/VPN scheiterte. Jetzt wählst du den Speicherort, die App lädt die Datei selbst mit derselben Anmeldung wie die Oberfläche (große G-Codes werden direkt in die Datei geschrieben, nicht im Arbeitsspeicher gehalten). Fehlgeschlagene Downloads hinterlassen keine halbe Datei
+- **Braucht ein App-Update** (neue Version der Android-App aus dem GitHub-Release; die App meldet sie selbst). Das Add-on selbst ist unverändert. Ohne Speicherdialog (selten) fällt die App auf den alten Weg zurück
+
 ## 0.8.4-beta.64
 - Nur Doku/Kommentare, keine Funktionsänderung: Bambu-Handbuch beschreibt nur noch den offiziellen Weg über die Konto-Integration „Bambu Open Network" (die bisherige Erwähnung von Extraktions-Repos aus Bambus geschlossener Software wurde entfernt). Code-Kommentare zur Browser-Kompatibilität der Bambu-Cloud-Anbindung neutraler formuliert
 
