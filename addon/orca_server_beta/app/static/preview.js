@@ -349,19 +349,3 @@ export async function sendToPrinter(start) {
     st.textContent = e.message;
   } finally { clearInterval(timer); }
 }
-
-// Android-App: Datei direkt über den Speicherdialog sichern (kein Download-Manager, geht auch über Nabu Casa/VPN)
-document.addEventListener('click', async e => {
-  const a = e.target.closest('#pv-download');
-  if (!a || !a.dataset.file || !window.OrcaApp || !window.OrcaApp.saveBase64) return;
-  e.preventDefault();
-  try {
-    const r = await fetch(a.href);
-    if (!r.ok) throw new Error('Datei nicht verfügbar');
-    const buf = new Uint8Array(await r.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-    if (window.OrcaApp.saveBase64(a.dataset.file, 'application/octet-stream', btoa(bin))) toast('Speicherort wählen …');
-    else throw new Error('Speichern nicht möglich');
-  } catch (err) { toast(err.message, true); }
-});
