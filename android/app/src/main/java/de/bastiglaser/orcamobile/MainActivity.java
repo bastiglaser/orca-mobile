@@ -50,13 +50,14 @@ import java.util.concurrent.Executors;
  * Orca Mobile: native Hülle um die Oberfläche des Orca-Server-Add-ons.
  * - Server-Adresse + optionaler Token
  * - Dateiauswahl (STL/3MF/OBJ) und "Teilen an Orca Mobile"
- * - G-Code-Download über den Android-Downloadmanager
+ * - Downloads (G-Code, 3MF, ZIP) über den Speicherdialog, die App lädt selbst mit der HA-Anmeldung
  */
 public class MainActivity extends Activity {
     private static final int REQ_FILES = 41;
     private static final int REQ_SAVE_TEXT = 42;
+    private static final int REQ_SAVE_URL = 43;
+    private String pendingUrl; // Adresse, die nach der Ordnerwahl heruntergeladen wird
     private String pendingText; // Text, der nach der Ordnerwahl gespeichert wird
-    private byte[] pendingBytes; // Binärdatei (z. B. .gcode.3mf), die nach der Ordnerwahl gespeichert wird
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
@@ -303,19 +304,20 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // Downloads (G-Code, 3MF, ZIP, Video …): Speicherdialog, dann lädt die App selbst – mit denselben Cookies/Token wie die
+        // Oberfläche. Der Android-Downloadmanager kennt die HA-Anmeldung (Nabu Casa/VPN) nicht und scheiterte dort.
         web.setDownloadListener((url, ua, disposition, mime, length) -> {
+            String name = URLUtil.guessFileName(url, disposition, mime);
             try {
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                r.setTitle(name);
-                r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
-                if (!token().isEmpty()) r.addRequestHeader("X-Orca-Token", token());
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
-                Toast.makeText(this, "Download: " + name, Toast.LENGTH_SHORT).show();
+                pendingUrl = url;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/octet-stream"); // nie text/plain o. Ä.: sonst hängt Android „.txt“ an den Namen
+                i.putExtra(Intent.EXTRA_TITLE, name);
+                startActivityForResult(i, REQ_SAVE_URL);
             } catch (Exception e) {
-                Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                pendingUrl = null;
+                downloadViaManager(url, name, mime, disposition);
             }
         });
         if (haMode()) { startHa(); return; }
@@ -323,20 +325,74 @@ public class MainActivity extends Activity {
         web.loadUrl(start);
     }
 
+    /** Notbehelf, falls der Speicherdialog fehlt: Android-Downloadmanager (geht nur ohne HA-Anmeldung). */
+    private void downloadViaManager(String url, String name, String mime, String disposition) {
+        try {
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            r.setTitle(name);
+            String ck = CookieManager.getInstance().getCookie(url);
+            if (ck != null) r.addRequestHeader("Cookie", ck);
+            if (!token().isEmpty()) r.addRequestHeader("X-Orca-Token", token());
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+            Toast.makeText(this, "Download: " + name, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Datei von der Server-Adresse in die gewählte Datei streamen (auch große G-Codes, ohne alles im RAM zu halten). */
+    private void saveUrlTo(String url, Uri dest) {
+        Toast.makeText(this, "Lade herunter …", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            HttpURLConnection con = null;
+            try {
+                con = (HttpURLConnection) new URL(url).openConnection();
+                String ck = CookieManager.getInstance().getCookie(url); // HA-Ingress-Sitzung
+                if (ck != null) con.setRequestProperty("Cookie", ck);
+                if (!token().isEmpty()) con.setRequestProperty("X-Orca-Token", token());
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(120000);
+                int code = con.getResponseCode();
+                if (code >= 400) throw new Exception("Server antwortet " + code + (code == 404 ? " (nicht mehr vorhanden – neu erzeugen)" : ""));
+                long total = 0;
+                try (InputStream in = con.getInputStream(); OutputStream os = getContentResolver().openOutputStream(dest, "wt")) {
+                    if (os == null) throw new Exception("Datei nicht beschreibbar");
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) { os.write(buf, 0, n); total += n; }
+                }
+                final long size = total;
+                main.post(() -> Toast.makeText(this, "Gespeichert: " + displayName(dest) + " (" + (size < 1048576 ? (size / 1024) + " KB" : String.format(java.util.Locale.GERMANY, "%.1f MB", size / 1048576.0)) + ")", Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                try { getContentResolver().delete(dest, null, null); } catch (Exception ignored) { } // keine halbe Datei zurücklassen
+                main.post(() -> Toast.makeText(this, "Download fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                if (con != null) con.disconnect();
+            }
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SAVE_URL) {
+            String url = pendingUrl;
+            pendingUrl = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || url == null) return;
+            saveUrlTo(url, data.getData());
+            return;
+        }
         if (requestCode == REQ_SAVE_TEXT) {
             String text = pendingText;
-            byte[] bytes = pendingBytes;
             pendingText = null;
-            pendingBytes = null;
-            if (resultCode != RESULT_OK || data == null || data.getData() == null || (text == null && bytes == null)) return;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || text == null) return;
             Uri dest = data.getData();
             io.execute(() -> {
                 try (OutputStream os = getContentResolver().openOutputStream(dest, "wt")) {
                     if (os == null) throw new Exception("Datei nicht beschreibbar");
-                    os.write(bytes != null ? bytes : text.getBytes(StandardCharsets.UTF_8));
+                    os.write(text.getBytes(StandardCharsets.UTF_8));
                     main.post(() -> Toast.makeText(this, "Gespeichert: " + displayName(dest), Toast.LENGTH_LONG).show());
                 } catch (Exception e) {
                     main.post(() -> Toast.makeText(this, "Speichern fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -574,33 +630,6 @@ public class MainActivity extends Activity {
                     startActivityForResult(i, REQ_SAVE_TEXT);
                 } catch (Exception e) {
                     pendingText = null;
-                    Toast.makeText(MainActivity.this, "Speichern nicht möglich: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
-            return true;
-        }
-
-        /** Binärdatei (Base64 aus der Oberfläche, z. B. .gcode.3mf) über den Android-Speicherdialog sichern – ohne Download-Manager. */
-        @JavascriptInterface
-        public boolean saveBase64(String name, String mime, String b64) {
-            if (b64 == null || name == null || name.isEmpty()) return false;
-            final byte[] data;
-            try {
-                data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
-            } catch (IllegalArgumentException e) {
-                return false;
-            }
-            main.post(() -> {
-                try {
-                    pendingText = null;
-                    pendingBytes = data;
-                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
-                    i.putExtra(Intent.EXTRA_TITLE, name);
-                    startActivityForResult(i, REQ_SAVE_TEXT);
-                } catch (Exception e) {
-                    pendingBytes = null;
                     Toast.makeText(MainActivity.this, "Speichern nicht möglich: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
