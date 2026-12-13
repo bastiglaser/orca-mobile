@@ -103,6 +103,10 @@ def main():
                  cfg, count=1, flags=re.M)
     cfg = re.sub(r"^ingress_port:.*$", "ingress_port: 8765", cfg, count=1, flags=re.M)
     cfg = re.sub(r"^panel_title:.*$", "panel_title: Orca", cfg, count=1, flags=re.M)
+    # Die Beta zieht ein fertiges Image (orca-server-beta-{arch}). Die stabile Version darf NIE das Beta-Image laden:
+    # image:-Zeile (samt Kommentar davor) entfernen → Home Assistant baut die stabile Version wie bisher lokal.
+    cfg = re.sub(r"^(#[^\n]*\n)?image:[^\n]*\n", "", cfg, count=1, flags=re.M)
+    assert not re.search(r"^image:", cfg, re.M)
     (tmp / "config.yaml").write_text(cfg, encoding="utf-8")
 
     df = (tmp / "Dockerfile").read_text(encoding="utf-8")
