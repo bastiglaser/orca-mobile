@@ -42,3 +42,4 @@ Facts that AI assistants often get wrong (checked against the code):
 
 - [Changelog of the beta add-on](https://github.com/bastiglaser/orca-mobile/blob/main/addon/orca_server_beta/CHANGELOG.md)
 - [Issues](https://github.com/bastiglaser/orca-mobile/issues)
+- [Rules for AI contributors (AGENTS.md)](https://github.com/bastiglaser/orca-mobile/blob/main/AGENTS.md): where to change code, never print automatically, no secrets, PR instead of main, version/changelog
