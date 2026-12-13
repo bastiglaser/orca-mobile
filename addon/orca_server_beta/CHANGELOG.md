@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.63
+- **Schnelleres Update: Home Assistant lädt jetzt ein fertiges Image (GHCR) statt das Add-on lokal zu bauen** (Basti). Das Image wird automatisch nach den Tests für amd64 und aarch64 gebaut. Es bleibt alles wie vorher, nur der Update-Weg ist ein anderer
+- Falls ein Update einmal „Image nicht gefunden“ meldet: kurz warten (Image wird nach dem Release noch gebaut) und neu versuchen
+
 ## 0.8.4-beta.62
 - **Behoben: „💾 Als Datei“ (Text für die KI) scheiterte in der Android-App mit „Fehler bei Download“** (Basti). Der Android-Download-Manager lud die Datei als eigener System-Dienst neu vom Server und kam z. B. über Nabu Casa oder VPN nicht durch
 - Jetzt öffnet die App den Android-Speicherdialog und schreibt den schon fertigen Text direkt (UTF-8, Name `Orca-…txt`), ganz ohne Netzwerk. **Braucht die neue App-Version** (Selbst-Update der App); mit der alten App und im Browser bleibt der normale Download
