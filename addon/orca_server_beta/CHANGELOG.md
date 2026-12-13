@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.64
+- Nur Doku/Kommentare, keine Funktionsänderung: Bambu-Handbuch beschreibt nur noch den offiziellen Weg über die Konto-Integration „Bambu Open Network" (die bisherige Erwähnung von Extraktions-Repos aus Bambus geschlossener Software wurde entfernt). Code-Kommentare zur Browser-Kompatibilität der Bambu-Cloud-Anbindung neutraler formuliert
+
 ## 0.8.4-beta.63
 - **Schnelleres Update: Home Assistant lädt jetzt ein fertiges Image (GHCR) statt das Add-on lokal zu bauen** (Basti). Das Image wird automatisch nach den Tests für amd64 und aarch64 gebaut. Es bleibt alles wie vorher, nur der Update-Weg ist ein anderer
 - Falls ein Update einmal „Image nicht gefunden“ meldet: kurz warten (Image wird nach dem Release noch gebaut) und neu versuchen

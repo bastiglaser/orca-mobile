@@ -81,9 +81,7 @@ Neuere Bambu-Firmware nimmt Druckaufträge nur an, wenn am Drucker der Entwickle
 
 ### Woher bekomme ich `slicer_key.pem` und `slicer_cert.pem`?
 
-Es gibt zwei gängige Wege. **Weg A ist der einfachste** und braucht kein Herumbasteln an Bambus Programmen:
-
-**Weg A – über die Home-Assistant-Integration „Bambu Open Network" (empfohlen):**
+Über die Home-Assistant-Integration **„Bambu Open Network"** (empfohlen):
 Diese Integration meldet sich mit deinem Bambu-Konto an und **holt die Zertifikate automatisch** von Bambus Zertifikatsdienst – du musst nichts von Hand kopieren.
 1. In HACS die Integration **„Bambu Open Network"** (`odggg/ha-openbamboo`) installieren, Home Assistant neu starten.
 2. Unter *Einstellungen → Geräte & Dienste* hinzufügen → **„Bambu Cloud login"** → Region, Konto, Passwort (ggf. Code) eingeben, Drucker wählen.
@@ -92,17 +90,12 @@ Diese Integration meldet sich mit deinem Bambu-Konto an und **holt die Zertifika
 
 > Tipp: Du kannst `sign_dir` auch direkt auf diesen Ordner zeigen lassen, dann sparst du dir das Kopieren. Prüfe aber, dass die Dateinamen genau `slicer_key.pem` und `slicer_cert.pem` sind, sonst umbenennen oder kopieren.
 
-**Weg B – aus Bambus eigener Software:**
-Die Schlüssel stecken im geschlossenen „Bambu Network Plugin" von Bambu Studio / OrcaSlicer. Sie dort herauszuholen ist aufwändiger und bewegt sich lizenzrechtlich in einer Grauzone – **auf eigene Verantwortung**. Die Community dokumentiert den Stand hier:
-- `github.com/ClusterM/open-bamboo-networking` (README + Ordner `research/`)
-- `github.com/persano/open-bambu-networking-plugin`
-
-Orca liefert diese Schlüssel bewusst nicht mit und gibt keine Extraktions-Anleitung – das musst du selbst entscheiden.
+Orca liefert diese Schlüssel bewusst nicht mit – sie gehören zu deinem eigenen Bambu-Konto und bleiben bei dir.
 
 ### Einrichten
 
 1. **Am einfachsten:** Das Add-on legt beim Start schon den Ordner **`/share/orca_mobile/bambu`** an (mit einer Lies-mich). Leg die Dateien einfach dort hinein. **Wichtig:** Der Ordner muss unter **`/share`** oder **`/media`** liegen. Den HA-Ordner `/config` sieht das Add-on **nicht** – Dateien dort werden nicht gefunden.
-2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen (aus Weg A oder B). Optional:
+2. Dort `slicer_key.pem` und `slicer_cert.pem` ablegen (siehe oben). Optional:
    - `device.pem` – öffentliches Zertifikat deines Druckers. Fehlt es, holt Orca den öffentlichen Schlüssel beim Verbinden automatisch aus dem TLS-Zertifikat des Druckers.
    - `cert_id.txt` – überschreibt die berechnete `cert_id`, falls der Drucker sie in anderer Form erwartet.
 3. Den Signatur-Ordner beim Drucker eintragen – **zwei Wege**:

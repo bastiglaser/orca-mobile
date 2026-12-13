@@ -28,10 +28,10 @@ import urllib.parse
 
 log = logging.getLogger("orca")
 
-# curl_cffi gibt sich beim TLS-Handshake und bei den Headern als echter Browser aus. Bambus Cloud (vor
-# allem /iot-service) weist normale HTTP-Clients sonst mit HTTP 403 ab – dieselbe Hürde, die auch die
-# etablierte HA-Bibliothek pybambu so nimmt. Es geht ausschließlich um den Zugriff auf das EIGENE Konto
-# und die EIGENEN Drucker des Nutzers. Import weich halten (Test ersetzt _send, braucht die Lib nicht).
+# curl_cffi wird für den TLS-Handshake genutzt, weil Bambus Cloud (vor allem /iot-service) einfache
+# HTTP-Clients sonst mit HTTP 403 ablehnt – dieselbe Bibliothek nutzt dafür auch die etablierte
+# HA-Integration pybambu. Es geht ausschließlich um den Zugriff auf das EIGENE Konto und die EIGENEN
+# Drucker des Nutzers. Import weich halten (Test ersetzt _send, braucht die Lib nicht).
 try:
     from curl_cffi import requests as _curl  # type: ignore
 except ImportError:  # pragma: no cover
@@ -44,11 +44,10 @@ _IMPERSONATE = "chrome"
 _API = {"global": "https://api.bambulab.com", "china": "https://api.bambulab.cn"}
 _MQTT = {"global": "us.mqtt.bambulab.com", "china": "cn.mqtt.bambulab.com"}
 
-# WICHTIG: Mit curl_cffi-Browser-Tarnung senden wir KEINE eigenen Agent-/X-BBL-Header mit. Die würden die
-# vom „impersonate" gesetzten Browser-Header (vor allem User-Agent) überschreiben – dann erkennt Cloudflare
-# uns wieder als Nicht-Browser und blockt /iot-service mit HTTP 403. Genauso macht es die HA-Bibliothek
-# pybambu: beim curl_cffi-Weg nur den Authorization-Header, den Rest liefert die Tarnung. curl_cffi setzt
-# den passenden Content-Type für JSON-Bodys selbst.
+# WICHTIG: Wir senden keine eigenen Agent-/X-BBL-Header mit, nur den Authorization-Header – den Rest
+# übernimmt curl_cffi. Genauso macht es die HA-Bibliothek pybambu. Eigene Zusatz-Header würden die von
+# `impersonate` gesetzten Header überschreiben, worauf /iot-service wieder mit HTTP 403 antwortet.
+# curl_cffi setzt den passenden Content-Type für JSON-Bodys selbst.
 
 
 class CloudError(RuntimeError):
