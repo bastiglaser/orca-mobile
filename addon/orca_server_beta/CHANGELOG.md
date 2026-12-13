@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.62
+- **Behoben: „💾 Als Datei“ (Text für die KI) scheiterte in der Android-App mit „Fehler bei Download“** (Basti). Der Android-Download-Manager lud die Datei als eigener System-Dienst neu vom Server und kam z. B. über Nabu Casa oder VPN nicht durch
+- Jetzt öffnet die App den Android-Speicherdialog und schreibt den schon fertigen Text direkt (UTF-8, Name `Orca-…txt`), ganz ohne Netzwerk. **Braucht die neue App-Version** (Selbst-Update der App); mit der alten App und im Browser bleibt der normale Download
+- Sonst nichts geändert: alle anderen Downloads (3MF, STL, Profile) laufen wie bisher
+
 ## 0.8.4-beta.61
 - **Behoben: Sperrzone meldete „Es würde in Sperrzone gedruckt“, obwohl alles frei war** (Basti, runde Teile). Orca fasst runde Linien zu Bögen zusammen (G2/G3, beim Centauri Carbon an). Die Prüfung hat dafür die Zone um den ganzen Bogenradius vergrößert – bei fast geraden Bögen oft über 100 mm, also Fehlalarm weit weg von der Zone
 - Bögen werden jetzt in kurze Stücke (≤ 1 mm) zerlegt und genau geprüft. Echte Verstöße werden weiter erkannt (neuer Test)

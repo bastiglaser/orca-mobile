@@ -81,6 +81,10 @@ export async function settingsTextAction(a, btn) {
     if (a === 'stx-copy') return toast((await copy(lastText)) ? 'Kopiert – jetzt in den KI-Chat einfügen' : 'Kopieren nicht möglich – bitte „Als Datei“ nehmen', !lastText);
     if (a === 'stx-save') {
       if (!btn.dataset.url) return toast('Erst „Text erstellen“ tippen', true);
+      // In der Android-App: Text direkt über den Speicherdialog sichern (der Download-Manager scheitert z. B. über Nabu Casa/VPN)
+      if (window.OrcaApp && window.OrcaApp.saveText && lastText) {
+        try { if (window.OrcaApp.saveText(btn.dataset.file || 'Orca-Einstellungen.txt', lastText)) return toast('Speicherort wählen …'); } catch (_) { /* ältere App → normaler Download */ }
+      }
       const el = document.createElement('a');
       el.href = btn.dataset.url; el.download = btn.dataset.file || '';
       document.body.append(el); el.click(); el.remove();
