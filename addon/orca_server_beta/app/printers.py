@@ -1086,7 +1086,12 @@ class Bambu(_HttpPrinter):
     async def upload(self, path: Path, filename: str, progress=None):
         gcode = path.read_bytes()
         name = bambu.threemf_name(filename)
-        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
+        # Orcas echte .gcode.3mf (mit Vorschau, Einstellungen) bevorzugen, sonst schlank verpacken
+        real = path.with_name("result.gcode.3mf") if path.suffix.lower() != ".3mf" else None
+        if real is not None and real.is_file():
+            data = real.read_bytes()
+        else:
+            data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
         self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
 
         legacy = (self.serial or "")[:3].upper() in bambu.LEGACY_SERIAL  # X1/P1/A1: MicroSD; H2/P2: USB-Stick

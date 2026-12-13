@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.67
+- **Bambu (LAN, FTP-Upload): Der Server lädt jetzt Orcas echte `.gcode.3mf` auf die microSD** statt der schlanken Eigenverpackung – der X1C kann so die Vorschau zeigen. „Nur hochladen“ (ohne Start) braucht weder Signatur noch Entwicklermodus; gestartet wird dann am Drucker-Display. Druckstart per Orca bleibt wie bisher mit „Platte leer“-Bestätigung. Am echten X1C ungetestet (Renés SD ist laut Basti repariert)
+
 ## 0.8.4-beta.66
 - **Bambu-Drucker: „🗄️ Aufs NAS“ speichert jetzt eine echte `.gcode.3mf`** (Basti, für René: Datei per NAS auf die microSD, Drucker zeigt Vorschau – ohne Bambu Studio/PC). Orca 2.5.3 erzeugt sie selbst (`--export-3mf`): enthält G-Code samt Prüfsumme, Vorschaubilder, Druck- und Filament-Einstellungen. Keine bloße Umbenennung. Neu auch: `api/jobs/<id>/gcode3mf` zum Herunterladen
 - Alle anderen Drucker unverändert: dort bleibt es bei `.gcode`. Die Auswahl richtet sich nach dem Drucker, es gibt keinen neuen Knopf. Bei Kalibrier-Slices (G-Code wird nachträglich geändert) bleibt es bei `.gcode`
