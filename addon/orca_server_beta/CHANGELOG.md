@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.68
+- **Android-App: „⬇ Laden“ beim App-Update nutzt jetzt auch den Speicherdialog** statt des Android-Downloadmanagers (der scheiterte über Nabu Casa/VPN, siehe beta.65 – das Update war dabei vergessen worden). Speicherort wählen, danach „OrcaMobile.apk“ antippen und installieren. Braucht einmalig die neue App-Version (Direktlink aus dem GitHub-Release, falls das alte Update nicht lädt)
+
 ## 0.8.4-beta.67
 - **Bambu (LAN, FTP-Upload): Der Server lädt jetzt Orcas echte `.gcode.3mf` auf die microSD** statt der schlanken Eigenverpackung – der X1C kann so die Vorschau zeigen. „Nur hochladen“ (ohne Start) braucht weder Signatur noch Entwicklermodus; gestartet wird dann am Drucker-Display. Druckstart per Orca bleibt wie bisher mit „Platte leer“-Bestätigung. Am echten X1C ungetestet (Renés SD ist laut Basti repariert)
 

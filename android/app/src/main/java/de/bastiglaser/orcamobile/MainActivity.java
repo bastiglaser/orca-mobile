@@ -548,22 +548,21 @@ public class MainActivity extends Activity {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
     }
 
-    /** Lädt die APK vom Add-on (…/api/app/apk) in „Downloads“. Installiert wird über die Download-Benachrichtigung –
+    /** Lädt die APK vom Add-on (…/api/app/apk) über den Speicherdialog. Installiert wird die Datei vom Nutzer –
      *  die App selbst darf bewusst keine Apps installieren (sonst warnt Google Play Protect vor „schädlicher App“). */
     private void installUpdate(String url) {
+        // Speicherdialog + eigener Download (wie bei G-Code): der Android-Downloadmanager kennt die HA-Anmeldung (Nabu Casa/VPN)
+        // nicht und scheiterte dort. Installiert wird die gespeicherte Datei danach per Antippen im Dateimanager.
         try {
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-            r.setTitle("Orca Mobile – neue Version");
-            r.setDescription("Antippen zum Installieren");
-            r.setMimeType("application/vnd.android.package-archive");
-            String cookies = CookieManager.getInstance().getCookie(url);
-            if (cookies != null) r.addRequestHeader("Cookie", cookies);
-            if (!token().isEmpty()) r.addRequestHeader("X-Orca-Token", token());
-            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "OrcaMobile.apk");
-            ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
-            Toast.makeText(this, "Neue App wird geladen. Danach oben auf die Benachrichtigung „Orca Mobile – neue Version“ tippen und installieren.", Toast.LENGTH_LONG).show();
+            pendingUrl = url;
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/octet-stream");
+            i.putExtra(Intent.EXTRA_TITLE, "OrcaMobile.apk");
+            startActivityForResult(i, REQ_SAVE_URL);
+            Toast.makeText(this, "Ordner wählen und speichern. Danach die Datei „OrcaMobile.apk“ antippen und installieren.", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
+            pendingUrl = null;
             Toast.makeText(this, "Update fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
