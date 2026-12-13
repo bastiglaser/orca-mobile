@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.4-beta.67
+- **Bambu (LAN, FTP-Upload): Der Server lädt jetzt Orcas echte `.gcode.3mf` auf die microSD** statt der schlanken Eigenverpackung – der X1C kann so die Vorschau zeigen. „Nur hochladen“ (ohne Start) braucht weder Signatur noch Entwicklermodus; gestartet wird dann am Drucker-Display. Druckstart per Orca bleibt wie bisher mit „Platte leer“-Bestätigung. Am echten X1C ungetestet (Renés SD ist laut Basti repariert)
+
+## 0.8.4-beta.66
+- **Bambu-Drucker: „🗄️ Aufs NAS“ speichert jetzt eine echte `.gcode.3mf`** (Basti, für René: Datei per NAS auf die microSD, Drucker zeigt Vorschau – ohne Bambu Studio/PC). Orca 2.5.3 erzeugt sie selbst (`--export-3mf`): enthält G-Code samt Prüfsumme, Vorschaubilder, Druck- und Filament-Einstellungen. Keine bloße Umbenennung. Neu auch: `api/jobs/<id>/gcode3mf` zum Herunterladen
+- Alle anderen Drucker unverändert: dort bleibt es bei `.gcode`. Die Auswahl richtet sich nach dem Drucker, es gibt keinen neuen Knopf. Bei Kalibrier-Slices (G-Code wird nachträglich geändert) bleibt es bei `.gcode`
+- Bei Bambu lädt der Knopf unter der Vorschau jetzt ebenfalls die `.gcode.3mf` („.gcode.3mf laden“); in der Android-App läuft das über den Speicherdialog aus beta.65 (keine neue App-Version nötig)
+- **Am echten X1C noch ungetestet** (Datei erscheint auf microSD mit Vorschau?). Gedruckt wird dadurch nichts; „Platte leer“ bleibt Pflicht
+
 ## 0.8.4-beta.65
 - **Android-App: alle Downloads über den Speicherdialog** (G-Code laden, 3MF/STL/ZIP-Export, Zeitraffer-Video). Bisher übergab die App die Adresse an den Android-Downloadmanager, der die Home-Assistant-Anmeldung nicht kennt und über Nabu Casa/VPN scheiterte. Jetzt wählst du den Speicherort, die App lädt die Datei selbst mit derselben Anmeldung wie die Oberfläche (große G-Codes werden direkt in die Datei geschrieben, nicht im Arbeitsspeicher gehalten). Fehlgeschlagene Downloads hinterlassen keine halbe Datei
 - **Braucht ein App-Update** (neue Version der Android-App aus dem GitHub-Release; die App meldet sie selbst). Das Add-on selbst ist unverändert. Ohne Speicherdialog (selten) fällt die App auf den alten Weg zurück

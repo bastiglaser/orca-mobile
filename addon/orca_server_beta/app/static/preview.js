@@ -144,6 +144,12 @@ export async function showJob(id) {
   $('#pv-name').textContent = j.name;
   $('#pv-file').textContent = j.file ? `Datei am Drucker: ${j.file}` : '';
   $('#pv-download').href = `api/jobs/${id}/gcode`;
+  S.currentGcode3mf = !!j.result.gcode3mf;
+  // Bambu: die Orca-.gcode.3mf (mit Vorschau) statt rohem G-Code anbieten
+  const dl = $('#pv-download');
+  dl.href = `api/jobs/${id}/${S.currentGcode3mf ? 'gcode3mf' : 'gcode'}`;
+  dl.textContent = S.currentGcode3mf ? '.gcode.3mf laden' : 'G-Code laden';
+  dl.dataset.file = S.currentGcode3mf ? `${(j.file || 'Orca').replace(/\.gcode$/i, '')}.gcode.3mf` : '';
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';

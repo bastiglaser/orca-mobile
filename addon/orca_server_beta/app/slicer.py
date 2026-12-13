@@ -888,6 +888,9 @@ class Slicer:
                "--slice", "0", "--outputdir", str(out),
                # Zusätzlich: Orcas Projektprüfung (lehnt u. a. post_process ab) ist für den Server nicht nötig
                "--normative-check=0"]
+        # Bambu-Drucker: Orca schreibt zusätzlich die fertige .gcode.3mf (Vorschau, Einstellungen, Farben) – für „Aufs NAS“/Teilen
+        if str(req.get("machine") or "").lower().startswith("bambu lab"):
+            cmd += ["--export-3mf", "result.gcode.3mf"]  # relativ zu --outputdir
         # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
         fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
         try:
@@ -947,6 +950,10 @@ class Slicer:
             raise RuntimeError(msg)
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)
+        # Orcas fertige .gcode.3mf behalten (nur Bambu; bei nachträglich geändertem G-Code wäre sie veraltet → verwerfen)
+        g3 = out / "result.gcode.3mf"
+        if g3.is_file() and not req.get("calib"):
+            shutil.move(str(g3), f / "result.gcode.3mf")
         zones = prep.get("zones") or []
         if zones:
             job.progress = {"percent": 95, "text": "Sperrzone prüfen"}
@@ -966,6 +973,7 @@ class Slicer:
         job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
         info["size"] = gpath.stat().st_size
+        info["gcode3mf"] = (f / "result.gcode.3mf").is_file()
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
         info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
         info["plate"] = req.get("plate")
