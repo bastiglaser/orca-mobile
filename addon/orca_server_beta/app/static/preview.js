@@ -145,6 +145,11 @@ export async function showJob(id) {
   $('#pv-file').textContent = j.file ? `Datei am Drucker: ${j.file}` : '';
   $('#pv-download').href = `api/jobs/${id}/gcode`;
   S.currentGcode3mf = !!j.result.gcode3mf;
+  // Bambu: die Orca-.gcode.3mf (mit Vorschau) statt rohem G-Code anbieten
+  const dl = $('#pv-download');
+  dl.href = `api/jobs/${id}/${S.currentGcode3mf ? 'gcode3mf' : 'gcode'}`;
+  dl.textContent = S.currentGcode3mf ? '.gcode.3mf laden' : 'G-Code laden';
+  dl.dataset.file = S.currentGcode3mf ? `${(j.file || 'Orca').replace(/\.gcode$/i, '')}.gcode.3mf` : '';
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
@@ -344,3 +349,19 @@ export async function sendToPrinter(start) {
     st.textContent = e.message;
   } finally { clearInterval(timer); }
 }
+
+// Android-App: Datei direkt über den Speicherdialog sichern (kein Download-Manager, geht auch über Nabu Casa/VPN)
+document.addEventListener('click', async e => {
+  const a = e.target.closest('#pv-download');
+  if (!a || !a.dataset.file || !window.OrcaApp || !window.OrcaApp.saveBase64) return;
+  e.preventDefault();
+  try {
+    const r = await fetch(a.href);
+    if (!r.ok) throw new Error('Datei nicht verfügbar');
+    const buf = new Uint8Array(await r.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    if (window.OrcaApp.saveBase64(a.dataset.file, 'application/octet-stream', btoa(bin))) toast('Speicherort wählen …');
+    else throw new Error('Speichern nicht möglich');
+  } catch (err) { toast(err.message, true); }
+});

@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILES = 41;
     private static final int REQ_SAVE_TEXT = 42;
     private String pendingText; // Text, der nach der Ordnerwahl gespeichert wird
+    private byte[] pendingBytes; // Binärdatei (z. B. .gcode.3mf), die nach der Ordnerwahl gespeichert wird
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
@@ -327,13 +328,15 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_SAVE_TEXT) {
             String text = pendingText;
+            byte[] bytes = pendingBytes;
             pendingText = null;
-            if (resultCode != RESULT_OK || data == null || data.getData() == null || text == null) return;
+            pendingBytes = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || (text == null && bytes == null)) return;
             Uri dest = data.getData();
             io.execute(() -> {
                 try (OutputStream os = getContentResolver().openOutputStream(dest, "wt")) {
                     if (os == null) throw new Exception("Datei nicht beschreibbar");
-                    os.write(text.getBytes(StandardCharsets.UTF_8));
+                    os.write(bytes != null ? bytes : text.getBytes(StandardCharsets.UTF_8));
                     main.post(() -> Toast.makeText(this, "Gespeichert: " + displayName(dest), Toast.LENGTH_LONG).show());
                 } catch (Exception e) {
                     main.post(() -> Toast.makeText(this, "Speichern fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -571,6 +574,33 @@ public class MainActivity extends Activity {
                     startActivityForResult(i, REQ_SAVE_TEXT);
                 } catch (Exception e) {
                     pendingText = null;
+                    Toast.makeText(MainActivity.this, "Speichern nicht möglich: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+            return true;
+        }
+
+        /** Binärdatei (Base64 aus der Oberfläche, z. B. .gcode.3mf) über den Android-Speicherdialog sichern – ohne Download-Manager. */
+        @JavascriptInterface
+        public boolean saveBase64(String name, String mime, String b64) {
+            if (b64 == null || name == null || name.isEmpty()) return false;
+            final byte[] data;
+            try {
+                data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+            main.post(() -> {
+                try {
+                    pendingText = null;
+                    pendingBytes = data;
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, REQ_SAVE_TEXT);
+                } catch (Exception e) {
+                    pendingBytes = null;
                     Toast.makeText(MainActivity.this, "Speichern nicht möglich: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });

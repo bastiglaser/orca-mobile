@@ -3,6 +3,7 @@
 ## 0.8.4-beta.65
 - **Bambu-Drucker: „🗄️ Aufs NAS“ speichert jetzt eine echte `.gcode.3mf`** (Basti, für René: Datei per NAS auf die microSD, Drucker zeigt Vorschau – ohne Bambu Studio/PC). Orca 2.5.3 erzeugt sie selbst (`--export-3mf`): enthält G-Code samt Prüfsumme, Vorschaubilder, Druck- und Filament-Einstellungen. Keine bloße Umbenennung. Neu auch: `api/jobs/<id>/gcode3mf` zum Herunterladen
 - Alle anderen Drucker unverändert: dort bleibt es bei `.gcode`. Die Auswahl richtet sich nach dem Drucker, es gibt keinen neuen Knopf. Bei Kalibrier-Slices (G-Code wird nachträglich geändert) bleibt es bei `.gcode`
+- Bei Bambu lädt der Knopf unter der Vorschau jetzt ebenfalls die `.gcode.3mf` („.gcode.3mf laden“). In der Android-App öffnet er direkt den Speicherdialog (neue Funktion `saveBase64`, **braucht die neue App-Version**), ohne Download-Manager; im Browser normaler Download
 - **Am echten X1C noch ungetestet** (Datei erscheint auf microSD mit Vorschau?). Gedruckt wird dadurch nichts; „Platte leer“ bleibt Pflicht
 
 ## 0.8.4-beta.64
