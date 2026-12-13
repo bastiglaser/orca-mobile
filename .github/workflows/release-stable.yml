@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: release-stable
@@ -62,14 +63,99 @@ jobs:
         run: |
           git diff --stat addon/orca_server addon/orca_cad | tail -3
           echo "### Testlauf ok – es wurde nichts freigegeben" >> "$GITHUB_STEP_SUMMARY"
-      - name: Einchecken
+      - name: Freigegebene Add-ons für die nächsten Schritte ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: stable-addons
+          path: |
+            addon/orca_server
+            addon/orca_cad
+          retention-days: 3
+
+  # Stabiles Image je Architektur VOR dem Einchecken veröffentlichen (sonst zeigt HA eine Version, deren Image fehlt)
+  image:
+    needs: release
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-addons
+          path: addon
+      - name: Version und Image-Name bestimmen
+        id: v
+        run: |
+          ver=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' addon/orca_server/config.yaml)
+          test -n "$ver"
+          grep -q '^image: ghcr.io/bastiglaser/orca-server-{arch}$' addon/orca_server/config.yaml
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/bastiglaser/orca-server-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+      - name: Gibt es dieses Image schon? (nie überschreiben)
+        id: exists
+        run: |
+          if docker manifest inspect "${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: ${{ !inputs.nur_testen }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image bauen (und bei echter Freigabe nach GHCR schieben)
+        if: steps.exists.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: addon/orca_server
+          build-args: BUILD_ARCH=${{ matrix.arch }}
+          push: ${{ !inputs.nur_testen }}
+          tags: ${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.ver }}
+          cache-from: type=registry,ref=${{ steps.v.outputs.image }}:buildcache
+          cache-to: ${{ !inputs.nur_testen && format('type=registry,ref={0}:buildcache,mode=max', steps.v.outputs.image) || '' }}
+      - name: Ohne Anmeldung abrufbar? (so zieht Home Assistant) – sonst Abbruch vor dem Einchecken
         if: ${{ !inputs.nur_testen }}
         run: |
+          docker logout ghcr.io || true
+          docker manifest inspect "${{ steps.v.outputs.image }}:${{ steps.v.outputs.ver }}" >/dev/null \
+            || { echo "::error::Image nicht öffentlich abrufbar: GitHub → Packages → $(basename ${{ steps.v.outputs.image }}) → Visibility = Public"; exit 1; }
+
+  commit:
+    needs: [release, image]
+    if: ${{ !inputs.nur_testen }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-addons
+          path: /tmp/stable-addons
+      - name: Einchecken
+        run: |
+          rm -rf addon/orca_server addon/orca_cad
+          cp -r /tmp/stable-addons/orca_server addon/orca_server
+          cp -r /tmp/stable-addons/orca_cad addon/orca_cad
           v=$(grep -m1 '^version:' addon/orca_server/config.yaml | sed 's/version: *"\(.*\)"/\1/')
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           c=$(grep -m1 '^version:' addon/orca_cad/config.yaml | sed 's/version: *"\(.*\)"/\1/')
           git add addon/orca_server addon/orca_cad
           git commit -m "Stabile Version $v freigegeben (Orca CAD $c)"
+          git pull --rebase origin main
           git push
-          echo "### Stabile Version $v freigegeben ✅" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Stabile Version $v freigegeben ✅ (Image in GHCR)" >> "$GITHUB_STEP_SUMMARY"

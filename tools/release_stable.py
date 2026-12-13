@@ -103,6 +103,12 @@ def main():
                  cfg, count=1, flags=re.M)
     cfg = re.sub(r"^ingress_port:.*$", "ingress_port: 8765", cfg, count=1, flags=re.M)
     cfg = re.sub(r"^panel_title:.*$", "panel_title: Orca", cfg, count=1, flags=re.M)
+    # Die Beta zieht ihr fertiges Image (orca-server-beta-{arch}). Stable bekommt ein eigenes: orca-server-{arch}
+    # (wird von release-stable.yml VOR dem Einchecken gebaut und veröffentlicht). Nie das Beta-Image übernehmen.
+    cfg = cfg.replace("orca-server-beta-{arch}", "orca-server-{arch}")
+    cfg = cfg.replace("(wird von addon.yml nach den Tests gebaut)", "(wird von release-stable.yml gebaut)")
+    assert "image: ghcr.io/bastiglaser/orca-server-{arch}" in cfg, "image:-Zeile fehlt in der Beta-config.yaml"
+    assert "orca-server-beta" not in cfg.split("image:", 1)[1].split("\n", 1)[0]
     (tmp / "config.yaml").write_text(cfg, encoding="utf-8")
 
     df = (tmp / "Dockerfile").read_text(encoding="utf-8")
