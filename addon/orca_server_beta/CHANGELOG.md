@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.76
+- **Fix: Kamera im Browser meldete sofort „Kamera getrennt“ (seit beta.71).** Das Zwischen-Zurücksetzen des Bildes löste im Browser einen Scheinfehler aus; außerdem verband jeder Fokuswechsel die Kamera neu. Beides entfernt, App-Resume bleibt
+
 ## 0.8.4-beta.75
 - **Knopf „⏻ Drucker einschalten“ im Geräte-Fenster.** Ist für den Drucker eine Steckdose eingerichtet (⚡ Energie & Steckdose), der Drucker getrennt und die Steckdose aus, erscheint oben im Geräte-Fenster ein Knopf, der die Steckdose über Home Assistant einschaltet – auch aus der Ferne. Orca verbindet sich nach ca. 25 s neu. Es wird nur Strom geschaltet, nie ein Druck gestartet. Mit echter Steckdose ungetestet
 
