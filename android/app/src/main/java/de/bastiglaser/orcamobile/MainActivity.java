@@ -178,6 +178,8 @@ public class MainActivity extends Activity {
         // Ingress-Sitzung läuft nach 15 min ohne Anfrage ab → nach längerer Pause neu holen
         if (haMode() && web != null && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 10 * 60 * 1000) startHa();
         pausedAt = 0;
+        // Kamerastrom nach Hintergrund neu starten (WebView meldet das selbst nicht zuverlässig)
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('orca-resume'))", null);
     }
 
     private boolean sameHost(Uri u) {
