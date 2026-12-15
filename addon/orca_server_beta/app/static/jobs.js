@@ -58,7 +58,10 @@ export function initJobs() {
   $('#mc-ok').addEventListener('change', e => ($('#mc-go').disabled = !e.target.checked));
   qTimer = setInterval(refreshQueue, 5000);
   refreshQueue();
-  $$('#cal-kind button').forEach(b => b.addEventListener('click', () => startCalib(b.dataset.kind)));
+  $$('#cal-kind button').forEach(b => b.addEventListener('click', () => {
+    $$('#cal-kind button').forEach(x => x.classList.toggle('on', x === b));
+    showCalInfo(b.dataset.kind);
+  }));
 }
 
 export async function refreshQueue() {
@@ -192,6 +195,32 @@ export async function loadStats() {
 
 // ---------------------------------------------------------------- Kalibrierung
 let cal = null;
+let calKind = null;
+// Kurzerklärung + Testparameter je Test (leer lassen = Standardwert; Grenzen prüft der Server)
+const CAL_INFO = {
+  temp: { t: 'Turm aus Segmenten, jedes mit anderer Düsentemperatur. Das sauberste Segment (glatt, wenig Fäden) wählen.',
+    p: [['start', 'Start °C', 'Filament-Max'], ['end', 'Ende °C', 'Filament-Min'], ['step', 'Schritt °C', '5']] },
+  flow: { t: 'Sieben Plättchen mit −15 … +15 % Fluss. Das mit der glattesten Oberseite wählen.', p: [] },
+  pa: { t: 'Hohler Turm, Pressure Advance steigt je mm. Höhe mit den saubersten Ecken messen. Nur Klipper-Firmware (CC, Moonraker).',
+    p: [['start', 'Start', '0'], ['end', 'Ende', '0.08']] },
+  retract: { t: 'Zwei Säulen, Rückzugslänge steigt alle 4 mm. Ab welchem Abschnitt keine Fäden mehr sind? Wirkt nicht bei Firmware-Rückzug (G10/G11).',
+    p: [['start', 'Start mm', '0.2'], ['step', 'Schritt mm', '0.2']] },
+  maxflow: { t: 'Vase mit steigendem Volumenstrom. Höhe messen, ab der die Wand rau/löchrig wird; im Alltag ~10 % darunter bleiben.',
+    p: [['start', 'Start mm³/s', '5'], ['end', 'Ende mm³/s', '30']] },
+};
+
+function showCalInfo(kind) {
+  calKind = kind;
+  const i = CAL_INFO[kind];
+  $('#cal-info').textContent = i.t;
+  $('#cal-info').classList.remove('hidden');
+  const box = $('#cal-params');
+  box.innerHTML = i.p.map(([k, l, d]) => `<label class="small">${l}<input data-cp="${k}" type="number" step="any" placeholder="${d}" style="width:6.5em"></label>`).join('');
+  box.classList.toggle('hidden', !i.p.length);
+  $('#cal-result').classList.add('hidden');
+  $('#cal-body').textContent = 'Werte bei Bedarf ändern (leer = Standard), dann „Testmodell erzeugen“.';
+  $('#cal-go').classList.remove('hidden');
+}
 
 export function openCalib() {
   $('#cal-fil').textContent = S.state.filament;
@@ -199,11 +228,12 @@ export function openCalib() {
 }
 
 async function startCalib(kind) {
-  $$('#cal-kind button').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+  const params = {};
+  $$('#cal-params input').forEach(i => { if (i.value !== '') params[i.dataset.cp] = i.value; });
   $('#cal-result').classList.add('hidden');
   $('#cal-body').textContent = 'Erzeuge Testmodell und slice …';
   try {
-    cal = await api(`calib/${kind}`, { method: 'POST', json: { machine: S.state.machine, process: S.state.process, filament: S.state.filament, bed_type: S.state.bed_type } });
+    cal = await api(`calib/${kind}`, { method: 'POST', json: { machine: S.state.machine, process: S.state.process, filament: S.state.filament, bed_type: S.state.bed_type, params } });
     let j = cal.job;
     while (!['fertig', 'fehler'].includes(j.status)) {
       await new Promise(r => setTimeout(r, 1000));
@@ -226,6 +256,7 @@ async function startCalib(kind) {
 
 export async function calibAction(act) {
   if (act === 'cal-close') return $('#modal-calib').classList.add('hidden');
+  if (act === 'cal-go') return calKind && startCalib(calKind);
   if (!cal) return;
   if (act === 'cal-print') {
     if (!(await confirmPlateEmpty())) return;
@@ -243,8 +274,12 @@ export async function calibAction(act) {
       value = +(cal.apply.formula.start + cal.apply.formula.step * h).toFixed(4);
     } else value = $('#cal-choice').value;
     try {
-      const r = await api('calib-apply', { method: 'POST', json: { filament: S.state.filament, key: cal.apply.key, value } });
-      toast(`Gespeichert: ${cal.apply.key} = ${value} in „${r.name}“`);
+      const base = { filament: S.state.filament, key: cal.apply.key, value };
+      const d = await api('calib-apply', { method: 'POST', json: { ...base, dry: true } });
+      if (!confirm(`${cal.apply.key}\nAlt: ${d.old ?? '(nicht gesetzt)'}  →  Neu: ${value}\nProfil: „${d.name}“` +
+        (d.backup ? '\nVorher wird eine Sicherung „… (vor Kalibrierung)“ angelegt.' : '\nDas Systemprofil bleibt unverändert.') + '\n\nÜbernehmen?')) return;
+      const r = await api('calib-apply', { method: 'POST', json: base });
+      toast(`Gespeichert: ${cal.apply.key} ${r.old ?? '–'} → ${value} in „${r.name}“` + (r.backup ? ` (Sicherung: ${r.backup})` : ''));
       emit('select-preset', { type: 'filament', name: r.name, reload: true, stay: true });
     } catch (e) { toast(e.message, true); }
   }

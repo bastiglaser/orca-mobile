@@ -2151,7 +2151,11 @@ async def calib_start(kind: str, body: dict = Body(...)):
 
 @app.post("/api/calib-apply")
 def calib_apply(body: dict = Body(...)):
-    """Übernimmt einen Kalibrierwert ins Filamentprofil (Systemprofil -> eigenes Profil „… (kalibriert)“)."""
+    """Übernimmt einen Kalibrierwert ins Filamentprofil (Systemprofil -> eigenes Profil „… (kalibriert)“).
+
+    dry=true: ändert nichts, liefert nur Alt-/Neuwert und Zielprofil (für die Bestätigung in der App).
+    Vor dem Überschreiben eines eigenen Profils wird einmalig eine Sicherung „… (vor Kalibrierung)“ angelegt.
+    """
     name, key, value = body["filament"], body["key"], body["value"]
     det = store.detail("filament", name)
     target = name if not det["system"] else f"{name} (kalibriert)"
@@ -2160,12 +2164,27 @@ def calib_apply(body: dict = Body(...)):
         cur = store.detail("filament", target)["values"] if target != name else det["values"]
     except KeyError:
         cur = det["values"]
+    old = cur.get(key)
+    old = old[0] if isinstance(old, list) and old else old
+    if body.get("dry"):
+        return {"name": target, "old": old, "new": value, "backup": target != name or not det["system"]}
+    backup = None
+    if target != name or not det["system"]:
+        try:
+            store.detail("filament", target)
+            backup = f"{target} (vor Kalibrierung)"
+            try:
+                store.detail("filament", backup)  # bestehende Sicherung = echtes Original, nicht überschreiben
+            except KeyError:
+                store.save_user("filament", backup, inherits, dict(cur), load_state().get("machine"))
+        except KeyError:
+            backup = None  # Zielprofil neu: Original ist das Systemprofil
     vals = dict(cur)
     vals[key] = [str(value)]
     if key == "pressure_advance":
         vals["enable_pressure_advance"] = ["1"]
     store.save_user("filament", target, inherits, vals, load_state().get("machine"))
-    return {"name": target}
+    return {"name": target, "old": old, "backup": backup}
 
 
 # ---------------------------------------------------------------- Einstellungen als Text (für KI)
