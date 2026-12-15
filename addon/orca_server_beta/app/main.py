@@ -22,7 +22,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
+from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
 from .energy import Energy
@@ -1931,18 +1931,64 @@ async def printer_camera():
     h = (r, client)
     _cam_streams.append(h)
 
+    clean = camstream.is_jpeg_stream(first)  # JPEG-Bilder sauber neu verpacken, sonst unverändert durchreichen
+
     async def gen():
         try:
-            yield first
-            async for chunk in it:
-                yield chunk
+            if clean:
+                async for part in camstream.remux(first, it):
+                    yield part
+            else:
+                yield first
+                async for chunk in it:
+                    yield chunk
         except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
             pass
         finally:
             await _cam_close(h)
 
-    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
-                             headers={"Cache-Control": "no-store"})
+    return StreamingResponse(gen(), media_type=camstream.MEDIA_TYPE if clean else r.headers.get("content-type", "multipart/x-mixed-replace"),
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# Einzelbild-Notbehelf für Browser, die den Strom nicht darstellen: EIN Strom zum Drucker, das neueste Bild wird je
+# Anfrage ausgeliefert (viel schneller als je Bild neu zu verbinden). Stoppt 5 s nach der letzten Anfrage.
+_frame = {"jpg": None, "t": 0.0, "n": 0, "task": None, "last_req": 0.0}
+
+
+async def _frame_reader():
+    h = None
+    try:
+        r, client, it, first = await _cam_connect()
+        h = (r, client)
+        _cam_streams.append(h)
+        async for part in camstream.remux(first, it):
+            _frame.update(jpg=camstream.jpeg_of(part), t=time.time(), n=_frame["n"] + 1)
+            if time.time() - _frame["last_req"] > 5:
+                break
+    except HTTPException as ex:
+        _cam_last_error.update(msg=str(ex.detail), t=time.time())
+    except Exception as ex:  # noqa: BLE001 – Strom beendet (anderer Zuschauer, Drucker)
+        log.info("Kamera-Einzelbilder beendet: %r", ex)
+    finally:
+        if h is not None:
+            await _cam_close(h)
+        _frame.update(task=None, jpg=None)
+
+
+@app.get("/api/printer/camera/frame")
+async def printer_camera_frame(after: int = 0):
+    _frame["last_req"] = time.time()
+    if _frame["task"] is None:
+        _frame["task"] = asyncio.create_task(_frame_reader())
+    for _ in range(100):  # bis zu 5 s auf ein neueres Bild warten
+        if _frame["jpg"] is not None and _frame["n"] != after:
+            return Response(_frame["jpg"], media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Frame": str(_frame["n"])})
+        if _frame["task"] is None and _frame["jpg"] is None and _cam_last_error["msg"] and time.time() - _cam_last_error["t"] < 10:
+            break
+        await asyncio.sleep(0.05)
+    raise HTTPException(502, _cam_last_error["msg"] or "Kein Kamerabild")
 
 
 @app.get("/api/printer/camera/error")
@@ -2011,6 +2057,8 @@ async def queue_confirm(body: dict = Body(...)):
 
 @app.get("/api/printer/snapshot")
 async def printer_snapshot():
+    for h in list(_cam_streams):  # Kamera-Plätze am Drucker sind knapp: Live-Strom vorher freigeben
+        await _cam_close(h)
     try:
         jpg = await queue.snapshot()
     except Exception as ex:  # noqa: BLE001
