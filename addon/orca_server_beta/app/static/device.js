@@ -212,6 +212,22 @@ function initZoom(img) {
   window.addEventListener('resize', () => zoomApply(img));
 }
 
+// Ein <img> meldet nur „Fehler“ ohne Grund. Bei „getrennt“ ohne Servermeldung die Kameraanfrage einmal selbst stellen
+// (nur Kopfzeilen lesen, dann abbrechen) und den echten Grund anzeigen, z. B. HTTP 401/404 vom HA-Zugang oder falscher Inhaltstyp.
+async function camProbe() {
+  const ac = new AbortController();
+  try {
+    const r = await fetch(`api/printer/camera?t=${Date.now()}`, { signal: ac.signal, cache: 'no-store' });
+    const ct = r.headers.get('content-type') || '';
+    let detail = '';
+    if (!r.ok) { try { detail = (await r.json()).detail || ''; } catch (_) { /* kein JSON */ } }
+    ac.abort();
+    if (!r.ok) return `HTTP ${r.status}${detail ? ' – ' + detail : ''}`;
+    if (!/image|multipart/i.test(ct)) return `unerwarteter Inhalt (${ct || 'ohne Typ'}) – Zugang/Proxy prüfen`;
+    return 'Bildstrom kam an, der Browser kann ihn nicht anzeigen (Typ ' + ct + ')';
+  } catch (e) { ac.abort(); return `Netzwerkfehler (${e.message || e})`; }
+}
+
 let camRetry = 0, camPaused = false;
 let lastWake = 0;
 async function wakeUp() {
@@ -240,8 +256,9 @@ function initReconnect() {
     else {
       camSet(false);
       // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
-      api('printer/camera/error').then(r => r.error, () => '').then(why =>
-        toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
+      api('printer/camera/error').then(r => r.error, () => '')
+        .then(why => why || camProbe()) // kein Serverfehler → Anfrage selbst prüfen (HTTP-Status, Inhaltstyp)
+        .then(why => toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
     }
   });
   document.addEventListener('visibilitychange', () => {
