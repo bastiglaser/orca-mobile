@@ -8,12 +8,15 @@ Unter *Vorbereiten* → **🧪**. Getestet wird immer das **aktuell gewählte Fi
 
 ## Ablauf
 
-1. Test wählen. Die App erzeugt das Testmodell und slict es. Die Testwerte werden dabei direkt in den G-Code geschrieben.
+1. Test wählen. Die App zeigt eine Kurzerklärung und die Testparameter (leer lassen = Standard). Mit **Testmodell erzeugen** baut sie das Modell und slict es; die Testwerte werden direkt in den G-Code geschrieben.
 2. **▶ Drucken** (mit Kamera-Prüfung), **＋ Warteschlange** oder **Vorschau**.
 3. Das Testteil ansehen und die Frage der App beantworten (bestes Segment, Plättchen oder Höhe).
 4. **✔ Wert ins Filamentprofil übernehmen**:
    - Bei einem Systemprofil legt die App ein eigenes Profil **„… (kalibriert)“** an und wählt es gleich aus.
-   - Bei einem eigenen Profil wird der Wert dort gespeichert.
+   - Bei einem eigenen Profil wird der Wert dort gespeichert; vorher legt die App einmalig die Sicherung **„… (vor Kalibrierung)“** an.
+   - Vor jedem Speichern zeigt die App „Alt → Neu“ und fragt nach. Ohne deine Bestätigung ändert sich nichts.
+
+> Eine automatische Auswertung gibt es nicht: Das beste Segment, Plättchen oder die Höhe liest du selbst am gedruckten Teil ab.
 
 ## Die Tests
 

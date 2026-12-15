@@ -125,6 +125,13 @@ def extra():
     assert gg.count("Kalibrierung Segment") >= (5 if REAL else 1)
     ap = ok(c.post("/api/calib-apply", json={"filament": fil, "key": "filament_flow_ratio", "value": 0.95}))
     print("Kalibrierwert gespeichert in:", ap["name"], ok(c.get(f"/api/presets/filament/{ap['name']}"))["own"])
+    dry = ok(c.post("/api/calib-apply", json={"filament": fil, "key": "filament_flow_ratio", "value": 0.9, "dry": True}))
+    assert "old" in dry and dry["new"] == 0.9, dry
+    ok(c.post("/api/calib-apply", json={"filament": ap["name"], "key": "filament_flow_ratio", "value": 0.92}))
+    bk = ok(c.get(f"/api/presets/filament/{ap['name']} (vor Kalibrierung)"))["own"]
+    assert bk.get("filament_flow_ratio") == ["0.95"], bk  # Sicherung = Wert vor der Änderung
+    bad = c.post("/api/calib/temp", json={"machine": st["machine"], "process": proc, "filament": fil, "params": {"start": 9999}})
+    assert bad.status_code == 400, bad.status_code
     cutres = ok(c.post(f"/api/models/{m1['id']}/cut", json={"matrix": mat(128, 128), "axis": "z", "value": 10}))
     print("Schnitt:", [(x["name"], x["size"]) for x in cutres])
     assert len(cutres) == 2 and abs(cutres[0]["size"][2] - 10) < 0.01
