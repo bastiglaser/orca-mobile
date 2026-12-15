@@ -105,7 +105,26 @@ async function jogHome() {
 // Nach Netzwechsel (Firmen-WLAN → VPN), Handy-Standby oder Tab im Hintergrund hingen Kamera und Licht,
 // bis Orca neu gestartet wurde. Jetzt: Kamera im Hintergrund aus (gibt den Platz am Drucker frei),
 // beim Zurückkommen / wieder online neu verbinden und die Kamera frisch starten.
+// Notbehelf, wenn der Browser den Strom nicht darstellen kann: Einzelbilder im Sekundentakt holen.
+let camSnap = false;
+async function camSnapLoop() {
+  const img = $('#dev-cam');
+  while (camSnap && camOn) {
+    let wait = 1000;
+    try {
+      const r = await fetch(`api/printer/snapshot?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      const u = URL.createObjectURL(await r.blob());
+      if (!camSnap) { URL.revokeObjectURL(u); break; }
+      const old = img.getAttribute('src') || '';
+      img.src = u;
+      if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+    } catch (_) { wait = 3000; }
+    await new Promise(res => setTimeout(res, wait));
+  }
+}
 function camSet(on) {
+  camSnap = false;
   camOn = on;
   const img = $('#dev-cam');
   // Kein src='' zwischendurch: das löst ein error-Ereignis aus, das als Kamerafehler zählt (→ „Kamera getrennt“ im Browser).
@@ -251,14 +270,25 @@ function initReconnect() {
   });
   initZoom(img);
   img.addEventListener('error', () => {
-    if (!camOn || !img.getAttribute('src')) return;
+    if (!camOn || camSnap || !img.getAttribute('src')) return;
     if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
     else {
       camSet(false);
       // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
       api('printer/camera/error').then(r => r.error, () => '')
         .then(why => why || camProbe()) // kein Serverfehler → Anfrage selbst prüfen (HTTP-Status, Inhaltstyp)
-        .then(why => toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
+        .then(why => {
+          if (why && why.startsWith('Bildstrom kam an')) { // Strom ok, Browser zeigt ihn nicht → Einzelbilder
+            camOn = true; camSnap = true; camSnapLoop();
+            $('#cam-btn').textContent = '✕';
+            $('#cam-btn').style.cssText = 'position:absolute;top:6px;right:6px;min-height:32px';
+            $('#cam-full').classList.remove('hidden');
+            toast('Kamera im Einzelbild-Modus (ca. 1 Bild/s), der Browser kann den Livestrom nicht anzeigen');
+            return null;
+          }
+          return why;
+        })
+        .then(why => why === null || toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
     }
   });
   document.addEventListener('visibilitychange', () => {

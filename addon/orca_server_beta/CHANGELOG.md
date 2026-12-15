@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.78
+- **Fix: Kamera im Browser zeigte nur ein kaputtes Bild („Bildstrom kam an, der Browser kann ihn nicht anzeigen“).** Orca schneidet jetzt die JPEG-Bilder aus dem Druckerstrom und gibt sie in sauberer multipart-Rahmung (feste Grenze, Länge je Bild) weiter, statt die Rahmung des Druckers durchzureichen. Mit echtem Chromium gegen einen Mock-Strom mit fremder Rahmung geprüft, am echten Drucker ungetestet
+- **Notbehelf:** Kann der Browser den Strom trotzdem nicht anzeigen, schaltet die Kamera selbst auf Einzelbilder (ca. 1 Bild/s) um, statt schwarz zu bleiben. Das Einzelbild gibt dazu den Live-Platz am Drucker frei
 ## 0.8.4-beta.77
 - **Kamera im Browser: Grund bei „Kamera getrennt“ sichtbar (Diagnose).** Meldet der Browser einen Kamerafehler, ohne dass das Add-on einen Fehler kannte, prüft die Seite die Kameraanfrage selbst und zeigt den echten Grund an (z. B. „HTTP 401“, „HTTP 404“, „unerwarteter Inhalt“, „Netzwerkfehler“). Unerwartete Fehler im Add-on werden ebenfalls gemeldet statt verschwiegen. Dient dazu, die Ursache des weiter getrennten Browser-Kamerabilds zu finden, die Anzeige im Browser selbst ist unverändert
 ## 0.8.4-beta.76

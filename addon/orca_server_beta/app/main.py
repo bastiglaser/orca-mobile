@@ -22,7 +22,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
+from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
 from .energy import Energy
@@ -1931,18 +1931,24 @@ async def printer_camera():
     h = (r, client)
     _cam_streams.append(h)
 
+    clean = camstream.is_jpeg_stream(first)  # JPEG-Bilder sauber neu verpacken, sonst unverändert durchreichen
+
     async def gen():
         try:
-            yield first
-            async for chunk in it:
-                yield chunk
+            if clean:
+                async for part in camstream.remux(first, it):
+                    yield part
+            else:
+                yield first
+                async for chunk in it:
+                    yield chunk
         except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
             pass
         finally:
             await _cam_close(h)
 
-    return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
-                             headers={"Cache-Control": "no-store"})
+    return StreamingResponse(gen(), media_type=camstream.MEDIA_TYPE if clean else r.headers.get("content-type", "multipart/x-mixed-replace"),
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/printer/camera/error")
@@ -2011,6 +2017,8 @@ async def queue_confirm(body: dict = Body(...)):
 
 @app.get("/api/printer/snapshot")
 async def printer_snapshot():
+    for h in list(_cam_streams):  # Kamera-Plätze am Drucker sind knapp: Live-Strom vorher freigeben
+        await _cam_close(h)
     try:
         jpg = await queue.snapshot()
     except Exception as ex:  # noqa: BLE001
