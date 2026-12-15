@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.70
+- **Bambu (LAN, FTP-Upload): Regression aus beta.67 zurückgenommen.** Seit beta.67 lud Orca beim Senden an den Drucker bevorzugt Orcas echte `.gcode.3mf` statt der schlanken Eigenverpackung hoch – bei René kam danach aber gar nichts mehr am Drucker an (App zeigte „erfolgreich gesendet“, SD-Karte blieb leer), obwohl der direkte SD-Karten-Weg vorher nachweislich funktioniert hatte (0.8.7/beta.28: Datei kam an, Druck startete, auch wenn er danach wegen der Signatur-Ablehnung gestoppt wurde)
+- Untersuchung (Git-Historie) zeigt: Die FTP/FTPS-Mechanik selbst (Port, Login, Speichermethode) ist seit beta.28 unverändert – einzige Änderung war der Wechsel auf die größere, echte `.gcode.3mf` in beta.67, und genau dieser neue Zweig wurde von keinem Test abgedeckt
+- Der Live-Druckweg (▶ Drucken / Nur hochladen) nutzt jetzt wieder die schlanke Eigenverpackung wie vor beta.67. Die echte `.gcode.3mf` bleibt unverändert für „Aufs NAS“ und den Download-Knopf verfügbar – dort ist sie unkritisch, weil kein Live-Upload zum Drucker stattfindet
+- **Noch nicht am echten Drucker bestätigt** – das ist eine begründete Vermutung aus dem Vergleich der Codestände, kein abschließend bewiesener Fix. René testet erneut „Nur hochladen“ (ohne Start)
+
 ## 0.8.4-beta.69
 - **Neu: Temperaturen und ASA/ABS-Vorheizen im 🕹-Fenster beim Kamerabild** (zugeklappt unter „🌡 Temperatur & Vorheizen“). Düse, Bett (und Raum, wo der Drucker eine Bauraumheizung hat, z. B. Klipper mit `heater_generic chamber`) von Hand setzen, „Alles aus“, dazu die aktuellen Zielwerte als Platzhalter. Für Elegoo CC, Klipper und OctoPrint
 - **ASA/ABS vorheizen:** ein Knopf heizt das Bett auf 100 °C (Düse bleibt kalt, kein Nachtropfen), damit sich der geschlossene Bauraum aufwärmt – der CC hat keine eigene Bauraumheizung. Zeit 10–60 min wählbar, live Anzeige von Restzeit, Bett- und Raumtemperatur; ab 40 °C Raum meldet die App „warm genug“. Nach Ablauf schaltet der Server die Heizung selbst ab, **wenn bis dahin kein Druck läuft** (läuft einer, bleibt die Heizung unberührt)
