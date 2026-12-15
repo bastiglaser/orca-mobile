@@ -108,7 +108,8 @@ async function jogHome() {
 function camSet(on) {
   camOn = on;
   const img = $('#dev-cam');
-  img.src = on ? `api/printer/camera?t=${Date.now()}` : '';
+  img.src = ''; // alten Strom sicher abbrechen, auch wenn nur neu verbunden wird
+  if (on) img.src = `api/printer/camera?t=${Date.now()}`;
   $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
   $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
   $('#cam-full').classList.toggle('hidden', !on);
@@ -210,7 +211,11 @@ function initZoom(img) {
 }
 
 let camRetry = 0, camPaused = false;
+let lastWake = 0;
 async function wakeUp() {
+  // Mehrere Auslöser (sichtbar, Fokus, App-Resume) feuern oft zugleich → nur einmal pro 1,5 s
+  if (Date.now() - lastWake < 1500) return;
+  lastWake = Date.now();
   try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
   poll();
   if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); } // Kamera frisch verbinden
@@ -243,6 +248,10 @@ function initReconnect() {
     } else wakeUp();
   });
   window.addEventListener('online', wakeUp);
+  // Android-App: Die WebView meldet beim Wechsel in den Hintergrund oft weder „hidden“ noch einen Timer-Ausfall <15 s.
+  // Der MJPEG-Strom ist dann tot, das Bild bleibt schwarz (v. a. im Vollbild). Die App sendet beim Zurückkommen „orca-resume“.
+  window.addEventListener('orca-resume', () => { if (camOn || camPaused) lastWake = 0; wakeUp(); });
+  window.addEventListener('focus', () => { if (camOn) wakeUp(); });
   // Rückfall, falls das Handy beim Display-Aus kein „Seite verdeckt“ meldet (manche Android-WebViews):
   // Im Standby laufen keine Timer. Fehlen plötzlich > 15 s, war das Gerät weg → neu verbinden.
   let lastTick = Date.now();

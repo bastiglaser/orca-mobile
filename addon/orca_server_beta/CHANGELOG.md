@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.71
+- **Fix: Kamerabild blieb schwarz, wenn man die App im Kamera-Vollbild in den Hintergrund schob und zurückkam.** Die Android-WebView meldet den Wechsel oft nicht als „Seite verdeckt“, der Kamerastrom war dann tot, aber nichts startete ihn neu. Jetzt sendet die App beim Zurückkommen ein Signal („orca-resume“), die Kamera wird frisch verbunden (Vollbild bleibt offen). Zusätzlich Neustart bei Fokus-Rückkehr und sauberes Abbrechen des alten Stroms
+- **Braucht die neue Android-App** (Selbstupdate) **und** das Add-on; ohne App-Update greift nur der Fokus-Teil. Am echten Handy ungetestet
+
 ## 0.8.4-beta.70
 - **Bambu (LAN, FTP-Upload): Regression aus beta.67 zurückgenommen.** Seit beta.67 lud Orca beim Senden an den Drucker bevorzugt Orcas echte `.gcode.3mf` statt der schlanken Eigenverpackung hoch – bei René kam danach aber gar nichts mehr am Drucker an (App zeigte „erfolgreich gesendet“, SD-Karte blieb leer), obwohl der direkte SD-Karten-Weg vorher nachweislich funktioniert hatte (0.8.7/beta.28: Datei kam an, Druck startete, auch wenn er danach wegen der Signatur-Ablehnung gestoppt wurde)
 - Untersuchung (Git-Historie) zeigt: Die FTP/FTPS-Mechanik selbst (Port, Login, Speichermethode) ist seit beta.28 unverändert – einzige Änderung war der Wechsel auf die größere, echte `.gcode.3mf` in beta.67, und genau dieser neue Zweig wurde von keinem Test abgedeckt
