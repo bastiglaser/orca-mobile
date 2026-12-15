@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.72
+- **Fix: Kein Vorschaubild auf dem Display des Centauri Carbon.** Die Orca-CLI läuft ohne Bildschirm und schreibt oft kein Vorschaubild in den G-Code (obwohl das Druckerprofil 320×320 und 160×160 verlangt). Der CC liest sein Display-Bild aber aus diesem G-Code-Block. Jetzt fügt der Server nach dem Slicen selbst Vorschaubilder (PNG, 320×320 + 160×160, Orca-Format) in den G-Code ein, falls keine vorhanden sind. Vorhandene Orca-Bilder bleiben unangetastet. Am echten CC ungetestet
+
 ## 0.8.4-beta.71
 - **Fix: Kamerabild blieb schwarz, wenn man die App im Kamera-Vollbild in den Hintergrund schob und zurückkam.** Die Android-WebView meldet den Wechsel oft nicht als „Seite verdeckt“, der Kamerastrom war dann tot, aber nichts startete ihn neu. Jetzt sendet die App beim Zurückkommen ein Signal („orca-resume“), die Kamera wird frisch verbunden (Vollbild bleibt offen). Zusätzlich Neustart bei Fokus-Rückkehr und sauberes Abbrechen des alten Stroms
 - **Braucht die neue Android-App** (Selbstupdate) **und** das Add-on; ohne App-Update greift nur der Fokus-Teil. Am echten Handy ungetestet

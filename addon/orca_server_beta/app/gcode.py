@@ -229,3 +229,40 @@ def thumbnail(bin_path: Path, out_png: Path, colors: list[str] | None = None, si
             col = cache[key] = (min(255, int(r * f)), min(255, int(g * f)), min(255, int(b * f)), 255)
         dr.line(tuple(P[i]), fill=col, width=w)
     img.resize((size, size), Image.LANCZOS).save(out_png, "PNG", optimize=True)
+
+
+def embed_thumbnails(gpath: Path, bin_path: Path, colors: list[str] | None = None, sizes=(320, 160)) -> bool:
+    """Schreibt Vorschaubilder (Orca-Format „; thumbnail begin BxH LEN“) in den G-Code, falls Orca keine geliefert
+    hat (Orca-CLI ohne Bildschirm rendert oft keine) – der Drucker (z. B. Centauri Carbon) zeigt sie im Display.
+    Gibt True zurück, wenn eingefügt wurde."""
+    import base64, io, shutil, tempfile
+    with open(gpath, "rb") as fh:
+        head = fh.read(400_000)
+    if b"; thumbnail begin" in head or b"; thumbnail_JPG begin" in head or b"; thumbnail_QOI begin" in head:
+        return False
+    from PIL import Image
+    tmp = Path(tempfile.mkdtemp(prefix="thumb_"))
+    try:
+        big = tmp / "t.png"
+        thumbnail(bin_path, big, colors, size=max(sizes))
+        im = Image.open(big)
+        block = ["; THUMBNAIL_BLOCK_START", ";"]
+        for s in sizes:
+            buf = io.BytesIO()
+            (im if im.size == (s, s) else im.resize((s, s), Image.LANCZOS)).save(buf, "PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode()
+            block.append(f"; thumbnail begin {s}x{s} {len(b64)}")
+            block += ["; " + b64[i:i + 78] for i in range(0, len(b64), 78)]
+            block += ["; thumbnail end", ";"]
+        block.append("; THUMBNAIL_BLOCK_END")
+        ins = ("\n".join(block) + "\n").encode()
+        m = re.search(rb"; HEADER_BLOCK_END[^\n]*\n", head)
+        pos = m.end() if m else 0
+        out = tmp / "g.gcode"
+        with open(gpath, "rb") as src, open(out, "wb") as dst:
+            dst.write(src.read(pos)); dst.write(ins)
+            shutil.copyfileobj(src, dst, 1 << 20)
+        shutil.move(str(out), gpath)
+        return True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
