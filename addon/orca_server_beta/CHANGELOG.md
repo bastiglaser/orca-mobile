@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.75
+- **Knopf „⏻ Drucker einschalten“ im Geräte-Fenster.** Ist für den Drucker eine Steckdose eingerichtet (⚡ Energie & Steckdose), der Drucker getrennt und die Steckdose aus, erscheint oben im Geräte-Fenster ein Knopf, der die Steckdose über Home Assistant einschaltet – auch aus der Ferne. Orca verbindet sich nach ca. 25 s neu. Es wird nur Strom geschaltet, nie ein Druck gestartet. Mit echter Steckdose ungetestet
+
 ## 0.8.4-beta.74
 - **Kalibrierung: Erklärung und Testparameter je Test.** Beim Antippen eines Tests (🧪) erscheint zuerst eine Kurzerklärung und die einstellbaren Werte (z. B. Temperatur Start/Ende/Schritt, PA-Bereich, Rückzug-Schritt, Volumenstrom-Bereich; leer = Standard). Erst „Testmodell erzeugen“ slict. Der Server prüft die Grenzen (Fehler 400 bei unsinnigen Werten)
 - **Übernehmen mit Bestätigung und Sicherung:** Vor dem Speichern zeigt die App „Alt → Neu“ und das Zielprofil und fragt nach. Bei eigenen Profilen wird einmalig eine Sicherung „… (vor Kalibrierung)“ angelegt, Systemprofile bleiben unverändert (wie bisher Kopie „… (kalibriert)“)
