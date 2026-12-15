@@ -149,6 +149,7 @@ async function openSetup() {
   $('#en-auto').checked = !!c.auto_off;
   $('#en-delay').value = c.off_delay ?? 60;
   $('#en-temp').value = c.off_temp ?? 50;
+  $('#en-standby').value = c.standby_w ?? 10;
   $('#en-bp-link').href = 'https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=' + encodeURIComponent(ov?.blueprint_url || '');
   ['#en-switch', '#en-power', '#en-energy'].forEach(s => { $(s).innerHTML = '<option>Lade Geräte aus Home Assistant …</option>'; });
   try {
@@ -168,7 +169,7 @@ async function openSetup() {
 async function saveSetup() {
   await api('energy/config', { method: 'PUT', json: {
     pid: pid(), switch: $('#en-switch').value, power: $('#en-power').value, energy: $('#en-energy').value,
-    auto_off: $('#en-auto').checked, off_delay: +$('#en-delay').value || 60, off_temp: +$('#en-temp').value || 50,
+    auto_off: $('#en-auto').checked, off_delay: +$('#en-delay').value || 60, off_temp: +$('#en-temp').value || 50, standby_w: +$('#en-standby').value || 10,
     price: +String($('#en-price').value).replace(',', '.') || 0,
   } });
   $('#modal-energy').classList.add('hidden');

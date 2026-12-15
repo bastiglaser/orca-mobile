@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.79
+- **Steckdosen-Auto-Aus nur bei Standby-Leistung.** Ist ein Leistungssensor gewählt, schaltet Orca nur ab, wenn die Leistung die ganze Wartezeit durchgehend unter der Standby-Schwelle bleibt (einstellbar, Standard 10 W; darüber startet die Zeit neu, unbekannter Wert zählt als „nicht im Standby“). Bei WLAN-Abbruch des Druckers (Status getrennt) entscheidet allein dieses Kriterium (nur wenn zuvor ein Druck lief und Auto-Aus scharf ist), so wird bei WLAN-Problemen nie mitten im Druck abgeschaltet. Ohne Leistungssensor verhält sich alles wie bisher (bei getrenntem Drucker nie abschalten). Im Simulationstest geprüft, an echter Steckdose ungetestet
+
 ## 0.8.4-beta.78
 - **Fix: Kamera im Browser zeigte nur ein kaputtes Bild („Bildstrom kam an, der Browser kann ihn nicht anzeigen“).** Orca schneidet jetzt die JPEG-Bilder aus dem Druckerstrom und gibt sie in sauberer multipart-Rahmung (feste Grenze, Länge je Bild) weiter, statt die Rahmung des Druckers durchzureichen. Mit echtem Chromium gegen einen Mock-Strom mit fremder Rahmung geprüft, am echten Drucker ungetestet
 - **Notbehelf:** Kann der Browser den Strom trotzdem nicht anzeigen, schaltet die Kamera selbst auf Einzelbilder um (neuester Frame eines einzigen Stroms zum Drucker, im Test mit dem Mock-Drucker ca. 5 Bilder/s, also so schnell wie die Quelle), statt schwarz zu bleiben

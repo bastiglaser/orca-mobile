@@ -421,7 +421,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <div class="row">
       <label>Wartezeit nach Druckende (min)<input id="en-delay" type="number" min="5" max="1440" step="5"></label>
       <label>Erst wenn Düse unter (°C)<input id="en-temp" type="number" min="30" max="120" step="5"></label>
+      <label>Standby-Leistung unter (W)<input id="en-standby" type="number" min="1" max="200" step="1"></label>
     </div>
+    <div class="note">Mit gewähltem Leistungssensor schaltet Orca nur ab, wenn die Steckdose die ganze Wartezeit durchgehend unter der Standby-Leistung bleibt (über der Schwelle startet die Zeit neu). Bei WLAN-Abbruch des Druckers gilt allein dieses Kriterium, so wird nie mitten im Druck abgeschaltet.</div>
     <div class="note">Orca schaltet nur ab, wenn ein Druck fertig oder abgebrochen ist, die Wartezeit vorbei ist und die Düse abgekühlt ist. Während ein Druck läuft oder pausiert ist, wird nie abgeschaltet. Wartet noch ein Auftrag in der Warteschlange, bleibt der Drucker an.</div>
   </details>
   <details><summary>Rauchmelder-Notabschaltung</summary>

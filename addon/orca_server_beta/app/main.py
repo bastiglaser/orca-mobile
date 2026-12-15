@@ -2144,7 +2144,8 @@ def energy_config(body: dict = Body(...)):
 
     prs[pid] = {"switch": ent("switch", ("switch.", "input_boolean.")), "power": ent("power", ("sensor.",)),
                 "energy": ent("energy", ("sensor.",)), "auto_off": bool(body.get("auto_off")),
-                "off_delay": num("off_delay", 5, 24 * 60, 60), "off_temp": num("off_temp", 30, 120, 50)}
+                "off_delay": num("off_delay", 5, 24 * 60, 60), "off_temp": num("off_temp", 30, 120, 50),
+                "standby_w": num("standby_w", 1, 200, 10)}
     en["printers"] = prs
     if "price" in body:
         en["price"] = num("price", 0, 5, 0)
