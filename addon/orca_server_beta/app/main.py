@@ -1951,6 +1951,46 @@ async def printer_camera():
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
+# Einzelbild-Notbehelf für Browser, die den Strom nicht darstellen: EIN Strom zum Drucker, das neueste Bild wird je
+# Anfrage ausgeliefert (viel schneller als je Bild neu zu verbinden). Stoppt 5 s nach der letzten Anfrage.
+_frame = {"jpg": None, "t": 0.0, "n": 0, "task": None, "last_req": 0.0}
+
+
+async def _frame_reader():
+    h = None
+    try:
+        r, client, it, first = await _cam_connect()
+        h = (r, client)
+        _cam_streams.append(h)
+        async for part in camstream.remux(first, it):
+            _frame.update(jpg=camstream.jpeg_of(part), t=time.time(), n=_frame["n"] + 1)
+            if time.time() - _frame["last_req"] > 5:
+                break
+    except HTTPException as ex:
+        _cam_last_error.update(msg=str(ex.detail), t=time.time())
+    except Exception as ex:  # noqa: BLE001 – Strom beendet (anderer Zuschauer, Drucker)
+        log.info("Kamera-Einzelbilder beendet: %r", ex)
+    finally:
+        if h is not None:
+            await _cam_close(h)
+        _frame.update(task=None, jpg=None)
+
+
+@app.get("/api/printer/camera/frame")
+async def printer_camera_frame(after: int = 0):
+    _frame["last_req"] = time.time()
+    if _frame["task"] is None:
+        _frame["task"] = asyncio.create_task(_frame_reader())
+    for _ in range(100):  # bis zu 5 s auf ein neueres Bild warten
+        if _frame["jpg"] is not None and _frame["n"] != after:
+            return Response(_frame["jpg"], media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Frame": str(_frame["n"])})
+        if _frame["task"] is None and _frame["jpg"] is None and _cam_last_error["msg"] and time.time() - _cam_last_error["t"] < 10:
+            break
+        await asyncio.sleep(0.05)
+    raise HTTPException(502, _cam_last_error["msg"] or "Kein Kamerabild")
+
+
 @app.get("/api/printer/camera/error")
 def printer_camera_error():
     """Grund, warum die Kamera zuletzt nicht ging (für die Meldung in der App – ein Bild kann keinen Text zeigen)."""

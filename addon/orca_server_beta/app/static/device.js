@@ -109,17 +109,19 @@ async function jogHome() {
 let camSnap = false;
 async function camSnapLoop() {
   const img = $('#dev-cam');
+  let n = 0;
   while (camSnap && camOn) {
-    let wait = 1000;
+    let wait = 30;
     try {
-      const r = await fetch(`api/printer/snapshot?t=${Date.now()}`, { cache: 'no-store' });
+      const r = await fetch(`api/printer/camera/frame?after=${n}`, { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
+      n = +r.headers.get('X-Frame') || 0;
       const u = URL.createObjectURL(await r.blob());
       if (!camSnap) { URL.revokeObjectURL(u); break; }
       const old = img.getAttribute('src') || '';
       img.src = u;
       if (old.startsWith('blob:')) URL.revokeObjectURL(old);
-    } catch (_) { wait = 3000; }
+    } catch (_) { wait = 3000; n = 0; }
     await new Promise(res => setTimeout(res, wait));
   }
 }
@@ -283,7 +285,7 @@ function initReconnect() {
             $('#cam-btn').textContent = '✕';
             $('#cam-btn').style.cssText = 'position:absolute;top:6px;right:6px;min-height:32px';
             $('#cam-full').classList.remove('hidden');
-            toast('Kamera im Einzelbild-Modus (ca. 1 Bild/s), der Browser kann den Livestrom nicht anzeigen');
+            toast('Kamera im Einzelbild-Modus (vereinfachte Anzeige), der Browser kann den Livestrom nicht anzeigen');
             return null;
           }
           return why;

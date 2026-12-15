@@ -37,3 +37,8 @@ async def remux(first: bytes, it):
             buf += await it.__anext__()
         except StopAsyncIteration:
             return
+
+
+def jpeg_of(part: bytes) -> bytes:
+    """Das reine JPEG aus einem von frame() erzeugten Teil."""
+    return part.split(b"\r\n\r\n", 1)[1][:-2]
