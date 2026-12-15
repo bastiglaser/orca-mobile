@@ -1,5 +1,7 @@
 # Änderungen
 
+## 0.8.4-beta.77
+- **Kamera im Browser: Grund bei „Kamera getrennt“ sichtbar (Diagnose).** Meldet der Browser einen Kamerafehler, ohne dass das Add-on einen Fehler kannte, prüft die Seite die Kameraanfrage selbst und zeigt den echten Grund an (z. B. „HTTP 401“, „HTTP 404“, „unerwarteter Inhalt“, „Netzwerkfehler“). Unerwartete Fehler im Add-on werden ebenfalls gemeldet statt verschwiegen. Dient dazu, die Ursache des weiter getrennten Browser-Kamerabilds zu finden, die Anzeige im Browser selbst ist unverändert
 ## 0.8.4-beta.76
 - **Fix: Kamera im Browser meldete sofort „Kamera getrennt“ (seit beta.71).** Das Zwischen-Zurücksetzen des Bildes löste im Browser einen Scheinfehler aus; außerdem verband jeder Fokuswechsel die Kamera neu. Beides entfernt, App-Resume bleibt
 

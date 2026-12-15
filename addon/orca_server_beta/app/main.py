@@ -1923,6 +1923,10 @@ async def printer_camera():
     except HTTPException as ex:
         _cam_last_error.update(msg=str(ex.detail), t=time.time())
         raise
+    except Exception as ex:  # noqa: BLE001 – unerwartet: Grund merken, sonst zeigt die Oberfläche „getrennt“ ohne Grund
+        log.warning("Kamera: unerwarteter Fehler: %r", ex)
+        _cam_last_error.update(msg=f"interner Fehler: {ex}", t=time.time())
+        raise HTTPException(500, f"interner Fehler: {ex}") from ex
     _cam_last_error.update(msg="", t=time.time())
     h = (r, client)
     _cam_streams.append(h)
