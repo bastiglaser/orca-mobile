@@ -429,6 +429,30 @@ class Printer:
             why = "Drucker hat den Befehl bestätigt, das Licht aber nicht geschaltet"
         raise RuntimeError(f"Licht: {why}")
 
+    # ------------------------------------------------------------ Temperaturen
+    async def set_temps(self, temps: dict):
+        """Zieltemperaturen setzen (Befehl 403, Feldnamen laut OpenCentauri-Doku und HA-Integration) und prüfen, ob der
+        Drucker sie übernommen hat. Der CC hat keine Bauraumheizung – „chamber“ wird hier bewusst ignoriert."""
+        data, want = {}, {}
+        if "nozzle" in temps:
+            data["TempTargetNozzle"], want["TempTargetNozzle"] = temps["nozzle"], temps["nozzle"]
+        if "bed" in temps:
+            data["TempTargetHotbed"], want["TempTargetHotbed"] = temps["bed"], temps["bed"]
+        if not data:
+            return
+        r = await self.command(CMD_CONTROL, data)
+        ack = (r or {}).get("Ack", 0)
+        if ack:
+            raise RuntimeError(f"Drucker lehnt die Temperatur ab (Code {ack})")
+        end = time.time() + 5
+        while time.time() < end:
+            await self._send_raw(CMD_STATUS, {})
+            await asyncio.sleep(0.5)
+            st = self.status or {}
+            if all(round(float(st.get(k) or 0)) == v for k, v in want.items()):
+                return
+        raise RuntimeError("Drucker hat die Temperatur bestätigt, meldet aber den alten Zielwert – bitte am Display prüfen")
+
     # ------------------------------------------------------------ Achsen von Hand bewegen
     def xyz(self) -> list[float] | None:
         try:

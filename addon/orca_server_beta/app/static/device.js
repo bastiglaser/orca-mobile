@@ -51,10 +51,47 @@ const RUNNING = [1, 2, 10, 13, 16, 18, 19, 20, 21];
 function jogState(s) {
   const caps = s.caps || {};
   const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
-  $('#cam-jog').classList.toggle('hidden', !caps.move);
-  if (!caps.move) $('#jog-pad').classList.add('hidden');
+  $('#cam-jog').classList.toggle('hidden', !(caps.move || caps.heat));
+  if (!(caps.move || caps.heat)) $('#jog-pad').classList.add('hidden');
+  $('#heat-box').classList.toggle('hidden', !caps.heat);
+  $('#heat-ch-wrap').classList.toggle('hidden', !caps.chamber_heat);
+  heatLive(s);
   $('#jog-pad').classList.toggle('busy', busy);
   if (!jogBusy && !$('#jog-info').classList.contains('err')) jogInfo(busy ? (s.connected ? 'Gesperrt: Druck läuft' : 'Drucker getrennt') : '');
+}
+// ---------------------------------------------------------------- Temperatur & Vorheizen (ASA/ABS)
+const hint = (v, t) => (v != null ? Math.round(v) : '');
+let soakNotified = null;
+function heatLive(s) {
+  const el = $('#heat-live');
+  const pre = s.preheat;
+  const t = v => (v == null ? '–' : `${Math.round(v)} °C`);
+  const base = `Düse ${t(s.nozzle)}${s.nozzle_target ? '/' + Math.round(s.nozzle_target) : ''} · Bett ${t(s.bed)}${s.bed_target ? '/' + Math.round(s.bed_target) : ''}${s.chamber != null ? ' · Raum ' + t(s.chamber) : ''}`;
+  let txt = base;
+  if (pre) {
+    const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
+    txt = `🔥 ${pre.name} Vorheizen: noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min · ${base}`;
+    if (s.chamber != null && s.chamber >= pre.ready && soakNotified !== pre.until) {
+      soakNotified = pre.until;
+      toast(`Bauraum ${Math.round(s.chamber)} °C – warm genug, du kannst den Druck starten`);
+    }
+  }
+  el.textContent = txt;
+  const soak = $('#mc-soak-live');
+  if (soak) soak.textContent = pre ? txt : base;
+  for (const [id, v] of [['#heat-noz', s.nozzle_target], ['#heat-bed', s.bed_target], ['#heat-ch', s.chamber_target]]) $(id).placeholder = v != null ? String(hint(v)) : '';
+}
+async function heatSet() {
+  const body = {};
+  for (const [k, id] of [['nozzle', '#heat-noz'], ['bed', '#heat-bed'], ['chamber', '#heat-ch']]) if ($(id).value !== '') body[k] = Number($(id).value);
+  if (!Object.keys(body).length) return toast('Bitte eine Temperatur eingeben', true);
+  await api('printer/temps', { method: 'POST', json: body });
+  toast('Temperatur gesetzt');
+}
+export async function heatSoak(minutes) {
+  const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes } });
+  toast(`Vorheizen ${r.name}: Bett ${r.bed} °C für ${r.minutes} min`);
+  poll();
 }
 async function jogHome() {
   // Bewusst nur X/Y: eine Z-Referenzfahrt fährt die Düse in der Bettmitte aufs Bett – dort liegen ja noch Teile
@@ -366,6 +403,13 @@ export async function deviceAction(act) {
     } else if (act === 'jog-home') {
       await jogHome();
       return;
+    } else if (act === 'heat-set') {
+      await heatSet();
+    } else if (act === 'heat-off') {
+      await api('printer/preheat/off', { method: 'POST', json: {} });
+      toast('Heizung aus');
+    } else if (act === 'heat-soak') {
+      await heatSoak(Number($('#heat-min').value));
     } else if (act === 'dev-files') await loadFiles();
     else if (act === 'dev-more') openMore();
     else if (act === 'dm-close') $('#modal-devmore').classList.add('hidden');

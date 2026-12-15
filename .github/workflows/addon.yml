@@ -55,6 +55,8 @@ jobs:
         run: |
           pip install fastapi uvicorn python-multipart
           timeout 120 python3 tests/move_test.py
+      - name: Temperaturen und ASA/ABS-Vorheizen (Klipper-Simulator)
+        run: timeout 120 python3 tests/heat_test.py
       - name: Bambu-Lab-Anbindung (LAN-Modus) gegen Simulator
         run: timeout 120 python3 tests/bambu_test.py
       - name: Bambu-Druckbefehl-Signatur (ohne Entwicklermodus)

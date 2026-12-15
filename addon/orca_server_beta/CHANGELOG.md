@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.8.4-beta.69
+- **Neu: Temperaturen und ASA/ABS-Vorheizen im 🕹-Fenster beim Kamerabild** (zugeklappt unter „🌡 Temperatur & Vorheizen“). Düse, Bett (und Raum, wo der Drucker eine Bauraumheizung hat, z. B. Klipper mit `heater_generic chamber`) von Hand setzen, „Alles aus“, dazu die aktuellen Zielwerte als Platzhalter. Für Elegoo CC, Klipper und OctoPrint
+- **ASA/ABS vorheizen:** ein Knopf heizt das Bett auf 100 °C (Düse bleibt kalt, kein Nachtropfen), damit sich der geschlossene Bauraum aufwärmt – der CC hat keine eigene Bauraumheizung. Zeit 10–60 min wählbar, live Anzeige von Restzeit, Bett- und Raumtemperatur; ab 40 °C Raum meldet die App „warm genug“. Nach Ablauf schaltet der Server die Heizung selbst ab, **wenn bis dahin kein Druck läuft** (läuft einer, bleibt die Heizung unberührt)
+- **Beim Druckstart mit ASA/ABS-Filament** bietet der Prüfdialog „Platte leer?“ denselben Vorheiz-Knopf an. Gestartet wird weiterhin nur nach deiner Bestätigung – Heizen startet nie einen Druck
+- Sicherheit: nur auf Tipp, nie während eines Drucks (dort weiter ⚙ Drucker-Details → Steuerung), Grenzen Düse 300 / Bett 110 / Raum 60 °C prüft der Server
+- **Centauri Carbon: Zieltemperatur-Befehl korrigiert.** Die Oberfläche schickte bisher `TargetTempNozzle/Hotbed`, der Drucker kennt aber `TempTargetNozzle/Hotbed` (wie in seinem Status und in der HA-Integration). Orca setzt die Werte jetzt so und prüft am Status, ob der Drucker sie übernommen hat – sonst klare Meldung. **Am echten CC noch zu bestätigen**
+
 ## 0.8.4-beta.68
 - **Android-App: „⬇ Laden“ beim App-Update nutzt jetzt auch den Speicherdialog** statt des Android-Downloadmanagers (der scheiterte über Nabu Casa/VPN, siehe beta.65 – das Update war dabei vergessen worden). Speicherort wählen, danach „OrcaMobile.apk“ antippen und installieren. Braucht einmalig die neue App-Version (Direktlink aus dem GitHub-Release, falls das alte Update nicht lädt)
 

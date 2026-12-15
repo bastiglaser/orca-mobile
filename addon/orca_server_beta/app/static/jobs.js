@@ -14,6 +14,9 @@ export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}
       : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
+    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Weiter“)
+    $('#mc-soak').classList.toggle('hidden', !opts.soak);
+    $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
     loadSnapshot();
   });
@@ -251,6 +254,12 @@ export async function jobsAction(act) {
   if (act === 'mc-cancel') closeCheck(false);
   else if (act === 'mc-go') closeCheck(true);
   else if (act === 'mc-reload') loadSnapshot();
+  else if (act === 'mc-soak-go') {
+    try {
+      const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes: Number($('#mc-soak-min').value) } });
+      $('#mc-soak-go').textContent = `✔ Heizt vor (${r.minutes} min)`;
+    } catch (e) { toast(e.message, true); }
+  }
   else if (act === 'q-next') startNext();
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);

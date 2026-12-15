@@ -135,6 +135,7 @@ export async function refreshJobs(selectId) {
 }
 
 let curKeepout = 0;  // Sperrzonen im gewählten Slice
+let curSoak = false; // Filament ist ASA/ABS → im Prüfdialog Vorheizen anbieten
 
 export async function showJob(id) {
   const j = await api('jobs/' + id);
@@ -157,6 +158,7 @@ export async function showJob(id) {
   const warns = j.result.warnings || [];
   // Sperrzone: Auto-Nivellierung würde die ganze Platte abtasten und das liegende Teil treffen → aus
   curKeepout = (j.result.keepout || []).length;
+  curSoak = (j.result.filaments || []).some(f => /\b(ASA|ABS)\b/i.test(f.name || ''));
   const lv = $('#opt-leveling');
   lv.disabled = !!curKeepout;
   if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
@@ -328,7 +330,7 @@ export function queueCurrent() {
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
   const ko = !!curKeepout;
-  if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko }))) return;
+  if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko, soak: curSoak }))) return;
   const st = $('#send-status');
   st.className = 'note';
   st.textContent = 'Übertrage an den Drucker …';
