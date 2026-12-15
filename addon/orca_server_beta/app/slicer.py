@@ -972,6 +972,10 @@ class Slicer:
             await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
         job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
+        try:  # Orca-CLI liefert oft kein Vorschaubild → selbst einfügen (Drucker-Display, z. B. Centauri Carbon)
+            await asyncio.to_thread(gcode.embed_thumbnails, gpath, f / "preview.bin", [x.get("color", "") for x in slots] or None)
+        except Exception as e:  # nie den Slice-Auftrag daran scheitern lassen
+            job.log += f"\n[Vorschaubild im G-Code: {e}]"
         info["size"] = gpath.stat().st_size
         info["gcode3mf"] = (f / "result.gcode.3mf").is_file()
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
