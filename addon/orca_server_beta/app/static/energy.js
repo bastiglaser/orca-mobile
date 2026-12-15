@@ -25,6 +25,9 @@ async function load() {
 
 function render() {
   const o = ov, lv = o.live || {}, sub = $('#en-sub'), box = $('#en-body');
+  // Schnellknopf im Geräte-Fenster: nur wenn Drucker getrennt, Steckdose eingerichtet und aus (schaltet nur Strom, startet nie einen Druck)
+  const off = !!o.ha && !!o.cfg?.switch && lv.switch !== 'on' && !$('#dev-conn').classList.contains('on');
+  $('#dev-poweron').classList.toggle('hidden', !off);
   const recentOpen = !!box.querySelector('#en-recent')?.open;
   if (!o.ha) {
     sub.textContent = '';
