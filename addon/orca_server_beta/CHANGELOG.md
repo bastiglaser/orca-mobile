@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.73
+- **Fix Android-App-Update: Datei hieß „OrcaMobile.apk (1)“ und ließ sich nicht installieren**, wenn noch eine alte OrcaMobile.apk im Download-Ordner lag (Android hängt dann „ (1)“ hinter die Endung). Die App schlägt jetzt einen eindeutigen Namen mit Datum vor, z. B. `OrcaMobile-20261215-0815.apk`. Braucht die neue App-Version. Ist die Datei schon falsch benannt: im Dateimanager auf `OrcaMobile.apk` umbenennen (Endung „.apk“ ans Ende) und antippen. Am echten Handy ungetestet
+
 ## 0.8.4-beta.72
 - **Fix: Kein Vorschaubild auf dem Display des Centauri Carbon.** Die Orca-CLI läuft ohne Bildschirm und schreibt oft kein Vorschaubild in den G-Code (obwohl das Druckerprofil 320×320 und 160×160 verlangt). Der CC liest sein Display-Bild aber aus diesem G-Code-Block. Jetzt fügt der Server nach dem Slicen selbst Vorschaubilder (PNG, 320×320 + 160×160, Orca-Format) in den G-Code ein, falls keine vorhanden sind. Vorhandene Orca-Bilder bleiben unangetastet. Am echten CC ungetestet
 

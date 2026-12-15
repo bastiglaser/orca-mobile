@@ -560,9 +560,12 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/octet-stream");
-            i.putExtra(Intent.EXTRA_TITLE, "OrcaMobile.apk");
+            // Eindeutiger Name (Zeitstempel): liegt noch eine alte OrcaMobile.apk im Ordner, hängt Android sonst
+            // „ (1)“ hinter „.apk“ an („OrcaMobile.apk (1)“) und die Datei lässt sich nicht installieren.
+            String apkName = "OrcaMobile-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".apk";
+            i.putExtra(Intent.EXTRA_TITLE, apkName);
             startActivityForResult(i, REQ_SAVE_URL);
-            Toast.makeText(this, "Ordner wählen und speichern. Danach die Datei „OrcaMobile.apk“ antippen und installieren.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Ordner wählen und speichern. Danach die Datei „" + apkName + "“ antippen und installieren.", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             pendingUrl = null;
             Toast.makeText(this, "Update fehlgeschlagen: " + e.getMessage(), Toast.LENGTH_LONG).show();
