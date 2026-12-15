@@ -130,6 +130,18 @@ async def main():
     await e.home("XY")
     assert e.xyz()[:2] == [0.0, 0.0] and e.xyz()[2] != 0, e.xyz()
     print(f"8) Bewegen und Referenzfahrt X/Y: OK ({e.xyz()})")
+
+    # 9) Temperaturen
+    await e.set_temps({"nozzle": 0, "bed": 100, "chamber": 45})   # Raum wird beim CC (keine Heizung) ignoriert
+    assert e.status["TempTargetHotbed"] == 100 and e.status["TempTargetNozzle"] == 0, e.status
+    httpx.get("http://127.0.0.1:3030/mock/mode?temps=ignore")
+    try:
+        await e.set_temps({"bed": 90})
+        raise AssertionError("keine Meldung, obwohl der Drucker nichts übernommen hat")
+    except RuntimeError as ex:
+        assert "alten Zielwert" in str(ex), ex
+    httpx.get("http://127.0.0.1:3030/mock/mode?temps=ok")
+    print("9) Temperaturen setzen und prüfen: OK")
     e.close()
     stuck_test()
 

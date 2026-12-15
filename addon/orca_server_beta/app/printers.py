@@ -67,6 +67,33 @@ def _klipper_err(text: str) -> str:
         return "Ziel liegt außerhalb des Druckbereichs"
     return t[:200] or "Drucker hat abgelehnt"
 
+# ---------------------------------------------------------------- Temperaturen von Hand / Vorheizen (ASA, ABS)
+TEMP_MAX = {"nozzle": 300, "bed": 110, "chamber": 60}   # °C, 0 = aus
+# ASA/ABS verzieht sich ohne warmen Bauraum. Der CC hat keine Bauraumheizung: das Bett (100 °C) wärmt den geschlossenen
+# Raum. „ready“ = Bauraumtemperatur, ab der es sich lohnt zu starten. Düse bleibt kalt (kein Nachtropfen beim Warten).
+PREHEAT = {"asa_abs": {"bed": 100, "nozzle": 0, "chamber": 45, "ready": 40, "minutes": 30,
+                       "name": "ASA/ABS"}}
+SOAK_MINUTES = (10, 15, 20, 30, 45, 60)
+
+
+def check_temps(body: dict) -> dict:
+    """Zieltemperaturen prüfen: nur Düse/Bett/Raum, ganze Zahlen 0 … Höchstwert."""
+    out = {}
+    for k, mx in TEMP_MAX.items():
+        if body.get(k) is None or body.get(k) == "":
+            continue
+        try:
+            v = float(body[k])
+        except (TypeError, ValueError):
+            raise ValueError(f"{k}: Temperatur muss eine Zahl sein") from None
+        if not 0 <= v <= mx:
+            raise ValueError(f"{ {'nozzle': 'Düse', 'bed': 'Bett', 'chamber': 'Raum'}[k] } darf 0 … {mx} °C sein")
+        out[k] = int(round(v))
+    if not out:
+        raise ValueError("Keine Temperatur angegeben")
+    return out
+
+
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
 TYPES = {
@@ -209,6 +236,9 @@ class _HttpPrinter:
     async def control(self, body: dict):
         raise RuntimeError("Wird für diesen Drucker nicht unterstützt.")
 
+    async def set_temps(self, temps: dict):
+        raise RuntimeError("Temperaturen setzen wird für diesen Drucker nicht unterstützt.")
+
     async def move(self, axis: str, dist: float):
         raise RuntimeError("Bewegen wird für diesen Drucker nicht unterstützt.")
 
@@ -331,7 +361,7 @@ def spool_to_slot(sp: dict) -> dict:
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
     caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True,
-            "control": True, "history": True, "move": True}
+            "control": True, "history": True, "move": True, "heat": True}
     HIST = {"completed": (1, "Fertig"), "cancelled": (3, "Abgebrochen"), "error": (2, "Fehler"),
             "klippy_shutdown": (2, "Klipper abgeschaltet"), "klippy_disconnect": (2, "Klipper getrennt"),
             "interrupted": (2, "Unterbrochen"), "in_progress": (0, "Läuft")}
@@ -487,6 +517,23 @@ class Moonraker(_HttpPrinter):
     async def home(self, axes: str):
         await self._gcode("G28 " + " ".join(axes))
 
+    def _chamber_heater(self) -> str | None:
+        """Name der Bauraumheizung in Klipper („heater_generic chamber“), sonst None."""
+        return next((o.split(" ", 1)[1] for o in (self.objects or []) if re.fullmatch(r"heater_generic \S*chamber\S*", o, re.I)), None)
+
+    def summary(self) -> dict:
+        d = super().summary()
+        d["caps"] = {**self.caps, "chamber_heat": bool(self._chamber_heater())}
+        return d
+
+    async def set_temps(self, temps: dict):
+        if "nozzle" in temps:
+            await self._gcode(f"M104 S{temps['nozzle']}")
+        if "bed" in temps:
+            await self._gcode(f"M140 S{temps['bed']}")
+        if "chamber" in temps and self._chamber_heater():
+            await self._gcode(f"SET_HEATER_TEMPERATURE HEATER={self._chamber_heater()} TARGET={temps['chamber']}")
+
     # ------------------------------------------------ eingelegte Filamente (Issue 22)
     async def filaments(self) -> dict:
         """Was steckt in welchem Kopf/Kanal? Quellen der Reihe nach: Snapmaker U1 (filament_detect /
@@ -604,7 +651,7 @@ class Moonraker(_HttpPrinter):
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
     caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True,
-            "move": True}
+            "move": True, "heat": True}
 
     async def details(self) -> dict:
         async with self.client() as c:
@@ -712,6 +759,17 @@ class OctoPrint(_HttpPrinter):
             if "PrintSpeedPct" in body:
                 await c.post(f"{self.url}/api/printer/printhead", json={"command": "feedrate", "factor": int(body["PrintSpeedPct"])})
         return {"ok": True}
+
+    async def set_temps(self, temps: dict):
+        async with self.client() as c:
+            if "nozzle" in temps:
+                r = await c.post(f"{self.url}/api/printer/tool", json={"command": "target", "targets": {"tool0": temps["nozzle"]}})
+                if r.status_code >= 400:
+                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+            if "bed" in temps:
+                r = await c.post(f"{self.url}/api/printer/bed", json={"command": "target", "target": temps["bed"]})
+                if r.status_code >= 400:
+                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
 
     async def _printhead(self, payload: dict):
         async with self.client() as c:
@@ -1436,7 +1494,8 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True}
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True,
+            "heat": True}
 
     @staticmethod
     def _canvas_slots(info: dict | None) -> list[dict]:
@@ -1510,6 +1569,8 @@ class Elegoo(sdcp.Printer):
         if action == "light":
             return await self.set_light(bool(body.get("on", True)))
         if action == "control":
+            # Die Oberfläche sagt TargetTemp…, der Drucker kennt TempTarget… (wie in seinem Status)
+            body = {{"TargetTempNozzle": "TempTargetNozzle", "TargetTempHotbed": "TempTargetHotbed"}.get(k, k): v for k, v in body.items()}
             return await self.command(sdcp.CMD_CONTROL, body)
         if action == "refresh":
             return await self.command(sdcp.CMD_STATUS, wait=False)

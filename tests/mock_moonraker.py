@@ -8,7 +8,7 @@ import uvicorn
 from fastapi import FastAPI, File, Form, Request, UploadFile
 
 app = FastAPI()
-S = {"state": "standby", "file": "", "t0": 0.0, "files": {}, "pos": [120.5, 98.2, 3.4], "homed": "xyz", "gcode": []}
+S = {"state": "standby", "file": "", "t0": 0.0, "files": {}, "pos": [120.5, 98.2, 3.4], "homed": "xyz", "gcode": [], "tnoz": 215, "tbed": 60}
 DUR = 6.0
 
 
@@ -67,8 +67,8 @@ def query(request: Request):
     return {"result": {"status": {
         "print_stats": {"state": st, "filename": S["file"], "print_duration": prog * DUR, "info": {"current_layer": int(prog * 50), "total_layer": 50}},
         "virtual_sdcard": {"progress": prog},
-        **{h: {"temperature": 214.8 - 10 * i, "target": 215 if i == 0 else 0} for i, h in enumerate(HEADS)},
-        "heater_bed": {"temperature": 59.9, "target": 60},
+        **{h: {"temperature": 214.8 - 10 * i, "target": S["tnoz"] if i == 0 else 0} for i, h in enumerate(HEADS)},
+        "heater_bed": {"temperature": 59.9, "target": S["tbed"]},
         "gcode_move": {"speed_factor": 1.0, "extrude_factor": 0.95, "homing_origin": [0, 0, -0.04, 0]},
         "toolhead": {"extruder": "extruder", "position": [*S["pos"], 812.0], "homed_axes": S["homed"],
                      "max_velocity": 300, "max_accel": 5000, "square_corner_velocity": 5.0},
@@ -99,6 +99,10 @@ def gcode_script(script: str):
             for a in axes:
                 S["pos"]["xyz".index(a)] = 0.0
             S["homed"] = "".join(sorted(set(S["homed"]) | set(axes), key="xyz".index))
+        elif w[0] == "M104":
+            S["tnoz"] = int(w[1][1:])
+        elif w[0] == "M140":
+            S["tbed"] = int(w[1][1:])
         elif w[0] == "G1":
             for m in re.finditer(r"([XYZ])(-?[\d.]+)", line):
                 a, v = m.group(1).lower(), float(m.group(2))

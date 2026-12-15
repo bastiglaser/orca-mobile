@@ -24,7 +24,7 @@ def status_msg():
                                      "Filename": STATE["file"], "Progress": 25, "CurrentTicks": 100, "TotalTicks": 400,
                                      "PrintSpeedPct": 100, "TaskId": STATE.get("task", ""), "ErrorNumber": 0},
                        "ZOffset": 0.02, "CurrenCoord": ",".join(f"{v:g}" for v in STATE["pos"]), "TempTargetBox": 0,
-                       "TempOfNozzle": 215.3, "TempTargetNozzle": 220, "TempOfHotbed": 59.8, "TempTargetHotbed": 60,
+                       "TempOfNozzle": 215.3, "TempTargetNozzle": STATE.get("tnoz", 220), "TempOfHotbed": 59.8, "TempTargetHotbed": STATE.get("tbed", 60),
                        "TempOfBox": 31, "CurrentFanSpeed": {"ModelFan": 100, "AuxiliaryFan": 0, "BoxFan": 20},
                        "LightStatus": {"SecondLight": STATE.get("light", 1)}},
             "MainboardID": MB, "TimeStamp": int(time.time()), "Topic": f"sdcp/status/{MB}"}
@@ -121,6 +121,10 @@ async def ws_handler(request):
             for a in str(data.get("Axis")):
                 STATE["pos"]["XYZ".index(a)] = HOME["XYZ".index(a)]
             STATE.setdefault("homes", []).append(data.get("Axis"))
+        elif cmd == 403 and ("TempTargetNozzle" in data or "TempTargetHotbed" in data):
+            if STATE.get("temps") != "ignore":   # temps=ignore: quittiert, übernimmt aber nichts
+                STATE["tnoz"] = data.get("TempTargetNozzle", STATE.get("tnoz", 220))
+                STATE["tbed"] = data.get("TempTargetHotbed", STATE.get("tbed", 60))
         elif cmd == 403 and "LightStatus" in data:
             v = data["LightStatus"].get("SecondLight")
             # Firmware 1.4.x (Modus light=int): true/false wird quittiert, aber ignoriert – nur 1/0 schaltet
@@ -135,7 +139,7 @@ async def mode(request):
     """Verhalten umstellen: light=int (nur Zahl 1/0 schaltet), video=empty (Port 3031 liefert 200 ohne Daten),
     video=full (zusätzlich meldet Befehl 386 „alle Plätze belegt“), video=ok, canvas=off (kein Canvas),
     move=distance (Bewegen nur mit {"Distance"}), move=ignore (quittiert, bewegt sich aber nicht), move=step."""
-    for k, key in (("light", "light_mode"), ("video", "video"), ("canvas", "canvas"), ("move", "move")):
+    for k, key in (("light", "light_mode"), ("video", "video"), ("canvas", "canvas"), ("move", "move"), ("temps", "temps")):
         if k in request.query:
             STATE[key] = request.query[k]
     return web.json_response({"light_mode": STATE.get("light_mode"), "video": STATE.get("video"), "light": STATE.get("light", 1)})

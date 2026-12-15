@@ -24,7 +24,7 @@ import logging
 
 from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
-from .printers import BUSY_CODES, Z_MIN, check_move, parse_coord
+from .printers import BUSY_CODES, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
 from .energy import Energy
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -1401,6 +1401,8 @@ async def printer_discover():
 def printer_status():
     d = printer.summary()
     d["upload"] = upload_progress
+    pre = _preheat.get(printer.active)
+    d["preheat"] = {k: v for k, v in pre.items() if k != "task"} if pre else None
     return d
 
 
@@ -1495,6 +1497,112 @@ async def printer_home(body: dict = Body(default={})):
             raise HTTPException(400, str(ex)) from ex
     log.info("Referenzfahrt %s", axes)
     return {"ok": True, "coord": dev.summary().get("coord")}
+
+
+# ---------------------------------------------------------------- Temperaturen / Vorheizen (ASA, ABS)
+# Heizt nur auf ausdrücklichen Tipp, nie vor oder während eines Drucks, und schaltet sich nach der gewählten Zeit
+# selbst ab, wenn bis dahin kein Druck läuft (Drucker bleibt nicht unbeaufsichtigt heiß). Startet NIE einen Druck.
+_preheat: dict[str, dict] = {}
+
+
+def _heat_guard():
+    dev = printer.dev
+    if not (getattr(dev, "caps", {}) or {}).get("heat"):
+        raise HTTPException(400, "Temperaturen setzen wird für diesen Drucker hier nicht unterstützt")
+    s = dev.summary()
+    if not s.get("connected"):
+        raise HTTPException(409, "Drucker ist nicht verbunden")
+    cur = s.get("current_status")
+    cur = cur[0] if isinstance(cur, list) and cur else cur
+    if s.get("state_code") in BUSY_CODES or cur not in (0, None):
+        raise HTTPException(409, "Während eines Drucks bitte unter ⚙ Drucker-Details → Steuerung ändern")
+    return dev, s
+
+
+def _cancel_preheat(pid):
+    old = _preheat.pop(pid, None)
+    if old and old.get("task"):
+        old["task"].cancel()
+
+
+async def _preheat_timer(pid: str, dev, seconds: float):
+    """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
+    try:
+        await asyncio.sleep(seconds)
+        s = dev.summary()
+        cur = s.get("current_status")
+        cur = cur[0] if isinstance(cur, list) and cur else cur
+        if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
+            await dev.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
+            log.info("Vorheizen abgelaufen – Heizung aus")
+        else:
+            log.info("Vorheizen abgelaufen – Druck läuft oder Drucker getrennt, Heizung bleibt unberührt")
+    except asyncio.CancelledError:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        log.warning("Vorheizen: Abschalten nach Ablauf fehlgeschlagen: %s", ex)
+    finally:
+        cur_pre = _preheat.get(pid)
+        if cur_pre and cur_pre.get("task") is asyncio.current_task():
+            _preheat.pop(pid, None)
+
+
+@app.post("/api/printer/temps")
+async def printer_temps(body: dict = Body(...)):
+    """Zieltemperaturen von Hand (Düse/Bett/Raum). 0 = aus. Ein laufendes Vorheizen wird beendet."""
+    try:
+        temps = check_temps(body)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    dev, _ = _heat_guard()
+    try:
+        await dev.set_temps(temps)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    _cancel_preheat(printer.active)
+    log.info("Temperaturen gesetzt: %s", temps)
+    return {"ok": True, "temps": temps}
+
+
+@app.post("/api/printer/preheat")
+async def printer_preheat(body: dict = Body(...)):
+    """ASA/ABS: Bett heizen, damit sich der geschlossene Bauraum aufwärmt. Schaltet nach „minutes“ selbst ab."""
+    pre = PREHEAT.get(str(body.get("preset") or "asa_abs"))
+    if not pre:
+        raise HTTPException(400, "Unbekannte Vorheiz-Vorlage")
+    try:
+        minutes = int(body.get("minutes") or pre["minutes"])
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Minuten müssen eine Zahl sein") from None
+    if minutes not in SOAK_MINUTES:
+        raise HTTPException(400, f"Erlaubt sind {', '.join(map(str, SOAK_MINUTES))} Minuten")
+    dev, s = _heat_guard()
+    temps = {"nozzle": pre["nozzle"], "bed": pre["bed"]}
+    if (dev.summary().get("caps") or {}).get("chamber_heat"):
+        temps["chamber"] = pre["chamber"]
+    try:
+        await dev.set_temps(temps)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    pid = printer.active
+    _cancel_preheat(pid)
+    until = time.time() + minutes * 60
+    _preheat[pid] = {"name": pre["name"], "until": until, "minutes": minutes, "bed": pre["bed"], "ready": pre["ready"],
+                     "chamber_heater": "chamber" in temps,
+                     "task": asyncio.create_task(_preheat_timer(pid, dev, minutes * 60))}
+    log.info("Vorheizen %s: %s für %d min", pre["name"], temps, minutes)
+    return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
+
+
+@app.post("/api/printer/preheat/off")
+async def printer_preheat_off():
+    dev, _ = _heat_guard()
+    try:
+        await dev.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    _cancel_preheat(printer.active)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Einrichtung (Hersteller, Drucker, Anbindung)

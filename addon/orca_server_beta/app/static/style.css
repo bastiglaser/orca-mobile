@@ -324,3 +324,16 @@ body.zoning #zone-bar { right: 8px; }
 .stx-row > span { flex: 1; min-width: 0; }
 .stx-row s { word-break: break-all; }
 #dev-state.err { color: var(--danger); font-weight: 600; }
+
+/* Temperatur & Vorheizen im 🕹-Fenster (zugeklappt) */
+#heat-box { margin-top: 8px; }
+#heat-box summary { cursor: pointer; font-weight: 600; }
+.heat-body { display: grid; gap: 8px; margin-top: 8px; }
+.heat-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.heat-row label { display: grid; gap: 2px; font-size: 12px; }
+.heat-row input { width: 74px; }
+.heat-soak { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+#jog-pad.busy .heat-body button, #jog-pad.busy .heat-body input, #jog-pad.busy .heat-body select { opacity: .35; pointer-events: none; }
+.cam-wrap.full #jog-pad { max-height: 80%; overflow: auto; }
+#mc-soak .row { margin: 6px 0; }
+.heat-row select { width: 84px; } .heat-soak .heat-row { align-items: center; }

@@ -313,6 +313,22 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
           <button data-mv="Z,-1" class="jog-z2" title="Abstand Düse–Bett kleiner">Z↓</button>
         </div>
         <div class="jog-info muted small" id="jog-info"></div>
+        <details id="heat-box" data-cap="heat"><summary>🌡 Temperatur &amp; Vorheizen</summary>
+          <div class="heat-body">
+            <div class="heat-row">
+              <label>Düse °C<input type="number" id="heat-noz" min="0" max="300" step="5" inputmode="numeric"></label>
+              <label>Bett °C<input type="number" id="heat-bed" min="0" max="110" step="5" inputmode="numeric"></label>
+              <label id="heat-ch-wrap" class="hidden">Raum °C<input type="number" id="heat-ch" min="0" max="60" step="5" inputmode="numeric"></label>
+            </div>
+            <div class="heat-row"><button data-act="heat-set">Setzen</button><button data-act="heat-off" class="ghost">Alles aus</button></div>
+            <div class="heat-soak">
+              <b>ASA / ABS vorheizen</b>
+              <div class="muted small">Bett 100 °C, Düse kalt: so wärmt sich der geschlossene Bauraum auf (ab ca. 40 °C starten). Schaltet nach der Zeit von selbst ab, wenn bis dahin kein Druck läuft. Druck startet nie von allein.</div>
+              <div class="heat-row"><select id="heat-min"><option>10</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> min <button data-act="heat-soak" class="primary">🔥 Vorheizen</button></div>
+            </div>
+            <div class="muted small" id="heat-live"></div>
+          </div>
+        </details>
       </div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
@@ -559,6 +575,12 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
     <b id="mc-title">Ist die Druckplatte leer?</b>
     <div class="cam-wrap"><img id="mc-img" alt=""><span id="mc-loading" class="muted">Lade Kamerabild …</span></div>
     <div id="mc-hint" class="note"></div>
+    <div id="mc-soak" class="note hidden">
+      <b>🔥 ASA/ABS erkannt</b> – Bauraum vor dem Druck aufwärmen?
+      <div class="row wrap"><select id="mc-soak-min"><option>10</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> min
+        <button data-act="mc-soak-go" id="mc-soak-go">Bett vorheizen</button></div>
+      <div class="muted small" id="mc-soak-live"></div>
+    </div>
     <label class="check"><input type="checkbox" id="mc-ok"> <span id="mc-ok-text">Ich habe geprüft: Die Platte ist leer und sauber.</span></label>
     <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>Weiter</button></div>
   </div>

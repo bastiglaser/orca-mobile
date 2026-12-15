@@ -112,6 +112,7 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 | Kamera-Vollbild | *Gerät* → Kamera an → **⛶** | Kamera läuft |
 | Kamera zoomen | zwei Finger im Kamerabild, zurück mit **🔍 … ↺** oder Doppeltipp | Kamera läuft |
 | Kopf bewegen / Teile von der Platte schieben | *Gerät* → **🕹** unten rechts im Kamerabild | kein Druck läuft; Elegoo CC, Klipper, OctoPrint |
+| ASA/ABS vorheizen, Temperatur von Hand | *Gerät* → **🕹** → „🌡 Temperatur & Vorheizen“ (bei ASA/ABS-Auftrag auch im „Platte leer?“-Dialog) | kein Druck läuft; Elegoo CC, Klipper, OctoPrint |
 | Auftragsbild im Kamerabild | unten links im Kamerabild, Tippen = größer | Auftrag aus Orca gesendet, beim Elegoo CC auch am Display gestartet |
 | Drucker-Details, Druckverlauf, Rohdaten | *Gerät* → **⚙ Drucker-Details** | Drucker verbunden |
 | Zeitraffer-Video herunterladen | *Gerät* → ⚙ Drucker-Details → Druckverlauf → 🎬 | Elegoo CC |
