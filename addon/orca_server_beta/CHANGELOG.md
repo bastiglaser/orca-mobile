@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.80
+- **Auto-Aus: Grund statt „wartet, bis die Düse unter … °C ist“.** Schaltet die Steckdose nach der Wartezeit nicht ab, zeigt das Gerät-Fenster jetzt den echten Grund (Auftrag wartet, Düse heiß, Drucker nicht bereit oder HA-Fehler). Ein Fehler beim Verbrauchsbuchen oder beim Schalten blockiert Auto-Aus nicht mehr still, sondern wird protokolliert und angezeigt.
+
 ## 0.8.4-beta.79
 - **Steckdosen-Auto-Aus nur bei Standby-Leistung.** Ist ein Leistungssensor gewählt, schaltet Orca nur ab, wenn die Leistung die ganze Wartezeit durchgehend unter der Standby-Schwelle bleibt (einstellbar, Standard 10 W; darüber startet die Zeit neu, unbekannter Wert zählt als „nicht im Standby“). Bei WLAN-Abbruch des Druckers (Status getrennt) entscheidet allein dieses Kriterium (nur wenn zuvor ein Druck lief und Auto-Aus scharf ist), so wird bei WLAN-Problemen nie mitten im Druck abgeschaltet. Ohne Leistungssensor verhält sich alles wie bisher (bei getrenntem Drucker nie abschalten). Im Simulationstest geprüft, an echter Steckdose ungetestet
 

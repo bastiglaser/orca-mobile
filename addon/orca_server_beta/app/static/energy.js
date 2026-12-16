@@ -47,7 +47,7 @@ function render() {
   if (o.cfg.auto_off && o.cfg.switch) {
     if (o.busy) aoTxt = `Auto-Aus: nach dem Druck, ${o.cfg.off_delay} min Wartezeit, Düse unter ${o.cfg.off_temp} °C`;
     else if (ao.armed && ao.skip) aoTxt = 'Auto-Aus: diesmal ausgesetzt';
-    else if (ao.armed && ao.off_at) aoTxt = ao.off_at * 1000 > Date.now() ? `Auto-Aus: ca. ${hm(ao.off_at)} Uhr (wenn Düse unter ${o.cfg.off_temp} °C)` : `Auto-Aus: wartet, bis die Düse unter ${o.cfg.off_temp} °C ist`;
+    else if (ao.armed && ao.off_at) aoTxt = ao.off_at * 1000 > Date.now() ? `Auto-Aus: ca. ${hm(ao.off_at)} Uhr (wenn Düse unter ${o.cfg.off_temp} °C)` : `Auto-Aus: wartet – ${ao.err ? 'Fehler: ' + ao.err : ao.why || 'Düse unter ' + o.cfg.off_temp + ' °C'}`;
     else aoTxt = 'Auto-Aus: aktiv nach dem nächsten Druck';
   }
   const smoke = o.smoke || {};
