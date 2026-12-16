@@ -47,7 +47,7 @@ function render() {
   if (o.cfg.auto_off && o.cfg.switch) {
     if (o.busy) aoTxt = `Auto-Aus: nach dem Druck, ${o.cfg.off_delay} min Wartezeit, Düse unter ${o.cfg.off_temp} °C`;
     else if (ao.armed && ao.skip) aoTxt = 'Auto-Aus: diesmal ausgesetzt';
-    else if (ao.armed && ao.off_at) aoTxt = ao.off_at * 1000 > Date.now() ? `Auto-Aus: ca. ${hm(ao.off_at)} Uhr (wenn Düse unter ${o.cfg.off_temp} °C)` : `Auto-Aus: wartet, bis die Düse unter ${o.cfg.off_temp} °C ist`;
+    else if (ao.armed && ao.off_at) aoTxt = ao.off_at * 1000 > Date.now() ? `Auto-Aus: ca. ${hm(ao.off_at)} Uhr (wenn Düse unter ${o.cfg.off_temp} °C)` : `Auto-Aus: wartet – ${ao.err ? 'Fehler: ' + ao.err : ao.why || 'Düse unter ' + o.cfg.off_temp + ' °C'}`;
     else aoTxt = 'Auto-Aus: aktiv nach dem nächsten Druck';
   }
   const smoke = o.smoke || {};
@@ -149,6 +149,7 @@ async function openSetup() {
   $('#en-auto').checked = !!c.auto_off;
   $('#en-delay').value = c.off_delay ?? 60;
   $('#en-temp').value = c.off_temp ?? 50;
+  $('#en-standby').value = c.standby_w ?? 10;
   $('#en-bp-link').href = 'https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=' + encodeURIComponent(ov?.blueprint_url || '');
   ['#en-switch', '#en-power', '#en-energy'].forEach(s => { $(s).innerHTML = '<option>Lade Geräte aus Home Assistant …</option>'; });
   try {
@@ -168,7 +169,7 @@ async function openSetup() {
 async function saveSetup() {
   await api('energy/config', { method: 'PUT', json: {
     pid: pid(), switch: $('#en-switch').value, power: $('#en-power').value, energy: $('#en-energy').value,
-    auto_off: $('#en-auto').checked, off_delay: +$('#en-delay').value || 60, off_temp: +$('#en-temp').value || 50,
+    auto_off: $('#en-auto').checked, off_delay: +$('#en-delay').value || 60, off_temp: +$('#en-temp').value || 50, standby_w: +$('#en-standby').value || 10,
     price: +String($('#en-price').value).replace(',', '.') || 0,
   } });
   $('#modal-energy').classList.add('hidden');

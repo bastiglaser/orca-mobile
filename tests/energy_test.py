@@ -191,7 +191,33 @@ async def main():
     check(not CALLS, "Drucker nicht erreichbar: nichts tun")
     dev.s["connected"] = True
 
-    # Jetzt: fertig, Wartezeit 0, Düse kalt → aus
+    # Leistung noch über Standby (150 W) → trotz Wartezeit 0 nicht aus
+    await en.tick("cc")
+    check(not CALLS, "150 W > 10 W Standby: nicht ausgeschaltet")
+    # WLAN weg + Leistung hoch (Druck läuft) → nicht aus
+    dev.s["connected"] = False
+    await en.tick("cc")
+    check(not CALLS, "WLAN weg, 150 W: nicht ausgeschaltet")
+    # WLAN weg + Standby, aber erst der erste Messwert → Zeit 0 min erlaubt Abschalten; erst Wartezeit prüfen
+    STATES["sensor.drucker_leistung"]["state"] = "4"
+    cfg["printers"]["cc"]["off_delay"] = 60
+    await en.tick("cc")
+    check(not CALLS and en.r("cc")["low_since"], "WLAN weg, 4 W: Zeit läuft, noch an")
+    STATES["sensor.drucker_leistung"]["state"] = "50"
+    await en.tick("cc")
+    check(en.r("cc")["low_since"] is None and not CALLS, "Leistung über Schwelle setzt Timer zurück")
+    STATES["sensor.drucker_leistung"]["state"] = "4"
+    cfg["printers"]["cc"]["off_delay"] = 0
+    await en.tick("cc")
+    check(CALLS and CALLS[-1][:2] == ("switch", "turn_off"), f"WLAN weg + Standby durchgehend: aus {CALLS}")
+    STATES["switch.drucker"]["state"] = "on"
+    en.r("cc").update(armed=True)
+    CALLS.clear(); q.notes.clear()
+    dev.s["connected"] = True
+    STATES["sensor.drucker_leistung"]["state"] = "150"
+
+    # Jetzt: fertig, Wartezeit 0, Düse kalt, Standby → aus
+    STATES["sensor.drucker_leistung"]["state"] = "4"
     await en.tick("cc")
     check(CALLS and CALLS[-1][:2] == ("switch", "turn_off") and STATES["switch.drucker"]["state"] == "off", f"Auto-Aus geschaltet: {CALLS}")
     check(q.notes == ["3D-Drucker ausgeschaltet"], "Benachrichtigung gesendet")

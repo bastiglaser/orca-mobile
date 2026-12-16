@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import time
 from datetime import datetime, timezone
@@ -19,11 +20,13 @@ from pathlib import Path
 
 import httpx
 
+log = logging.getLogger(__name__)
+
 from .printqueue import BUSY_CODES
 
 BLUEPRINT_FILE = "orca_mobile_notabschaltung.yaml"
 BLUEPRINT_URL = f"https://github.com/bastiglaser/orca-mobile/blob/main/blueprints/{BLUEPRINT_FILE}"
-DEFAULTS = {"switch": "", "power": "", "energy": "", "auto_off": False, "off_delay": 60, "off_temp": 50}
+DEFAULTS = {"switch": "", "power": "", "energy": "", "auto_off": False, "off_delay": 60, "off_temp": 50, "standby_w": 10}
 SWITCH_DOMAINS = ("switch.", "input_boolean.")
 
 
@@ -229,22 +232,42 @@ class Energy:
                 try:
                     if not self.configured(pid) or not self.ha.available:
                         continue
-                    await self.refresh(pid)
-                    await self._book_jobs(pid)
-                    await self._auto_off(pid)
+                    await self.tick(pid)
                 except Exception:  # noqa: BLE001
                     pass
 
     async def tick(self, pid: str):
         """Ein Durchlauf für einen Drucker (für Tests)."""
         await self.refresh(pid)
-        await self._book_jobs(pid)
-        await self._auto_off(pid)
+        try:  # Verbrauchsbuchung darf Auto-Aus nie blockieren
+            await self._book_jobs(pid)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Energie: Buchung fehlgeschlagen: %s", ex)
+        try:
+            await self._auto_off(pid)
+            self.r(pid).pop("err", None)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Auto-Aus fehlgeschlagen (%s): %s", pid, ex)
+            self.r(pid)["err"] = str(ex)[:200]
+
+    def _why(self, pid: str, why: str):
+        self.r(pid)["why"] = why
 
     async def _auto_off(self, pid: str):
         c, r, lv = self.cfg(pid), self.r(pid), self.live.get(pid) or {}
         s = self.hub.get(pid).summary()
         changed = False
+        now = time.time()
+        # Standby-Wächter: Leistung muss DURCHGEHEND unter der Schwelle liegen (zurückgesetzt bei Überschreitung/unbekanntem Wert)
+        pw = lv.get("power_w")
+        low = r.get("low_since")
+        if c["power"] and pw is not None and pw < float(c["standby_w"]):
+            low = low or now
+        else:
+            low = None
+        if low != r.get("low_since"):
+            r["low_since"] = low
+            self._save()
         if self._busy(pid):
             if not r["armed"] or r["idle_since"] or r["skip"]:
                 r.update(armed=True, idle_since=None, skip=False, off_at=None)
@@ -259,29 +282,61 @@ class Energy:
             r.update(armed=False, idle_since=None, off_at=None)
             self._save()
             return
-        if not s.get("connected") or not self.queue.printer_idle(pid):
+        delay = float(c["off_delay"]) * 60
+        if not s.get("connected"):
+            # WLAN weg / Zustand unbekannt: nur abschalten, wenn die Steckdosen-Leistung
+            # die ganze Wartezeit unter der Standby-Schwelle blieb (Drucker also wirklich aus/untätig)
+            if not c["power"]:
+                return
+            if not low:
+                if r.get("off_at"):
+                    r["off_at"] = None
+                    self._save()
+                return
+            off_at = low + delay
+            if r.get("off_at") != off_at:
+                r["off_at"] = off_at
+                self._save()
+            if r["skip"] or now < off_at:
+                return
+            if any(i["status"] == "wartet" and (i.get("printer") or pid) == pid for i in self.queue.items):
+                return
+            await self._turn_off(pid, c, r, "Drucker nicht erreichbar, Leistung dauerhaft im Standby (unter "
+                                 f"{c['standby_w']:g} W) – automatisch stromlos geschaltet.")
+            return
+        if not self.queue.printer_idle(pid):
+            self._why(pid, "Drucker nicht bereit")
             return  # Zustand unklar → nichts tun
-        now = time.time()
         if not r["idle_since"]:
             r["idle_since"] = now
             changed = True
-        off_at = r["idle_since"] + float(c["off_delay"]) * 60
+        off_at = r["idle_since"] + delay
+        if c["power"]:  # mit Leistungssensor: zusätzlich durchgehend im Standby
+            off_at = max(off_at, (low + delay) if low else float("inf"))
+            if off_at == float("inf"):
+                off_at = None
         if r.get("off_at") != off_at:
             r["off_at"], changed = off_at, True
         if changed:
             self._save()
-        if r["skip"] or now < off_at:
+        if r["skip"] or off_at is None or now < off_at:
             return
+        self._why(pid, "")
         if any(i["status"] == "wartet" and (i.get("printer") or pid) == pid for i in self.queue.items):
+            self._why(pid, "ein Auftrag wartet in der Warteschlange")
             return  # es wartet noch ein Auftrag → anlassen
         noz = self._nozzle(s)
         if noz is not None and noz > float(c["off_temp"]):
+            self._why(pid, f"Düse noch {round(noz)} °C")
             return
+        self._why(pid, "")
+        await self._turn_off(pid, c, r, "nach dem Druck abgekühlt und automatisch stromlos geschaltet.")
+
+    async def _turn_off(self, pid: str, c: dict, r: dict, msg: str):
         await self.ha.service(c["switch"].split(".", 1)[0], "turn_off", {"entity_id": c["switch"]})
-        r.update(armed=False, idle_since=None, off_at=None, skip=False)
+        r.update(armed=False, idle_since=None, off_at=None, skip=False, low_since=None)
         self._save()
-        await self.queue.notify("3D-Drucker ausgeschaltet",
-                                f"{self.queue.label(pid)}: nach dem Druck abgekühlt und automatisch stromlos geschaltet.")
+        await self.queue.notify("3D-Drucker ausgeschaltet", f"{self.queue.label(pid)}: {msg}")
 
     async def _book_jobs(self, pid: str):
         """Zählerstand bei Start/Ende in den Verlauf schreiben → kWh pro Auftrag."""
@@ -404,6 +459,6 @@ class Energy:
         smoke = [b for b in bps if c["switch"] in b["switches"]]
         return {"ha": self.ha.available, "configured": self.configured(pid), "cfg": c, "price": self.all_cfg()["price"],
                 "live": lv or {}, "busy": self._busy(pid),
-                "auto_off": {"armed": r["armed"], "skip": r["skip"], "off_at": r.get("off_at")},
+                "auto_off": {"armed": r["armed"], "skip": r["skip"], "off_at": r.get("off_at"), "why": r.get("why", ""), "err": r.get("err", "")},
                 "smoke": {"active": any(b["on"] for b in smoke), "automations": smoke},
                 "blueprint_url": BLUEPRINT_URL, **self.avg_w(pid), "recent": self.recent(pid)}
