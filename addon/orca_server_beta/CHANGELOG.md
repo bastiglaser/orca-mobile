@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.4-beta.81
+- **Vorbereiten: Rückgängig ↶ und Wiederholen ↷** (Tasten rechts im 3D-Bild, am PC Strg+Z / Strg+Y). Gilt für alles auf der Platte: Drehen, Flachlegen, Verschieben, Skalieren, Anordnen, Teil hinzufügen/löschen, Platte leeren, Teil-Einstellungen. Bis zu 60 Schritte, gelten bis zum Neuladen der Seite. Schnell aufeinanderfolgende Änderungen (z. B. Regler ziehen) zählen als ein Schritt. Farbbemalung ist nicht enthalten
+- **Plattenvorderseite im 3D-Bild markiert:** orange Linie an der Vorderkante und Schriftzug „▲ VORNE ▲“ davor, unabhängig von einer Beschriftung der Platte
+
 ## 0.8.4-beta.80
 - **Auto-Aus: Grund statt „wartet, bis die Düse unter … °C ist“.** Schaltet die Steckdose nach der Wartezeit nicht ab, zeigt das Gerät-Fenster jetzt den echten Grund (Auftrag wartet, Düse heiß, Drucker nicht bereit oder HA-Fehler). Ein Fehler beim Verbrauchsbuchen oder beim Schalten blockiert Auto-Aus nicht mehr still, sondern wird protokolliert und angezeigt.
 
