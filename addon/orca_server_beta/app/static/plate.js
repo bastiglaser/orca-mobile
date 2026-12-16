@@ -45,6 +45,7 @@ export function initPlate() {
   new ResizeObserver(resize).observe(canvas.parentElement);
   setupPointer(canvas);
   bindPanel();
+  hist.cur = JSON.stringify(plateSnapshot());
   (function loop() {
     requestAnimationFrame(loop);
     if (!canvas.offsetParent) return;
@@ -98,6 +99,20 @@ function buildBed() {
   }
   const box = new THREE.Box3(new THREE.Vector3(minx, miny, 0), new THREE.Vector3(minx + bed.w, miny + bed.d, bed.h));
   bedGroup.add(new THREE.Box3Helper(box, 0x3a4248));
+  // Vorderseite (Y-Minimum, dort ist beim Drucker vorne): farbige Kante + Beschriftung vor der Platte
+  const fy = miny, fw = Math.min(bed.w, 120);
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute([minx, fy, 0.15, minx + bed.w, fy, 0.15], 3));
+  bedGroup.add(new THREE.Line(fg, new THREE.LineBasicMaterial({ color: 0xffb74d })));
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 96;
+  const cx2 = cv.getContext('2d');
+  cx2.fillStyle = '#ffb74d'; cx2.font = 'bold 56px sans-serif'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+  cx2.fillText('▲ VORNE ▲', 256, 50);
+  const tex = new THREE.CanvasTexture(cv);
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(fw, fw * 96 / 512), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  lab.position.set(minx + bed.w / 2, fy - 2 - fw * 96 / 512 / 2, 0.1);
+  bedGroup.add(lab);
   const ax = new THREE.AxesHelper(20);
   ax.position.set(minx, miny, 0.1);
   bedGroup.add(ax);
@@ -1067,7 +1082,62 @@ function setupPointer(canvas) {
 let persistT;
 const plateSnapshot = () => ({ plates: plates.count, plate_active: plates.active, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
 
+// Rückgängig/Wiederholen: Schnappschüsse (JSON) des Platten-Zustands, aufgenommen bei jedem persist()
+const hist = { cur: null, undo: [], redo: [], t: 0 };
+const HIST_MAX = 60;
+function histRecord() {
+  const js = JSON.stringify(plateSnapshot());
+  if (hist.cur === null) hist.cur = js;
+  if (js === hist.cur) return;
+  const now = Date.now();
+  if (now - hist.t > 700 || !hist.undo.length) { hist.undo.push(hist.cur); if (hist.undo.length > HIST_MAX) hist.undo.shift(); } // schnelle Folgeänderungen (Regler) = ein Schritt
+  hist.t = now;
+  hist.cur = js;
+  hist.redo = [];
+  histButtons();
+}
+function histButtons() {
+  const u = document.querySelector('[data-act="undo"]'), r = document.querySelector('[data-act="redo"]');
+  if (u) u.disabled = !hist.undo.length;
+  if (r) r.disabled = !hist.redo.length;
+}
+const SNAP_KEYS = ['name', 'x', 'y', 'rx', 'ry', 'rz', 's', 'sx', 'sy', 'sz', 'plate', 'extruder', 'settings', 'modifiers', 'ranges', 'variable_layer'];
+async function applySnap(js) {
+  const snap = JSON.parse(js);
+  const want = new Map(snap.plate.map(p => [p.uid, p]));
+  for (const o of [...objects]) if (!want.has(o.uid)) { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); if (selected === o) select(null); }
+  plates.count = Math.max(1, snap.plates || 1);
+  for (const [uid, p] of want) {
+    const o = objects.find(x => x.uid === uid);
+    if (o) { for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o); }
+    else { try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ } }
+  }
+  plates.active = Math.max(0, Math.min(snap.plate_active || 0, plates.count - 1));
+  showPlate();
+  if (selected) fillPanel();
+  hist.cur = js;
+  histButtons();
+  persist();
+}
+export async function undo() {
+  if (!hist.undo.length) return toast('Nichts zum Rückgängigmachen');
+  hist.redo.push(hist.cur);
+  await applySnap(hist.undo.pop());
+}
+export async function redo() {
+  if (!hist.redo.length) return toast('Nichts zum Wiederholen');
+  hist.undo.push(hist.cur);
+  await applySnap(hist.redo.pop());
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !$('#plate-canvas')?.offsetParent) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
+
 export function persist() {
+  histRecord();
   clearTimeout(persistT);
   persistT = setTimeout(() => {
     persistT = null;
@@ -1096,6 +1166,7 @@ export async function restorePlate(list, count = 1, active = 0) {
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }
+  hist.cur = JSON.stringify(plateSnapshot()); hist.undo = []; hist.redo = []; histButtons();
 }
 
 export async function addShape(body) {

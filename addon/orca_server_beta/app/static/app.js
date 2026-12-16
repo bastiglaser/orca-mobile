@@ -110,6 +110,8 @@ function bindUi() {
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
     else if (a === 'zone-clear') plate.clearZones();
+    else if (a === 'undo') plate.undo();
+    else if (a === 'redo') plate.redo();
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
