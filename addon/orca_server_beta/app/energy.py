@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 from .printqueue import BUSY_CODES
 
@@ -229,17 +232,26 @@ class Energy:
                 try:
                     if not self.configured(pid) or not self.ha.available:
                         continue
-                    await self.refresh(pid)
-                    await self._book_jobs(pid)
-                    await self._auto_off(pid)
+                    await self.tick(pid)
                 except Exception:  # noqa: BLE001
                     pass
 
     async def tick(self, pid: str):
         """Ein Durchlauf für einen Drucker (für Tests)."""
         await self.refresh(pid)
-        await self._book_jobs(pid)
-        await self._auto_off(pid)
+        try:  # Verbrauchsbuchung darf Auto-Aus nie blockieren
+            await self._book_jobs(pid)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Energie: Buchung fehlgeschlagen: %s", ex)
+        try:
+            await self._auto_off(pid)
+            self.r(pid).pop("err", None)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Auto-Aus fehlgeschlagen (%s): %s", pid, ex)
+            self.r(pid)["err"] = str(ex)[:200]
+
+    def _why(self, pid: str, why: str):
+        self.r(pid)["why"] = why
 
     async def _auto_off(self, pid: str):
         c, r, lv = self.cfg(pid), self.r(pid), self.live.get(pid) or {}
@@ -293,6 +305,7 @@ class Energy:
                                  f"{c['standby_w']:g} W) – automatisch stromlos geschaltet.")
             return
         if not self.queue.printer_idle(pid):
+            self._why(pid, "Drucker nicht bereit")
             return  # Zustand unklar → nichts tun
         if not r["idle_since"]:
             r["idle_since"] = now
@@ -308,11 +321,15 @@ class Energy:
             self._save()
         if r["skip"] or off_at is None or now < off_at:
             return
+        self._why(pid, "")
         if any(i["status"] == "wartet" and (i.get("printer") or pid) == pid for i in self.queue.items):
+            self._why(pid, "ein Auftrag wartet in der Warteschlange")
             return  # es wartet noch ein Auftrag → anlassen
         noz = self._nozzle(s)
         if noz is not None and noz > float(c["off_temp"]):
+            self._why(pid, f"Düse noch {round(noz)} °C")
             return
+        self._why(pid, "")
         await self._turn_off(pid, c, r, "nach dem Druck abgekühlt und automatisch stromlos geschaltet.")
 
     async def _turn_off(self, pid: str, c: dict, r: dict, msg: str):
@@ -442,6 +459,6 @@ class Energy:
         smoke = [b for b in bps if c["switch"] in b["switches"]]
         return {"ha": self.ha.available, "configured": self.configured(pid), "cfg": c, "price": self.all_cfg()["price"],
                 "live": lv or {}, "busy": self._busy(pid),
-                "auto_off": {"armed": r["armed"], "skip": r["skip"], "off_at": r.get("off_at")},
+                "auto_off": {"armed": r["armed"], "skip": r["skip"], "off_at": r.get("off_at"), "why": r.get("why", ""), "err": r.get("err", "")},
                 "smoke": {"active": any(b["on"] for b in smoke), "automations": smoke},
                 "blueprint_url": BLUEPRINT_URL, **self.avg_w(pid), "recent": self.recent(pid)}
