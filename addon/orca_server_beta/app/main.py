@@ -1505,7 +1505,7 @@ async def printer_home(body: dict = Body(default={})):
 _preheat: dict[str, dict] = {}
 
 
-def _heat_guard():
+def _heat_guard(allow_busy: bool = False):
     dev = printer.dev
     if not (getattr(dev, "caps", {}) or {}).get("heat"):
         raise HTTPException(400, "Temperaturen setzen wird für diesen Drucker hier nicht unterstützt")
@@ -1514,7 +1514,7 @@ def _heat_guard():
         raise HTTPException(409, "Drucker ist nicht verbunden")
     cur = s.get("current_status")
     cur = cur[0] if isinstance(cur, list) and cur else cur
-    if s.get("state_code") in BUSY_CODES or cur not in (0, None):
+    if not allow_busy and (s.get("state_code") in BUSY_CODES or cur not in (0, None)):
         raise HTTPException(409, "Während eines Drucks bitte unter ⚙ Drucker-Details → Steuerung ändern")
     return dev, s
 
@@ -1554,13 +1554,18 @@ async def printer_temps(body: dict = Body(...)):
         temps = check_temps(body)
     except ValueError as ex:
         raise HTTPException(400, str(ex)) from ex
-    dev, _ = _heat_guard()
+    live = bool(body.get("live"))  # Nachjustieren während des Drucks (nur Düse/Bett, nie Raum)
+    dev, _ = _heat_guard(allow_busy=live)
+    if live:
+        temps.pop("chamber", None)
+        if not temps:
+            raise HTTPException(400, "Während des Drucks nur Düse oder Bett")
     try:
         await dev.set_temps(temps)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, str(ex)) from ex
     _cancel_preheat(printer.active)
-    log.info("Temperaturen gesetzt: %s", temps)
+    log.info("Temperaturen gesetzt%s: %s", " (live im Druck)" if live else "", temps)
     return {"ok": True, "temps": temps}
 
 

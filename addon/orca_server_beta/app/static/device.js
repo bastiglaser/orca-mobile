@@ -117,14 +117,15 @@ async function heatDlgApply(off) {
   const v = off ? 0 : Number(raw);
   if (!off && (raw === '' || isNaN(v) || v < 0 || v > HEAT_MAX[k])) return toast(`${HEAT_NAME[k]}: 0 … ${HEAT_MAX[k]} °C eingeben`, true);
   const was = Number(lastS?.[HD_KEYS[k][1]] || 0);
-  if (v > 0 && was === 0) {
+  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(lastS.state_code);
+  if ((v > 0 && was === 0) || inPrint) {
     $('#heat-dlg').close();
-    if (!(await dialog(`${HEAT_NAME[k]} auf ${v} °C heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.`, { okText: '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
+    if (!(await dialog(`${HEAT_NAME[k]} ${v ? `auf ${v} °C` : 'AUSSCHALTEN'} ${inPrint ? (v ? 'ändern' : '(Druck läuft!)') + '? Läuft gerade ein Druck: Die Änderung gilt sofort, bis der Druck endet oder das Programm (z. B. beim Filamentwechsel) die Temperatur neu setzt.' : 'heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.'}`, { okText: inPrint ? 'Ändern' : '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
   }
   try {
-    await api('printer/temps', { method: 'POST', json: { [k]: v } });
+    await api('printer/temps', { method: 'POST', json: { [k]: v, live: true } });
     toast(v ? `${HEAT_NAME[k]} Ziel ${v} °C` : `${HEAT_NAME[k]} aus`);
-    $('#heat-dlg').open && $('#heat-dlg').close();
+    if ($('#heat-dlg').open) $('#heat-dlg').close();
     poll();
   } catch (e) { toast(e.message || 'Fehler', true); }
 }
