@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.82
+- **Temperatur nachjustieren im 🕹-Fenster (🌡 Temperatur & Vorheizen):** je Düse und Bett Tasten −5, +5 und Aus (Basis ist die aktuelle Zieltemperatur, Grenzen wie bisher: Düse ≤ 300 °C, Bett ≤ 110 °C). Beim Einschalten (Setzen oder +5 aus „aus“) fragt Orca vorher nach. Nur ohne laufenden Druck, ein Druck startet dadurch nie. Gilt für alle Druckertypen mit Heiz-Unterstützung (Elegoo, Klipper, OctoPrint); sonst bleibt der Bereich ausgeblendet. - **Popup per Antippen:** Tippt man im Gerät-Fenster auf Düse oder Bett, öffnet sich ein Fenster mit Ist- und Soll-Temperatur (live) und Eingabefeld mit Setzen und Aus. Gleiche Grenzen und Rückfrage beim Einschalten. Funktioniert auch während des Drucks (Düse/Bett live nachjustieren, falls der Slice falsche Werte hatte; mit Rückfrage, gilt bis zum nächsten Filamentwechsel-Befehl im G-Code oder Druckende). Die ±5-Knöpfe im 🕹-Fenster bleiben im Druck gesperrt. Nicht bei Mehrkopf-Druckern (Düse). Am echten Drucker ungetestet
+
 ## 0.8.4-beta.81
 - **Vorbereiten: Rückgängig ↶ und Wiederholen ↷** (Tasten rechts im 3D-Bild, am PC Strg+Z / Strg+Y). Gilt für alles auf der Platte: Drehen, Flachlegen, Verschieben, Skalieren, Anordnen, Teil hinzufügen/löschen, Platte leeren, Teil-Einstellungen. Bis zu 60 Schritte, gelten bis zum Neuladen der Seite. Schnell aufeinanderfolgende Änderungen (z. B. Regler ziehen) zählen als ein Schritt. Farbbemalung ist nicht enthalten
 - **Plattenvorderseite im 3D-Bild markiert:** orange Linie an der Vorderkante und Schriftzug „▲ VORNE ▲“ davor, unabhängig von einer Beschriftung der Platte

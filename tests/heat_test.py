@@ -71,6 +71,11 @@ def server(url: str):
     time.sleep(3.5)
     r = c.post("/api/printer/preheat", json={"minutes": 10})
     assert r.status_code == 409 and "Drucker-Details" in r.text, r.text
+    # Nachjustieren im Druck nur mit live=true, nur Düse/Bett
+    assert c.post("/api/printer/temps", json={"nozzle": 210}).status_code == 409
+    r = c.post("/api/printer/temps", json={"nozzle": 210, "live": True}); assert r.status_code == 200, r.text
+    assert c.post("/api/printer/temps", json={"chamber": 40, "live": True}).status_code == 400
+    assert c.post("/api/printer/temps", json={"nozzle": 400, "live": True}).status_code == 400
     print("3) Server: Grenzen, Vorheizen, Handänderung, Aus, Sperre während Druck: OK")
     c.put("/api/state", json={"printers": [p for p in plist if p["id"] != "heat-test"]})
 
