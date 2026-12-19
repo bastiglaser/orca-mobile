@@ -337,3 +337,5 @@ body.zoning #zone-bar { right: 8px; }
 .cam-wrap.full #jog-pad { max-height: 80%; overflow: auto; }
 #mc-soak .row { margin: 6px 0; }
 .heat-row select { width: 84px; } .heat-soak .heat-row { align-items: center; }
+
+.heat-adj { display: flex; gap: 4px; } .heat-adj button { min-width: 44px; padding: 6px 8px; }

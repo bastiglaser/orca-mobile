@@ -318,10 +318,16 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <div class="jog-info muted small" id="jog-info"></div>
         <details id="heat-box" data-cap="heat"><summary>🌡 Temperatur &amp; Vorheizen</summary>
           <div class="heat-body">
-            <div class="heat-row">
+            <div class="heat-row heat-ch">
               <label>Düse °C<input type="number" id="heat-noz" min="0" max="300" step="5" inputmode="numeric"></label>
+              <span class="heat-adj"><button class="ghost" data-act="heat-adj:nozzle:-5" title="Düse −5 °C">−5</button><button class="ghost" data-act="heat-adj:nozzle:5" title="Düse +5 °C">+5</button><button class="ghost" data-act="heat-adj:nozzle:0" title="Düse aus">Aus</button></span>
+            </div>
+            <div class="heat-row heat-ch">
               <label>Bett °C<input type="number" id="heat-bed" min="0" max="110" step="5" inputmode="numeric"></label>
-              <label id="heat-ch-wrap" class="hidden">Raum °C<input type="number" id="heat-ch" min="0" max="60" step="5" inputmode="numeric"></label>
+              <span class="heat-adj"><button class="ghost" data-act="heat-adj:bed:-5" title="Bett −5 °C">−5</button><button class="ghost" data-act="heat-adj:bed:5" title="Bett +5 °C">+5</button><button class="ghost" data-act="heat-adj:bed:0" title="Bett aus">Aus</button></span>
+            </div>
+            <div class="heat-row hidden" id="heat-ch-wrap">
+              <label>Raum °C<input type="number" id="heat-ch" min="0" max="60" step="5" inputmode="numeric"></label>
             </div>
             <div class="heat-row"><button data-act="heat-set">Setzen</button><button data-act="heat-off" class="ghost">Alles aus</button></div>
             <div class="heat-soak">

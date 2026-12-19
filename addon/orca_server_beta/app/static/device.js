@@ -81,12 +81,27 @@ function heatLive(s) {
   if (soak) soak.textContent = pre ? txt : base;
   for (const [id, v] of [['#heat-noz', s.nozzle_target], ['#heat-bed', s.bed_target], ['#heat-ch', s.chamber_target]]) $(id).placeholder = v != null ? String(hint(v)) : '';
 }
+const HEAT_MAX = { nozzle: 300, bed: 110, chamber: 60 };
+const HEAT_ID = { nozzle: '#heat-noz', bed: '#heat-bed', chamber: '#heat-ch' };
+const HEAT_NAME = { nozzle: 'Düse', bed: 'Bett', chamber: 'Raum' };
 async function heatSet() {
   const body = {};
-  for (const [k, id] of [['nozzle', '#heat-noz'], ['bed', '#heat-bed'], ['chamber', '#heat-ch']]) if ($(id).value !== '') body[k] = Number($(id).value);
+  for (const k of Object.keys(HEAT_ID)) if ($(HEAT_ID[k]).value !== '') body[k] = Number($(HEAT_ID[k]).value);
   if (!Object.keys(body).length) return toast('Bitte eine Temperatur eingeben', true);
+  const on = Object.entries(body).filter(([, v]) => v > 0).map(([k, v]) => `${HEAT_NAME[k]} ${v} °C`);
+  if (on.length && !(await dialog(`Heizen: ${on.join(', ')}? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.`, { okText: '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
   await api('printer/temps', { method: 'POST', json: body });
   toast('Temperatur gesetzt');
+}
+// ±5 °C bzw. Aus für einen Kanal; Grundlage ist die aktuelle Zieltemperatur (Max-Grenzen wie im Server)
+async function heatAdj(k, d) {
+  const tgt = Number(lastS?.[{ nozzle: 'nozzle_target', bed: 'bed_target', chamber: 'chamber_target' }[k]] || 0);
+  const v = d === 0 ? 0 : Math.max(0, Math.min(HEAT_MAX[k], Math.round((tgt || Number($(HEAT_ID[k]).value) || 0) + d)));
+  if (v > 0 && tgt === 0 && !(await dialog(`${HEAT_NAME[k]} auf ${v} °C heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.`, { okText: '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
+  await api('printer/temps', { method: 'POST', json: { [k]: v } });
+  $(HEAT_ID[k]).value = '';
+  toast(v ? `${HEAT_NAME[k]} Ziel ${v} °C` : `${HEAT_NAME[k]} aus`);
+  poll();
 }
 export async function heatSoak(minutes) {
   const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes } });
@@ -464,6 +479,9 @@ export async function deviceAction(act) {
       return;
     } else if (act === 'heat-set') {
       await heatSet();
+    } else if (act.startsWith('heat-adj:')) {
+      const [, k, d] = act.split(':');
+      await heatAdj(k, Number(d));
     } else if (act === 'heat-off') {
       await api('printer/preheat/off', { method: 'POST', json: {} });
       toast('Heizung aus');
