@@ -134,6 +134,8 @@ Alles im unteren Bedienfeld von *Vorbereiten*, von oben nach unten:
 | **Max. Speed** | „0.28mm Extra Draft“ | 2 Wände, 10 % Gitter |
 | **Stabil** | „0.20mm Strength“ | 5 Wände, 40 % Kubisch |
 
+Beim **Elegoo Centauri Carbon** sind alle drei Vorlagen zusätzlich gebremst (Außenwand 60 / 120 / 80 mm/s für Qualität / Speed / Stabil, Beschleunigung 3000–5000 statt 10000), weil die Herstellerprofile mit 160–250 mm/s besonders mit Canvas zu Fehldrucken führten.
+
 Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand (Brim)** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Darunter steht, was gerade gilt.
 
 > **Wichtig:** Ist nicht „Profil“ gewählt, wirken Änderungen am Prozessprofil nicht. Das Feld „Prozess“ ist dann grau, und *Einstellungen → Prozess* zeigt einen Hinweis.

@@ -8,13 +8,25 @@ export const QUICK = {
     wall_loops: '3', wall_sequence: 'inner-outer-inner wall', seam_position: 'aligned_back', seam_slope_type: 'external',
     reduce_crossing_wall: '1', only_one_wall_top: '1', top_surface_pattern: 'monotonic', top_shell_layers: '7',
     bottom_shell_layers: '4', outer_wall_speed: '100', sparse_infill_pattern: 'gyroid', sparse_infill_density: '15%' },
+    cc: { outer_wall_speed: '60', inner_wall_speed: '100', sparse_infill_speed: '120', internal_solid_infill_speed: '120',
+      top_surface_speed: '60', gap_infill_speed: '60', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
+      default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
+      top_surface_acceleration: '1500', travel_acceleration: '5000' },
     info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
   speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
     wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
+    cc: { outer_wall_speed: '120', inner_wall_speed: '150', sparse_infill_speed: '180', internal_solid_infill_speed: '150',
+      top_surface_speed: '100', gap_infill_speed: '100', bridge_speed: '40', initial_layer_speed: '35', travel_speed: '300',
+      default_acceleration: '5000', outer_wall_acceleration: '3000', inner_wall_acceleration: '5000',
+      top_surface_acceleration: '2000', travel_acceleration: '8000' },
     info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
   strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
     // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
     wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
+    cc: { outer_wall_speed: '80', inner_wall_speed: '120', sparse_infill_speed: '150', internal_solid_infill_speed: '120',
+      top_surface_speed: '80', gap_infill_speed: '80', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
+      default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
+      top_surface_acceleration: '1500', travel_acceleration: '5000' },
     info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
 };
 
@@ -30,8 +42,12 @@ export function quickCustom(mode, machine = S.state.machine) {
   return { ...(((S.state.quick_custom || {})[machine] || {})[mode] || {}) };
 }
 
-/** Vorlage + eigene Anpassungen (eigene gewinnen). */
-export const quickValues = mode => ({ ...(QUICK[mode]?.set || {}), ...quickCustom(mode) });
+/** Elegoo Centauri Carbon (alle Düsen): Orca-Profile fahren dort 160–250 mm/s bei 10000 mm/s² – mit Canvas zu schnell. */
+export const isCC = (machine = S.state.machine) => /centauri carbon|elegoo cc\b/i.test(machine || '');
+
+/** Vorlage (beim CC mit gebremsten Geschwindigkeiten) + eigene Anpassungen (eigene gewinnen). */
+export const quickSet = (mode, machine = S.state.machine) => ({ ...(QUICK[mode]?.set || {}), ...(isCC(machine) ? QUICK[mode]?.cc || {} : {}) });
+export const quickValues = mode => ({ ...quickSet(mode), ...quickCustom(mode) });
 
 export async function saveQuickCustom(mode, values, machine = S.state.machine) {
   const all = JSON.parse(JSON.stringify(S.state.quick_custom || {}));
