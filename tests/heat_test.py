@@ -65,12 +65,25 @@ def server(url: str):
     c.post("/api/printer/preheat/off").raise_for_status()
     time.sleep(3.5)
     assert c.get("/api/printer/status").json()["bed_target"] == 0
+    # Filament trocknen: Grenzen, Bett heizt, Düse kalt, Eintrag kind=dry, Handänderung beendet es
+    assert c.post("/api/printer/dry", json={"bed": 150, "hours": 5}).status_code == 400
+    assert c.post("/api/printer/dry", json={"bed": 50, "hours": 20}).status_code == 400
+    assert c.post("/api/printer/dry", json={"bed": "x", "hours": 5}).status_code == 400
+    r = c.post("/api/printer/dry", json={"bed": 55, "hours": 5, "label": "PLA"})
+    assert r.status_code == 200 and r.json()["minutes"] == 300, r.text
+    time.sleep(3.5)
+    s = c.get("/api/printer/status").json()
+    assert s["bed_target"] == 55 and s["nozzle_target"] == 0 and s["preheat"]["kind"] == "dry", s
+    c.post("/api/printer/preheat/off").raise_for_status()
+    time.sleep(3.5)
+    assert c.get("/api/printer/status").json()["bed_target"] == 0
     # Während eines Drucks gesperrt, und Heizen startet nie einen Druck
     httpx.post("http://127.0.0.1:7125/server/files/upload", files={"file": ("x.gcode", b"G28\n")}, data={"root": "gcodes"})
     httpx.post("http://127.0.0.1:7125/printer/print/start", params={"filename": "x.gcode"}).raise_for_status()
     time.sleep(3.5)
     r = c.post("/api/printer/preheat", json={"minutes": 10})
     assert r.status_code == 409 and "Drucker-Details" in r.text, r.text
+    assert c.post("/api/printer/dry", json={"bed": 50, "hours": 5}).status_code == 409
     # Nachjustieren im Druck nur mit live=true, nur Düse/Bett
     assert c.post("/api/printer/temps", json={"nozzle": 210}).status_code == 409
     r = c.post("/api/printer/temps", json={"nozzle": 210, "live": True}); assert r.status_code == 200, r.text

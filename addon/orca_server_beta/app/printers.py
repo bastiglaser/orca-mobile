@@ -74,6 +74,10 @@ TEMP_MAX = {"nozzle": 300, "bed": 110, "chamber": 60}   # °C, 0 = aus
 PREHEAT = {"asa_abs": {"bed": 100, "nozzle": 0, "chamber": 45, "ready": 40, "minutes": 30,
                        "name": "ASA/ABS"}}
 SOAK_MINUTES = (10, 15, 20, 30, 45, 60)
+# Filament trocknen auf dem Heizbett (Spule unter Deckel/Box aufs Bett). Richtwerte Bett-°C und Stunden je Material.
+DRY_PRESETS = {"pla": (50, 5), "petg": (65, 6), "tpu": (55, 6), "abs_asa": (80, 5), "pa": (80, 8), "pc": (80, 6)}
+DRY_BED = (40, 100)      # °C, erlaubter Bereich
+DRY_HOURS = (1, 12)      # Stunden
 
 
 def check_temps(body: dict) -> dict:

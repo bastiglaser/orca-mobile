@@ -24,7 +24,7 @@ import logging
 
 from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
-from .printers import BUSY_CODES, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
+from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
 from .energy import Energy
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
@@ -1525,7 +1525,7 @@ def _cancel_preheat(pid):
         old["task"].cancel()
 
 
-async def _preheat_timer(pid: str, dev, seconds: float):
+async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None):
     """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
     try:
         await asyncio.sleep(seconds)
@@ -1537,6 +1537,8 @@ async def _preheat_timer(pid: str, dev, seconds: float):
             log.info("Vorheizen abgelaufen – Heizung aus")
         else:
             log.info("Vorheizen abgelaufen – Druck läuft oder Drucker getrennt, Heizung bleibt unberührt")
+        if done_msg:
+            await queue.notify("Filament trocken", done_msg)
     except asyncio.CancelledError:
         raise
     except Exception as ex:  # noqa: BLE001
@@ -1596,6 +1598,35 @@ async def printer_preheat(body: dict = Body(...)):
                      "chamber_heater": "chamber" in temps,
                      "task": asyncio.create_task(_preheat_timer(pid, dev, minutes * 60))}
     log.info("Vorheizen %s: %s für %d min", pre["name"], temps, minutes)
+    return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
+
+
+@app.post("/api/printer/dry")
+async def printer_dry(body: dict = Body(...)):
+    """Filament trocknen: nur das Bett heizen (Düse kalt), nach der Zeit ausschalten und benachrichtigen. Nie Druckstart."""
+    try:
+        bed = int(round(float(body.get("bed"))))
+        hours = float(body.get("hours"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Bett-Temperatur und Stunden müssen Zahlen sein") from None
+    if not DRY_BED[0] <= bed <= DRY_BED[1]:
+        raise HTTPException(400, f"Bett zum Trocknen: {DRY_BED[0]} … {DRY_BED[1]} °C")
+    if not DRY_HOURS[0] <= hours <= DRY_HOURS[1]:
+        raise HTTPException(400, f"Dauer: {DRY_HOURS[0]} … {DRY_HOURS[1]} Stunden")
+    dev, _ = _heat_guard()
+    try:
+        await dev.set_temps({"nozzle": 0, "bed": bed, "chamber": 0})
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    pid = printer.active
+    _cancel_preheat(pid)
+    secs = hours * 3600
+    label = str(body.get("label") or "Filament")[:30]
+    msg = f"{queue.label(pid)}: {label} ist fertig getrocknet ({hours:g} h bei {bed} °C Bett). Bett ist aus."
+    _preheat[pid] = {"name": "Trocknen", "kind": "dry", "until": time.time() + secs, "minutes": round(secs / 60),
+                     "bed": bed, "ready": 0, "chamber_heater": False,
+                     "task": asyncio.create_task(_preheat_timer(pid, dev, secs, msg))}
+    log.info("Filament trocknen: Bett %d °C für %g h", bed, hours)
     return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
 
 

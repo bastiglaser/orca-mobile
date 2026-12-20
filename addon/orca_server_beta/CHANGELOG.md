@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.84
+- **Filament trocknen auf dem Heizbett** (🕹 → 🌡 Temperatur & Vorheizen → 🧺 Filament trocknen): Material wählen (PLA 50 °C/5 h, PETG 65/6, TPU 55/6, ABS/ASA 80/5, PA 80/8, PC 80/6; Bett 40–100 °C und 1–12 h frei einstellbar). Nur das Bett heizt, die Düse bleibt kalt; die Spule liegt unter einem Deckel/einer Box auf dem Bett. Der Rest-Countdown steht im Heizbereich. Nach Ablauf geht das Bett aus und Orca meldet „Filament trocken“ über den eingestellten Benachrichtigungsdienst (sonst HA-Mitteilung). Nur ohne laufenden Druck, ein Druck startet dadurch nie; von Hand ändern oder „Alles aus“ bricht das Trocknen ab. Läuft im Add-on: bei Neustart des Add-ons während des Trocknens bleibt das Bett an, aber ohne Timer und Meldung. Am echten Drucker ungetestet
+
 ## 0.8.4-beta.83
 - **Schnellvorlagen beim Elegoo Centauri Carbon deutlich langsamer (Fehldrucke, vor allem mit Canvas, weil zu schnell).** Die Herstellerprofile fahren dort Wände 160 mm/s, Innenwand/Füllung 200 mm/s, Solid 250 mm/s, Beschleunigung 10000 mm/s², Leerfahrt 500 mm/s. Neu nur für CC-Druckerprofile (alle Düsen): **Max. Qualität** Außenwand 60, Innenwand 100, Füllung/Solid 120, Deckfläche 60, Brücke 40, 1. Schicht 30, Leerfahrt 250 mm/s, Beschleunigung 3000 (Außenwand 2000, Leerfahrt 5000). **Stabil** Außenwand 80, Innenwand 120, Füllung 150, gleiche Beschleunigungen. **Max. Speed** bleibt die schnellste, aber gebremst: Außenwand 120, Innenwand 150, Füllung 180, Beschleunigung 5000 (Außenwand 3000, Leerfahrt 8000). Andere Drucker und eigene ✎-Anpassungen bleiben unverändert (eigene Werte gewinnen weiter). Am echten CC ungetestet
 
