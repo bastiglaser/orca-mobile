@@ -1519,6 +1519,7 @@ async def printer_home(body: dict = Body(default={})):
 # selbst ab, wenn bis dahin kein Druck läuft (Drucker bleibt nicht unbeaufsichtigt heiß). Startet NIE einen Druck.
 _preheat: dict[str, dict] = {}
 PREHEAT_FILE = DATA / "preheat.json"
+KEEPALIVE_S = 1800
 
 
 def _save_preheat():
@@ -1539,7 +1540,8 @@ def _restore_preheat():
         if not isinstance(e, dict) or not isinstance(e.get("until"), (int, float)):
             continue
         left = max(e["until"] - time.time(), 5)
-        e["task"] = asyncio.create_task(_preheat_timer(pid, None, left, e.get("msg")))
+        e["task"] = asyncio.create_task(_preheat_timer(pid, None, left, e.get("msg"),
+                                                          e.get("bed") if e.get("kind") == "dry" else None))
         _preheat[pid] = e
         log.info("Trocknen/Vorheizen nach Neustart fortgesetzt: %s, noch %d min", e.get("name"), left // 60)
 
@@ -1565,10 +1567,24 @@ def _cancel_preheat(pid):
     _save_preheat()
 
 
-async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None):
+async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None, keep_bed: int | None = None):
     """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
     try:
-        await asyncio.sleep(seconds)
+        end = time.time() + seconds
+        # Trocknen: Manche Drucker (CC) schalten die Heizung nach ca. 1 h ohne Druck von selbst ab → Ziel alle 30 min erneuern
+        while keep_bed and end - time.time() > KEEPALIVE_S:
+            await asyncio.sleep(KEEPALIVE_S)
+            try:
+                d = dev or printer.get(pid)
+                s = d.summary()
+                cur = s.get("current_status")
+                cur = cur[0] if isinstance(cur, list) and cur else cur
+                if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
+                    await d.set_temps({"bed": keep_bed})
+                    log.info("Trocknen: Bett-Ziel %d °C erneuert", keep_bed)
+            except Exception as ex:  # noqa: BLE001
+                log.warning("Trocknen: Bett-Ziel erneuern fehlgeschlagen: %s", ex)
+        await asyncio.sleep(max(end - time.time(), 0))
         dev = dev or printer.get(pid)
         for _ in range(24):   # nach einem Neustart erst auf die Verbindung warten (bis 2 min)
             if dev.summary().get("connected"):
@@ -1672,7 +1688,7 @@ async def printer_dry(body: dict = Body(...)):
     msg = f"{queue.label(pid)}: {label} ist fertig getrocknet ({hours:g} h bei {bed} °C Bett). Bett ist aus."
     _preheat[pid] = {"name": "Trocknen", "kind": "dry", "until": time.time() + secs, "minutes": round(secs / 60),
                      "bed": bed, "ready": 0, "chamber_heater": False, "msg": msg,
-                     "task": asyncio.create_task(_preheat_timer(pid, dev, secs, msg))}
+                     "task": asyncio.create_task(_preheat_timer(pid, dev, secs, msg, bed))}
     _save_preheat()
     log.info("Filament trocknen: Bett %d °C für %g h", bed, hours)
     return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
