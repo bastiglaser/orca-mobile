@@ -14,7 +14,7 @@ Orca Mobile ist ein Hobbyprojekt von Basti (Elektrotechniker, kein Entwickler). 
 ## Ablauf pro Änderung
 
 1. **Branch + Pull Request, nie direkt auf `main`.** Basti prüft und mergt.
-2. **Version erhöhen** in `addon/orca_server_beta/config.yaml` (Schema `0.8.4-beta.N`). Vorher `main` prüfen: Parallel-Arbeiten kollidieren bei der Nummer, die nächste freie nehmen.
+2. **Version erhöhen** in `addon/orca_server_beta/VERSION` (Schema `0.8.4-beta.N`), **nicht** in `config.yaml`. Die CI baut nach dem Merge das Image und setzt erst danach die Version in `config.yaml` (Bot-Commit „Image fertig“) – so zeigt Home Assistant das Update erst, wenn es ladbar ist. Vorher `main` prüfen (Datei VERSION): Parallel-Arbeiten kollidieren bei der Nummer, die nächste freie nehmen.
 3. **Changelog** in `addon/orca_server_beta/CHANGELOG.md`: neuer Abschnitt oben, auf Deutsch, was sich für den Nutzer ändert.
 4. **Doku** unter `docs/` anpassen. Bei neuen Funktionen oder geändertem Stand auch `llms.txt` und README „Was es nicht kann“ pflegen. Reine Doku-PRs brauchen keine neue Versionsnummer.
 5. **Tests**: passende Skripte aus `tests/` lokal ausführen (z. B. `settings_text_test.py`, `keepout_test.py`, `api_test.py`).
