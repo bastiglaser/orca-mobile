@@ -36,7 +36,8 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <button data-act="shapes">⬚ Form/Text</button>
         <button data-act="cad" class="cad-only hidden wide">🧱 Neu bauen (CAD)</button>
       </div>
-      <div class="floating-tools">
+      <div class="floating-tools" id="tools-prep">
+        <button data-act="tools-toggle" id="tools-toggle" title="Werkzeugleiste ein-/ausklappen">☰</button>
         <button data-act="add" title="Modell hinzufügen">＋</button>
         <button data-act="arrange" title="Anordnen">▦</button>
         <button data-act="undo" title="Rückgängig (Strg+Z)" disabled>↶</button>

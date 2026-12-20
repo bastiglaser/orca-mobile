@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.93
+- **Schließen-Kreuz im Objektmenü nicht mehr von der Werkzeug-Seitenleiste verdeckt.** Auf schmalen Handy-Bildschirmen war die Leiste (＋, Raster, ↶ ↷ …) länger als die Platte und ragte über das Objektmenü. Jetzt bricht sie bei wenig Platz in eine zweite Spalte nach links um, und das Menü liegt immer über der Leiste. Neu: Knopf ☰ ganz oben in der Leiste klappt sie ein (nur ☰ bleibt sichtbar); die Wahl wird gemerkt. Am echten Handy ungetestet
+
 ## 0.8.4-beta.92
 - **Trocknen: Bett-Ziel wird alle 30 Minuten erneuert.** Der Drucker hat die Bettheizung nach rund 1 Stunde von selbst abgeschaltet (Leerlauf-Schutz). Jetzt sendet Orca während des Trocknens alle 30 min das Ziel erneut, solange kein Druck läuft (Protokoll: „Bett-Ziel … erneuert“). Am echten CC ungetestet, ob das die Abschaltung verhindert
 
