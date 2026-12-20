@@ -1,6 +1,7 @@
 # Änderungen
 
 ## 0.8.4-beta.93
+- **Teile auf der Platte zuverlässiger antippen und verschieben (Touch).** Ursachen: Der Finger-Zähler blieb nach abgebrochenen Berührungen hängen (dann wurde nichts mehr ausgewählt), jeder Finger konnte das Teil bewegen (Sprünge beim Zoomen), und die Berührungsebene lag auf der Platte statt auf der Oberfläche des Teils. Jetzt: nur der Finger, der das Teil angefasst hat, bewegt es; erst ab ca. 8 px Fingerweg (Tippen verschiebt nichts); das Teil bleibt mit dem Mittelpunkt auf der Platte. Ungetestet am echten Handy
 - **Schließen-Kreuz im Objektmenü nicht mehr von der Werkzeug-Seitenleiste verdeckt.** Auf schmalen Handy-Bildschirmen war die Leiste (＋, Raster, ↶ ↷ …) länger als die Platte und ragte über das Objektmenü. Jetzt bricht sie bei wenig Platz in eine zweite Spalte nach links um, und das Menü liegt immer über der Leiste. Neu: Knopf ☰ ganz oben in der Leiste klappt sie ein (nur ☰ bleibt sichtbar); die Wahl wird gemerkt. Am echten Handy ungetestet
 
 ## 0.8.4-beta.92
