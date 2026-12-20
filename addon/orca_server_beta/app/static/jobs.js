@@ -1,5 +1,5 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { $, $$, api, enc, S, toast, emit, dialog } from './core.js';
+import { $, $$, api, enc, S, toast, emit, dialog, saveState } from './core.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
@@ -141,17 +141,53 @@ export async function loadSlices() {
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${j.id}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
         · ${j.status === 'fertig' ? ((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
-        <button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
+        ${j.reopenable && j.status === 'fertig' ? '<button class="ghost" data-reopen title="Neu bearbeiten: Platte und Einstellungen wieder laden">↩️</button>' : ''}<button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {
         try { await api('jobs/' + el.dataset.id, { method: 'DELETE' }); el.remove(); toast('Slice gelöscht'); emit('jobs-changed'); loadStorage(); loadSlices(); } catch (e) { toast(e.message, true); }
       });
       el.querySelector('[data-open]')?.addEventListener('click', () => emit('show-job', el.dataset.id));
+      el.querySelector('[data-reopen]')?.addEventListener('click', () => reopenJob(el.dataset.id));
       el.querySelector('[data-ren]')?.addEventListener('click', async () => {
         if (await renameJob(el.dataset.id, el.querySelector('b').textContent)) loadSlices();
       });
     });
   } catch (_) { /* ignore */ }
+}
+
+/** Fertigen Slice zurück in die Vorbereitung holen: gleiche Teile, Profile und Änderungen – dann ändern und neu slicen.
+ *  Name: vorgeschlagen wird die nächste freie Nummer („Name 1“); wer den alten Namen eintippt, bekommt einen zweiten Slice
+ *  mit gleichem Namen (der alte bleibt in der Liste). Gedruckt wird nichts. */
+async function reopenJob(id) {
+  let r;
+  try { r = await api(`jobs/${id}/restore`); } catch (e) { return toast(e.message, true); }
+  if (r.missing.length) return toast(`Modell nicht mehr vorhanden (${r.missing.join(', ')}) – bitte neu hinzufügen.`, true);
+  const name = await dialog(`„${r.name}“ neu bearbeiten? Die aktuelle Platte wird ersetzt (sie wird vorher als Projekt gesichert). Name des neuen Slice:`,
+    { input: r.suggested, okText: 'Öffnen' });
+  if (!name) return;
+  const { restore } = r;
+  try {
+    if (S.state.plate?.length) {
+      await new Promise(res => setTimeout(res, 700)); // laufendes Speichern der Platte abwarten
+      const t = new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+      await api('projects', { method: 'POST', json: { name: `Vor Neubearbeitung ${t}` } });
+    }
+    await saveState({ ...restore.state, plate: restore.plate, plates: 1, plate_active: 0, plate_names: { 0: name }, keepout: {} });
+    sessionStorage.setItem('om-reopen-edits', JSON.stringify(restore.edits || {}));
+    location.reload();
+  } catch (e) { toast(e.message, true); }
+}
+
+/** Nach dem Neuladen: ungespeicherte Änderungen des geöffneten Slice wieder setzen (einmalig). */
+export function applyReopenEdits() {
+  const raw = sessionStorage.getItem('om-reopen-edits');
+  if (raw == null) return;
+  sessionStorage.removeItem('om-reopen-edits');
+  try {
+    const e = JSON.parse(raw);
+    for (const t of ['machine', 'process', 'filament']) S.edits[t] = e[t] || {};
+    emit('edits-changed');
+  } catch (_) { /* ignorieren */ }
 }
 
 /** Slice umbenennen – der Name wird zum Dateinamen am Drucker. */

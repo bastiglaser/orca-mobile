@@ -1,5 +1,7 @@
 # Änderungen
 
+## 0.8.4-beta.90
+- **Fertigen Slice neu bearbeiten (↩️ unter „Aufträge“ → Geslicte Dateien).** Holt die Platte genau so zurück, wie sie beim Slicen war: dieselben Teile mit Lage, Objekt-Einstellungen, Profile, Schnellwahl, Filamente und ungespeicherte Änderungen. Dann Einstellungen oder Platte ändern und neu slicen. Der Name wird vorgeschlagen mit hochgezählter Nummer („Halter“ → „Halter 1“); wer den alten Namen eintippt, behält ihn (der alte Slice bleibt in der Liste, nichts wird überschrieben). Die aktuelle Platte wird vorher automatisch als Projekt „Vor Neubearbeitung …“ gesichert. Gedruckt wird nichts, Start weiter nur mit „Platte leer“. Gilt für Slices ab dieser Version (ältere haben keine gespeicherte Platte); Sperrzonen werden nicht mit zurückgeholt. Am echten Server mit der App ungetestet (nur Server-Logik geprüft)
 ## 0.8.4-beta.89
 - **Slice-Balken gleichmäßiger, kein „Hängen bei 96 %“ mehr.** Ursache: Nach Orca (bis 95 %) wertet der Server den G-Code für die Vorschau aus (und fügt ein Vorschaubild ein) – bei großen Platten dauert das Minuten, der Balken stand dabei still. Jetzt zählt diese Phase von 96 auf 99 % nach Dateifortschritt („Vorschau wird erstellt (37 %)“). Und: Zwischen den groben Orca-Meldungen zählt der Balken alle 4 s um 1 % weiter (höchstens 4 % über dem letzten echten Wert, nie über 94 %), damit man sieht, dass etwas läuft. Am echten Server mit großer Platte ungetestet
 ## 0.8.4-beta.88
