@@ -129,11 +129,12 @@ def integrate_kwh(points: list[tuple[float, float | None]], start: float, end: f
 
 
 class Energy:
-    def __init__(self, data_dir: Path, hub, queue, load_cfg):
+    def __init__(self, data_dir: Path, hub, queue, load_cfg, heating=None):
         self.file = Path(data_dir) / "energy.json"
         self.hub, self.queue, self.load_cfg = hub, queue, load_cfg  # load_cfg() -> {"price": .., "printers": {pid: {..}}}
         self.ha = HA()
         self.live: dict[str, dict] = {}      # je Drucker: power_w, energy_kwh, switch, updated, error
+        self.heating = heating or (lambda pid: False)   # Trocknen/Vorheizen aktiv → nie stromlos schalten
         self.rt: dict[str, dict] = {}        # je Drucker: armed, idle_since, skip, off_at
         self._bp: dict = {"t": 0, "items": []}
         try:
@@ -198,6 +199,8 @@ class Energy:
         if not ent:
             raise ValueError("Für diesen Drucker ist keine Steckdose eingerichtet.")
         if not on:
+            if self.heating(pid):
+                raise ValueError("Trocknen/Vorheizen läuft – Ausschalten ist gesperrt. Erst unter 🕹 → Temperatur „Alles aus“.")
             if self._busy(pid):
                 raise ValueError("Der Drucker druckt oder ist pausiert – Ausschalten ist gesperrt. Erst den Druck beenden.")
             s = self.hub.get(pid).summary()
@@ -272,6 +275,10 @@ class Energy:
             if not r["armed"] or r["idle_since"] or r["skip"]:
                 r.update(armed=True, idle_since=None, skip=False, off_at=None)
                 self._save()
+            return
+        if self.heating(pid):  # Trocknen/Vorheizen: Drucker ist absichtlich untätig und heizt – Auto-Aus pausiert
+            self._why(pid, "Trocknen/Vorheizen läuft")
+            r.update(idle_since=None, off_at=None)
             return
         if not c["auto_off"] or not c["switch"] or not r["armed"]:
             if r.get("off_at"):

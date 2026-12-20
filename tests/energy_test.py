@@ -216,6 +216,18 @@ async def main():
     dev.s["connected"] = True
     STATES["sensor.drucker_leistung"]["state"] = "150"
 
+    # Trocknen/Vorheizen aktiv: Auto-Aus pausiert, Ausschalten gesperrt
+    STATES["sensor.drucker_leistung"]["state"] = "4"
+    en.heating = lambda pid: True
+    await en.tick("cc")
+    check(not CALLS and STATES["switch.drucker"]["state"] == "on", "Trocknen läuft: kein Auto-Aus")
+    try:
+        await en.switch("cc", False)
+        check(False, "Ausschalten beim Trocknen sollte gesperrt sein")
+    except ValueError:
+        check(True, "Ausschalten beim Trocknen gesperrt")
+    en.heating = lambda pid: False
+
     # Jetzt: fertig, Wartezeit 0, Düse kalt, Standby → aus
     STATES["sensor.drucker_leistung"]["state"] = "4"
     await en.tick("cc")
