@@ -11,6 +11,11 @@ permissions:
   contents: read
   packages: write
 
+# Nur ein Lauf gleichzeitig, damit sich die Versions-Commits nicht überholen
+concurrency:
+  group: addon-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     # amd64 (Intel-NUC & Co.) und aarch64 (Raspberry Pi 4/5) – jeweils mit echter Orca-CLI
@@ -115,7 +120,8 @@ jobs:
       - name: Version und Image-Name bestimmen
         id: v
         run: |
-          ver=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' addon/orca_server_beta/config.yaml)
+          # Maßgeblich ist VERSION (PRs ändern nur diese Datei). config.yaml bekommt die Version erst im Job „release“.
+          ver=$(tr -d ' \r\n' < addon/orca_server_beta/VERSION)
           test -n "$ver"
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
@@ -158,3 +164,36 @@ jobs:
           else
             echo "::warning::Image ist noch NICHT öffentlich. GitHub → Profil → Packages → orca-server-beta-${{ matrix.arch }} → Package settings → Visibility = Public. Bis dahin darf config.yaml kein image: enthalten."
           fi
+
+  # Erst wenn BEIDE Images (amd64 + aarch64) abrufbar sind, wird die Version in config.yaml gesetzt.
+  # Erst dann zeigt Home Assistant das Update an – nie mehr „Image nicht gefunden“.
+  # Der Commit kommt mit GITHUB_TOKEN und löst deshalb keinen neuen Workflow-Lauf aus (keine Schleife).
+  release:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    name: Version für Home Assistant freigeben
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: config.yaml auf fertige Version setzen
+        run: |
+          cfg=addon/orca_server_beta/config.yaml
+          new=$(tr -d ' \r\n' < addon/orca_server_beta/VERSION)
+          old=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$cfg")
+          test -n "$new" && test -n "$old"
+          if [ "$new" = "$old" ]; then echo "config.yaml steht schon auf $new."; exit 0; fi
+          # nie zurückstellen (falls ein älterer Lauf später fertig wird)
+          if [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
+            echo "config.yaml ($old) ist neuer als $new – nichts zu tun."; exit 0
+          fi
+          sed -i "s/^version: .*/version: \"$new\"/" "$cfg"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$cfg"
+          git commit -m "Orca Server Beta $new: Image fertig, Update für Home Assistant freigegeben"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1
