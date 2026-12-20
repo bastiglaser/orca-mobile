@@ -1615,7 +1615,7 @@ async def printer_dry(body: dict = Body(...)):
         raise HTTPException(400, f"Dauer: {DRY_HOURS[0]} … {DRY_HOURS[1]} Stunden")
     dev, _ = _heat_guard()
     try:
-        await dev.set_temps({"nozzle": 0, "bed": bed, "chamber": 0})
+        await dev.set_temps({"bed": bed})
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, str(ex)) from ex
     pid = printer.active
