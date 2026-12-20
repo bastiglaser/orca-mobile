@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.87
+- **Trocknen und Vorheizen pausieren das Steckdosen-Auto-Aus.** Sonst hätte Orca den Drucker mitten im Trocknen stromlos schalten können (Drucker ist dabei „bereit“, Düse kalt, ohne Leistungssensor greift nur Wartezeit + Düse). Solange Trocknen/Vorheizen läuft, schaltet Auto-Aus nicht ab, die Energie-Karte zeigt „Trocknen/Vorheizen läuft“, und auch das Ausschalten von Hand ist gesperrt (erst unter 🕹 → Temperatur „Alles aus“). Danach gilt Auto-Aus wieder wie vorher. Am echten Drucker ungetestet
+
 ## 0.8.4-beta.86
 - **Trocknen-Knopf tat nichts (Hauptursache).** Der Klick wurde in der App nie an die Geräte-Steuerung weitergereicht (nur Knöpfe mit „heat-…“ wurden erkannt, der neue hieß „dry-go“). Jetzt öffnet er die Rückfrage und startet das Trocknen. Zusätzlich vorsorglich: Trocknen schickt nur das Bett, und beim Elegoo CC wird jede Zieltemperatur als eigener Befehl gesendet (auch ASA/ABS-Vorheizen und „Alles aus“). Am echten CC ungetestet
 

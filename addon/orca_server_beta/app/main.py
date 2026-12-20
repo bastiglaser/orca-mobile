@@ -52,7 +52,8 @@ printer = PrinterHub()  # aktive Drucker-Anbindung (Elegoo, Moonraker, OctoPrint
 models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
-energy = Energy(DATA, printer, queue, lambda: load_state().get("energy") or {})
+energy = Energy(DATA, printer, queue, lambda: load_state().get("energy") or {},
+                heating=lambda pid: pid in _preheat)
 
 DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", "filament": "",
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
