@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.92
+- **Trocknen: Bett-Ziel wird alle 30 Minuten erneuert.** Der Drucker hat die Bettheizung nach rund 1 Stunde von selbst abgeschaltet (Leerlauf-Schutz). Jetzt sendet Orca während des Trocknens alle 30 min das Ziel erneut, solange kein Druck läuft (Protokoll: „Bett-Ziel … erneuert“). Am echten CC ungetestet, ob das die Abschaltung verhindert
+
 ## 0.8.4-beta.91
 - **Trocknen/Vorheizen übersteht einen Neustart des Add-ons (z. B. Update).** Bisher ging der Timer dabei verloren: Das Bett blieb ewig an, ohne Banner, Countdown und Abschaltung. Jetzt merkt sich Orca das Trocknen (Datei preheat.json im Add-on-Speicher) und nimmt es nach dem Start wieder auf, mit der Restzeit. Lief die Zeit während des Neustarts ab, wird das Bett kurz nach dem Verbinden ausgeschaltet und die Meldung „Filament trocken“ gesendet. Am echten Drucker ungetestet
 
