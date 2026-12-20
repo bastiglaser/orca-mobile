@@ -448,6 +448,7 @@ def step_de(text: str) -> str:
 async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
     """Liest die JSON-Zeilen der Orca-CLI (--pipe) und aktualisiert job.progress."""
     buf = b""
+    tick, real = time.monotonic(), 0
     while True:
         try:
             data = os.read(fd, 65536)
@@ -472,12 +473,20 @@ async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
                 pct = m.get("total_percent", m.get("plate_percent"))
                 if isinstance(pct, (int, float)) and pct >= 0:
                     # 0–95 % für Orca, der Rest für G-Code-Auswertung und Vorschau
+                    real = min(95, int(pct * 0.95))
+                    tick = time.monotonic()
                     job.progress = {"percent": max(job.progress["percent"], min(95, int(pct * 0.95))),
                                     "text": step_de(m.get("message", ""))}
         elif stop.is_set():
             return
         else:
             await asyncio.sleep(0.25)
+            # Orca meldet nur grobe Sprünge: zwischen zwei Meldungen alle 4 s 1 % weiterzählen (höchstens 4 % über dem
+            # letzten echten Wert, nie über 94 %), damit man sieht, dass etwas läuft
+            now = time.monotonic()
+            if now - tick >= 4 and job.progress["percent"] < min(94, real + 4) and job.progress["percent"] >= 1:
+                job.progress = {"percent": job.progress["percent"] + 1, "text": job.progress["text"]}
+                tick = now
 
 
 _OPTS: dict | None = None
@@ -971,7 +980,12 @@ class Slicer:
             from . import calib
             await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
         job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
-        info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
+
+        def _pp(frac: float):  # G-Code-Auswertung: 96 → 99 %, gleichmäßig nach Dateifortschritt
+            job.progress = {"percent": max(job.progress["percent"], 96 + int(frac * 3)),
+                            "text": f"Vorschau wird erstellt ({int(frac * 100)} %)"}
+        info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin", False, _pp)
+        job.progress = {"percent": 99, "text": "Vorschaubild wird eingefügt"}
         try:  # Orca-CLI liefert oft kein Vorschaubild → selbst einfügen (Drucker-Display, z. B. Centauri Carbon)
             await asyncio.to_thread(gcode.embed_thumbnails, gpath, f / "preview.bin", [x.get("color", "") for x in slots] or None)
         except Exception as e:  # nie den Slice-Auftrag daran scheitern lassen
