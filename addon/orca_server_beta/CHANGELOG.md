@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.85
+- **Trocknen: klare Rückmeldung.** Solange getrocknet wird, steht im Gerät-Reiter über dem Status ein Banner „🧺 Trocknet: Rest h:mm · Bett Ist / Soll“, auch bei geschlossenem 🕹-Fenster. Scheitert der Start, bleibt die Fehlermeldung rot unter dem Trocknen-Knopf stehen (nicht nur als kurzer Hinweis). Meldet der CC ein bestätigtes Setzen, aber den alten Zielwert, zeigt der Fehler jetzt die gemeldeten Werte und steht im Add-on-Protokoll. Am echten CC weiter ungetestet
+
 ## 0.8.4-beta.84
 - **Filament trocknen auf dem Heizbett** (🕹 → 🌡 Temperatur & Vorheizen → 🧺 Filament trocknen): Material wählen (PLA 50 °C/5 h, PETG 65/6, TPU 55/6, ABS/ASA 80/5, PA 80/8, PC 80/6; Bett 40–100 °C und 1–12 h frei einstellbar). Nur das Bett heizt, die Düse bleibt kalt; die Spule liegt unter einem Deckel/einer Box auf dem Bett. Der Rest-Countdown steht im Heizbereich. Nach Ablauf geht das Bett aus und Orca meldet „Filament trocken“ über den eingestellten Benachrichtigungsdienst (sonst HA-Mitteilung). Nur ohne laufenden Druck, ein Druck startet dadurch nie; von Hand ändern oder „Alles aus“ bricht das Trocknen ab. Läuft im Add-on: bei Neustart des Add-ons während des Trocknens bleibt das Bett an, aber ohne Timer und Meldung. Am echten Drucker ungetestet
 

@@ -451,7 +451,9 @@ class Printer:
             st = self.status or {}
             if all(round(float(st.get(k) or 0)) == v for k, v in want.items()):
                 return
-        raise RuntimeError("Drucker hat die Temperatur bestätigt, meldet aber den alten Zielwert – bitte am Display prüfen")
+        seen = {k: (self.status or {}).get(k) for k in want}
+        log.warning("Temperatur gesetzt (Ack 0), Status meldet aber %s statt %s", seen, want)
+        raise RuntimeError(f"Drucker hat bestätigt, meldet aber den alten Zielwert ({seen} statt {want}) – bitte am Display prüfen")
 
     # ------------------------------------------------------------ Achsen von Hand bewegen
     def xyz(self) -> list[float] | None:
