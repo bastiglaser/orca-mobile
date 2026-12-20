@@ -48,6 +48,7 @@ async function boot() {
   await loadPresets(true);
   renderQuick();
   renderSlots();
+  jobs.applyReopenEdits();
   await plate.restorePlate(S.state.plate, S.state.plates, S.state.plate_active);
   plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
@@ -502,6 +503,9 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
         // Schnellwahl, darüber ungespeicherte Änderungen (auch aus dem KI-Text-Import)
         process: procOverrides() },
+      // Damit der Auftrag später aus „Aufträge“ neu bearbeitet werden kann
+      restore: { plate: plate.snapshotPlate(plateIdx), edits: S.edits,
+        state: Object.fromEntries(['machine', 'process', 'filament', 'slots', 'quick', 'bed_type', 'flush_factor'].map(k => [k, S.state[k]])) },
     };
     let job;
     try { job = await send(body); } catch (e) {

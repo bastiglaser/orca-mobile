@@ -1296,6 +1296,19 @@ def clear_history():
     return queue.stats()
 
 
+@app.get("/api/jobs/{jid}/restore")
+def job_restore(jid: str):
+    """Platte und Auswahl eines fertigen Slice, um ihn neu zu bearbeiten (Teile, Profile, Schnellwahl, Änderungen).
+    Es wird nichts gestartet oder gedruckt – das geht weiter nur über die bekannten Knöpfe mit „Platte leer“."""
+    j = _job(jid)
+    f = j.folder / "restore.json"
+    if not f.exists():
+        raise HTTPException(404, "Dieser Auftrag wurde mit einer älteren Version gesliced – die Platte wurde nicht gespeichert.")
+    r = json.loads(f.read_text(encoding="utf-8"))
+    missing = [o.get("name") or o.get("id") for o in (r.get("plate") or []) if o.get("id") not in models]
+    return {"restore": r, "name": j.name, "suggested": slicer.next_name(j.name), "missing": missing}
+
+
 @app.get("/api/jobs/{jid}/gcode")
 def job_gcode(jid: str):
     j = _job(jid)

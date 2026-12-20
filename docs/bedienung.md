@@ -215,7 +215,7 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 |---|---|
 | **Warteschlange** | Aufträge mit Status (wartet / druckt / fertig / abgebrochen). ▲▼ Reihenfolge, ✕ entfernen, ↻ aktualisieren. **▶ Platte prüfen & nächsten Druck starten** startet den nächsten (mit Kamera-Prüfung). Ein gelber Hinweis „🧹 Platte abräumen“ erscheint, wenn ein Druck fertig ist. |
 | **Verbrauch** | Filament (kg), Kosten, Anzahl Drucke, je Filament. ▸ **Verlauf** mit „Verlauf und Verbrauch leeren“. |
-| **Geslicte Dateien** | alle Slices. Antippen öffnet die Vorschau, ✏️ umbenennen, 🗑 löschen. „Alle Slices löschen“ lässt die Warteschlange in Ruhe. |
+| **Geslicte Dateien** | alle Slices. Antippen öffnet die Vorschau, ↩️ holt Platte und Einstellungen zum Neu-Bearbeiten zurück (nur Slices ab Beta 90; Name wird hochgezählt, die aktuelle Platte vorher als Projekt gesichert), ✏️ umbenennen, 🗑 löschen. „Alle Slices löschen“ lässt die Warteschlange in Ruhe. |
 | **Kamera-Prüfung** | **📷 Aktuelles Bild als „leere Platte“ speichern** – Vergleichsbild für die Prüfung vor dem Start |
 | **Speicher** | Belegung; **🧹 Alte Aufträge aufräumen**, „Alles außer Warteschlange löschen“ |
 

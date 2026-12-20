@@ -654,7 +654,8 @@ class Job:
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
-                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode"}
+                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode",
+                "reopenable": (self.folder / "restore.json").exists()}
 
     def save(self):
         (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
@@ -681,6 +682,18 @@ class Slicer:
     def list(self):
         return [j.to_dict() | {"log": ""} for j in sorted(self.jobs.values(), key=lambda j: -j.created)]
 
+    def next_name(self, name: str) -> str:
+        """Gleicher Name mit hochgezählter Nummer am Ende („Teil“ → „Teil 1“, „Teil 1“ → „Teil 2“), der noch frei ist."""
+        base = re.sub(r"\s+\d+$", "", name).strip() or name
+        used = {j.name for j in self.jobs.values()}
+        n = 1
+        m = re.search(r"\s(\d+)$", name)
+        if m:
+            n = int(m.group(1)) + 1
+        while f"{base} {n}" in used:
+            n += 1
+        return f"{base} {n}"[:80]
+
     def delete(self, jid: str):
         j = self.jobs.pop(jid)
         shutil.rmtree(j.folder, ignore_errors=True)
@@ -695,6 +708,12 @@ class Slicer:
         if not custom and int(req.get("plates") or 1) > 1 and req.get("plate") is not None:
             name += f" P{int(req['plate']) + 1}"
         req["_auto_name"] = not custom
+        restore = req.pop("restore", None)  # Platte + Auswahl der App, damit der Auftrag später neu bearbeitet werden kann
+        if isinstance(restore, dict):
+            try:
+                (folder / "restore.json").write_text(json.dumps(restore, ensure_ascii=False), encoding="utf-8")
+            except (OSError, TypeError, ValueError):
+                pass
         job = Job(jid, folder, name)
         self.jobs[jid] = job
         job.save()

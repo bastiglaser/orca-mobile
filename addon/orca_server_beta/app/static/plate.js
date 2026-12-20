@@ -1082,6 +1082,9 @@ function setupPointer(canvas) {
 let persistT;
 const plateSnapshot = () => ({ plates: plates.count, plate_active: plates.active, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
 
+// Teile einer Platte so, wie sie gespeichert werden (für „Auftrag neu bearbeiten“)
+export const snapshotPlate = idx => plateSnapshot().plate.filter(o => o.plate === idx).map(o => ({ ...o, plate: 0 }));
+
 // Rückgängig/Wiederholen: Schnappschüsse (JSON) des Platten-Zustands, aufgenommen bei jedem persist()
 const hist = { cur: null, undo: [], redo: [], t: 0 };
 const HIST_MAX = 60;
