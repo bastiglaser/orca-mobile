@@ -396,9 +396,12 @@ function initReconnect() {
   window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
+let pollBusy = false;
 async function poll() {
+  if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
+  pollBusy = true;
   let s;
-  try { s = await api('printer/status', { signal: AbortSignal.timeout(8000) }); } catch (_) { return; }
+  try { s = await api('printer/status', { timeout: 8000 }); } catch (_) { return; } finally { pollBusy = false; }
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';

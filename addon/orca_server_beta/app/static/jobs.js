@@ -64,9 +64,12 @@ export function initJobs() {
   }));
 }
 
+let qBusy = false;
 export async function refreshQueue() {
+  if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
+  qBusy = true;
   let q;
-  try { q = await api('queue'); } catch (_) { return; }
+  try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
   const waiting = q.items.filter(i => i.status === 'wartet').length;
   const badge = $('#nav-badge');
   badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
