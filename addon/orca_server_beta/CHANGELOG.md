@@ -1,5 +1,7 @@
 # Änderungen
 
+## 0.8.4-beta.89
+- **Slice-Balken gleichmäßiger, kein „Hängen bei 96 %“ mehr.** Ursache: Nach Orca (bis 95 %) wertet der Server den G-Code für die Vorschau aus (und fügt ein Vorschaubild ein) – bei großen Platten dauert das Minuten, der Balken stand dabei still. Jetzt zählt diese Phase von 96 auf 99 % nach Dateifortschritt („Vorschau wird erstellt (37 %)“). Und: Zwischen den groben Orca-Meldungen zählt der Balken alle 4 s um 1 % weiter (höchstens 4 % über dem letzten echten Wert, nie über 94 %), damit man sieht, dass etwas läuft. Am echten Server mit großer Platte ungetestet
 ## 0.8.4-beta.88
 - **App hängt nicht mehr bei schlechter Verbindung (VPN).** Ursache: Abfragen an den Server hatten kein Zeitlimit. Blieb eine Antwort aus (Verbindung „halb tot“), wartete die App ewig – auch die Slice-Fortschrittsabfrage, die Warteschlange und die Druckerabfrage stapelten sich. Jetzt: Zeitlimit 20 s (lesen) / 60 s (schreiben), Uploads und Druckerübertragung ohne Limit. Beim Slicen wird nach einem Zeitlimit einfach neu abgefragt (der Server slict weiter, bis 15 Min). Warteschlange und Druckerstatus fragen nicht mehr doppelt, solange die letzte Antwort fehlt. Läuft das Abschicken des Slice-Befehls selbst ins Limit, gibt es einen Hinweis statt automatischer Wiederholung (kein doppeltes Slicen). Am echten schwachen Netz ungetestet
 ## 0.8.4-beta.87

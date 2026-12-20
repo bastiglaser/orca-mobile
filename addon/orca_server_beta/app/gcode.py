@@ -20,7 +20,7 @@ CUSTOM = TYPES.index("Custom")
 _word = re.compile(r"([XYZEIJ])(-?\d*\.?\d+)")
 
 
-def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
+def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -> dict:
     x = y = z = e = 0.0
     abs_xyz, abs_e = True, False
     cur_type = CUSTOM
@@ -47,8 +47,16 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False) -> dict:
         layer_z.append(zv)
         layer_start.append(len(typ))
 
+    total = path.stat().st_size if progress else 0
+    done = 0
+    nxt = 0
     with open(path, "r", encoding="utf-8", errors="ignore") as fh:
         for raw in fh:
+            if progress:  # Fortschritt in Bruchteilen der Dateigröße melden (gleichmäßiger Balken bei großen G-Codes)
+                done += len(raw)
+                if done >= nxt:
+                    progress(min(done / total, 1.0) if total else 0.0)
+                    nxt = done + max(total // 100, 65536)
             if raw.startswith(";"):
                 c = raw[1:].strip()
                 if c.startswith("TYPE:"):
