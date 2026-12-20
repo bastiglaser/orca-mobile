@@ -203,6 +203,7 @@ async def lifespan(_app):
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
     en = asyncio.create_task(energy.run())
+    _restore_preheat()
     yield
     task.cancel()
     hk.cancel()
@@ -1504,6 +1505,30 @@ async def printer_home(body: dict = Body(default={})):
 # Heizt nur auf ausdrücklichen Tipp, nie vor oder während eines Drucks, und schaltet sich nach der gewählten Zeit
 # selbst ab, wenn bis dahin kein Druck läuft (Drucker bleibt nicht unbeaufsichtigt heiß). Startet NIE einen Druck.
 _preheat: dict[str, dict] = {}
+PREHEAT_FILE = DATA / "preheat.json"
+
+
+def _save_preheat():
+    """Laufendes Trocknen/Vorheizen merken, damit es einen Neustart des Add-ons (z. B. Update) überlebt."""
+    try:
+        PREHEAT_FILE.write_text(json.dumps({p: {k: v for k, v in e.items() if k != "task"} for p, e in _preheat.items()}))
+    except OSError as ex:
+        log.warning("Vorheizen/Trocknen konnte nicht gespeichert werden: %s", ex)
+
+
+def _restore_preheat():
+    """Nach einem Neustart die Zeitschaltung wieder aufnehmen (abgelaufene sofort beenden)."""
+    try:
+        saved = json.loads(PREHEAT_FILE.read_text())
+    except (OSError, ValueError):
+        return
+    for pid, e in saved.items():
+        if not isinstance(e, dict) or not isinstance(e.get("until"), (int, float)):
+            continue
+        left = max(e["until"] - time.time(), 5)
+        e["task"] = asyncio.create_task(_preheat_timer(pid, None, left, e.get("msg")))
+        _preheat[pid] = e
+        log.info("Trocknen/Vorheizen nach Neustart fortgesetzt: %s, noch %d min", e.get("name"), left // 60)
 
 
 def _heat_guard(allow_busy: bool = False):
@@ -1524,12 +1549,18 @@ def _cancel_preheat(pid):
     old = _preheat.pop(pid, None)
     if old and old.get("task"):
         old["task"].cancel()
+    _save_preheat()
 
 
 async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None):
     """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
     try:
         await asyncio.sleep(seconds)
+        dev = dev or printer.get(pid)
+        for _ in range(24):   # nach einem Neustart erst auf die Verbindung warten (bis 2 min)
+            if dev.summary().get("connected"):
+                break
+            await asyncio.sleep(5)
         s = dev.summary()
         cur = s.get("current_status")
         cur = cur[0] if isinstance(cur, list) and cur else cur
@@ -1548,6 +1579,7 @@ async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = N
         cur_pre = _preheat.get(pid)
         if cur_pre and cur_pre.get("task") is asyncio.current_task():
             _preheat.pop(pid, None)
+            _save_preheat()
 
 
 @app.post("/api/printer/temps")
@@ -1598,6 +1630,7 @@ async def printer_preheat(body: dict = Body(...)):
     _preheat[pid] = {"name": pre["name"], "until": until, "minutes": minutes, "bed": pre["bed"], "ready": pre["ready"],
                      "chamber_heater": "chamber" in temps,
                      "task": asyncio.create_task(_preheat_timer(pid, dev, minutes * 60))}
+    _save_preheat()
     log.info("Vorheizen %s: %s für %d min", pre["name"], temps, minutes)
     return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
 
@@ -1625,8 +1658,9 @@ async def printer_dry(body: dict = Body(...)):
     label = str(body.get("label") or "Filament")[:30]
     msg = f"{queue.label(pid)}: {label} ist fertig getrocknet ({hours:g} h bei {bed} °C Bett). Bett ist aus."
     _preheat[pid] = {"name": "Trocknen", "kind": "dry", "until": time.time() + secs, "minutes": round(secs / 60),
-                     "bed": bed, "ready": 0, "chamber_heater": False,
+                     "bed": bed, "ready": 0, "chamber_heater": False, "msg": msg,
                      "task": asyncio.create_task(_preheat_timer(pid, dev, secs, msg))}
+    _save_preheat()
     log.info("Filament trocknen: Bett %d °C für %g h", bed, hours)
     return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
 

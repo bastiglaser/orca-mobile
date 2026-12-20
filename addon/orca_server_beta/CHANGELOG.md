@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.90
+- **Trocknen/Vorheizen übersteht einen Neustart des Add-ons (z. B. Update).** Bisher ging der Timer dabei verloren: Das Bett blieb ewig an, ohne Banner, Countdown und Abschaltung. Jetzt merkt sich Orca das Trocknen (Datei preheat.json im Add-on-Speicher) und nimmt es nach dem Start wieder auf, mit der Restzeit. Lief die Zeit während des Neustarts ab, wird das Bett kurz nach dem Verbinden ausgeschaltet und die Meldung „Filament trocken“ gesendet. Am echten Drucker ungetestet
+
 ## 0.8.4-beta.89
 - **Slice-Balken gleichmäßiger, kein „Hängen bei 96 %“ mehr.** Ursache: Nach Orca (bis 95 %) wertet der Server den G-Code für die Vorschau aus (und fügt ein Vorschaubild ein) – bei großen Platten dauert das Minuten, der Balken stand dabei still. Jetzt zählt diese Phase von 96 auf 99 % nach Dateifortschritt („Vorschau wird erstellt (37 %)“). Und: Zwischen den groben Orca-Meldungen zählt der Balken alle 4 s um 1 % weiter (höchstens 4 % über dem letzten echten Wert, nie über 94 %), damit man sieht, dass etwas läuft. Am echten Server mit großer Platte ungetestet
 ## 0.8.4-beta.88
