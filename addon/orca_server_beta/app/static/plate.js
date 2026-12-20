@@ -973,6 +973,8 @@ function setupPointer(canvas) {
   const ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let drag = null, downAt = null, touches = 0;
+  const active = new Set(); // aktive Finger/Stifte (Zähler allein blieb bei pointercancel hängen)
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const ndc = e => {
     const r = canvas.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -999,7 +1001,7 @@ function setupPointer(canvas) {
   };
   canvas.addEventListener('pointerleave', () => { ring.visible = false; });
   canvas.addEventListener('pointerdown', e => {
-    touches++;
+    active.add(e.pointerId); touches = active.size;
     downAt = { x: e.clientX, y: e.clientY };
     if (zone.on) {
       if (touches > 1) { zone.draft = null; drawZones(); controls.enabled = true; return; }
@@ -1017,15 +1019,17 @@ function setupPointer(canvas) {
       if (h) { painting = true; paintId = e.pointerId; controls.enabled = false; paintAt(h, penScale(e), penErase(e)); }
       return;
     }
-    if (touches > 1) { drag = null; controls.enabled = true; return; }
+    if (touches > 1) { if (drag && drag.moved) persist(); drag = null; controls.enabled = true; return; }
     ray.setFromCamera(ndc(e), camera);
     const hit = ray.intersectObjects(onPlate().map(o => o.mesh))[0];
     if (hit) {
       const o = hit.object.userData.obj;
       select(o);
+      // Greifpunkt liegt auf der Oberfläche (Höhe z), nicht auf der Platte – sonst springt das Teil beim Anfassen
+      dragPlane.constant = -hit.point.z;
       const p = new THREE.Vector3();
-      ray.ray.intersectPlane(plane, p);
-      drag = { o, dx: o.x - p.x, dy: o.y - p.y, moved: false };
+      if (!ray.ray.intersectPlane(dragPlane, p)) p.copy(hit.point);
+      drag = { o, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: o.x - p.x, dy: o.y - p.y, moved: false, armed: false };
       controls.enabled = false;
     }
   }, { capture: true });
@@ -1046,15 +1050,21 @@ function setupPointer(canvas) {
       } else if (e.pointerType === 'pen' || e.pointerType === 'mouse') showRing(paintHit(e), e);
       return;
     }
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id || active.size > 1) return;
+    // erst ab ~8 px Fingerweg verschieben, damit ein Tippen das Teil nicht verrutscht
+    if (!drag.armed) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return; drag.armed = true; }
     ray.setFromCamera(ndc(e), camera);
     const p = new THREE.Vector3();
-    if (!ray.ray.intersectPlane(plane, p)) return;
-    drag.o.x = p.x + drag.dx; drag.o.y = p.y + drag.dy; drag.moved = true;
+    if (!ray.ray.intersectPlane(dragPlane, p)) return;
+    // Mittelpunkt bleibt auf der Platte (kein Springen ins „tote Feld“, auch bei flachem Blickwinkel)
+    const minx = bed.minx || 0, miny = bed.miny || 0;
+    drag.o.x = Math.min(minx + bed.w, Math.max(minx, p.x + drag.dx));
+    drag.o.y = Math.min(miny + bed.d, Math.max(miny, p.y + drag.dy));
+    drag.moved = true;
     updateObject(drag.o);
   });
   const up = e => {
-    touches = Math.max(0, touches - 1);
+    active.delete(e.pointerId); touches = active.size;
     if (zone.on) {
       const d = zone.draft;
       if (d && e.pointerId === d.id) finishZoneDraft(d);

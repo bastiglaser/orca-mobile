@@ -97,6 +97,7 @@ function bindUi() {
     if (window.OrcaApp.setBase) window.OrcaApp.setBase(location.origin + location.pathname.replace(/[^/]*$/, ''));
     checkAppUpdate();
   }
+  if (localStorage.getItem('toolsCollapsed')) $('#tools-prep')?.classList.add('collapsed');
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -107,6 +108,7 @@ function bindUi() {
     else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
     else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas(S.currentGcode3mf ? '.gcode.3mf aufs NAS (Bambu)' : 'G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
+    else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
