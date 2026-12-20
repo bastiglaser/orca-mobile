@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.8.4-beta.91
+- **Trocknen/Vorheizen übersteht einen Neustart des Add-ons (z. B. Update).** Bisher ging der Timer dabei verloren: Das Bett blieb ewig an, ohne Banner, Countdown und Abschaltung. Jetzt merkt sich Orca das Trocknen (Datei preheat.json im Add-on-Speicher) und nimmt es nach dem Start wieder auf, mit der Restzeit. Lief die Zeit während des Neustarts ab, wird das Bett kurz nach dem Verbinden ausgeschaltet und die Meldung „Filament trocken“ gesendet. Am echten Drucker ungetestet
+
 ## 0.8.4-beta.90
 - **Fertigen Slice neu bearbeiten (↩️ unter „Aufträge“ → Geslicte Dateien).** Holt die Platte genau so zurück, wie sie beim Slicen war: dieselben Teile mit Lage, Objekt-Einstellungen, Profile, Schnellwahl, Filamente und ungespeicherte Änderungen. Dann Einstellungen oder Platte ändern und neu slicen. Der Name wird vorgeschlagen mit hochgezählter Nummer („Halter“ → „Halter 1“); wer den alten Namen eintippt, behält ihn (der alte Slice bleibt in der Liste, nichts wird überschrieben). Die aktuelle Platte wird vorher automatisch als Projekt „Vor Neubearbeitung …“ gesichert. Gedruckt wird nichts, Start weiter nur mit „Platte leer“. Gilt für Slices ab dieser Version (ältere haben keine gespeicherte Platte); Sperrzonen werden nicht mit zurückgeholt. Am echten Server mit der App ungetestet (nur Server-Logik geprüft)
 ## 0.8.4-beta.89
