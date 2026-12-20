@@ -1,7 +1,7 @@
 # Änderungen
 
 ## 0.8.4-beta.86
-- **Trocknen startet jetzt am Elegoo CC.** Ursache: „Trocknen“ schickte Düse 0 °C und Bett im selben Befehl, „Setzen“ nur das Bett – und nur Letzteres nahm der CC an. Jetzt schickt Trocknen nur das Bett, und Orca sendet beim CC jede Zieltemperatur als eigenen Befehl (gilt auch für ASA/ABS-Vorheizen und „Alles aus“). Am echten CC ungetestet
+- **Trocknen-Knopf tat nichts (Hauptursache).** Der Klick wurde in der App nie an die Geräte-Steuerung weitergereicht (nur Knöpfe mit „heat-…“ wurden erkannt, der neue hieß „dry-go“). Jetzt öffnet er die Rückfrage und startet das Trocknen. Zusätzlich vorsorglich: Trocknen schickt nur das Bett, und beim Elegoo CC wird jede Zieltemperatur als eigener Befehl gesendet (auch ASA/ABS-Vorheizen und „Alles aus“). Am echten CC ungetestet
 
 ## 0.8.4-beta.85
 - **Trocknen: klare Rückmeldung.** Solange getrocknet wird, steht im Gerät-Reiter über dem Status ein Banner „🧺 Trocknet: Rest h:mm · Bett Ist / Soll“, auch bei geschlossenem 🕹-Fenster. Scheitert der Start, bleibt die Fehlermeldung rot unter dem Trocknen-Knopf stehen (nicht nur als kurzer Hinweis). Meldet der CC ein bestätigtes Setzen, aber den alten Zielwert, zeigt der Fehler jetzt die gemeldeten Werte und steht im Add-on-Protokoll. Am echten CC weiter ungetestet
