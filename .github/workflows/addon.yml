@@ -182,7 +182,10 @@ jobs:
       - name: config.yaml auf fertige Version setzen
         run: |
           cfg=addon/orca_server_beta/config.yaml
-          new=$(tr -d ' \r\n' < addon/orca_server_beta/VERSION)
+          # WICHTIG: Version aus dem Commit nehmen, der DIESEN Lauf ausgelöst hat (dessen Images sind gebaut) –
+          # nicht aus dem aktuellen main, wo schon ein neuerer, noch nicht gebauter Stand liegen kann.
+          git fetch --depth=1 origin "${{ github.sha }}"
+          new=$(git show "${{ github.sha }}:addon/orca_server_beta/VERSION" | tr -d ' \r\n')
           old=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$cfg")
           test -n "$new" && test -n "$old"
           if [ "$new" = "$old" ]; then echo "config.yaml steht schon auf $new."; exit 0; fi
@@ -190,6 +193,12 @@ jobs:
           if [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
             echo "config.yaml ($old) ist neuer als $new – nichts zu tun."; exit 0
           fi
+          # Sicherheitsnetz: beide Images müssen ohne Anmeldung abrufbar sein
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          for a in amd64 aarch64; do
+            docker manifest inspect "ghcr.io/$owner/orca-server-beta-$a:$new" >/dev/null \
+              || { echo "::error::Image orca-server-beta-$a:$new fehlt – config.yaml bleibt unverändert."; exit 1; }
+          done
           sed -i "s/^version: .*/version: \"$new\"/" "$cfg"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
