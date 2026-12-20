@@ -8,6 +8,7 @@ const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octopri
 let timer = null, camOn = false, light = false, lastS = null;
 
 export function initDevice() {
+  $('#dry-mat')?.addEventListener('change', dryPick);
   const p = activePrinter();
   $('#dev-conninfo').textContent = p ? `${p.machine || p.vendor || ''} · ${TYPE_NAME[p.type] || p.type}${p.host ? ' · ' + p.host : ''}${p.source === 'ha' ? ' · aus HA-Konfiguration' : ''}`
     : 'Noch kein Drucker eingerichtet – tippe auf „＋ Drucker“.';
@@ -70,8 +71,10 @@ function heatLive(s) {
   let txt = base;
   if (pre) {
     const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
-    txt = `🔥 ${pre.name} Vorheizen: noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min · ${base}`;
-    if (s.chamber != null && s.chamber >= pre.ready && soakNotified !== pre.until) {
+    const dry = pre.kind === 'dry';
+    const rest = dry ? `${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min`;
+    txt = `${dry ? '🧺' : '🔥'} ${pre.name}${dry ? '' : ' Vorheizen'}: noch ${rest} · ${base}`;
+    if (pre.kind !== 'dry' && s.chamber != null && s.chamber >= pre.ready && soakNotified !== pre.until) {
       soakNotified = pre.until;
       toast(`Bauraum ${Math.round(s.chamber)} °C – warm genug, du kannst den Druck starten`);
     }
@@ -141,6 +144,19 @@ async function heatAdj(k, d) {
 export async function heatSoak(minutes) {
   const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes } });
   toast(`Vorheizen ${r.name}: Bett ${r.bed} °C für ${r.minutes} min`);
+  poll();
+}
+const DRY_PRE = { pla: [50, 5], petg: [65, 6], tpu: [55, 6], abs_asa: [80, 5], pa: [80, 8], pc: [80, 6] };
+export function dryPick() {
+  const p = DRY_PRE[$('#dry-mat').value];
+  if (p) { $('#dry-bed').value = p[0]; $('#dry-h').value = p[1]; }
+}
+async function dryGo() {
+  const bed = Number($('#dry-bed').value), hours = Number($('#dry-h').value);
+  const label = $('#dry-mat').selectedOptions[0].textContent;
+  if (!(await dialog(`${label} trocknen: Bett ${bed} °C für ${hours} h? Der Drucker heizt sofort das Bett, die Spule muss unter einem Deckel auf dem Bett liegen. Nach Ablauf geht das Bett aus und du wirst benachrichtigt. Ein Druck startet dadurch nie.`, { okText: '🧺 Trocknen starten', cancelText: 'Abbrechen' }))) return;
+  const r = await api('printer/dry', { method: 'POST', json: { bed, hours, label } });
+  toast(`Trocknen: Bett ${r.bed} °C für ${hours} h`);
   poll();
 }
 async function jogHome() {
@@ -528,6 +544,8 @@ export async function deviceAction(act) {
     } else if (act === 'heat-off') {
       await api('printer/preheat/off', { method: 'POST', json: {} });
       toast('Heizung aus');
+    } else if (act === 'dry-go') {
+      await dryGo();
     } else if (act === 'heat-soak') {
       await heatSoak(Number($('#heat-min').value));
     } else if (act === 'dev-files') await loadFiles();

@@ -335,6 +335,14 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
               <div class="muted small">Bett 100 °C, Düse kalt: so wärmt sich der geschlossene Bauraum auf (ab ca. 40 °C starten). Schaltet nach der Zeit von selbst ab, wenn bis dahin kein Druck läuft. Druck startet nie von allein.</div>
               <div class="heat-row"><select id="heat-min"><option>10</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> min <button data-act="heat-soak" class="primary">🔥 Vorheizen</button></div>
             </div>
+            <div class="heat-soak">
+              <b>🧺 Filament trocknen</b>
+              <div class="muted small">Spule aufs Bett legen, mit Deckel/Box abdecken. Nur das Bett heizt (Düse kalt), nach der Zeit geht es aus und du wirst benachrichtigt. Richtwerte, Bett-Temperatur an dein Material anpassen. Druck startet nie von allein.</div>
+              <div class="heat-row"><select id="dry-mat" style="width:auto"><option value="pla">PLA</option><option value="petg">PETG</option><option value="tpu">TPU</option><option value="abs_asa">ABS/ASA</option><option value="pa">PA (Nylon)</option><option value="pc">PC</option></select>
+                <input type="number" id="dry-bed" min="40" max="100" step="5" value="50" style="width:70px"> °C
+                <input type="number" id="dry-h" min="1" max="12" step="0.5" value="5" style="width:64px"> h
+                <button data-act="dry-go" class="primary">🧺 Trocknen</button></div>
+            </div>
             <div class="muted small" id="heat-live"></div>
           </div>
         </details>
