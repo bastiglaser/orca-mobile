@@ -433,17 +433,20 @@ class Printer:
     async def set_temps(self, temps: dict):
         """Zieltemperaturen setzen (Befehl 403, Feldnamen laut OpenCentauri-Doku und HA-Integration) und prüfen, ob der
         Drucker sie übernommen hat. Der CC hat keine Bauraumheizung – „chamber“ wird hier bewusst ignoriert."""
-        data, want = {}, {}
+        want = {}
         if "nozzle" in temps:
-            data["TempTargetNozzle"], want["TempTargetNozzle"] = temps["nozzle"], temps["nozzle"]
+            want["TempTargetNozzle"] = temps["nozzle"]
         if "bed" in temps:
-            data["TempTargetHotbed"], want["TempTargetHotbed"] = temps["bed"], temps["bed"]
-        if not data:
+            want["TempTargetHotbed"] = temps["bed"]
+        if not want:
             return
-        r = await self.command(CMD_CONTROL, data)
-        ack = (r or {}).get("Ack", 0)
-        if ack:
-            raise RuntimeError(f"Drucker lehnt die Temperatur ab (Code {ack})")
+        # Jedes Ziel als eigener Befehl: Der CC nahm Düse+Bett in einem Befehl nicht an (Trocknen startete nicht),
+        # während ein einzelnes Bett-Ziel funktioniert.
+        for k, v in want.items():
+            r = await self.command(CMD_CONTROL, {k: v})
+            ack = (r or {}).get("Ack", 0)
+            if ack:
+                raise RuntimeError(f"Drucker lehnt die Temperatur ab ({k}, Code {ack})")
         end = time.time() + 5
         while time.time() < end:
             await self._send_raw(CMD_STATUS, {})
