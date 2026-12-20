@@ -550,7 +550,35 @@ def settings_text():
     print("Einstellungen als Text: Export/Import OK")
 
 
+def reopen():
+    """Fertigen Slice neu bearbeiten: Platte + Auswahl werden mitgespeichert, Name wird hochgezählt, nichts startet."""
+    m = ok(c.post("/api/models", files={"file": ("reopen_wuerfel.stl", cube_stl(), "application/octet-stream")}))[0]
+    snap = {"uid": 1, "id": m["id"], "name": m["name"], "x": 128, "y": 128, "rx": 0, "ry": 0, "rz": 0, "s": 1, "plate": 0}
+    jb = ok(c.post("/api/slice", json={"objects": [{"id": m["id"], "matrix": mat(128, 128)}], "machine": st["machine"], "process": proc,
+                                      "filament": fil, "name": "Reopen Test",
+                                      "restore": {"plate": [snap], "edits": {"process": {"wall_loops": "4"}, "machine": {}, "filament": {}},
+                                                  "state": {"machine": st["machine"], "process": proc, "filament": fil}}}))
+    for _ in range(1200):
+        jw = ok(c.get(f"/api/jobs/{jb['id']}"))
+        if jw["status"] in ("fertig", "fehler"):
+            break
+        time.sleep(0.5)
+    assert jw["status"] == "fertig", jw.get("error")
+    assert jw["reopenable"]
+    r = ok(c.get(f"/api/jobs/{jb['id']}/restore"))
+    assert r["restore"]["plate"][0]["id"] == m["id"] and r["restore"]["edits"]["process"]["wall_loops"] == "4", r
+    assert r["name"] == "Reopen Test" and r["suggested"] == "Reopen Test 1" and not r["missing"], r
+    assert [x for x in ok(c.get("/api/jobs")) if x["id"] == jb["id"]][0]["reopenable"]
+    # ältere Aufträge ohne gespeicherte Platte: klare Meldung statt Fehler
+    old = [j for j in ok(c.get("/api/jobs")) if not j["reopenable"]]
+    if old:
+        assert c.get(f"/api/jobs/{old[0]['id']}/restore").status_code == 404
+    assert c.get("/api/jobs/gibtsnicht/restore").status_code == 404
+    print("Auftrag neu bearbeiten: OK, Vorschlag", r["suggested"])
+
+
 settings_text()
+reopen()
 nas()
 keepout()
 object_tools()
