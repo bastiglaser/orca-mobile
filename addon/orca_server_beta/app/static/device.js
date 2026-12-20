@@ -80,6 +80,15 @@ function heatLive(s) {
     }
   }
   el.textContent = txt;
+  const bn = $('#dry-banner');
+  if (bn) {
+    const dry = pre && pre.kind === 'dry';
+    bn.classList.toggle('hidden', !dry);
+    if (dry) {
+      const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
+      bn.textContent = `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
+    }
+  }
   const soak = $('#mc-soak-live');
   if (soak) soak.textContent = pre ? txt : base;
   for (const [id, v] of [['#heat-noz', s.nozzle_target], ['#heat-bed', s.bed_target], ['#heat-ch', s.chamber_target]]) $(id).placeholder = v != null ? String(hint(v)) : '';
@@ -155,8 +164,16 @@ async function dryGo() {
   const bed = Number($('#dry-bed').value), hours = Number($('#dry-h').value);
   const label = $('#dry-mat').selectedOptions[0].textContent;
   if (!(await dialog(`${label} trocknen: Bett ${bed} °C für ${hours} h? Der Drucker heizt sofort das Bett, die Spule muss unter einem Deckel auf dem Bett liegen. Nach Ablauf geht das Bett aus und du wirst benachrichtigt. Ein Druck startet dadurch nie.`, { okText: '🧺 Trocknen starten', cancelText: 'Abbrechen' }))) return;
-  const r = await api('printer/dry', { method: 'POST', json: { bed, hours, label } });
-  toast(`Trocknen: Bett ${r.bed} °C für ${hours} h`);
+  const er = $('#dry-err');
+  er.classList.add('hidden');
+  try {
+    const r = await api('printer/dry', { method: 'POST', json: { bed, hours, label } });
+    toast(`✔ Trocknen gestartet: Bett ${r.bed} °C für ${hours} h`);
+  } catch (e) {
+    er.textContent = `❌ Trocknen nicht gestartet: ${e.message || 'Fehler'}`;
+    er.classList.remove('hidden');
+    toast('Trocknen nicht gestartet', true);
+  }
   poll();
 }
 async function jogHome() {

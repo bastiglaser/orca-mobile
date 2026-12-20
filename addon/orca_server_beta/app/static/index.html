@@ -342,11 +342,13 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
                 <input type="number" id="dry-bed" min="40" max="100" step="5" value="50" style="width:70px"> °C
                 <input type="number" id="dry-h" min="1" max="12" step="0.5" value="5" style="width:64px"> h
                 <button data-act="dry-go" class="primary">🧺 Trocknen</button></div>
+              <div class="note err hidden" id="dry-err"></div>
             </div>
             <div class="muted small" id="heat-live"></div>
           </div>
         </details>
       </div>
+      <div id="dry-banner" class="note hidden"></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
