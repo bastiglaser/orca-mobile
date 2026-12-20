@@ -506,6 +506,8 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     let job;
     try { job = await send(body); } catch (e) {
       // kurzer Netz-Aussetzer beim Abschicken (WLAN-Wechsel, Display an): einmal neu versuchen
+      // bei Zeitüberschreitung NICHT wiederholen: der Job könnte schon angelegt sein (sonst doppelt gesliced)
+      if (e.timeout) throw new Error('Zeitüberschreitung beim Abschicken – Verbindung zu langsam. Unter „Vorschau“ nachsehen, ob das Slicen trotzdem läuft.');
       if (!(e instanceof TypeError) && !/fetch|network|load/i.test(e.message)) throw e;
       st.textContent = 'Verbindung kurz weg – versuche erneut …';
       await new Promise(r => setTimeout(r, 2000));
