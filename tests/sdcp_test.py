@@ -144,6 +144,26 @@ async def main():
     print("9) Temperaturen setzen und prüfen: OK")
     e.close()
     stuck_test()
+    await paused_upload_test()
+
+
+async def paused_upload_test():
+    q = sdcp.Printer()
+    q.connected, q._last_rx = True, time.time()
+    q.status = {"CurrentStatus": [0], "PrintInfo": {"Status": 6, "TaskId": "t1"}}
+
+    async def reason(task_id=None):
+        return "Filament leer"
+    q.task_reason = reason
+    f = Path(tempfile.mkdtemp()) / "t.gcode"
+    f.write_bytes(b"G28\n")
+    try:
+        await q.upload(f, "t.gcode")
+    except RuntimeError as ex:
+        assert "pausiert" in str(ex) and "Filament leer" in str(ex) and "500" not in str(ex), ex
+    else:
+        raise AssertionError("Upload bei Pausiert hätte abbrechen müssen")
+    print("10) Upload bei Pausiert: klare Meldung statt 500: OK")
 
 
 def stuck_test():
