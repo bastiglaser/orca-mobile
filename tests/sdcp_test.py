@@ -12,6 +12,7 @@
    probiert; quittiert ohne Bewegung → klare Meldung.
 9) Nach Stopp hängt der Drucker (Basti 12.12.): „Bereit“, aber Maschine meldet noch „Druckt“ → Hinweis + Stopp
    bleibt möglich; „Wird gestoppt“ über 90 s → Hinweis; normal „Bereit“ → kein Hinweis.
+11) Pausengrund: wird beim Pausieren geholt, bleibt nach dem Weiterdrucken stehen, zählt mit, neuer Auftrag löscht ihn.
 """
 import asyncio
 import sys
@@ -145,6 +146,43 @@ async def main():
     e.close()
     stuck_test()
     await paused_upload_test()
+    await pause_reason_test()
+
+
+async def pause_reason_test():
+    mock = "http://127.0.0.1:3030/mock"
+    q = sdcp.Printer()
+    q.set_ip("127.0.0.1")
+    assert await q.wait_connected(10)
+
+    async def state(code, reason=None):
+        httpx.get(f"{mock}/status?code={code}" + (f"&reason={reason}" if reason is not None else ""))
+        await q.command(sdcp.CMD_STATUS, {})
+        await asyncio.sleep(0.2)
+        return q.summary()
+
+    httpx.get(f"{mock}/start?file=Pause.gcode")
+    assert (await state(13))["pause"] is None
+    await state(5)
+    s = await state(6, 6)                              # 5 → 6 ist dieselbe Pause
+    await asyncio.sleep(3.5)
+    s = q.summary()
+    assert s["pause"]["count"] == 1 and s["pause"]["layer"] == 5, s["pause"]
+    assert "verklemmt" in s["pause"]["reason"], s["pause"]
+    assert (await state(12))["state"] == "Wird fortgesetzt"
+    for code in (18, 19, 20, 21):
+        assert (await state(code))["state"] != "Nivelliert", code
+    s = await state(13)
+    assert s["state"] == "Druckt" and "verklemmt" in s["pause"]["reason"], s   # bleibt nach dem Weiterdrucken stehen
+    await state(6, 0)
+    await asyncio.sleep(8)
+    s = await state(13)
+    assert s["pause"]["count"] == 2 and s["pause"]["reason"] == "", s["pause"]  # kein Grund → leer, kein alter Grund
+    httpx.get(f"{mock}/start?file=Neu.gcode")
+    assert (await state(13))["pause"] is None
+    httpx.get(f"{mock}/status?code=0")
+    q.set_ip(None)
+    print("11) Pausengrund merken, zählen, bei neuem Auftrag löschen: OK")
 
 
 async def paused_upload_test():

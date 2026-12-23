@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.96
+- **Elegoo: Pausengrund wird angezeigt.** Pausiert der Drucker, steht der gemeldete Grund (z. B. „Filament verklemmt/verstopft“) in der Geräteansicht und im Kamera-Vollbild. Druckt er von selbst weiter, bleibt die Info bis zum nächsten Auftrag stehen, mit Anzahl, Uhrzeit und Schicht der letzten Pause. Nennt der Drucker keinen Grund, steht das da
+- **Fix: „Nivelliert“ mitten im Druck war falsch beschriftet.** Die Zustände 18 bis 21 heißen laut Elegoos eigenem Code „Druck startet“, „Nivellieren fertig“, „Aufheizen fertig“ und „Referenzfahrt fertig“. Auch „Wird fortgesetzt“, „Fehler“ und die Filament-Zustände haben jetzt Klartext statt „Status 12“
+- Gegen den simulierten Drucker getestet, am echten CC ungetestet. Ob der CC bei jeder Pause einen Grund meldet, ist offen
+
 ## 0.8.4-beta.95
 - **Oberfläche am PC deutlich flüssiger.** Ursachen: Die 3D-Ansicht zeichnete ununterbrochen dasselbe Bild (60-mal pro Sekunde, auch ohne Änderung), beim Verschieben eines Teils wurde bei jeder Mausbewegung das ganze Modell neu durchgerechnet, und beim Öffnen der Seite wurde immer schon die letzte Vorschau geladen. Jetzt: gezeichnet wird nur bei Änderungen, Verschieben und Auswählen rechnen den Umriss nicht mehr neu, die Vorschau lädt erst beim Öffnen des Reiters und mehrere Teile laden gleichzeitig. 3D-Daten werden auf dem Server schneller gepackt (gleiche Größe)
 - **Speicher der Grafikkarte wird wieder freigegeben.** Bisher blieb bei jedem Wechsel des Slices die alte Vorschau im Grafikspeicher

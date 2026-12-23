@@ -161,6 +161,14 @@ async def display_start(request):
     return web.json_response({"task": STATE["task"]})
 
 
+async def status(request):
+    """Zustand von Hand setzen: /mock/status?code=6[&reason=6] (reason = ErrorStatusReason im laufenden Auftrag)."""
+    STATE["status"] = int(request.query["code"])
+    if "reason" in request.query:
+        next(t for t in HISTORY if t["TaskId"] == STATE["task"])["ErrorStatusReason"] = int(request.query["reason"])
+    return web.json_response({"status": STATE["status"]})
+
+
 async def freeze(request):
     """Alle jetzt offenen Verbindungen „einfrieren“ – neue Verbindungen funktionieren wieder normal."""
     STATE["frozen"] = set(STATE.get("conns", ())) if request.query.get("on", "1") == "1" else set()
@@ -247,6 +255,7 @@ async def main():
     app.router.add_get("/mock/freeze", freeze)
     app.router.add_get("/mock/mode", mode)
     app.router.add_get("/mock/start", display_start)
+    app.router.add_get("/mock/status", status)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 3030).start()
