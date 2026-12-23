@@ -6,7 +6,7 @@
 |---|---|
 | Home Assistant | **Home Assistant OS** oder Supervised (Add-ons/Apps müssen verfügbar sein) |
 | Hardware | **amd64 / x86-64** (Intel NUC, Mini-PC, VM) **oder aarch64**: Raspberry Pi 4/5 mit **64-Bit**-HA-OS und mind. **4 GB RAM** (8 GB empfohlen). Nicht unterstützt: 32-Bit-Systeme, Pi 3 und kleiner, HA Green/Yellow mit 2 GB. |
-| Speicher | ca. 2,5 GB Platz für das Add-on-Image, 2–4 GB freier RAM beim Slicen großer Modelle. Genaue Werte je App: [Ressourcen](ressourcen.md) |
+| Speicher | ca. 2,5 GB Platz für das Add-on-Image (ab 0.9.0 lädt Home Assistant ein fertiges Image, statt das Add-on selbst zu bauen; Updates sind dadurch einfacher und schneller), 2–4 GB freier RAM beim Slicen großer Modelle. Genaue Werte je App: [Ressourcen](ressourcen.md) |
 | Drucker | Jeder Drucker, den OrcaSlicer kennt. Direkt ansteuerbar: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab im LAN-Modus (Test, siehe [Bambu Lab](bambu.md)). Andere: slicen + G-Code herunterladen. |
 | Handy | Android 8 oder neuer (für die App). Alternativ jeder Browser. |
 
