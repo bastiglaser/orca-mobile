@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import socket
 import time
 import uuid
@@ -26,10 +27,22 @@ CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
 CMD_HISTORY, CMD_TASK = 320, 321
 CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
+CMD_CANVAS = 324  # Canvas-Fächer (CC1 mit Canvas, Firmware 1.4.x)
+# Achsen von Hand: 402 Referenzfahrt {"Axis": "X"|"Y"|"Z"|"XYZ"} nutzt auch die HA-Integration elegoo-homeassistant
+# beim CC1. 401 Bewegen ist dort nur als Nummer bekannt – das Datenformat ist (noch) nicht dokumentiert, darum
+# prüft move() an der gemeldeten Kopfposition, ob sich wirklich etwas bewegt hat.
+CMD_MOVE, CMD_HOME = 401, 402
 
+log = logging.getLogger("orca")
+
+# Bedeutung laut Elegoos eigenem Code (ELEGOO-3D/elegoo-link, elegoo_fdm_cc_message_adapter.cpp). 18–22 sind
+# Zwischenschritte beim Start und beim Weiterdrucken nach einer Pause, dort wird nicht (mehr) nivelliert.
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
-                7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
-                16: "Heizt auf", 18: "Nivelliert", 19: "Nivelliert", 20: "Nivelliert", 21: "Lädt Filament"}
+                7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 11: "Drucker wird geprüft",
+                12: "Wird fortgesetzt", 13: "Druckt", 14: "Fehler", 15: "Nivelliert", 16: "Heizt auf",
+                17: "Resonanztest", 18: "Druck startet", 19: "Nivellieren fertig", 20: "Aufheizen fertig",
+                21: "Referenzfahrt fertig", 22: "Resonanztest fertig", 23: "Lädt Filament", 24: "Entlädt Filament",
+                25: "Filament entladen gestört", 26: "Filament entladen pausiert"}
 # Grund für Abbruch/Pause (ErrorStatusReason in den Auftragsdetails), laut OpenCentauri-Doku
 ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer", 6: "Filament verklemmt/verstopft",
                 7: "Automatisches Nivellieren fehlgeschlagen", 12: "USB-Stick während des Drucks entfernt",
@@ -38,6 +51,7 @@ ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer
                 23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
                 26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
                 33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
+UPLOAD_BLOCK = {5, 6, 7}  # Wird pausiert, Pausiert, Wird gestoppt
 TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
 TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
 MACHINE_STATUS = {0: "Bereit", 1: "Druckt", 2: "Datei wird übertragen", 3: "Kalibriert", 4: "Gerätetest"}
@@ -96,6 +110,11 @@ class Printer:
         self._last_rx = 0.0          # letzte Nachricht vom Drucker (auch "pong") – erkennt tote Verbindungen
         self._up: asyncio.Event | None = None
         self._gen = 0                # Nummer der aktuellen Verbindungs-Schleife (alte stören die neue nicht)
+        self._stopping_since = 0.0   # seit wann der Drucker „Wird gestoppt“ (7) meldet
+        self._pause: dict | None = None  # letzte Pause des laufenden Auftrags (Anzahl, Zeit, Schicht, Grund)
+        self._last_state: int | None = None
+        self._pause_task: asyncio.Task | None = None
+        self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
 
     # ------------------------------------------------------------ Verbindung
     def set_ip(self, ip: str | None):
@@ -104,6 +123,9 @@ class Printer:
             return
         self.ip = ip
         self.connected, self.status, self.attributes, self.mainboard = False, {}, {}, ""
+        self._pause, self._last_state = None, None
+        if self._pause_task:
+            self._pause_task.cancel()
         if self._task:
             self._task.cancel()
         self._drop("Drucker geändert")
@@ -205,6 +227,7 @@ class Printer:
         if "Status" in d:
             self.status = d["Status"]
             self.updated = time.time()
+            self._track_pause()
         if "Attributes" in d:
             self.attributes = d["Attributes"]
         data = d.get("Data")
@@ -212,6 +235,36 @@ class Printer:
             fut = self._pending.pop(data["RequestID"])
             if not fut.done():
                 fut.set_result(data.get("Data", {}))
+
+    def _track_pause(self):
+        """Pausen des laufenden Auftrags merken. Der CC druckt manchmal nach kurzer Zeit von selbst weiter; dann
+        wäre der Grund sonst schon wieder weg, bevor man hinschaut."""
+        pi = (self.status or {}).get("PrintInfo") or {}
+        st, tid = pi.get("Status"), pi.get("TaskId") or ""
+        if st is None:
+            return
+        if self._pause and tid and self._pause["task"] and tid != self._pause["task"]:
+            self._pause = None  # neuer Auftrag
+        prev, self._last_state = self._last_state, st
+        if st not in (5, 6) or prev in (5, 6):
+            return
+        self._pause = {"task": tid, "count": (self._pause or {}).get("count", 0) + 1, "at": time.time(),
+                       "layer": pi.get("CurrentLayer"), "reason": ""}
+        if self._pause_task:
+            self._pause_task.cancel()
+        self._pause_task = asyncio.create_task(self._fetch_pause_reason(self._pause))
+
+    async def _fetch_pause_reason(self, pause: dict):
+        """Grund beim Drucker abfragen (nur lesen). Er steht evtl. erst kurz nach Beginn der Pause fest."""
+        for wait in (0.5, 2, 4):
+            await asyncio.sleep(wait)
+            try:
+                pause["reason"] = await self.task_reason(pause["task"], retry=False)
+            except Exception as ex:  # noqa: BLE001 – reine Zusatzinfo, darf nie stören
+                log.debug("Pausengrund nicht lesbar: %s", ex)
+            if pause["reason"]:
+                break
+        log.info("Druck pausiert (Schicht %s, %s. Pause): %s", pause["layer"], pause["count"], pause["reason"] or "kein Grund gemeldet")
 
     async def _send_raw(self, cmd: int, data: dict, wait: bool = False, timeout: float = 15):
         if not self._ws:
@@ -284,6 +337,21 @@ class Printer:
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],
                                         "FolderList": []})
 
+    async def canvas(self) -> dict | None:
+        """Canvas-Zustand (Befehl 324): {active_canvas_id, active_tray_id, auto_refill, canvas_list:[{canvas_id,
+        connected, tray_list:[{tray_id, brand, filament_type, filament_name, filament_color, min/max_nozzle_temp,
+        status}]}]}. None, wenn kein Canvas angeschlossen ist oder die Firmware den Befehl nicht kennt."""
+        if (self.status or {}).get("AmsConnectStatus") == 0:
+            return None
+        try:
+            r = await self.command(CMD_CANVAS, {}, retry=False, timeout=6)
+        except RuntimeError:
+            return None
+        if not r or r.get("Ack", 0) != 0:
+            return None
+        info = r.get("canvas_info") if isinstance(r.get("canvas_info"), dict) else r
+        return info if info.get("canvas_list") else None
+
     async def history(self, limit: int = 20) -> list[dict]:
         """Druckverlauf direkt vom Drucker (neueste zuerst)."""
         r = await self.command(CMD_HISTORY, {}, timeout=10)
@@ -305,12 +373,50 @@ class Printer:
         out.sort(key=lambda x: x.get("begin") or 0, reverse=True)
         return out
 
-    async def task_reason(self, task_id: str | None = None) -> str:
+    _thumb: tuple = ("", "", None, "")  # (TaskId, URL, Bilddaten, Content-Type) des laufenden Auftrags
+
+    async def current_thumb(self) -> tuple[str, bytes, str] | None:
+        """Vorschaubild des laufenden Auftrags direkt vom Drucker – auch wenn am Display gestartet.
+        Weg: Status.PrintInfo.TaskId → Befehl 321 (Auftragsdetails) → Feld „Thumbnail“ (URL am Drucker,
+        beim CC2 auch data:-URI). Ergebnis: (TaskId, Bild, Content-Type) oder None. Je Auftrag nur einmal geholt."""
+        tid = (self.status.get("PrintInfo") or {}).get("TaskId")
+        if not tid:
+            return None
+        if self._thumb[0] == tid and self._thumb[2]:
+            return tid, self._thumb[2], self._thumb[3]
+        try:
+            d = await self.command(CMD_TASK, {"Id": [tid]}, retry=False, timeout=8)
+        except RuntimeError:
+            return None
+        lst = (d or {}).get("HistoryDetailList") or []
+        url = str((lst[0].get("Thumbnail") if lst else "") or "")
+        if not url:
+            return None
+        try:
+            if url.startswith("data:"):
+                import base64
+                head, _, b64 = url.partition(",")
+                data, ctype = base64.b64decode(b64), head[5:].split(";")[0] or "image/png"
+            else:
+                if not url.startswith("http"):
+                    url = f"http://{self.ip}/{url.lstrip('/')}"
+                async with httpx.AsyncClient(timeout=10) as client:
+                    r = await client.get(url, follow_redirects=True)
+                    r.raise_for_status()
+                    data, ctype = r.content, r.headers.get("content-type", "image/png").split(";")[0]
+        except Exception:  # noqa: BLE001 – Bild ist Komfort, nie ein Fehler
+            return None
+        if not data:
+            return None
+        self._thumb = (tid, url, data, ctype)
+        return tid, data, ctype
+
+    async def task_reason(self, task_id: str | None = None, retry: bool = True) -> str:
         """Fehlergrund des aktuellen (oder angegebenen) Auftrags im Klartext, leer wenn keiner."""
         tid = task_id or (self.status.get("PrintInfo") or {}).get("TaskId")
         if not tid:
             return ""
-        d = await self.command(CMD_TASK, {"Id": [tid]}, timeout=8)
+        d = await self.command(CMD_TASK, {"Id": [tid]}, retry=retry, timeout=8)
         lst = (d or {}).get("HistoryDetailList") or []
         code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
         return ERROR_REASON.get(code, f"Fehlercode {code}")
@@ -366,7 +472,111 @@ class Printer:
             why = "Drucker hat den Befehl bestätigt, das Licht aber nicht geschaltet"
         raise RuntimeError(f"Licht: {why}")
 
+    # ------------------------------------------------------------ Temperaturen
+    async def set_temps(self, temps: dict):
+        """Zieltemperaturen setzen (Befehl 403, Feldnamen laut OpenCentauri-Doku und HA-Integration) und prüfen, ob der
+        Drucker sie übernommen hat. Der CC hat keine Bauraumheizung – „chamber“ wird hier bewusst ignoriert."""
+        want = {}
+        if "nozzle" in temps:
+            want["TempTargetNozzle"] = temps["nozzle"]
+        if "bed" in temps:
+            want["TempTargetHotbed"] = temps["bed"]
+        if not want:
+            return
+        # Jedes Ziel als eigener Befehl: Der CC nahm Düse+Bett in einem Befehl nicht an (Trocknen startete nicht),
+        # während ein einzelnes Bett-Ziel funktioniert.
+        for k, v in want.items():
+            r = await self.command(CMD_CONTROL, {k: v})
+            ack = (r or {}).get("Ack", 0)
+            if ack:
+                raise RuntimeError(f"Drucker lehnt die Temperatur ab ({k}, Code {ack})")
+        end = time.time() + 5
+        while time.time() < end:
+            await self._send_raw(CMD_STATUS, {})
+            await asyncio.sleep(0.5)
+            st = self.status or {}
+            if all(round(float(st.get(k) or 0)) == v for k, v in want.items()):
+                return
+        seen = {k: (self.status or {}).get(k) for k in want}
+        log.warning("Temperatur gesetzt (Ack 0), Status meldet aber %s statt %s", seen, want)
+        raise RuntimeError(f"Drucker hat bestätigt, meldet aber den alten Zielwert ({seen} statt {want}) – bitte am Display prüfen")
+
+    # ------------------------------------------------------------ Achsen von Hand bewegen
+    def xyz(self) -> list[float] | None:
+        try:
+            v = [float(x) for x in str((self.status or {}).get("CurrenCoord") or "").split(",")][:3]
+        except ValueError:
+            return None
+        return v if len(v) == 3 else None
+
+    async def _settle(self, before: list[float] | None, timeout: float = 6.0, need_change: bool = True) -> bool | None:
+        """Position abfragen, bis sie sich geändert hat (need_change) bzw. zur Ruhe gekommen ist.
+        None = Drucker meldet keine Position."""
+        if before is None:
+            return None
+        t0 = time.time()
+        end, last, moved = t0 + timeout, before, False
+        while time.time() < end:
+            if not need_change and not moved and time.time() - t0 > 4:
+                return False  # stand schon am Ziel (z. B. Referenzpunkt) – nichts mehr abzuwarten
+            await self._send_raw(CMD_STATUS, {})
+            await asyncio.sleep(0.5)
+            now = self.xyz()
+            if not now:
+                continue
+            if any(abs(a - b) > 0.05 for a, b in zip(now, before)):
+                moved = True
+                if need_change:
+                    return True
+            if not need_change and moved and now == last:
+                return True
+            last = now
+        return moved
+
+    async def move(self, axis: str, dist: float):
+        """Kopf/Bett relativ bewegen. Nie wiederholen (retry=False) – eine Bewegung darf nicht doppelt laufen.
+        Lehnt der Drucker ein Format ab (Ack ≠ 0), hat er sich nicht bewegt → das zweite Format ist gefahrlos."""
+        before = self.xyz()
+        why = ""
+        for data in ({"Axis": axis, "Step": dist}, {"Axis": axis, "Distance": dist}):
+            r = await self.command(CMD_MOVE, data, retry=False)
+            ack = (r or {}).get("Ack", 0)
+            log.info("SDCP Bewegen %s → Antwort %s, Position vorher %s", data, r, before)
+            if ack:
+                why = f"Code {ack}"
+                continue
+            moved = await self._settle(before)
+            log.info("SDCP Bewegen: Position nachher %s (%s)", self.xyz(), "bewegt" if moved else "keine Änderung")
+            if moved is False:
+                raise RuntimeError("Drucker hat den Befehl bestätigt, meldet aber keine neue Position. "
+                                   "Evtl. erst „🏠 X/Y“ (Referenzfahrt) tippen")
+            return r
+        raise RuntimeError(f"Drucker lehnt Bewegen ab ({why}) – diese Firmware kennt den Befehl evtl. nicht")
+
+    async def home(self, axes: str):
+        """Referenzfahrt. X und Y nacheinander (der CC kennt nur X, Y, Z oder XYZ); vor der nächsten Achse warten,
+        bis die Position zur Ruhe kommt."""
+        for a in (["XYZ"] if axes == "XYZ" else list(axes)):
+            before = self.xyz()
+            r = await self.command(CMD_HOME, {"Axis": a}, retry=False, timeout=60)
+            ack = (r or {}).get("Ack", 0)
+            log.info("SDCP Referenzfahrt %s → Antwort %s", a, r)
+            if ack:
+                raise RuntimeError(f"Drucker lehnt Referenzfahrt {a} ab (Code {ack})")
+            await self._settle(before, timeout=40 if "Z" in a else 20, need_change=False)
+
     async def upload(self, path: Path, filename: str, progress=None):
+        # Pausiert/wird pausiert/wird gestoppt: der CC lehnt den Upload mit HTTP 500 ab (Basti 22.12.). Vorher klar warnen.
+        sm = self.summary()
+        if sm.get("connected") and sm.get("state_code") in UPLOAD_BLOCK:
+            why = ""
+            try:
+                why = await self.task_reason()
+            except Exception:  # noqa: BLE001
+                pass
+            raise RuntimeError(f"Der Drucker ist {PRINT_STATUS.get(sm['state_code'], 'beschäftigt').lower()} – Hochladen geht so nicht. "
+                               "Alten Auftrag am Drucker-Display stoppen (oder hier „Stopp“), dann erneut senden."
+                               + (f" Grund der Pause: {why}." if why else ""))
         data = path.read_bytes()
         md5 = hashlib.md5(data).hexdigest()
         uid = uuid.uuid4().hex
@@ -378,7 +588,10 @@ class Printer:
                                       data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
                                             "TotalSize": str(total)},
                                       files={"File": (filename, chunk, "application/octet-stream")})
-                r.raise_for_status()
+                if r.status_code >= 400:
+                    raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
+                                       "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
+                                       "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
                 body = r.json()
                 if str(body.get("code")) != "000000":
                     msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
@@ -392,11 +605,32 @@ class Printer:
         pi = s.get("PrintInfo") or {}
         st = pi.get("Status")
         connected = self.connected and time.time() - self._last_rx < 45
+        cs = s.get("CurrentStatus")
+        machine = cs[0] if isinstance(cs, list) and cs else cs
+        # Nach einem Stopp behält der CC Schicht/Datei des alten Auftrags in PrintInfo. Gilt nur als „läuft“,
+        # wenn der Zustand das sagt. Hängt er (Basti 12.12.: „Bereit“, aber Drucker meint, es läuft noch),
+        # sagen wir das klar und lassen „Stopp“ erreichbar.
+        if st == 7:
+            self._stopping_since = self._stopping_since or time.time()
+        else:
+            self._stopping_since = 0.0
+        stuck = st in (0, 8, 9) and machine == 1
+        if stuck:
+            self._stuck_since = self._stuck_since or time.time()
+        else:
+            self._stuck_since = 0.0
+        hint = ""
+        if st == 7 and time.time() - self._stopping_since > 90:
+            hint = "Stoppt seit über 1 Minute – bitte am Drucker-Display prüfen/bestätigen, sonst Drucker aus- und einschalten."
+        elif stuck and time.time() - self._stuck_since > 20:
+            hint = "Druck ist beendet, der Drucker meldet aber noch „Druckt“ – bitte am Display bestätigen oder „Stopp“ erneut senden."
         return {"ip": self.ip, "connected": connected, "error": self.last_error, "updated": self.updated,
                 "name": self.attributes.get("Name") or self.attributes.get("MachineName"),
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
-                "state_code": st, "current_status": s.get("CurrentStatus"),
+                "state_code": st, "current_status": s.get("CurrentStatus"), "hint": hint,
+                "pause": {k: self._pause[k] for k in ("count", "at", "layer", "reason")} if self._pause else None,
+                "machine_busy": machine == 1,
                 "filename": pi.get("Filename"), "progress": pi.get("Progress"),
                 "layer": pi.get("CurrentLayer"), "layers": pi.get("TotalLayer"),
                 "ticks": pi.get("CurrentTicks"), "total_ticks": pi.get("TotalTicks"),
@@ -406,7 +640,7 @@ class Printer:
                 "chamber": s.get("TempOfBox"), "fans": s.get("CurrentFanSpeed"),
                 "light": (s.get("LightStatus") or {}).get("SecondLight"),
                 "z_offset": s.get("ZOffset"), "coord": s.get("CurrenCoord"),
-                "machine_state": MACHINE_STATUS.get((s.get("CurrentStatus") or [None])[0] if isinstance(s.get("CurrentStatus"), list) else s.get("CurrentStatus"), ""),
+                "machine_state": MACHINE_STATUS.get(machine, ""),
                 "chamber_target": s.get("TempTargetBox"), "error_code": pi.get("ErrorNumber"), "task_id": pi.get("TaskId"),
                 "device": self._device_info(), "raw": s}
 

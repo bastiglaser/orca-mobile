@@ -1,5 +1,6 @@
 // Eigene OrcaSlicer-Profile übernehmen: Datei (Preset-Bundle/ZIP/JSON/3MF) und Orca Cloud (Beta)
 import { $, api, saveState, toast, dialog } from './core.js';
+import { openSettingsText } from './settingstext.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TYPE_DE = { machine: 'Drucker', process: 'Prozess', filament: 'Filament' };
@@ -7,6 +8,7 @@ const COLORS = ['#00a896', '#f0a020', '#e8e8e8', '#202020'];
 
 export async function openOrcaProfiles() {
   $('#oprof-result').innerHTML = '';
+  openSettingsText();
   $('#modal-oprof').classList.remove('hidden');
   await refreshCloud();
 }

@@ -1,6 +1,6 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
 import { $, $$, api, enc, S, toast, dialog, emit, label } from './core.js';
-import { QUICK, quickBaseName, quickCustom, saveQuickCustom } from './quick.js';
+import { QUICK, quickBaseName, quickCustom, quickSet, saveQuickCustom } from './quick.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
 const MODE_RANK = { simple: 0, advanced: 1, expert: 2, develop: 3 };
@@ -108,7 +108,7 @@ async function loadQuickDetail() {
   let bv = {};
   try { bv = (await api(`presets/process/${enc(base)}`)).values; } catch (_) { bv = {}; }
   if (seq !== loadSeq || qmode !== mode) return;
-  detail = { name: base, system: true, values: { ...bv, ...QUICK[qmode].set }, quick: true };
+  detail = { name: base, system: true, values: { ...bv, ...quickSet(qmode) }, quick: true };
   parent = bv; // Markierung „geändert“: was die Vorlage gegenüber dem Basisprofil ändert
   render();
 }

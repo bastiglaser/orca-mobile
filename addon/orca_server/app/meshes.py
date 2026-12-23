@@ -1,4 +1,4 @@
-"""Einlesen von STL/OBJ/3MF und Schreiben eines 3MF für die Orca-CLI."""
+"""Einlesen von STL/OBJ/3MF/STEP und Schreiben eines 3MF für die Orca-CLI."""
 from __future__ import annotations
 
 import io
@@ -162,6 +162,7 @@ def load_stl(data: bytes, name: str) -> list[Mesh]:
         raise ValueError("STL konnte nicht gelesen werden")
     tris = np.array(nums, dtype=np.float64).reshape(-1, 3, 3)
     v, f = _merge_vertices(tris)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]  # Pol-Dreiecke ohne Fläche weg
     return [Mesh(name, v, f)]
 
 
@@ -300,7 +301,19 @@ def _load_any(data: bytes, filename: str) -> list[Mesh]:
         return load_obj(data, base)
     if ext == "3mf":
         return load_3mf(data, base)
-    raise ValueError(f"Dateityp .{ext} wird nicht unterstützt (STL, OBJ, 3MF)")
+    if ext in ("step", "stp"):
+        return load_step(data, base)
+    raise ValueError(f"Dateityp .{ext} wird nicht unterstützt (STL, OBJ, 3MF, STEP)")
+
+
+def load_step(data: bytes, name: str) -> list[Mesh]:
+    """STEP/STP: OpenCASCADE wandelt in Dreiecke um (eigener Prozess, siehe step_import). Alle Körper einer
+    Datei bleiben ein Objekt, damit Baugruppen zueinander passend liegen bleiben (wie STL)."""
+    from . import step_import
+    tris = step_import.glb_triangles(step_import.step_to_glb(data))
+    v, f = _merge_vertices(tris)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]  # Pol-Dreiecke ohne Fläche weg
+    return [Mesh(name, v, f)]
 
 
 # ---------------------------------------------------------------- 3MF schreiben
@@ -353,17 +366,18 @@ def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, q
 _CHUNK = 20_000  # Ecken/Dreiecke je Schreibblock: hält den RAM-Bedarf klein, egal wie groß das Modell ist
 
 
-def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None, dest=None) -> bytes | None:
+def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = None, dest=None, level: int | None = None) -> bytes | None:
     """parts: Liste von dict(mesh, matrix, extruder, settings, modifiers, ranges, variable_layer).
     Schreibt ein OrcaSlicer-3MF (mit Metadata/model_settings.config), damit Objekt-Einstellungen, Filament,
     Bemalung, Modifier, Höhenbereiche und variable Schichthöhe ankommen. project_config → project_settings.config.
     dest (Pfad/Datei): das Modell wird blockweise direkt ins ZIP geschrieben statt erst als riesiger Text im RAM
-    (volle, bunte Platten: über 1 GB gespart). Ohne dest kommen die Bytes zurück."""
+    (volle, bunte Platten: über 1 GB gespart). Ohne dest kommen die Bytes zurück.
+    level: Packstufe (1 = schnell, für die Zwischendatei beim Slicen; None = normal, für den Export)."""
     from xml.sax.saxutils import quoteattr
     import json as _json
     lh_profiles, ranges_xml = [], []
     buf = io.BytesIO() if dest is None else None
-    z = zipfile.ZipFile(buf if dest is None else dest, "w", zipfile.ZIP_DEFLATED)
+    z = zipfile.ZipFile(buf if dest is None else dest, "w", zipfile.ZIP_DEFLATED, compresslevel=level)
     z.writestr("[Content_Types].xml",
                '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -404,15 +418,17 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
             def mesh_xml(oid, vv, ff, with_attrs):
                 put(f'<object id="{oid}" name="{name}" type="model"><mesh><vertices>')
                 for s0 in range(0, len(vv), _CHUNK):
-                    put("".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in vv[s0:s0 + _CHUNK].tolist()))
+                    block = vv[s0:s0 + _CHUNK]  # ein Text für den ganzen Block: deutlich schneller als Punkt für Punkt
+                    put(('<vertex x="%.5f" y="%.5f" z="%.5f"/>' * len(block)) % tuple(block.ravel().tolist()))
                 put("</vertices><triangles>")
                 for s0 in range(0, len(ff), _CHUNK):
-                    block = ff[s0:s0 + _CHUNK].tolist()
                     if with_attrs and attrs:
+                        block = ff[s0:s0 + _CHUNK].tolist()
                         put("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"' + "".join(f' {key}="{lst[k]}"' for key, lst in attrs if lst[k]) + "/>"
                                     for k, (a, b, c) in enumerate(block, start=s0)))
                     else:
-                        put("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in block))
+                        block = ff[s0:s0 + _CHUNK]
+                        put(('<triangle v1="%d" v2="%d" v3="%d"/>' * len(block)) % tuple(block.ravel().tolist()))
                 put("</triangles></mesh></object>")
             sub_ids = []
             if mods:

@@ -22,8 +22,10 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, gcode, meshes, orca_cloud, profile_io, sdcp
+from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
+from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
+from .energy import Energy
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer, safe_filename
@@ -50,6 +52,8 @@ printer = PrinterHub()  # aktive Drucker-Anbindung (Elegoo, Moonraker, OctoPrint
 models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
+energy = Energy(DATA, printer, queue, lambda: load_state().get("energy") or {},
+                heating=lambda pid: pid in _preheat)
 
 DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", "filament": "",
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
@@ -57,8 +61,9 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
-                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {},
-                 "quick_custom": {}}  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
+                 "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
+                 "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
+                 "energy": {}}  # Energie & Steckdose: {"price": €/kWh, "printers": {Drucker-ID: {switch, power, energy, auto_off, …}}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
@@ -197,13 +202,26 @@ async def lifespan(_app):
     apply_printers(st)
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
+    en = asyncio.create_task(energy.run())
+    _restore_preheat()
     yield
     task.cancel()
     hk.cancel()
+    en.cancel()
 
+
+
+class _NoFrames(logging.Filter):
+    """Kamerabilder (viele je Sekunde) nicht einzeln ins Add-on-Protokoll schreiben."""
+    def filter(self, rec):
+        return "/api/printer/camera/frame" not in rec.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_NoFrames())
 
 app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
-app.add_middleware(GZipMiddleware, minimum_size=2000)
+# Stufe 4 statt 9: 3D-Daten werden praktisch gleich klein, aber um ein Vielfaches schneller gepackt
+app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=4)
 
 META = json.loads((APP_DIR / "data/settings_meta.json").read_text(encoding="utf-8"))
 INGRESS_IP = "172.30.32.2"  # HA-Supervisor (Seitenleiste) – immer erlaubt
@@ -530,7 +548,7 @@ def store_model(m: meshes.Mesh) -> dict:
 # /share/<Name> bzw. /media/<Name>; das Add-on darf dort lesen und schreiben (config.yaml: map share/media).
 # Es legt nur neue Dateien/Ordner an und überschreibt nur nach Rückfrage, gelöscht wird nichts.
 NAS_ROOTS = [Path(p) for p in os.environ.get("NAS_ROOTS", "/share:/media").split(":") if p]
-NAS_EXT = {".stl", ".3mf", ".obj"}
+NAS_EXT = {".stl", ".3mf", ".obj", ".step", ".stp"}
 NAS_SHOW = NAS_EXT | {".gcode"}  # G-Code: laden = fertigen Druckauftrag übernehmen
 NAS_LOAD = NAS_SHOW
 NAS_MAX = 500 * 1024 * 1024  # größere Dateien nicht laden (RAM)
@@ -644,6 +662,9 @@ async def nas_save(body: dict = Body(...)):
     if body.get("job"):
         j = _job(str(body["job"]))
         src, default = j.folder / "result.gcode", _gcode_name(j)
+        g3 = j.folder / "result.gcode.3mf"  # Bambu: Orcas fertige .gcode.3mf (mit Vorschau), sonst normaler G-Code
+        if g3.is_file() and body.get("format") != "gcode":
+            src, default = g3, default + ".3mf"
     elif body.get("export"):
         src = EXPORTS / re.sub(r"[^\w\-. ]", "", str(body["export"]))
         default = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", src.name)
@@ -1083,7 +1104,7 @@ def export_download(fn: str):
     if not p.exists():
         raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
     nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
-    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip"}.get(p.suffix, "model/stl"))
+    return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8"}.get(p.suffix, "model/stl"))
 
 
 PROJECT_KEYS = ("plate", "plates", "slots", "quick", "machine", "process", "filament", "bed_type", "flush_factor", "active_printer")
@@ -1285,15 +1306,53 @@ def clear_history():
     return queue.stats()
 
 
+@app.get("/api/jobs/{jid}/restore")
+def job_restore(jid: str):
+    """Platte und Auswahl eines fertigen Slice, um ihn neu zu bearbeiten (Teile, Profile, Schnellwahl, Änderungen).
+    Es wird nichts gestartet oder gedruckt – das geht weiter nur über die bekannten Knöpfe mit „Platte leer“."""
+    j = _job(jid)
+    f = j.folder / "restore.json"
+    if not f.exists():
+        raise HTTPException(404, "Dieser Auftrag wurde mit einer älteren Version gesliced – die Platte wurde nicht gespeichert.")
+    r = json.loads(f.read_text(encoding="utf-8"))
+    missing = [o.get("name") or o.get("id") for o in (r.get("plate") or []) if o.get("id") not in models]
+    return {"restore": r, "name": j.name, "suggested": slicer.next_name(j.name), "missing": missing}
+
+
 @app.get("/api/jobs/{jid}/gcode")
 def job_gcode(jid: str):
     j = _job(jid)
     return FileResponse(j.folder / "result.gcode", filename=_gcode_name(j), media_type="text/plain")
 
 
+@app.get("/api/jobs/{jid}/gcode3mf")
+def job_gcode3mf(jid: str):
+    j = _job(jid)
+    p = j.folder / "result.gcode.3mf"
+    if not p.is_file():
+        raise HTTPException(404, "Für diesen Slice gibt es keine .gcode.3mf (nur Bambu-Drucker)")
+    return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
+
+
+@app.get("/api/jobs/{jid}/gcode3mf")
+def job_gcode3mf(jid: str):
+    j = _job(jid)
+    p = j.folder / "result.gcode.3mf"
+    if not p.is_file():
+        raise HTTPException(404, "Für diesen Slice gibt es keine .gcode.3mf (nur Bambu-Drucker)")
+    return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
+
+
 @app.get("/api/jobs/{jid}/preview")
-def job_preview(jid: str):
-    return FileResponse(_job(jid).folder / "preview.bin", media_type="application/octet-stream")
+def job_preview(jid: str, v: int = 1):
+    """Vorschau-Linien. v=2: klein gepackt (gcode.compact) – ein Bruchteil der Datenmenge, wichtig für Handy und VPN."""
+    f = _job(jid).folder
+    if v == 2:
+        p = f / "preview.omp.gz"
+        if not p.exists():  # Slices aus älteren Versionen
+            gcode.compact(f / "preview.bin", p)
+        return FileResponse(p, media_type="application/octet-stream", headers={"Content-Encoding": "gzip"})
+    return FileResponse(f / "preview.bin", media_type="application/octet-stream")
 
 
 def _gcode_name(j) -> str:
@@ -1331,7 +1390,7 @@ async def job_thumb(jid: str):
 
 
 @app.get("/api/printer/job")
-def printer_job():
+async def printer_job():
     """Welcher Orca-Auftrag läuft gerade auf dem aktiven Drucker? (für das Vorschaubild)"""
     fn = printer.summary().get("filename")
     # Zuletzt von Orca auf diesem Drucker gestarteter Auftrag (direkt oder aus der Warteschlange)
@@ -1347,7 +1406,21 @@ def printer_job():
     j = last if last and age < 300 else _job_for_file(fn)
     if not j and not fn and last and age < 1800:
         j = last
-    return {"job": j.id if j else None, "name": j.name if j else None}
+    # Kein Orca-Auftrag (z. B. am Drucker-Display gestartet) → Vorschaubild direkt vom Drucker
+    thumb = None
+    if not j and hasattr(printer.dev, "current_thumb"):
+        t = await printer.dev.current_thumb()
+        thumb = t and t[0]
+    return {"job": j.id if j else None, "name": j.name if j else None, "printer_thumb": thumb}
+
+
+@app.get("/api/printer/thumb")
+async def printer_thumb():
+    """Vorschaubild des laufenden Auftrags vom Drucker selbst (über das Add-on, damit es auch per Fernzugriff geht)."""
+    t = await printer.dev.current_thumb() if hasattr(printer.dev, "current_thumb") else None
+    if not t:
+        raise HTTPException(404, "Der Drucker liefert für diesen Auftrag kein Vorschaubild")
+    return Response(t[1], media_type=t[2], headers={"Cache-Control": "max-age=86400"})
 
 
 # ---------------------------------------------------------------- Drucker
@@ -1360,7 +1433,14 @@ async def printer_discover():
 def printer_status():
     d = printer.summary()
     d["upload"] = upload_progress
+    pre = _preheat.get(printer.active)
+    d["preheat"] = {k: v for k, v in pre.items() if k != "task"} if pre else None
     return d
+
+
+def _leveling(j, wanted) -> bool:
+    """Auto-Nivellierung nie bei Sperrzone: der Drucker tastet dabei die ganze Platte ab und träfe das liegende Teil."""
+    return bool(wanted) and not ((j.result or {}).get("keepout"))
 
 
 @app.post("/api/printer/send/{jid}")
@@ -1380,12 +1460,14 @@ async def printer_send(jid: str, body: dict = Body(default={})):
             if not body.get("plate_checked"):
                 raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
-            await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
+            await printer.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
             queue.log_start(j, "direkt", printer.active)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
-        raise HTTPException(502, str(ex)) from ex
+        # 400 statt 502: HA-Ingress reicht den JSON-Body (mit Klartext-Grund) bei 4xx durch, bei 502 nicht –
+        # sonst bleibt in der App nur eine leere Fehlerzeile und der Grund steht allein im Protokoll.
+        raise HTTPException(400, str(ex)) from ex
     return {"ok": True, "file": name}
 
 
@@ -1395,6 +1477,249 @@ async def printer_action(action: str, body: dict = Body(default={})):
         return await printer.action(action, body)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, str(ex)) from ex
+
+
+# ---------------------------------------------------------------- Achsen von Hand (Tasten beim Kamerabild)
+_move_lock = asyncio.Lock()
+
+
+def _move_guard():
+    """Nur wenn der Drucker verbunden ist, Bewegen kann und kein Druck läuft. Fehler als 4xx (HA zeigt den Text)."""
+    dev = printer.dev
+    if not (getattr(dev, "caps", {}) or {}).get("move"):
+        raise HTTPException(400, "Bewegen wird für diesen Drucker nicht unterstützt")
+    s = dev.summary()
+    if not s.get("connected"):
+        raise HTTPException(409, "Drucker ist nicht verbunden")
+    cur = s.get("current_status")
+    cur = cur[0] if isinstance(cur, list) and cur else cur
+    if s.get("state_code") in BUSY_CODES or cur not in (0, None):
+        raise HTTPException(409, "Bewegen geht nur, wenn kein Druck läuft (auch nicht pausiert)")
+    if _move_lock.locked():
+        raise HTTPException(409, "Die letzte Bewegung läuft noch – kurz warten")
+    return dev, s
+
+
+@app.post("/api/printer/move")
+async def printer_move(body: dict = Body(...)):
+    axis, dist = check_move(body.get("axis"), body.get("dist"))
+    dev, s = _move_guard()
+    xyz = parse_coord(s.get("coord"))
+    if axis == "Z" and dist < 0 and xyz and xyz[2] + dist < Z_MIN:
+        raise HTTPException(400, f"Düse wäre zu nah am Bett (Z {xyz[2]:.1f} mm) – kleineren Schritt wählen")
+    async with _move_lock:
+        try:
+            await dev.move(axis, dist)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, str(ex)) from ex
+    log.info("Bewegen %s %+g mm", axis, dist)
+    return {"ok": True, "coord": dev.summary().get("coord")}
+
+
+@app.post("/api/printer/home")
+async def printer_home(body: dict = Body(default={})):
+    axes = str(body.get("axes") or "XY").upper()
+    if axes not in ("XY", "XYZ"):
+        raise HTTPException(400, "Referenzfahrt nur für X/Y oder alle Achsen")
+    dev, _ = _move_guard()
+    async with _move_lock:
+        try:
+            await dev.home(axes)
+        except Exception as ex:  # noqa: BLE001
+            raise HTTPException(400, str(ex)) from ex
+    log.info("Referenzfahrt %s", axes)
+    return {"ok": True, "coord": dev.summary().get("coord")}
+
+
+# ---------------------------------------------------------------- Temperaturen / Vorheizen (ASA, ABS)
+# Heizt nur auf ausdrücklichen Tipp, nie vor oder während eines Drucks, und schaltet sich nach der gewählten Zeit
+# selbst ab, wenn bis dahin kein Druck läuft (Drucker bleibt nicht unbeaufsichtigt heiß). Startet NIE einen Druck.
+_preheat: dict[str, dict] = {}
+PREHEAT_FILE = DATA / "preheat.json"
+KEEPALIVE_S = 1800
+
+
+def _save_preheat():
+    """Laufendes Trocknen/Vorheizen merken, damit es einen Neustart des Add-ons (z. B. Update) überlebt."""
+    try:
+        PREHEAT_FILE.write_text(json.dumps({p: {k: v for k, v in e.items() if k != "task"} for p, e in _preheat.items()}))
+    except OSError as ex:
+        log.warning("Vorheizen/Trocknen konnte nicht gespeichert werden: %s", ex)
+
+
+def _restore_preheat():
+    """Nach einem Neustart die Zeitschaltung wieder aufnehmen (abgelaufene sofort beenden)."""
+    try:
+        saved = json.loads(PREHEAT_FILE.read_text())
+    except (OSError, ValueError):
+        return
+    for pid, e in saved.items():
+        if not isinstance(e, dict) or not isinstance(e.get("until"), (int, float)):
+            continue
+        left = max(e["until"] - time.time(), 5)
+        e["task"] = asyncio.create_task(_preheat_timer(pid, None, left, e.get("msg"),
+                                                          e.get("bed") if e.get("kind") == "dry" else None))
+        _preheat[pid] = e
+        log.info("Trocknen/Vorheizen nach Neustart fortgesetzt: %s, noch %d min", e.get("name"), left // 60)
+
+
+def _heat_guard(allow_busy: bool = False):
+    dev = printer.dev
+    if not (getattr(dev, "caps", {}) or {}).get("heat"):
+        raise HTTPException(400, "Temperaturen setzen wird für diesen Drucker hier nicht unterstützt")
+    s = dev.summary()
+    if not s.get("connected"):
+        raise HTTPException(409, "Drucker ist nicht verbunden")
+    cur = s.get("current_status")
+    cur = cur[0] if isinstance(cur, list) and cur else cur
+    if not allow_busy and (s.get("state_code") in BUSY_CODES or cur not in (0, None)):
+        raise HTTPException(409, "Während eines Drucks bitte unter ⚙ Drucker-Details → Steuerung ändern")
+    return dev, s
+
+
+def _cancel_preheat(pid):
+    old = _preheat.pop(pid, None)
+    if old and old.get("task"):
+        old["task"].cancel()
+    _save_preheat()
+
+
+async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None, keep_bed: int | None = None):
+    """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
+    try:
+        end = time.time() + seconds
+        # Trocknen: Manche Drucker (CC) schalten die Heizung nach ca. 1 h ohne Druck von selbst ab → Ziel alle 30 min erneuern
+        while keep_bed and end - time.time() > KEEPALIVE_S:
+            await asyncio.sleep(KEEPALIVE_S)
+            try:
+                d = dev or printer.get(pid)
+                s = d.summary()
+                cur = s.get("current_status")
+                cur = cur[0] if isinstance(cur, list) and cur else cur
+                if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
+                    await d.set_temps({"bed": keep_bed})
+                    log.info("Trocknen: Bett-Ziel %d °C erneuert", keep_bed)
+            except Exception as ex:  # noqa: BLE001
+                log.warning("Trocknen: Bett-Ziel erneuern fehlgeschlagen: %s", ex)
+        await asyncio.sleep(max(end - time.time(), 0))
+        dev = dev or printer.get(pid)
+        for _ in range(24):   # nach einem Neustart erst auf die Verbindung warten (bis 2 min)
+            if dev.summary().get("connected"):
+                break
+            await asyncio.sleep(5)
+        s = dev.summary()
+        cur = s.get("current_status")
+        cur = cur[0] if isinstance(cur, list) and cur else cur
+        if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
+            await dev.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
+            log.info("Vorheizen abgelaufen – Heizung aus")
+        else:
+            log.info("Vorheizen abgelaufen – Druck läuft oder Drucker getrennt, Heizung bleibt unberührt")
+        if done_msg:
+            await queue.notify("Filament trocken", done_msg)
+    except asyncio.CancelledError:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        log.warning("Vorheizen: Abschalten nach Ablauf fehlgeschlagen: %s", ex)
+    finally:
+        cur_pre = _preheat.get(pid)
+        if cur_pre and cur_pre.get("task") is asyncio.current_task():
+            _preheat.pop(pid, None)
+            _save_preheat()
+
+
+@app.post("/api/printer/temps")
+async def printer_temps(body: dict = Body(...)):
+    """Zieltemperaturen von Hand (Düse/Bett/Raum). 0 = aus. Ein laufendes Vorheizen wird beendet."""
+    try:
+        temps = check_temps(body)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    live = bool(body.get("live"))  # Nachjustieren während des Drucks (nur Düse/Bett, nie Raum)
+    dev, _ = _heat_guard(allow_busy=live)
+    if live:
+        temps.pop("chamber", None)
+        if not temps:
+            raise HTTPException(400, "Während des Drucks nur Düse oder Bett")
+    try:
+        await dev.set_temps(temps)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    _cancel_preheat(printer.active)
+    log.info("Temperaturen gesetzt%s: %s", " (live im Druck)" if live else "", temps)
+    return {"ok": True, "temps": temps}
+
+
+@app.post("/api/printer/preheat")
+async def printer_preheat(body: dict = Body(...)):
+    """ASA/ABS: Bett heizen, damit sich der geschlossene Bauraum aufwärmt. Schaltet nach „minutes“ selbst ab."""
+    pre = PREHEAT.get(str(body.get("preset") or "asa_abs"))
+    if not pre:
+        raise HTTPException(400, "Unbekannte Vorheiz-Vorlage")
+    try:
+        minutes = int(body.get("minutes") or pre["minutes"])
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Minuten müssen eine Zahl sein") from None
+    if minutes not in SOAK_MINUTES:
+        raise HTTPException(400, f"Erlaubt sind {', '.join(map(str, SOAK_MINUTES))} Minuten")
+    dev, s = _heat_guard()
+    temps = {"nozzle": pre["nozzle"], "bed": pre["bed"]}
+    if (dev.summary().get("caps") or {}).get("chamber_heat"):
+        temps["chamber"] = pre["chamber"]
+    try:
+        await dev.set_temps(temps)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    pid = printer.active
+    _cancel_preheat(pid)
+    until = time.time() + minutes * 60
+    _preheat[pid] = {"name": pre["name"], "until": until, "minutes": minutes, "bed": pre["bed"], "ready": pre["ready"],
+                     "chamber_heater": "chamber" in temps,
+                     "task": asyncio.create_task(_preheat_timer(pid, dev, minutes * 60))}
+    _save_preheat()
+    log.info("Vorheizen %s: %s für %d min", pre["name"], temps, minutes)
+    return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
+
+
+@app.post("/api/printer/dry")
+async def printer_dry(body: dict = Body(...)):
+    """Filament trocknen: nur das Bett heizen (Düse kalt), nach der Zeit ausschalten und benachrichtigen. Nie Druckstart."""
+    try:
+        bed = int(round(float(body.get("bed"))))
+        hours = float(body.get("hours"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Bett-Temperatur und Stunden müssen Zahlen sein") from None
+    if not DRY_BED[0] <= bed <= DRY_BED[1]:
+        raise HTTPException(400, f"Bett zum Trocknen: {DRY_BED[0]} … {DRY_BED[1]} °C")
+    if not DRY_HOURS[0] <= hours <= DRY_HOURS[1]:
+        raise HTTPException(400, f"Dauer: {DRY_HOURS[0]} … {DRY_HOURS[1]} Stunden")
+    dev, _ = _heat_guard()
+    try:
+        await dev.set_temps({"bed": bed})
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    pid = printer.active
+    _cancel_preheat(pid)
+    secs = hours * 3600
+    label = str(body.get("label") or "Filament")[:30]
+    msg = f"{queue.label(pid)}: {label} ist fertig getrocknet ({hours:g} h bei {bed} °C Bett). Bett ist aus."
+    _preheat[pid] = {"name": "Trocknen", "kind": "dry", "until": time.time() + secs, "minutes": round(secs / 60),
+                     "bed": bed, "ready": 0, "chamber_heater": False, "msg": msg,
+                     "task": asyncio.create_task(_preheat_timer(pid, dev, secs, msg, bed))}
+    _save_preheat()
+    log.info("Filament trocknen: Bett %d °C für %g h", bed, hours)
+    return {"ok": True, **{k: v for k, v in _preheat[pid].items() if k != "task"}}
+
+
+@app.post("/api/printer/preheat/off")
+async def printer_preheat_off():
+    dev, _ = _heat_guard()
+    try:
+        await dev.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, str(ex)) from ex
+    _cancel_preheat(printer.active)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Einrichtung (Hersteller, Drucker, Anbindung)
@@ -1414,6 +1739,81 @@ def setup_printers(vendor: str):
 @app.get("/api/printer/types")
 def printer_types():
     return PRINTER_TYPES
+
+
+# ---------------------------------------------------------------- Bambu-Cloud-Anmeldung (Drucken ohne Entwicklermodus)
+from . import bambu_cloud as _bcloud  # noqa: E402
+
+
+async def _bambu_cloud_result(cloud: "_bcloud.BambuCloud") -> dict:
+    """Nach erfolgreicher Anmeldung: Token (als Secret speichern), Benutzername und Geräteliste zurückgeben."""
+    await cloud.ensure_uid()
+    devs, dev_err = [], None
+    try:
+        devs = await cloud.devices()
+    except _bcloud.CloudError as ex:
+        dev_err = str(ex)
+        log.warning("Bambu-Cloud Geräteliste fehlgeschlagen: %s", ex)
+    if not devs and not dev_err:
+        log.info("Bambu-Cloud: angemeldet, aber 0 Drucker im Konto gefunden (Benutzer %s, Region %s).",
+                 cloud.username or "?", cloud.region)
+    return {"status": "ok", "token": cloud.token, "username": cloud.username, "region": cloud.region,
+            "devices_error": dev_err,
+            "devices": [{"dev_id": d.get("dev_id"), "name": d.get("name"),
+                         "model": d.get("dev_model_name") or d.get("dev_product_name") or "",
+                         "online": bool(d.get("online"))} for d in devs]}
+
+
+@app.post("/api/bambu-cloud/login")
+async def bambu_cloud_login(body: dict = Body(...)):
+    """Schritt 1: mit E-Mail + Passwort am Bambu-Konto anmelden. Verlangt das Konto einen Code,
+    kommt status=code_required zurück; dann /api/bambu-cloud/code aufrufen."""
+    email, password = (body.get("email") or "").strip(), body.get("password") or ""
+    if not email or not password:
+        raise HTTPException(400, "Bitte E-Mail und Passwort des Bambu-Kontos eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.login(password)
+    except _bcloud.CodeRequired:
+        # Der Login-Aufruf selbst verschickt keinen Code – genau EINEN anfordern (Doppel-Klicks fängt die App ab).
+        try:
+            await cloud.request_code()
+        except _bcloud.CloudError:
+            pass  # Kein harter Fehler: der Nutzer kann „Code erneut senden" drücken.
+        return {"status": "code_required", "region": cloud.region}
+    except _bcloud.TfaRequired as ex:
+        raise HTTPException(400, str(ex)) from ex
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return await _bambu_cloud_result(cloud)
+
+
+@app.post("/api/bambu-cloud/resend")
+async def bambu_cloud_resend(body: dict = Body(...)):
+    """Nur auf Wunsch: einen neuen Verifizierungscode per E-Mail anfordern (falls keiner ankam)."""
+    email = (body.get("email") or "").strip()
+    if not email:
+        raise HTTPException(400, "Bitte zuerst die E-Mail eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.request_code()
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return {"status": "sent"}
+
+
+@app.post("/api/bambu-cloud/code")
+async def bambu_cloud_code(body: dict = Body(...)):
+    """Schritt 2: den per E-Mail erhaltenen Verifizierungscode einlösen."""
+    email, code = (body.get("email") or "").strip(), body.get("code") or ""
+    if not email or not code:
+        raise HTTPException(400, "Bitte den Code aus der E-Mail eingeben.")
+    cloud = _bcloud.BambuCloud(email, body.get("region"))
+    try:
+        await cloud.submit_code(code)
+    except _bcloud.CloudError as ex:
+        raise HTTPException(400, str(ex)) from ex
+    return await _bambu_cloud_result(cloud)
 
 
 @app.post("/api/printer/test")
@@ -1553,7 +1953,7 @@ async def printer_file_print(body: dict = Body(...)):
     try:
         await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
     except Exception as ex:  # noqa: BLE001
-        raise HTTPException(502, str(ex)) from ex
+        raise HTTPException(400, str(ex)) from ex  # 400 statt 502: Ingress reicht den Klartext-Grund durch
     return {"ok": True}
 
 
@@ -1633,14 +2033,74 @@ async def _cam_connect():
 _cam_last_error = {"msg": "", "t": 0.0}
 
 
+async def _cam_source():
+    """Für den Hub: Strom zum aktuell gewählten Drucker öffnen."""
+    r, client, it, first = await _cam_connect()
+    h = (r, client)
+    _cam_streams.append(h)
+    return first, it, lambda: _cam_close(h)
+
+
+_cam_hubs: dict = {}  # Drucker-Verbindung → Hub (nur der des gewählten Druckers läuft)
+
+
+async def _cam_hub() -> camstream.Hub:
+    dev = printer.dev
+    hub = _cam_hubs.get(id(dev))
+    if hub is None or hub.dev is not dev:
+        old = list(_cam_hubs.values())
+        _cam_hubs.clear()
+        hub = _cam_hubs[id(dev)] = camstream.Hub(_cam_source)
+        hub.dev = dev
+        for o in old:  # Drucker gewechselt
+            await o.stop(final=True)
+    return hub
+
+
+async def _cam_frame(after: int = 0, viewer: str = "") -> tuple[int, bytes]:
+    """Neuestes Kamerabild; Fehlergrund merken, sonst zeigt die Oberfläche „getrennt“ ohne Grund."""
+    try:
+        res = await (await _cam_hub()).frame(after, viewer=viewer)
+    except camstream.NotJpeg:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        _cam_last_error.update(msg=str(ex), t=time.time())
+        raise HTTPException(502, str(ex)) from ex
+    _cam_last_error["msg"] = ""
+    return res
+
+
+# „identity“: Bilder sind schon komprimiert – die gzip-Stufe würde nur Rechenzeit kosten und Bilder zurückhalten
+CAM_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Content-Encoding": "identity"}
+
+
 @app.get("/api/printer/camera")
 async def printer_camera():
+    """Dauerstrom (Rückfall der Oberfläche und für andere Programme). Beliebig viele Zuschauer teilen sich einen Strom."""
+    try:
+        n, jpg = await _cam_frame()
+    except camstream.NotJpeg:
+        return await _cam_passthrough()
+
+    async def gen():
+        nonlocal n, jpg
+        try:
+            while True:
+                yield camstream.frame(jpg)
+                n, jpg = await _cam_frame(n)
+        except (HTTPException, camstream.NotJpeg):  # Strom beendet
+            return
+
+    return StreamingResponse(gen(), media_type=camstream.MEDIA_TYPE, headers=CAM_HEADERS)
+
+
+async def _cam_passthrough():
+    """Kein JPEG-Strom: unverändert durchreichen."""
     try:
         r, client, it, first = await _cam_connect()
     except HTTPException as ex:
         _cam_last_error.update(msg=str(ex.detail), t=time.time())
         raise
-    _cam_last_error.update(msg="", t=time.time())
     h = (r, client)
     _cam_streams.append(h)
 
@@ -1649,13 +2109,40 @@ async def printer_camera():
             yield first
             async for chunk in it:
                 yield chunk
-        except Exception:  # noqa: BLE001 – Strom wurde beendet (neuer Zuschauer, Zeitüberschreitung)
+        except Exception:  # noqa: BLE001 – Strom wurde beendet
             pass
         finally:
             await _cam_close(h)
 
     return StreamingResponse(gen(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"),
-                             headers={"Cache-Control": "no-store"})
+                             headers=CAM_HEADERS)
+
+
+@app.get("/api/printer/camera/frame")
+async def printer_camera_frame(after: int = 0, q: int = 0, v: str = ""):
+    """Neuestes Bild nach Nummer „after“ (wartet darauf). So holt die Oberfläche das Live-Bild: Bei langsamer Verbindung
+    fallen Bilder weg, statt dass sich ein Rückstand aufbaut. q=1/2: kleineres Bild. v: Kennung des Zuschauers."""
+    try:
+        n, jpg = await _cam_frame(after, v[:40])
+    except camstream.NotJpeg as ex:
+        raise HTTPException(415, str(ex)) from ex
+    if q in (1, 2):
+        jpg = await (await _cam_hub()).small(n, jpg, q)
+    return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame": str(n)})
+
+
+async def _cam_snapshot() -> bytes:
+    """Einzelbild (z. B. „Platte leer?“). Läuft das Live-Bild, ein garantiert NEUES Bild daraus nehmen – der Drucker hat meist
+    nur einen Kamera-Platz, ein zweiter Strom würde das Live-Bild abwürgen."""
+    hub = await _cam_hub()
+    if hub.task is not None and hub.jpg is not None:
+        try:
+            return (await hub.frame(hub.n, 5))[1]
+        except Exception:  # noqa: BLE001 – dann einzeln versuchen
+            await hub.stop()
+    for h in list(_cam_streams):
+        await _cam_close(h)
+    return await queue.snapshot()
 
 
 @app.get("/api/printer/camera/error")
@@ -1682,7 +2169,7 @@ async def _upload_and_start(jid: str, pid: str | None = None):
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
     await dev.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
     st = load_state()
-    await dev.start_print(name, st["leveling"], st["timelapse"])
+    await dev.start_print(name, _leveling(j, st["leveling"]), st["timelapse"])
     upload_progress["state"] = "Druck gestartet"
     queue.log_start(j, "warteschlange", pid)
 
@@ -1725,7 +2212,7 @@ async def queue_confirm(body: dict = Body(...)):
 @app.get("/api/printer/snapshot")
 async def printer_snapshot():
     try:
-        jpg = await queue.snapshot()
+        jpg = await _cam_snapshot()
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
     return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
@@ -1733,8 +2220,11 @@ async def printer_snapshot():
 
 @app.get("/api/printer/plate-check")
 async def printer_plate_check():
+    # Drucker ohne Kamera (z. B. Bambu) können nicht automatisch prüfen – kein Fehler, nur Hinweis.
+    if not printer.caps.get("camera"):
+        return {"similarity": None, "looks_empty": None, "no_camera": True}
     try:
-        jpg = await queue.snapshot()
+        jpg = await _cam_snapshot()
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
     return queue.compare(jpg) or {"similarity": None, "looks_empty": None}
@@ -1743,7 +2233,7 @@ async def printer_plate_check():
 @app.post("/api/printer/reference")
 async def printer_reference():
     try:
-        queue.save_reference(await queue.snapshot())
+        queue.save_reference(await _cam_snapshot())
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"Kamerabild nicht verfügbar: {ex}") from ex
     return {"ok": True}
@@ -1752,6 +2242,86 @@ async def printer_reference():
 @app.get("/api/stats")
 def stats():
     return queue.stats()
+
+
+# ---------------------------------------------------------------- Energie & Steckdose (über Home Assistant)
+def _epid(pid: str | None) -> str:
+    pid = pid or printer.active
+    if not pid or pid not in printer.devices:
+        raise HTTPException(404, "Kein Drucker ausgewählt")
+    return pid
+
+
+@app.get("/api/energy")
+async def energy_overview(pid: str | None = None):
+    return await energy.overview(_epid(pid))
+
+
+@app.get("/api/energy/entities")
+async def energy_entities():
+    try:
+        return await energy.entities() | {"blueprints": await energy.blueprints(force=True)}
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Home Assistant nicht erreichbar: {ex}") from ex
+
+
+@app.get("/api/energy/history")
+async def energy_history(pid: str | None = None, hours: float = 24):
+    try:
+        return await energy.power_history(_epid(pid), max(1.0, min(hours, 24 * 7)))
+    except HTTPException:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Verlauf aus Home Assistant nicht lesbar: {ex}") from ex
+
+
+@app.put("/api/energy/config")
+def energy_config(body: dict = Body(...)):
+    pid = _epid(body.get("pid"))
+    st = load_state()
+    en = dict(st.get("energy") or {})
+    prs = dict(en.get("printers") or {})
+
+    def ent(k, prefixes):
+        v = str(body.get(k) or "").strip()
+        if v and not v.startswith(prefixes):
+            raise HTTPException(400, f"Ungültige Entität für „{k}“: {v}")
+        return v
+
+    def num(k, lo, hi, d):
+        try:
+            return max(lo, min(hi, float(body.get(k, d))))
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"Ungültiger Wert für „{k}“") from None
+
+    prs[pid] = {"switch": ent("switch", ("switch.", "input_boolean.")), "power": ent("power", ("sensor.",)),
+                "energy": ent("energy", ("sensor.",)), "auto_off": bool(body.get("auto_off")),
+                "off_delay": num("off_delay", 5, 24 * 60, 60), "off_temp": num("off_temp", 30, 120, 50),
+                "standby_w": num("standby_w", 1, 200, 10)}
+    en["printers"] = prs
+    if "price" in body:
+        en["price"] = num("price", 0, 5, 0)
+    st["energy"] = en
+    save_state(st)
+    energy.live.pop(pid, None)
+    return {"ok": True}
+
+
+@app.post("/api/energy/switch")
+async def energy_switch(body: dict = Body(...)):
+    pid = _epid(body.get("pid"))
+    try:
+        return await energy.switch(pid, bool(body.get("on")), bool(body.get("force")))
+    except ValueError as ex:
+        raise HTTPException(409, str(ex)) from ex
+    except httpx.HTTPError as ex:
+        raise HTTPException(502, f"Home Assistant hat nicht geschaltet: {ex}") from ex
+
+
+@app.post("/api/energy/skip")
+def energy_skip(body: dict = Body(...)):
+    energy.skip_auto_off(_epid(body.get("pid")), bool(body.get("skip", True)))
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Kalibrierung
@@ -1786,7 +2356,11 @@ async def calib_start(kind: str, body: dict = Body(...)):
 
 @app.post("/api/calib-apply")
 def calib_apply(body: dict = Body(...)):
-    """Übernimmt einen Kalibrierwert ins Filamentprofil (Systemprofil -> eigenes Profil „… (kalibriert)“)."""
+    """Übernimmt einen Kalibrierwert ins Filamentprofil (Systemprofil -> eigenes Profil „… (kalibriert)“).
+
+    dry=true: ändert nichts, liefert nur Alt-/Neuwert und Zielprofil (für die Bestätigung in der App).
+    Vor dem Überschreiben eines eigenen Profils wird einmalig eine Sicherung „… (vor Kalibrierung)“ angelegt.
+    """
     name, key, value = body["filament"], body["key"], body["value"]
     det = store.detail("filament", name)
     target = name if not det["system"] else f"{name} (kalibriert)"
@@ -1795,12 +2369,99 @@ def calib_apply(body: dict = Body(...)):
         cur = store.detail("filament", target)["values"] if target != name else det["values"]
     except KeyError:
         cur = det["values"]
+    old = cur.get(key)
+    old = old[0] if isinstance(old, list) and old else old
+    if body.get("dry"):
+        return {"name": target, "old": old, "new": value, "backup": target != name or not det["system"]}
+    backup = None
+    if target != name or not det["system"]:
+        try:
+            store.detail("filament", target)
+            backup = f"{target} (vor Kalibrierung)"
+            try:
+                store.detail("filament", backup)  # bestehende Sicherung = echtes Original, nicht überschreiben
+            except KeyError:
+                store.save_user("filament", backup, inherits, dict(cur), load_state().get("machine"))
+        except KeyError:
+            backup = None  # Zielprofil neu: Original ist das Systemprofil
     vals = dict(cur)
     vals[key] = [str(value)]
     if key == "pressure_advance":
         vals["enable_pressure_advance"] = ["1"]
     store.save_user("filament", target, inherits, vals, load_state().get("machine"))
-    return {"name": target}
+    return {"name": target, "old": old, "backup": backup}
+
+
+# ---------------------------------------------------------------- Einstellungen als Text (für KI)
+def _sel_check(body: dict):
+    if not body.get("machine") or not body.get("process"):
+        raise HTTPException(400, "Drucker- und Prozessprofil fehlen")
+
+
+def _plate_parts(objects) -> list[dict]:
+    """Kennzahlen der Teile auf der Platte (Maße, Volumen, Auflage, Überhänge) aus den geladenen Modellen."""
+    out = []
+    for o in (objects or [])[:60]:
+        if not isinstance(o, dict) or o.get("id") not in models:
+            continue
+        mesh = models[o["id"]]
+        mat = np.array(o["matrix"], dtype=np.float64).reshape(4, 4).T
+        info = settings_text.part_info(mesh, mat, o)
+        if o.get("name"):
+            info["name"] = str(o["name"])[:80]
+        out.append(info)
+    return out
+
+
+@app.post("/api/settings-text/export")
+def settings_text_export(body: dict = Body(...)):
+    """Aktuelle Slice-Einstellungen als Markdown-Text (Auswahl, Teile, Abweichungen, alle Werte). Ohne Zugangsdaten."""
+    _sel_check(body)
+    text = settings_text.export_text(store, META, body, parts=_plate_parts(body.get("objects")),
+                                     purpose=str(body.get("purpose") or ""))
+    name = "Orca-Einstellungen " + re.sub(r"[^\w\- ]", "_", body["process"])[:40]
+    res = _save_export(text.encode("utf-8"), name, "txt")
+    return {"text": text, **res}
+
+
+@app.post("/api/jobs/{jid}/settings-text")
+def job_settings_text(jid: str, body: dict = Body(default={})):
+    """Einstellungen genau dieses Slice (wie Orca sie benutzt hat) + Teile + Ergebnis als Text."""
+    import gzip
+    j = _job(jid)
+    f = j.folder / "settings.json.gz"
+    if not f.exists():
+        raise HTTPException(404, "Für diesen Slice sind keine Einstellungen gespeichert (älter als Beta 0.8.4-beta.58 oder fertiger G-Code) – bitte neu slicen.")
+    snap = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+    sel = snap["sel"]
+    text = settings_text.export_text(store, META, sel, sections=settings_text.sections_saved(store, snap),
+                                     parts=snap.get("parts"), purpose=str((body or {}).get("purpose") or ""),
+                                     result={**(j.result or {}), "name": j.name})
+    res = _save_export(text.encode("utf-8"), "Orca-Slice " + re.sub(r"[^\w\- ]", "_", j.name)[:40], "txt")
+    return {"text": text, **res}
+
+
+@app.post("/api/settings-text/parse")
+def settings_text_parse(body: dict = Body(...)):
+    """Text (Export oder KI-Antwort) lesen und Unterschiede zur aktuellen Auswahl liefern – übernimmt noch nichts."""
+    _sel_check(body)
+    text = body.get("text") or ""
+    if not isinstance(text, str) or not text.strip():
+        raise HTTPException(400, "Kein Text eingefügt")
+    if len(text) > 2_000_000:
+        raise HTTPException(400, "Text zu lang (max. 2 MB)")
+    parsed = settings_text.parse_text(text, META)
+    ov = body.get("overrides") or {}
+    cur = {}
+    for t, name in (("process", body["process"]), ("filament", body.get("filament") or ""), ("machine", body["machine"])):
+        try:
+            cur[t] = {**store.resolve(t, name), **(ov.get(t) or {})} if name else {}
+        except KeyError:
+            cur[t] = dict(ov.get(t) or {})
+    cur["parts"] = [p for p in (body.get("parts") or []) if isinstance(p, dict)]
+    res = settings_text.diff(parsed, cur, META)
+    res.update(unknown=parsed["unknown"], secret=parsed["secret"], head=parsed["head"])
+    return res
 
 
 # ---------------------------------------------------------------- Oberfläche

@@ -8,6 +8,7 @@ const TYPE_NAME = { sdcp: 'Elegoo SDCP', moonraker: 'Klipper/Moonraker', octopri
 let timer = null, camOn = false, light = false, lastS = null;
 
 export function initDevice() {
+  $('#dry-mat')?.addEventListener('change', dryPick);
   const p = activePrinter();
   $('#dev-conninfo').textContent = p ? `${p.machine || p.vendor || ''} · ${TYPE_NAME[p.type] || p.type}${p.host ? ' · ' + p.host : ''}${p.source === 'ha' ? ' · aus HA-Konfiguration' : ''}`
     : 'Noch kein Drucker eingerichtet – tippe auf „＋ Drucker“.';
@@ -15,16 +16,273 @@ export function initDevice() {
   poll();
   timer = setInterval(poll, 2000);
   initReconnect();
+  initJog();
+}
+
+// ---------------------------------------------------------------- Kopf bewegen (Tasten beim Kamerabild)
+// Zweck: fertige PLA-Teile per Kamera beobachten und mit dem Kopf vorsichtig von der Platte schieben.
+// Sicherheit: Server erlaubt nur ±0,1/1/10 mm, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
+let jogStep = 1, jogBusy = false;
+function initJog() {
+  const pad = $('#jog-pad');
+  pad.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+    jogStep = Number(b.dataset.step);
+    pad.querySelectorAll('[data-step]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  pad.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', async () => {
+    if (jogBusy) return;  // Doppeltipp: keine zweite Bewegung hinterher
+    const [axis, dir] = b.dataset.mv.split(',');
+    jogBusy = true; b.classList.add('on');
+    jogInfo(`${axis} ${dir > 0 ? '+' : '−'}${String(jogStep).replace('.', ',')} mm …`);
+    try {
+      const r = await api('printer/move', { method: 'POST', json: { axis, dist: Number(dir) * jogStep } });
+      if (r.coord) lastS = { ...(lastS || {}), coord: r.coord };
+      jogInfo();
+    } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; b.classList.remove('on'); }
+  }));
+}
+function jogInfo(text, err) {
+  const el = $('#jog-info');
+  const c = lastS && lastS.coord ? String(lastS.coord).split(',').map(v => Number(v).toFixed(1).replace('.', ',')) : null;
+  el.textContent = text || (c ? `Position X ${c[0]} · Y ${c[1]} · Z ${c[2]}` : 'Nur ohne laufenden Druck');
+  el.classList.toggle('err', !!err);
+}
+// Zustände, in denen ein Druck läuft (SDCP-Codes; andere Drucker melden 13/16)
+const RUNNING = [1, 2, 10, 12, 13, 15, 16, 18, 19, 20, 21];
+function jogState(s) {
+  const caps = s.caps || {};
+  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  $('#cam-jog').classList.toggle('hidden', !(caps.move || caps.heat));
+  if (!(caps.move || caps.heat)) $('#jog-pad').classList.add('hidden');
+  $('#heat-box').classList.toggle('hidden', !caps.heat);
+  $('#heat-ch-wrap').classList.toggle('hidden', !caps.chamber_heat);
+  heatLive(s);
+  $('#jog-pad').classList.toggle('busy', busy);
+  if (!jogBusy && !$('#jog-info').classList.contains('err')) jogInfo(busy ? (s.connected ? 'Gesperrt: Druck läuft' : 'Drucker getrennt') : '');
+}
+// ---------------------------------------------------------------- Temperatur & Vorheizen (ASA/ABS)
+const hint = (v, t) => (v != null ? Math.round(v) : '');
+let soakNotified = null;
+function heatLive(s) {
+  const el = $('#heat-live');
+  const pre = s.preheat;
+  const t = v => (v == null ? '–' : `${Math.round(v)} °C`);
+  const base = `Düse ${t(s.nozzle)}${s.nozzle_target ? '/' + Math.round(s.nozzle_target) : ''} · Bett ${t(s.bed)}${s.bed_target ? '/' + Math.round(s.bed_target) : ''}${s.chamber != null ? ' · Raum ' + t(s.chamber) : ''}`;
+  let txt = base;
+  if (pre) {
+    const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
+    const dry = pre.kind === 'dry';
+    const rest = dry ? `${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min`;
+    txt = `${dry ? '🧺' : '🔥'} ${pre.name}${dry ? '' : ' Vorheizen'}: noch ${rest} · ${base}`;
+    if (pre.kind !== 'dry' && s.chamber != null && s.chamber >= pre.ready && soakNotified !== pre.until) {
+      soakNotified = pre.until;
+      toast(`Bauraum ${Math.round(s.chamber)} °C – warm genug, du kannst den Druck starten`);
+    }
+  }
+  el.textContent = txt;
+  const bn = $('#dry-banner');
+  if (bn) {
+    const dry = pre && pre.kind === 'dry';
+    bn.classList.toggle('hidden', !dry);
+    if (dry) {
+      const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
+      bn.textContent = `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
+    }
+  }
+  const soak = $('#mc-soak-live');
+  if (soak) soak.textContent = pre ? txt : base;
+  for (const [id, v] of [['#heat-noz', s.nozzle_target], ['#heat-bed', s.bed_target], ['#heat-ch', s.chamber_target]]) $(id).placeholder = v != null ? String(hint(v)) : '';
+}
+const HEAT_MAX = { nozzle: 300, bed: 110, chamber: 60 };
+const HEAT_ID = { nozzle: '#heat-noz', bed: '#heat-bed', chamber: '#heat-ch' };
+const HEAT_NAME = { nozzle: 'Düse', bed: 'Bett', chamber: 'Raum' };
+async function heatSet() {
+  const body = {};
+  for (const k of Object.keys(HEAT_ID)) if ($(HEAT_ID[k]).value !== '') body[k] = Number($(HEAT_ID[k]).value);
+  if (!Object.keys(body).length) return toast('Bitte eine Temperatur eingeben', true);
+  const on = Object.entries(body).filter(([, v]) => v > 0).map(([k, v]) => `${HEAT_NAME[k]} ${v} °C`);
+  if (on.length && !(await dialog(`Heizen: ${on.join(', ')}? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.`, { okText: '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
+  await api('printer/temps', { method: 'POST', json: body });
+  toast('Temperatur gesetzt');
+}
+// ±5 °C bzw. Aus für einen Kanal; Grundlage ist die aktuelle Zieltemperatur (Max-Grenzen wie im Server)
+// Popup: Zieltemperatur eintippen, Ist/Soll live
+let hdKind = null;
+const HD_KEYS = { nozzle: ['nozzle', 'nozzle_target'], bed: ['bed', 'bed_target'] };
+function heatDlgLive(s) {
+  if (!hdKind || !$('#heat-dlg').open) return;
+  const [a, b] = HD_KEYS[hdKind];
+  $('#hd-is').textContent = s[a] == null ? '–' : `${Math.round(s[a])} °C`;
+  $('#hd-tgt').textContent = s[b] ? `${Math.round(s[b])} °C` : 'aus';
+}
+function heatDlgOpen(k) {
+  if (!$(k === 'nozzle' ? '#t-noz-w' : '#t-bed-w').dataset.on) return;
+  hdKind = k;
+  $('#hd-title').textContent = `${HEAT_NAME[k]}-Temperatur`;
+  $('#hd-in').max = HEAT_MAX[k];
+  $('#hd-in').value = lastS?.[HD_KEYS[k][1]] ? Math.round(lastS[HD_KEYS[k][1]]) : '';
+  $('#heat-dlg').showModal();
+  if (lastS) heatDlgLive(lastS);
+}
+async function heatDlgApply(off) {
+  const k = hdKind, raw = $('#hd-in').value;
+  const v = off ? 0 : Number(raw);
+  if (!off && (raw === '' || isNaN(v) || v < 0 || v > HEAT_MAX[k])) return toast(`${HEAT_NAME[k]}: 0 … ${HEAT_MAX[k]} °C eingeben`, true);
+  const was = Number(lastS?.[HD_KEYS[k][1]] || 0);
+  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(lastS.state_code);
+  if ((v > 0 && was === 0) || inPrint) {
+    $('#heat-dlg').close();
+    if (!(await dialog(`${HEAT_NAME[k]} ${v ? `auf ${v} °C` : 'AUSSCHALTEN'} ${inPrint ? (v ? 'ändern' : '(Druck läuft!)') + '? Läuft gerade ein Druck: Die Änderung gilt sofort, bis der Druck endet oder das Programm (z. B. beim Filamentwechsel) die Temperatur neu setzt.' : 'heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.'}`, { okText: inPrint ? 'Ändern' : '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
+  }
+  try {
+    await api('printer/temps', { method: 'POST', json: { [k]: v, live: true } });
+    toast(v ? `${HEAT_NAME[k]} Ziel ${v} °C` : `${HEAT_NAME[k]} aus`);
+    if ($('#heat-dlg').open) $('#heat-dlg').close();
+    poll();
+  } catch (e) { toast(e.message || 'Fehler', true); }
+}
+async function heatAdj(k, d) {
+  const tgt = Number(lastS?.[{ nozzle: 'nozzle_target', bed: 'bed_target', chamber: 'chamber_target' }[k]] || 0);
+  const v = d === 0 ? 0 : Math.max(0, Math.min(HEAT_MAX[k], Math.round((tgt || Number($(HEAT_ID[k]).value) || 0) + d)));
+  if (v > 0 && tgt === 0 && !(await dialog(`${HEAT_NAME[k]} auf ${v} °C heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.`, { okText: '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
+  await api('printer/temps', { method: 'POST', json: { [k]: v } });
+  $(HEAT_ID[k]).value = '';
+  toast(v ? `${HEAT_NAME[k]} Ziel ${v} °C` : `${HEAT_NAME[k]} aus`);
+  poll();
+}
+export async function heatSoak(minutes) {
+  const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes } });
+  toast(`Vorheizen ${r.name}: Bett ${r.bed} °C für ${r.minutes} min`);
+  poll();
+}
+const DRY_PRE = { pla: [50, 5], petg: [65, 6], tpu: [55, 6], abs_asa: [80, 5], pa: [80, 8], pc: [80, 6] };
+export function dryPick() {
+  const p = DRY_PRE[$('#dry-mat').value];
+  if (p) { $('#dry-bed').value = p[0]; $('#dry-h').value = p[1]; }
+}
+async function dryGo() {
+  const bed = Number($('#dry-bed').value), hours = Number($('#dry-h').value);
+  const label = $('#dry-mat').selectedOptions[0].textContent;
+  if (!(await dialog(`${label} trocknen: Bett ${bed} °C für ${hours} h? Der Drucker heizt sofort das Bett, die Spule muss unter einem Deckel auf dem Bett liegen. Nach Ablauf geht das Bett aus und du wirst benachrichtigt. Ein Druck startet dadurch nie.`, { okText: '🧺 Trocknen starten', cancelText: 'Abbrechen' }))) return;
+  const er = $('#dry-err');
+  er.classList.add('hidden');
+  try {
+    const r = await api('printer/dry', { method: 'POST', json: { bed, hours, label } });
+    toast(`✔ Trocknen gestartet: Bett ${r.bed} °C für ${hours} h`);
+  } catch (e) {
+    er.textContent = `❌ Trocknen nicht gestartet: ${e.message || 'Fehler'}`;
+    er.classList.remove('hidden');
+    toast('Trocknen nicht gestartet', true);
+  }
+  poll();
+}
+async function jogHome() {
+  // Bewusst nur X/Y: eine Z-Referenzfahrt fährt die Düse in der Bettmitte aufs Bett – dort liegen ja noch Teile
+  if (!(await dialog('Referenzfahrt X/Y? Der Kopf fährt an den Rand, die Höhe (Z) bleibt. Nötig, wenn der Drucker nach dem Druck die Motoren ausgeschaltet hat.',
+    { okText: '🏠 X/Y fahren', cancelText: 'Abbrechen' }))) return;
+  jogBusy = true; jogInfo('Referenzfahrt X/Y …');
+  try { await api('printer/home', { method: 'POST', json: { axes: 'XY' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
 }
 
 // ---------------------------------------------------------------- Kamera + Wiederverbinden
 // Nach Netzwechsel (Firmen-WLAN → VPN), Handy-Standby oder Tab im Hintergrund hingen Kamera und Licht,
 // bis Orca neu gestartet wurde. Jetzt: Kamera im Hintergrund aus (gibt den Platz am Drucker frei),
 // beim Zurückkommen / wieder online neu verbinden und die Kamera frisch starten.
+// Live-Bild: Die Oberfläche holt sich immer das NEUESTE Bild (camPull). Bei langsamer Verbindung (VPN, Nabu Casa) fallen
+// Bilder weg, statt dass das Video immer weiter hinterherhinkt; reicht das nicht, schickt der Server kleinere Bilder.
+// Rückfall, wenn das nicht geht (z. B. Kamera ohne JPEG): der Dauerstrom api/printer/camera direkt im <img>.
+// Nach dem Zurückholen der App hängen Anfragen gern auf einer toten Verbindung oder das VPN ist noch nicht da. Darum: erste
+// Anfragen früh abbrechen und neu stellen, bei fehlendem Netz CAM_PATIENCE lang weiterversuchen.
+const CAM_WAIT = [5000, 10000, 30000], CAM_PATIENCE = 60000;
+let camSnap = false, camRun = 0, camAbort = null, camStale;
+async function camPull() {
+  const run = ++camRun, img = $('#dev-cam'), viewer = Math.random().toString(36).slice(2);
+  camSnap = true;
+  camAbort = new AbortController();
+  const stop = camAbort.signal, on = () => camOn && run === camRun;
+  let shown = 0, fails = 0, lastOk = Date.now(), q = 0, ms = 0, changed = 0, hold = 15000;
+  const worker = async second => {
+    while (on()) {
+      // zweite Anfrage überbrückt die Laufzeit; bei langsamer Übertragung würde sie nur Bandbreite wegnehmen
+      if (second && (!shown || ms > 120 || fails)) { await new Promise(r => setTimeout(r, 300)); continue; }
+      const ac = new AbortController(), end = () => ac.abort(), tm = setTimeout(end, CAM_WAIT[Math.min(fails, 2)]);
+      stop.addEventListener('abort', end);
+      try {
+        const r = await fetch(`api/printer/camera/frame?v=${viewer}&q=${q}`, { cache: 'no-store', signal: ac.signal });
+        if (!r.ok) {
+          let msg = '';
+          try { msg = (await r.json()).detail || ''; } catch (_) { /* kein JSON */ }
+          throw Object.assign(new Error(msg || `HTTP ${r.status}`), { status: r.status });
+        }
+        const t = performance.now(), blob = await r.blob(), n = +r.headers.get('X-Frame') || shown + 1;
+        if (!on()) return;
+        fails = 0; camRetry = 0; lastOk = Date.now();
+        // Übertragungszeit je Bild (gleitend) → Bildgröße anpassen, nicht ständig hin und her
+        ms = ms * 0.8 + (performance.now() - t) * 0.2;
+        const now = Date.now();
+        if (ms > 110 && q < 2) { q++; ms = 60; if (changed) hold = Math.min(hold * 2, 120000); changed = now; }
+        else if (ms < 25 && q > 0 && now - changed > hold) { q--; changed = now; }
+        if (n <= shown && n > shown - 20) continue;  // überholt
+        shown = n;
+        const old = img.getAttribute('src') || '';
+        img.src = URL.createObjectURL(blob);
+        if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+        img.classList.remove('stale');
+        clearTimeout(camStale);
+        camStale = setTimeout(() => img.classList.add('stale'), 4000);  // steht das Bild, sieht man es (abgedunkelt)
+        await img.decode().catch(() => {});
+      } catch (e) {
+        if (!on()) return;
+        if (second) { await new Promise(r => setTimeout(r, 1000)); continue; }
+        if (e.status === 415 || e.status === 404) return camStream();
+        if (++fails > 2 && (e.status || Date.now() - lastOk > CAM_PATIENCE)) {
+          const why = e.status ? e.message : await camProbe();
+          if (!on()) return;
+          camLost();
+          return toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true);
+        }
+        // hing die Anfrage (Abbruch durch CAM_WAIT), ist schon genug gewartet
+        await new Promise(r => setTimeout(r, e.name === 'AbortError' ? 200 : Math.min(2000 * fails, 4000)));
+      } finally { clearTimeout(tm); stop.removeEventListener('abort', end); }
+    }
+  };
+  worker(false);
+  worker(true);
+}
+function camStop() {
+  camRun++;
+  camAbort?.abort();
+  camSnap = false;
+  clearTimeout(camStale);
+  $('#dev-cam').classList.remove('stale');
+}
+// Von selbst abgebrochen (nicht vom Nutzer ausgeschaltet): beim Zurückkommen / wieder online von allein neu starten
+function camLost() {
+  camSet(false);
+  camPaused = true;
+}
+// Nach längerer Pause lädt die Android-App die Seite neu: lief die Kamera vorher, beim Öffnen von „Gerät“ wieder starten
+export function camRestore() {
+  let was = '';
+  try { was = sessionStorage.getItem('om-cam'); } catch (_) { /* ohne Speicher */ }
+  if (was && !camOn && !camPaused) camSet(true);
+}
+function camStream() {
+  camStop();
+  $('#dev-cam').src = `api/printer/camera?t=${Date.now()}`;
+}
 function camSet(on) {
+  camStop();
   camOn = on;
   const img = $('#dev-cam');
-  img.src = on ? `api/printer/camera?t=${Date.now()}` : '';
+  // Kein src='' zwischendurch: das löst ein error-Ereignis aus, das als Kamerafehler zählt (→ „Kamera getrennt“ im Browser).
+  // Beim Neuverbinden bleibt das letzte Bild stehen, bis das neue da ist.
+  if (on) camPull();
+  else {
+    const old = img.getAttribute('src') || '';
+    img.removeAttribute('src');
+    if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+  }
   $('#cam-btn').textContent = on ? '✕' : '📷 Kamera an';
   $('#cam-btn').style.cssText = on ? 'position:absolute;top:6px;right:6px;min-height:32px' : '';
   $('#cam-full').classList.toggle('hidden', !on);
@@ -39,6 +297,8 @@ function camFull(on) {
   const wrap = $('#cam-wrap');
   if (wrap.classList.contains('full') === on) return;
   wrap.classList.toggle('full', on);
+  // Bewegungstasten: im Vollbild als Einblendung über dem Bild, sonst unter dem Bild
+  if (on) wrap.append($('#jog-pad')); else wrap.after($('#jog-pad'));
   requestAnimationFrame(() => zoomApply($('#dev-cam')));
   $('#cam-full').textContent = on ? '✕' : '⛶';
   $('#cam-full').title = on ? 'Vollbild beenden' : 'Vollbild';
@@ -123,11 +383,32 @@ function initZoom(img) {
   window.addEventListener('resize', () => zoomApply(img));
 }
 
+// Ein <img> meldet nur „Fehler“ ohne Grund. Bei „getrennt“ ohne Servermeldung die Kameraanfrage einmal selbst stellen
+// (nur Kopfzeilen lesen, dann abbrechen) und den echten Grund anzeigen, z. B. HTTP 401/404 vom HA-Zugang oder falscher Inhaltstyp.
+async function camProbe() {
+  const ac = new AbortController();
+  try {
+    const r = await fetch(`api/printer/camera?t=${Date.now()}`, { signal: ac.signal, cache: 'no-store' });
+    const ct = r.headers.get('content-type') || '';
+    let detail = '';
+    if (!r.ok) { try { detail = (await r.json()).detail || ''; } catch (_) { /* kein JSON */ } }
+    ac.abort();
+    if (!r.ok) return `HTTP ${r.status}${detail ? ' – ' + detail : ''}`;
+    if (!/image|multipart/i.test(ct)) return `unerwarteter Inhalt (${ct || 'ohne Typ'}) – Zugang/Proxy prüfen`;
+    return 'Bildstrom kam an, der Browser kann ihn nicht anzeigen (Typ ' + ct + ')';
+  } catch (e) { ac.abort(); return `Netzwerkfehler (${e.message || e})`; }
+}
+
 let camRetry = 0, camPaused = false;
+let lastWake = 0;
 async function wakeUp() {
+  // Mehrere Auslöser (sichtbar, Fokus, App-Resume) feuern oft zugleich → nur einmal pro 1,5 s
+  if (Date.now() - lastWake < 1500) return;
+  lastWake = Date.now();
+  // Kamera sofort frisch verbinden, nicht erst auf den Drucker warten (die Anfrage kann bis zu 10 s hängen)
+  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); }
   try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
   poll();
-  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); } // Kamera frisch verbinden
 }
 
 function initReconnect() {
@@ -142,21 +423,27 @@ function initReconnect() {
   });
   initZoom(img);
   img.addEventListener('error', () => {
-    if (!camOn || !img.getAttribute('src')) return;
-    if (camRetry++ < 2) setTimeout(() => camOn && camSet(true), 2000 * camRetry); // kurz warten, neu versuchen
+    if (!camOn || camSnap || !img.getAttribute('src')) return;
+    // nur noch im Rückfall (Dauerstrom)
+    if (camRetry++ < 2) setTimeout(() => camOn && !camSnap && camStream(), 2000 * camRetry); // kurz warten, neu versuchen
     else {
-      camSet(false);
+      camLost();
       // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
-      api('printer/camera/error').then(r => r.error, () => '').then(why =>
-        toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
+      api('printer/camera/error').then(r => r.error, () => '')
+        .then(why => why || camProbe()) // kein Serverfehler → Anfrage selbst prüfen (HTTP-Status, Inhaltstyp)
+        .then(why => toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true));
     }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if (camOn) { camPaused = true; camSet(false); }
+      lastWake = 0;  // „hidden“ kann verspätet erst beim Zurückkommen eintreffen: das folgende „visible“ muss zählen
     } else wakeUp();
   });
   window.addEventListener('online', wakeUp);
+  // Android-App: Die WebView meldet beim Wechsel in den Hintergrund oft weder „hidden“ noch einen Timer-Ausfall <15 s.
+  // Der MJPEG-Strom ist dann tot, das Bild bleibt schwarz (v. a. im Vollbild). Die App sendet beim Zurückkommen „orca-resume“.
+  window.addEventListener('orca-resume', () => { if (camOn || camPaused) lastWake = 0; wakeUp(); });
   // Rückfall, falls das Handy beim Display-Aus kein „Seite verdeckt“ meldet (manche Android-WebViews):
   // Im Standby laufen keine Timer. Fehlen plötzlich > 15 s, war das Gerät weg → neu verbinden.
   let lastTick = Date.now();
@@ -168,9 +455,12 @@ function initReconnect() {
   window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
+let pollBusy = false;
 async function poll() {
+  if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
+  pollBusy = true;
   let s;
-  try { s = await api('printer/status', { signal: AbortSignal.timeout(8000) }); } catch (_) { return; }
+  try { s = await api('printer/status', { timeout: 8000 }); } catch (_) { return; } finally { pollBusy = false; }
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
@@ -180,6 +470,7 @@ async function poll() {
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
   lastS = s;
+  jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
@@ -200,10 +491,21 @@ async function poll() {
     }
   }
   if (p) $('#dev-name').textContent = p.name + (s.connected && s.firmware ? ` (${s.firmware})` : '');
-  $('#dev-state').textContent = s.connected ? s.state : (s.error ? `Fehler: ${s.error}` : '–');
-  $('#dev-file').textContent = s.filename || '';
-  $('#dev-progress').style.width = `${s.progress || 0}%`;
-  $('#dev-layers').textContent = s.layers ? `Schicht ${s.layer} / ${s.layers}` : '';
+  $('#dev-state').textContent = s.connected ? s.state + (s.hint ? ` – ${s.hint}` : '') : (s.error ? `Fehler: ${s.error}` : '–');
+  $('#dev-state').classList.toggle('err', !!(s.connected && s.hint));
+  // Nach Stopp/Ende behält z. B. der CC Schicht und Datei des alten Auftrags → nur zeigen, solange er läuft
+  // (bei Gestoppt/Fertig mit Vermerk, bei „Bereit“ gar nicht)
+  const run = s.connected && RUNNING.includes(s.state_code), paused = s.connected && [5, 6].includes(s.state_code);
+  const ended = s.connected && [8, 9].includes(s.state_code);
+  const live = run || paused || s.state_code === 7;
+  $('#dev-file').textContent = live || ended ? (s.filename || '') : '';
+  $('#dev-progress').style.width = `${live || ended ? (s.progress || 0) : 0}%`;
+  $('#dev-layers').textContent = s.layers && (live || ended) ? `Schicht ${s.layer} / ${s.layers}${ended ? (s.state_code === 8 ? ' (abgebrochen)' : '') : ''}` : '';
+  // Knöpfe passend zum Zustand: Pause nur beim Drucken, Weiter nur wenn pausiert, Stopp solange etwas läuft
+  // oder der Drucker selbst noch „Druckt“ meldet (dann kann man den Stopp erneut senden)
+  $('[data-act=dev-pause]').classList.toggle('hidden', !run);
+  $('[data-act=dev-resume]').classList.toggle('hidden', !paused);
+  $('[data-act=dev-stop]').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
   $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
@@ -212,12 +514,14 @@ async function poll() {
   else $('#t-noz').textContent = t(s.nozzle, s.nozzle_target);
   $('#t-bed').textContent = t(s.bed, s.bed_target);
   $('#t-box').textContent = t(s.chamber);
+  for (const [id, k] of [['#t-noz-w', 'nozzle'], ['#t-bed-w', 'bed']]) { const on = !!(s.caps || {}).heat && s.connected && !(k === 'nozzle' && s.nozzles); $(id).classList.toggle('tappable', on); $(id).dataset.on = on ? '1' : ''; }
+  heatDlgLive(s);
   light = !!s.light;
   printInfo(s, left);
   jobThumb(s);
 }
 
-// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (nur wenn er aus Orca kam).
+// Kleines Bild des gesliceten Objekts vom laufenden Auftrag (aus Orca – sonst das Vorschaubild vom Drucker).
 // Beim Start (auch aus der Warteschlange) meldet der Drucker den Dateinamen oft erst später →
 // Schlüssel ist „aktiv + Dateiname“, und ohne Bild wird alle 10 s neu nachgefragt.
 let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
@@ -233,23 +537,36 @@ async function jobThumb(s) {
   try {
     const r = await api('printer/job');
     if (thumbKey !== key) return;
-    if (!r.job) { thumbJob = null; img.classList.add('hidden'); return; }
-    if (r.job === thumbJob && !img.classList.contains('hidden')) return;
-    thumbJob = r.job;
-    img.onload = () => thumbJob === r.job && img.classList.remove('hidden');
+    // Kein Orca-Auftrag (am Drucker-Display gestartet) → Bild, das der Drucker selbst liefert
+    const id = r.job || (r.printer_thumb ? `p:${r.printer_thumb}` : null);
+    if (!id) { thumbJob = null; img.classList.add('hidden'); return; }
+    if (id === thumbJob && !img.classList.contains('hidden')) return;
+    thumbJob = id;
+    img.onload = () => thumbJob === id && img.classList.remove('hidden');
     img.onerror = () => { img.classList.add('hidden'); thumbJob = null; };
-    img.src = `api/jobs/${r.job}/thumb`;
+    img.src = r.job ? `api/jobs/${r.job}/thumb` : `api/printer/thumb?t=${encodeURIComponent(r.printer_thumb)}`;
   } catch (_) { /* kein Bild – nächster Versuch in 10 s */ } finally { thumbBusy = false; }
 }
 
 // Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Pause des laufenden Auftrags mit Grund (nur Elegoo). Bleibt nach dem Weiterdrucken stehen, sonst verpasst man sie.
+function pauseText(s) {
+  const p = s.pause;
+  if (!p) return '';
+  const why = p.reason || 'Drucker nennt keinen Grund';
+  if ([5, 6].includes(s.state_code)) return `⏸ Grund: ${why}${p.count > 1 ? ` (${p.count}. Pause)` : ''}`;
+  const at = new Date(p.at * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return `⏸ ${p.count}× pausiert, zuletzt ${at} Uhr${p.layer != null ? ` bei Schicht ${p.layer}` : ''}: ${why}`;
+}
+
 function printInfo(s, left) {
-  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const active = s.connected && s.filename && [5, 6, ...RUNNING].includes(s.state_code);
+  const pause = active ? pauseText(s) : '';
   const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
   const f = s.fans || {};
   const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
-  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`].filter(Boolean);
+  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`, pause].filter(Boolean);
   $('#dev-extra').textContent = extra.join(' · ');
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
   const box = $('#cam-info');
@@ -262,6 +579,7 @@ function printInfo(s, left) {
     + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
     + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
     + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + (pause ? `<br>${esc(pause)}` : '')
     + '</div>';
 }
 
@@ -291,9 +609,38 @@ export async function deviceAction(act) {
       toast('Gesendet');
     } else if (act === 'cam') {
       camRetry = 0;
+      camPaused = false;
       camSet(!camOn);
+      try { sessionStorage.setItem('om-cam', camOn ? '1' : ''); } catch (_) { /* ohne Speicher */ }
     } else if (act === 'cam-full') {
       camFull(!$('#cam-wrap').classList.contains('full'));
+    } else if (act === 'jog') {
+      const pad = $('#jog-pad');
+      pad.classList.toggle('hidden');
+      $('#jog-info').classList.remove('err');
+      if (!pad.classList.contains('hidden') && lastS) jogState(lastS);
+      return;
+    } else if (act === 'jog-home') {
+      await jogHome();
+      return;
+    } else if (act === 'heat-set') {
+      await heatSet();
+    } else if (act.startsWith('heat-dlg:')) {
+      heatDlgOpen(act.split(':')[1]);
+      return;
+    } else if (act === 'heat-dlg-set' || act === 'heat-dlg-off') {
+      await heatDlgApply(act === 'heat-dlg-off');
+      return;
+    } else if (act.startsWith('heat-adj:')) {
+      const [, k, d] = act.split(':');
+      await heatAdj(k, Number(d));
+    } else if (act === 'heat-off') {
+      await api('printer/preheat/off', { method: 'POST', json: {} });
+      toast('Heizung aus');
+    } else if (act === 'dry-go') {
+      await dryGo();
+    } else if (act === 'heat-soak') {
+      await heatSoak(Number($('#heat-min').value));
     } else if (act === 'dev-files') await loadFiles();
     else if (act === 'dev-more') openMore();
     else if (act === 'dm-close') $('#modal-devmore').classList.add('hidden');

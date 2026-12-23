@@ -1,15 +1,22 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { $, $$, api, enc, S, toast, emit, dialog } from './core.js';
+import { $, $$, api, enc, S, toast, emit, dialog, saveState } from './core.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
 
-export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?') {
+export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}) {
   return new Promise(res => {
     checkResolve = res;
     $('#mc-title').textContent = title;
+    // Mit Sperrzone darf genau dort noch ein Teil liegen – sonst muss die Platte leer sein
+    $('#mc-ok-text').textContent = opts.keepout
+      ? 'Ich habe geprüft: Die Platte ist frei – nur in der Sperrzone (🚧) liegt noch ein Teil.'
+      : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
+    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Weiter“)
+    $('#mc-soak').classList.toggle('hidden', !opts.soak);
+    $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
     loadSnapshot();
   });
@@ -27,7 +34,8 @@ async function loadSnapshot() {
   img.src = `api/printer/snapshot?t=${Date.now()}`;
   try {
     const c = await api('printer/plate-check');
-    if (c.similarity == null) hint.textContent = 'Tipp: Unter „Aufträge“ ein Bild der leeren Platte speichern, dann vergleicht die App automatisch.';
+    if (c.no_camera) hint.textContent = 'Dieser Drucker hat keine Kamera – bitte direkt am Drucker prüfen, dass die Platte leer ist.';
+    else if (c.similarity == null) hint.textContent = 'Tipp: Unter „Aufträge“ ein Bild der leeren Platte speichern, dann vergleicht die App automatisch.';
     else {
       hint.className = 'note ' + (c.looks_empty ? 'ok' : 'err');
       hint.textContent = c.looks_empty ? `Sieht aus wie die leere Platte (${c.similarity} % ähnlich). Bitte trotzdem selbst prüfen.`
@@ -50,12 +58,18 @@ export function initJobs() {
   $('#mc-ok').addEventListener('change', e => ($('#mc-go').disabled = !e.target.checked));
   qTimer = setInterval(refreshQueue, 5000);
   refreshQueue();
-  $$('#cal-kind button').forEach(b => b.addEventListener('click', () => startCalib(b.dataset.kind)));
+  $$('#cal-kind button').forEach(b => b.addEventListener('click', () => {
+    $$('#cal-kind button').forEach(x => x.classList.toggle('on', x === b));
+    showCalInfo(b.dataset.kind);
+  }));
 }
 
+let qBusy = false;
 export async function refreshQueue() {
+  if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
+  qBusy = true;
   let q;
-  try { q = await api('queue'); } catch (_) { return; }
+  try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
   const waiting = q.items.filter(i => i.status === 'wartet').length;
   const badge = $('#nav-badge');
   badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
@@ -127,17 +141,53 @@ export async function loadSlices() {
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${j.id}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
         · ${j.status === 'fertig' ? ((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
-        <button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
+        ${j.reopenable && j.status === 'fertig' ? '<button class="ghost" data-reopen title="Neu bearbeiten: Platte und Einstellungen wieder laden">↩️</button>' : ''}<button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {
         try { await api('jobs/' + el.dataset.id, { method: 'DELETE' }); el.remove(); toast('Slice gelöscht'); emit('jobs-changed'); loadStorage(); loadSlices(); } catch (e) { toast(e.message, true); }
       });
       el.querySelector('[data-open]')?.addEventListener('click', () => emit('show-job', el.dataset.id));
+      el.querySelector('[data-reopen]')?.addEventListener('click', () => reopenJob(el.dataset.id));
       el.querySelector('[data-ren]')?.addEventListener('click', async () => {
         if (await renameJob(el.dataset.id, el.querySelector('b').textContent)) loadSlices();
       });
     });
   } catch (_) { /* ignore */ }
+}
+
+/** Fertigen Slice zurück in die Vorbereitung holen: gleiche Teile, Profile und Änderungen – dann ändern und neu slicen.
+ *  Name: vorgeschlagen wird die nächste freie Nummer („Name 1“); wer den alten Namen eintippt, bekommt einen zweiten Slice
+ *  mit gleichem Namen (der alte bleibt in der Liste). Gedruckt wird nichts. */
+async function reopenJob(id) {
+  let r;
+  try { r = await api(`jobs/${id}/restore`); } catch (e) { return toast(e.message, true); }
+  if (r.missing.length) return toast(`Modell nicht mehr vorhanden (${r.missing.join(', ')}) – bitte neu hinzufügen.`, true);
+  const name = await dialog(`„${r.name}“ neu bearbeiten? Die aktuelle Platte wird ersetzt (sie wird vorher als Projekt gesichert). Name des neuen Slice:`,
+    { input: r.suggested, okText: 'Öffnen' });
+  if (!name) return;
+  const { restore } = r;
+  try {
+    if (S.state.plate?.length) {
+      await new Promise(res => setTimeout(res, 700)); // laufendes Speichern der Platte abwarten
+      const t = new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+      await api('projects', { method: 'POST', json: { name: `Vor Neubearbeitung ${t}` } });
+    }
+    await saveState({ ...restore.state, plate: restore.plate, plates: 1, plate_active: 0, plate_names: { 0: name }, keepout: {} });
+    sessionStorage.setItem('om-reopen-edits', JSON.stringify(restore.edits || {}));
+    location.reload();
+  } catch (e) { toast(e.message, true); }
+}
+
+/** Nach dem Neuladen: ungespeicherte Änderungen des geöffneten Slice wieder setzen (einmalig). */
+export function applyReopenEdits() {
+  const raw = sessionStorage.getItem('om-reopen-edits');
+  if (raw == null) return;
+  sessionStorage.removeItem('om-reopen-edits');
+  try {
+    const e = JSON.parse(raw);
+    for (const t of ['machine', 'process', 'filament']) S.edits[t] = e[t] || {};
+    emit('edits-changed');
+  } catch (_) { /* ignorieren */ }
 }
 
 /** Slice umbenennen – der Name wird zum Dateinamen am Drucker. */
@@ -174,15 +224,42 @@ export async function loadStats() {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
     $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
-      `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>`;
+      `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
+      (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
     $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
-      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}${h.kwh != null ? ` · ⚡ ${h.kwh.toFixed(2)} kWh` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
   } catch (_) { /* ignore */ }
 }
 
 // ---------------------------------------------------------------- Kalibrierung
 let cal = null;
+let calKind = null;
+// Kurzerklärung + Testparameter je Test (leer lassen = Standardwert; Grenzen prüft der Server)
+const CAL_INFO = {
+  temp: { t: 'Turm aus Segmenten, jedes mit anderer Düsentemperatur. Das sauberste Segment (glatt, wenig Fäden) wählen.',
+    p: [['start', 'Start °C', 'Filament-Max'], ['end', 'Ende °C', 'Filament-Min'], ['step', 'Schritt °C', '5']] },
+  flow: { t: 'Sieben Plättchen mit −15 … +15 % Fluss. Das mit der glattesten Oberseite wählen.', p: [] },
+  pa: { t: 'Hohler Turm, Pressure Advance steigt je mm. Höhe mit den saubersten Ecken messen. Nur Klipper-Firmware (CC, Moonraker).',
+    p: [['start', 'Start', '0'], ['end', 'Ende', '0.08']] },
+  retract: { t: 'Zwei Säulen, Rückzugslänge steigt alle 4 mm. Ab welchem Abschnitt keine Fäden mehr sind? Wirkt nicht bei Firmware-Rückzug (G10/G11).',
+    p: [['start', 'Start mm', '0.2'], ['step', 'Schritt mm', '0.2']] },
+  maxflow: { t: 'Vase mit steigendem Volumenstrom. Höhe messen, ab der die Wand rau/löchrig wird; im Alltag ~10 % darunter bleiben.',
+    p: [['start', 'Start mm³/s', '5'], ['end', 'Ende mm³/s', '30']] },
+};
+
+function showCalInfo(kind) {
+  calKind = kind;
+  const i = CAL_INFO[kind];
+  $('#cal-info').textContent = i.t;
+  $('#cal-info').classList.remove('hidden');
+  const box = $('#cal-params');
+  box.innerHTML = i.p.map(([k, l, d]) => `<label class="small">${l}<input data-cp="${k}" type="number" step="any" placeholder="${d}" style="width:6.5em"></label>`).join('');
+  box.classList.toggle('hidden', !i.p.length);
+  $('#cal-result').classList.add('hidden');
+  $('#cal-body').textContent = 'Werte bei Bedarf ändern (leer = Standard), dann „Testmodell erzeugen“.';
+  $('#cal-go').classList.remove('hidden');
+}
 
 export function openCalib() {
   $('#cal-fil').textContent = S.state.filament;
@@ -190,11 +267,12 @@ export function openCalib() {
 }
 
 async function startCalib(kind) {
-  $$('#cal-kind button').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+  const params = {};
+  $$('#cal-params input').forEach(i => { if (i.value !== '') params[i.dataset.cp] = i.value; });
   $('#cal-result').classList.add('hidden');
   $('#cal-body').textContent = 'Erzeuge Testmodell und slice …';
   try {
-    cal = await api(`calib/${kind}`, { method: 'POST', json: { machine: S.state.machine, process: S.state.process, filament: S.state.filament, bed_type: S.state.bed_type } });
+    cal = await api(`calib/${kind}`, { method: 'POST', json: { machine: S.state.machine, process: S.state.process, filament: S.state.filament, bed_type: S.state.bed_type, params } });
     let j = cal.job;
     while (!['fertig', 'fehler'].includes(j.status)) {
       await new Promise(r => setTimeout(r, 1000));
@@ -217,6 +295,7 @@ async function startCalib(kind) {
 
 export async function calibAction(act) {
   if (act === 'cal-close') return $('#modal-calib').classList.add('hidden');
+  if (act === 'cal-go') return calKind && startCalib(calKind);
   if (!cal) return;
   if (act === 'cal-print') {
     if (!(await confirmPlateEmpty())) return;
@@ -234,8 +313,12 @@ export async function calibAction(act) {
       value = +(cal.apply.formula.start + cal.apply.formula.step * h).toFixed(4);
     } else value = $('#cal-choice').value;
     try {
-      const r = await api('calib-apply', { method: 'POST', json: { filament: S.state.filament, key: cal.apply.key, value } });
-      toast(`Gespeichert: ${cal.apply.key} = ${value} in „${r.name}“`);
+      const base = { filament: S.state.filament, key: cal.apply.key, value };
+      const d = await api('calib-apply', { method: 'POST', json: { ...base, dry: true } });
+      if (!confirm(`${cal.apply.key}\nAlt: ${d.old ?? '(nicht gesetzt)'}  →  Neu: ${value}\nProfil: „${d.name}“` +
+        (d.backup ? '\nVorher wird eine Sicherung „… (vor Kalibrierung)“ angelegt.' : '\nDas Systemprofil bleibt unverändert.') + '\n\nÜbernehmen?')) return;
+      const r = await api('calib-apply', { method: 'POST', json: base });
+      toast(`Gespeichert: ${cal.apply.key} ${r.old ?? '–'} → ${value} in „${r.name}“` + (r.backup ? ` (Sicherung: ${r.backup})` : ''));
       emit('select-preset', { type: 'filament', name: r.name, reload: true, stay: true });
     } catch (e) { toast(e.message, true); }
   }
@@ -245,6 +328,12 @@ export async function jobsAction(act) {
   if (act === 'mc-cancel') closeCheck(false);
   else if (act === 'mc-go') closeCheck(true);
   else if (act === 'mc-reload') loadSnapshot();
+  else if (act === 'mc-soak-go') {
+    try {
+      const r = await api('printer/preheat', { method: 'POST', json: { preset: 'asa_abs', minutes: Number($('#mc-soak-min').value) } });
+      $('#mc-soak-go').textContent = `✔ Heizt vor (${r.minutes} min)`;
+    } catch (e) { toast(e.message, true); }
+  }
   else if (act === 'q-next') startNext();
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);

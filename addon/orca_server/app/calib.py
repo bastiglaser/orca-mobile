@@ -33,9 +33,38 @@ def join(parts, name):
     return Mesh(name, np.vstack(vs), np.vstack(fs))
 
 
+# Erlaubte Bereiche der Testparameter (Eingaben vom Handy werden hier begrenzt)
+LIMITS = {"temp": {"start": (150, 320), "end": (150, 320), "step": (1, 20)},
+          "pa": {"start": (0, 2), "end": (0.001, 2)},
+          "retract": {"start": (0.05, 10), "step": (0.05, 2)},
+          "maxflow": {"start": (1, 60), "end": (2, 80)}}
+
+
+def _clean(kind: str, params: dict) -> dict:
+    out = {}
+    for k, v in params.items():
+        if v in (None, ""):
+            continue
+        lim = LIMITS.get(kind, {}).get(k)
+        if lim is None:
+            continue  # unbekannte Parameter ignorieren
+        try:
+            f = float(v)
+        except (TypeError, ValueError) as ex:
+            raise ValueError(f"Parameter „{k}“ ist keine Zahl") from ex
+        if not lim[0] <= f <= lim[1]:
+            raise ValueError(f"Parameter „{k}“ muss zwischen {lim[0]} und {lim[1]} liegen")
+        out[k] = f
+    if kind == "temp" and out.get("start", 999) < out.get("end", 0):
+        raise ValueError("Start-Temperatur muss höher als Ende sein")
+    if kind in ("pa", "maxflow") and out.get("start", 0) >= out.get("end", 1e9):
+        raise ValueError("Ende muss größer als Start sein")
+    return out
+
+
 def plan(kind: str, filament: dict, params: dict | None = None) -> dict:
     """Liefert Objekte (Name, Mesh, Position), Prozess-Anpassungen und die Nachbearbeitung."""
-    p = params or {}
+    p = _clean(kind, params or {})
     first = lambda k, d: float((filament.get(k) or [d])[0] if isinstance(filament.get(k), list) else filament.get(k) or d)
     common = {"exclude_object": "1", "gcode_label_objects": "1", "enable_support": "0", "brim_type": "no_brim",
               "skirt_loops": "1", "sparse_infill_density": "15%"}

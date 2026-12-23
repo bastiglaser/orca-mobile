@@ -3,6 +3,7 @@ import { $, $$, api, enc, S, on, emit, saveState, toast, dialog } from './core.j
 import * as plate from './plate.js';
 import * as preview from './preview.js';
 import * as device from './device.js';
+import * as energy from './energy.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
@@ -10,6 +11,7 @@ import { renderHelp } from './help.js';
 import { matchPreset } from './filmatch.js';
 import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
+import { initSettingsText, settingsTextAction, openSettingsText } from './settingstext.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { QUICK, quickBaseName, quickCustom, quickValues } from './quick.js';
 
@@ -24,19 +26,29 @@ async function boot() {
     return;
   }
   plate.initPlate();
+  $('#zone-h').addEventListener('change', e => plate.setZoneHeight(e.target.value));
   preview.initPreview();
   settings.initSettings();
   device.initDevice();
+  energy.initEnergy();
   jobs.initJobs();
   bindUi();
   bindQuick();
   bindShapes();
   bindOrcaProfiles();
+  // Einstellungen als Text: dieselbe Auswahl wie beim Slicen (Schnellwahl, ungespeicherte Änderungen)
+  initSettingsText(() => ({
+    machine: S.state.machine, process: quickBase(), filament: S.state.filament, filaments: slots().map(x => x.name), objects: plate.plateForSlicing(),
+    bed_type: S.state.bed_type, quick: quickLabel(), quickMode: quickState().mode !== 'profile',
+    overrides: { machine: S.edits.machine, filament: S.edits.filament,
+      process: procOverrides() },
+  }), () => { updateDirtyNote(); return document.querySelector('#view-settings.active') ? settings.loadPresetList() : null; });
   bindSliceName();
   fillBedTypes();
   await loadPresets(true);
   renderQuick();
   renderSlots();
+  jobs.applyReopenEdits();
   await plate.restorePlate(S.state.plate, S.state.plates, S.state.plate_active);
   plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
@@ -52,7 +64,7 @@ function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') device.loadFiles();
+  if (name === 'device') { device.loadFiles(); device.camRestore(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
   window.dispatchEvent(new Event('resize'));
 }
@@ -85,6 +97,7 @@ function bindUi() {
     if (window.OrcaApp.setBase) window.OrcaApp.setBase(location.origin + location.pathname.replace(/[^/]*$/, ''));
     checkAppUpdate();
   }
+  if (localStorage.getItem('toolsCollapsed')) $('#tools-prep')?.classList.add('collapsed');
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -93,9 +106,15 @@ function bindUi() {
     else if (a === 'add-close') $('#modal-add').classList.add('hidden');
     else if (a === 'nas') { $('#modal-add').classList.add('hidden'); openNas(); }
     else if (a === 'nas-close') $('#modal-nas').classList.add('hidden');
-    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas('G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
+    else if (a === 'gcode-nas') { const job = S.currentJob; if (!job) toast('Erst slicen', true); else saveToNas(S.currentGcode3mf ? '.gcode.3mf aufs NAS (Bambu)' : 'G-Code aufs NAS', (dir, overwrite) => api('nas/save', { method: 'POST', json: { dir, job, overwrite } })); }
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
+    else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
+    else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
+    else if (a === 'zone-done') plate.stopZones();
+    else if (a === 'zone-clear') plate.clearZones();
+    else if (a === 'undo') plate.undo();
+    else if (a === 'redo') plate.redo();
     else if (a === 'view-top') plate.setView('top');
     else if (a === 'view-iso') plate.setView('iso');
     else if (a === 'deselect') plate.select(null);
@@ -128,6 +147,13 @@ function bindUi() {
     }
     else if (a === 'help-close') $('#modal-help').classList.add('hidden');
     else if (a === 'oprof' || a.startsWith('oprof-') || a.startsWith('cl-')) orcaProfilesAction(a, b);
+    else if (a.startsWith('stx-')) settingsTextAction(a, b);
+    else if (a === 'pv-ai' && S.currentJob) {
+      orcaProfilesAction('oprof').then(() => {
+        $('#cl-box').open = false; $('#stx-box').open = true; openSettingsText(S.currentJob);
+        $('#stx-box').scrollIntoView({ block: 'start' });
+      });
+    }
     else if (a.startsWith('cal-')) jobs.calibAction(a);
     else if (a.startsWith('mc-') || a.startsWith('q-') || a.startsWith('sto-') || a.startsWith('sl-') || a.startsWith('st-')) jobs.jobsAction(a);
     else if (a === 'pv-del') deleteCurrentJob();
@@ -145,7 +171,8 @@ function bindUi() {
     else if (a === 'pr-switch') psetup.openSwitcher();
     else if (a === 'pr-add') psetup.startWizard();
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
-    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full') device.deviceAction(a);
+    else if (a.startsWith('en-')) energy.energyAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
@@ -261,7 +288,7 @@ function renderSlots() {
   plate.setSlots(sl.map(x => x.color || '#00a896'));
 }
 
-// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman).
+// Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman; Elegoo Canvas; Bambu AMS).
 // Nur auf Knopfdruck, damit nichts ungefragt umgestellt wird. Kopf k bleibt Filament k (T0 = 1 …).
 async function slotsFromPrinter() {
   let r;
@@ -287,7 +314,8 @@ async function slotsFromPrinter() {
   const lines = got.map(g => `Filament ${g.index + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}${g.remaining_g != null ? ` (noch ${g.remaining_g} g)` : ''}` +
     (sl[g.index] && matchPreset(g, names) ? ` → ${sl[g.index].name}` : ''));
   if (miss.length) lines.push(`Kein passendes Profil für ${miss.join(', ')} – bitte selbst wählen.`);
-  if (empty.length) lines.push(`Kopf ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
+  const unit = /canvas|ams/i.test(r.source || '') ? 'Fach' : 'Kopf';
+  if (empty.length) lines.push(`${unit} ${empty.join(', ')} ist leer – beim Malen nicht verwenden.`);
   dialog(`Vom Drucker übernommen (${r.source || 'Drucker'}):\n${lines.join('\n')}`);
 }
 
@@ -307,7 +335,7 @@ async function updateClearance() {
     if (procCache.name !== base && base) {
       procCache = { name: base, values: (await api(`presets/process/${enc(base)}`)).values };
     }
-    const p = { ...procCache.values, ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() };
+    const p = { ...procCache.values, ...procOverrides() };
     const m = { ...(S.machineValues || {}), ...S.edits.machine };
     const first = v => parseFloat(Array.isArray(v) ? v[0] : v);
     plate.setClearance({
@@ -371,6 +399,11 @@ function quickOverrides() {
 }
 
 // Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
+// Prozess-Werte fürs Slicen: Schnellwahl, darüber die ungespeicherten Änderungen (z. B. aus dem KI-Text-Import).
+// Eigene Änderungen gewinnen immer – auch bei aktiver Schnellwahl (vorher wurden sie dort still ignoriert).
+function procOverrides() {
+  return { ...quickOverrides(), ...S.edits.process };
+}
 function quickLabel() {
   const q = quickState(), parts = [];
   if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
@@ -409,7 +442,15 @@ function renderQuick() {
 }
 
 async function setQuick(patch) {
+  // Die letzte Auswahl zählt: eigene Prozess-Änderungen an Werten, die diese Schnellwahl (alt oder neu) setzt, fallen weg
+  const before = Object.keys(quickOverrides());
   await saveState({ quick: { ...quickState(), ...patch } });
+  const drop = [...new Set([...before, ...Object.keys(quickOverrides())])].filter(k => k in S.edits.process);
+  if (drop.length) {
+    drop.forEach(k => delete S.edits.process[k]);
+    emit('edits-changed');
+    toast(`Schnellwahl übernommen – ${drop.length} eigene Änderung(en) daran ersetzt`);
+  }
   renderQuick();
   updateClearance();
 }
@@ -459,14 +500,20 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
       filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
       name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
+      keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
       bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
-        // Profil-Änderungen gelten nur im Modus „Profil“; Schnellwahl kommt obendrauf
-        process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } },
+        // Schnellwahl, darüber ungespeicherte Änderungen (auch aus dem KI-Text-Import)
+        process: procOverrides() },
+      // Damit der Auftrag später aus „Aufträge“ neu bearbeitet werden kann
+      restore: { plate: plate.snapshotPlate(plateIdx), edits: S.edits,
+        state: Object.fromEntries(['machine', 'process', 'filament', 'slots', 'quick', 'bed_type', 'flush_factor'].map(k => [k, S.state[k]])) },
     };
     let job;
     try { job = await send(body); } catch (e) {
       // kurzer Netz-Aussetzer beim Abschicken (WLAN-Wechsel, Display an): einmal neu versuchen
+      // bei Zeitüberschreitung NICHT wiederholen: der Job könnte schon angelegt sein (sonst doppelt gesliced)
+      if (e.timeout) throw new Error('Zeitüberschreitung beim Abschicken – Verbindung zu langsam. Unter „Vorschau“ nachsehen, ob das Slicen trotzdem läuft.');
       if (!(e instanceof TypeError) && !/fetch|network|load/i.test(e.message)) throw e;
       st.textContent = 'Verbindung kurz weg – versuche erneut …';
       await new Promise(r => setTimeout(r, 2000));
@@ -582,7 +629,7 @@ async function exportPlate(kind) {
   const make = () => kind === '3mf'
     ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
         filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
-        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: { ...(quickState().mode === 'profile' ? S.edits.process : {}), ...quickOverrides() } } } })
+        overrides: { machine: S.edits.machine, filament: S.edits.filament, process: procOverrides() } } })
     : api('export/stl', { method: 'POST', json: { name, objects: objs } });
   if ($('#exp-target .on')?.dataset.target === 'nas') {
     let made = null;  // bei „Überschreiben?“ nicht neu exportieren
