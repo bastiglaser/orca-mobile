@@ -692,6 +692,7 @@ export function showPlate(idx = plates.active) {
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
   $('#plate-empty')?.classList.toggle('hidden', counts[plates.active] > 0);
+  $('#tools-prep')?.classList.toggle('no-parts', !counts[plates.active]);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => {
     const v = b.dataset.plate;
     if (v === 'new') { plates.count++; showPlate(plates.count - 1); persist(); }

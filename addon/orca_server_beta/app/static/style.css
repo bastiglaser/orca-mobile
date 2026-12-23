@@ -437,3 +437,5 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* ‚
 #modal-spool { z-index: 210; }  /* auch aus dem Pr√ºffenster heraus */
 #dev-mgr summary { font-size: 13px; cursor: pointer; padding: 4px 0; }
 .banner .row { margin-top: 6px; }
+/* Leere Platte: nur Werkzeuge, die jetzt etwas bewirken */
+#tools-prep.no-parts :is([data-act=arrange], [data-act=view-top], [data-act=view-iso], [data-act=undo]:disabled, [data-act=redo]:disabled) { display: none; }

@@ -46,7 +46,7 @@ function render() {
     return `<div class="item tap" data-act="hum-hist" data-i="${i}" role="button" tabindex="0" aria-expanded="${openBox === i}" title="Wochenverlauf ein-/ausblenden"><span class="grow"><b>${esc(b.name)}</b>${b.error ? `<br><small class="muted">${esc(b.error)}</small>` : `<br><small class="muted">${txt}</small>`}</span>
       <b class="${cls}">${b.humidity != null ? Math.round(b.humidity) + ' %' : '–'}</b>${b.temp != null ? `<span class="muted small">&nbsp;${b.temp.toFixed(1)} °C</span>` : ''}<span class="muted hum-arrow">${openBox === i ? '▾' : '▸'}</span></div>${openBox === i ? `<div class="hum-hist" id="hum-hist"></div>` : ''}`;
   }).join('')}</div>
-    <div class="muted small">Gut: unter ${d.warn} % rF · feucht ab ${d.bad} % rF${openBox == null ? ' · Box antippen: Wochenverlauf' : ''}</div>
+    <div class="muted small">Gut: unter ${d.warn} % · feucht ab ${d.bad} %${openBox == null ? ' · Box antippen: Wochenverlauf' : ''}</div>
     <div class="row"><button class="ghost" data-act="hum-setup">⚙ Einrichten</button></div>`;
   if (openBox != null) drawHist();
 }
