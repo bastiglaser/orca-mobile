@@ -106,6 +106,7 @@ with sync_playwright() as p:
     check(not sent, "Nichts wurde ohne Bestätigung gesendet", json.dumps(sent))
 
     # Erste Schicht
+    check(pg.locator("#dev-badge").is_visible(), "„!“ an „Gerät“ auch von anderen Seiten aus")
     pg.click("#bottomnav [data-view=device]")
     pg.wait_for_timeout(500)
     check(pg.locator("#first-layer").is_visible(), "Rückfrage nach der ersten Schicht unter „Gerät“")
@@ -113,7 +114,8 @@ with sync_playwright() as p:
     extra.update(first_layer=None)
     pg.click("[data-act=q-fl-ok]")
     pg.wait_for_timeout(700)
-    check(pg.locator("#first-layer").is_hidden(), "„Passt“ blendet sie aus")
+    check(pg.locator("#first-layer").is_hidden() and pg.locator("#dev-badge").is_hidden(), "„Passt“ blendet beides aus")
+    check(pg.locator("#dev-clear").is_visible(), "„Platte abräumen“ auch unter „Gerät“")
     pg.click("#bottomnav [data-view=jobs]")
     extra.update(first_layer={"at": 1, "file": "teil.gcode"})
     pg.click("#bottomnav [data-view=device]")

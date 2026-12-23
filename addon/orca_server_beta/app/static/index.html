@@ -367,6 +367,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
       <div id="dev-extra" class="muted small"></div>
+      <div id="dev-clear" class="note warn hidden"></div>
       <button id="dev-again" class="hidden">↻ Nochmal drucken</button>
       <div class="temps">
         <div data-act="heat-dlg:nozzle" id="t-noz-w"><span>Düse</span><b id="t-noz">–</b></div>
@@ -439,7 +440,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <button data-view="prepare" class="on"><span>▣</span>Vorbereiten</button>
   <button data-view="preview"><span>≋</span>Vorschau</button>
   <button data-view="jobs"><span>☰</span>Aufträge<i id="nav-badge" class="badge hidden"></i></button>
-  <button data-view="device"><span>⎙</span>Gerät</button>
+  <button data-view="device"><span>⎙</span>Gerät<i id="dev-badge" class="badge hidden">!</i></button>
   <button data-view="settings"><span>⚙</span>Einstellungen</button>
 </nav>
 

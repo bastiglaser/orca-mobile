@@ -384,6 +384,7 @@ body.zoning #zone-bar { right: 8px; }
 #go-check span { max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #go-fix { flex: none; }
 #toast { bottom: calc(var(--nav-h) + 132px); }
+body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* „Stopp“ bleibt frei */
 #pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Werkzeuge am Handy: zwei feste Spalten, damit kein Knopf den Platz wechselt, wenn sich die Höhe ändert */
 @media (max-width: 899px) {

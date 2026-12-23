@@ -603,7 +603,7 @@ export async function deviceAction(act) {
     else if (act === 'dev-stop') {
       if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) {
         $('#dev-state').textContent = 'Wird gestoppt …';
-        $('#first-layer').classList.add('hidden');
+        for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
         setPend('Wird gestoppt …', s => [0, 7, 8, 9].includes(s.state_code), 15000);
         pend.stop = true;
         try { await api('printer/action/stop', { method: 'POST', json: {} }); } catch (e) { pend = null; throw e; }

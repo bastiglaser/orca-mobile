@@ -90,16 +90,17 @@ export async function refreshQueue() {
   const badge = $('#nav-badge');
   badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
   badge.textContent = q.awaiting_clear ? '!' : waiting;
-  const banner = $('#q-banner');
-  banner.classList.toggle('hidden', !q.awaiting_clear);
-  banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  for (const banner of [$('#q-banner'), $('#dev-clear')]) {
+    banner.classList.toggle('hidden', !q.awaiting_clear);
+    banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  }
   $('#q-next').disabled = !waiting;
   $('#q-next').textContent = waiting ? `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)` : 'Keine wartenden Aufträge';
   for (const again of [$('#q-again'), $('#dev-again')]) {
     again.classList.toggle('hidden', !q.again);
     if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
   }
-  $('#first-layer').classList.toggle('hidden', !q.first_layer);
+  for (const id of ['#first-layer', '#dev-badge']) $(id).classList.toggle('hidden', !q.first_layer);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
   for (const i of q.items) {
@@ -365,7 +366,7 @@ export async function jobsAction(act) {
   else if (act === 'q-fl-off') {
     await saveState({ first_layer: false });
     $('#opt-first-layer').checked = false;
-    $('#first-layer').classList.add('hidden');
+    for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
     await api('queue/first-layer-seen', { method: 'POST', json: {} });
     toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Kamera-Prüfung');
   }
