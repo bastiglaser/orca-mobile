@@ -61,7 +61,7 @@ function drawList() {
 }
 
 function readDraft() {
-  draft = [...$('#hum-list').querySelectorAll('[data-i]')].map(e => ({
+  draft = [...$('#hum-list').querySelectorAll('div[data-i]')].map(e => ({
     name: e.querySelector('.hum-name').value.trim(), humidity: e.querySelector('.hum-h').value, temp: e.querySelector('.hum-t').value }));
 }
 
