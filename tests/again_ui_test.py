@@ -107,11 +107,13 @@ with sync_playwright() as p:
     check(not sent, "Nichts wurde ohne Bestätigung gesendet", json.dumps(sent))
 
     # Erste Schicht
+    cam = []
+    pg.on("request", lambda r: cam.append(r.url))
     check(pg.locator("#dev-badge").is_visible(), "„!“ an „Gerät“ auch von anderen Seiten aus")
     pg.click("#bottomnav [data-view=device]")
     pg.wait_for_timeout(500)
     check(pg.locator("#first-layer").is_visible(), "Rückfrage nach der ersten Schicht unter „Gerät“")
-    check("Kamera an" not in pg.inner_text("#cam-btn"), "Kamera geht dazu von selbst an")
+    check(not any("/printer/camera" in u for u in cam), "Drucker ohne Kamera: es wird keine gestartet")
     pg.locator("#first-layer").screenshot(path=str(SHOTS / "schicht.png"))
     extra.update(first_layer=None)
     pg.click("[data-act=q-fl-ok]")
