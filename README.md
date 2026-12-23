@@ -103,7 +103,7 @@ Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port)
 
 Alle Videos als Download: [Release „Erklärvideos“](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
 
-**Neu hier? Die vier Anfänger-Folgen** (je ca. 1½ Minuten, mit Untertiteln im Bild):
+**Die Reihe zum Anschauen der Reihe nach** (Folge 1–8 je ca. 1–1½ Minuten, mit Untertiteln im Bild):
 
 | Folge | Inhalt |
 |---|---|
@@ -111,12 +111,15 @@ Alle Videos als Download: [Release „Erklärvideos“](https://github.com/basti
 | ▶ [2 · Dein erster Druck](https://github.com/bastiglaser/orca-mobile/releases/download/videos/02-Erster-Druck.mp4) | Modell laden, anordnen, Qualität wählen, slicen, Vorschau prüfen, Druck mit Kamera-Prüfung starten |
 | ▶ [3 · Druck überwachen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/03-Druck-ueberwachen.mp4) | Gerät, Temperaturen, Kamera, Pause und Stopp, Aufträge und Warteschlange |
 | ▶ [4 · Hilfe & Tipps](https://github.com/bastiglaser/orca-mobile/releases/download/videos/04-Hilfe-und-Tipps.mp4) | 💡 Tipps, Schnellwahl, Einstellungen mit Suche, Kalibrieren, wo es mehr Hilfe gibt |
+| ▶ [5 · Platten & Farben](https://github.com/bastiglaser/orca-mobile/releases/download/videos/05-Platten-und-Farben.mp4) | Mehrere Platten, Filament-Plätze (Canvas), Farbe je Teil, Bemalen |
+| ▶ [6 · Kopf bewegen & Trocknen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/06-Kopf-bewegen-und-Trocknen.mp4) | Kopfsteuerung am Kamerabild, Temperatur von Hand, Filament auf dem Druckbett trocknen |
+| ▶ [7 · Steckdose & Feuchte](https://github.com/bastiglaser/orca-mobile/releases/download/videos/07-Steckdose-und-Feuchte.mp4) | Steckdose, Stromverbrauch, Auto-Aus nach dem Druck, Filament-Feuchte aus Home Assistant |
+| ▶ [8 · Filament kalibrieren](https://github.com/bastiglaser/orca-mobile/releases/download/videos/08-Kalibrieren.mp4) | Die fünf Kalibrier-Tests, Testmodell erzeugen und drucken, Wert ins Filamentprofil übernehmen |
 
-**Für Fortgeschrittene:**
+**Zur Vertiefung:**
 
 | Video | Inhalt |
 |---|---|
-| ▶ [Die neuen Funktionen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-Mobile-Neue-Funktionen.mp4) (7 min) | Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung |
 | ▶ [Alle Einstellungen erklärt](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-Mobile-Einstellungen-erklaert.mp4) (13 min) | Prozess, Filament und Drucker – jede Seite und Gruppe |
 | ▶ [Orca CAD erklärt](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-CAD-erklaert.mp4) (4 min) | Formen, Löcher, Text, Vorlagen, Gridfinity, Werkzeuge – und ein ESP32-Gehäuse Schritt für Schritt |
 
