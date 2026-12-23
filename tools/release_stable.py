@@ -20,18 +20,24 @@ def _ver(cfg: str) -> str:
 
 
 def merge_changelog(path: Path, version: str):
-    """Alle Beta-Abschnitte seit der letzten stabilen Version zu einem Abschnitt zusammenfassen."""
+    """Beta-Abschnitte seit der letzten stabilen Version zu einem Abschnitt zusammenfassen.
+    Gibt es schon einen von Hand geschriebenen Abschnitt „## VERSION“, gilt dieser. Ältere Beta-Abschnitte entfallen."""
     ch = path.read_text(encoding="utf-8")
     head, _, rest = ch.partition("\n## ")
-    sections = ("## " + rest).split("\n## ")
-    sections = [s if s.startswith("## ") else "## " + s for s in sections]
-    new, older = [], []
-    for s in sections:
-        (new if "-beta" in s.split("\n", 1)[0] else older).append(s)
-    lines = [l for s in new for l in s.split("\n", 1)[1].strip().splitlines()
-             if l.strip() and "getrennte **Beta**" not in l and "Erste **Orca CAD Beta**" not in l]
-    body = f"## {version}\n" + ("\n".join(lines) if lines else "- Stabile Freigabe der Beta") + "\n"
-    path.write_text(head.rstrip() + "\n\n" + body + "\n" + "\n".join(older).strip() + "\n", encoding="utf-8")
+    sections = [(s.split("\n", 1)[0].strip(), s.partition("\n")[2].strip()) for s in ("\n" + "## " + rest).split("\n## ")[1:]]
+    stable = [(t, b) for t, b in sections if "-beta" not in t]
+    body = next((b for t, b in stable if t == version), None)
+    if body is None:
+        new = []
+        for t, b in sections:  # nur die Betas oberhalb der letzten stabilen Version
+            if "-beta" not in t:
+                break
+            new.append(b)
+        lines = [l for b in new for l in b.splitlines()
+                 if l.strip() and "getrennte **Beta**" not in l and "Erste **Orca CAD Beta**" not in l]
+        body = "\n".join(lines) or "- Stabile Freigabe der Beta"
+    out = [(version, body)] + [(t, b) for t, b in stable if t != version]
+    path.write_text(head.rstrip() + "\n\n" + "\n\n".join(f"## {t}\n{b}" for t, b in out) + "\n", encoding="utf-8")
 
 
 def release_cad():
@@ -121,6 +127,7 @@ def main():
     (tmp / "DOCS.md").write_text(docs, encoding="utf-8")
 
     merge_changelog(tmp / "CHANGELOG.md", version)
+    (tmp / "VERSION").write_text(version + "\n", encoding="utf-8")
 
     shutil.rmtree(STABLE)
     tmp.rename(STABLE)

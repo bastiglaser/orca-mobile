@@ -101,7 +101,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 
 Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
 
-## Neu in 0.8.4
+## Neu seit 0.8.4
 
 | Funktion | Weg in der App | Sichtbar |
 |---|---|---|

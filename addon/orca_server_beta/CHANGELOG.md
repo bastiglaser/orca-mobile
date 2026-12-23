@@ -1,5 +1,41 @@
 # Änderungen
 
+## 0.9.1-beta.1
+- Gleicher Stand wie die stabile Version 0.9.0, nur die Nummer ist neu. Ab jetzt zählen die Betas von der stabilen Version aus weiter
+
+## 0.9.0
+**Einmalig zu tun (Android-App):** Bitte die App auf die neueste Version bringen, sonst fehlen Speicherdialog und Kamera-Neustart. Meldet sich das Update nicht oder lädt es nicht: einmal **OrcaMobile.apk** von der [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) laden und über die alte App installieren. Einstellungen bleiben erhalten.
+
+**Neu**
+- **Einfacheres Update:** Home Assistant lädt ein fertiges Image, statt das Add-on selbst zu bauen
+- **STEP-Dateien** (.step/.stp) direkt laden
+- **Rückgängig ↶ / Wiederholen ↷** beim Vorbereiten, Vorderseite der Platte markiert, Werkzeugleiste mit ☰ einklappbar
+- **Fertigen Slice neu bearbeiten** (↩️ unter Aufträge → Geslicte Dateien), für Slices ab dieser Version
+- **Sperrzone 🚧:** ein fertiges Teil darf auf der Platte liegen bleiben
+- **Einstellungen als Text** für eine KI exportieren und Vorschläge geprüft übernehmen (Einstellungen → ⇅ PC/Cloud → 📝 Als Text)
+- **🕹 beim Kamerabild:** Kopf bewegen, Temperaturen setzen, ASA/ABS vorheizen, Filament auf dem Heizbett trocknen
+- **⚡ Energie & Steckdose:** Verbrauch je Auftrag, Drucker ein- und ausschalten, automatisch aus nach dem Druck, Vorlage für eine Notabschaltung per Rauchmelder
+- **Kalibrierung** mit Erklärung, eigenen Testwerten und Sicherung vor dem Übernehmen
+- **Elegoo Centauri Carbon:** Canvas-Fächer auslesen (⇩ Vom Drucker), Vorschaubild auf dem Display, Grund einer Pause anzeigen, Auftragsbild auch bei Start am Display
+- **Bambu Lab (experimentell):** Anmeldung und Live-Status über das Bambu-Konto, `.gcode.3mf` herunterladen oder aufs NAS legen
+
+**Verbessert**
+- Oberfläche am PC deutlich flüssiger, Vorbereiten und Vorschau schneller
+- Kamerabild ohne Rückstand über VPN und Nabu Casa, mehrere Geräte gleichzeitig, startet nach App-Wechsel von selbst wieder
+- Schnellvorlagen beim Centauri Carbon deutlich langsamer und damit zuverlässiger
+- Gleichmäßiger Fortschrittsbalken beim Slicen, keine Hänger mehr bei schlechter Verbindung
+- Teile per Finger zuverlässiger auswählen und verschieben
+- Android-App: alle Downloads über den Speicherdialog, auch über Nabu Casa und VPN
+
+**Behoben**
+- Slicen brach bei manchen Druckerprofilen mit „Code 238 / -18“ ab
+- Eigene Prozess-Änderungen gingen bei aktiver Schnellwahl verloren
+- Nach „Stopp“ sah es aus, als liefe der Druck noch
+- Upload zu einem pausierten Elegoo ergab „500 Internal Server Error“, jetzt steht der Grund da
+- Fehler in den Übersetzungsdateien im Supervisor-Protokoll
+
+**Noch nicht am echten Drucker bestätigt:** Trocknen über 1 Stunde hinaus (beim ersten Mal das Bett kontrollieren), Druckstart über die Bambu-Cloud. Gedruckt wird weiterhin nie automatisch.
+
 ## 0.8.4-beta.97
 - **Fix: Kamerabild kam nach dem Zurückholen der App nicht wieder.** Ursache (seit beta.95): Schlugen die Bildanfragen im Hintergrund fehl, schaltete sich die Kamera ganz aus und startete beim Zurückkommen nicht mehr. Jetzt startet sie immer von selbst neu, solange du sie nicht ausgeschaltet hast
 - **Robuster beim Zurückkommen:** Die Kamera wartet nicht mehr erst auf den Drucker, hängende Anfragen werden nach 5 s neu gestellt, und solange das Netz (z. B. VPN) noch fehlt, versucht Orca es eine Minute weiter. Lädt die App nach längerer Pause neu, läuft die Kamera beim Öffnen von „Gerät“ wieder
@@ -294,88 +330,52 @@
 - **Neu: Zeitstempel im Add-on-Protokoll.** Jede Zeile im Log beginnt jetzt mit der Uhrzeit (`HH:MM:SS`), auch die Zugriffszeilen (`GET /api/…`). So lässt sich leichter sehen, was zu einem Druckversuch gehört (Wunsch von Tester René)
 - **Behoben: „502 Bad Gateway" bei der Plattenprüfung an Druckern ohne Kamera (z. B. Bambu).** Die automatische Plattenprüfung braucht ein Kamerabild; Bambu wird noch nicht per Kamera unterstützt. Statt eines Fehlers steht jetzt der Hinweis, die leere Platte bitte direkt am Drucker zu prüfen. (Hinweis: Das `502` beim *Senden* kam von der noch abgelehnten Signatur – siehe beta.29; das volle Log von René wird ausgewertet, sobald es da ist.)
 
-## 0.8.4-beta.29
+## 0.8.8
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen
-
-## 0.8.4-beta.28
 - **Behoben: Bambu-Signatur blieb trotz eingetragenem Ordner inaktiv.** Der Pfad `sign_dir` wurde intern beim Aufbau der Druckerverbindung erneut verworfen – darum erschien auch die 🔐-Statuszeile nicht. Jetzt wird er durchgereicht; die Zeile zeigt den Zustand korrekt an
 - **Besser: verständliche Meldung, wenn der Bambu-Drucker die Datei nicht speichern kann (FTP-Fehler 553/550).** Statt „553 Could not create file" steht jetzt der Grund da: beim X1/P1/A1 fehlt meist eine **MicroSD-Karte** (bei H2/P2 ein USB-Stick) mit freiem Platz, nicht gesperrt und richtig formatiert. Danach den Drucker neu starten und erneut senden
-
-## 0.8.4-beta.27
 - **Neu: Signatur-Status beim Bambu-Drucker gut sichtbar.** Im Drucker-Fenster steht jetzt direkt unter der Verbindung eine Zeile **🔐 Signatur** (grün: aktiv, Druckerschlüssel vorhanden) bzw. **⚠️ Signatur** (gelb: etwas fehlt – z. B. welche `.pem`-Datei im Ordner fehlt). Man sieht also sofort, ob die Zertifikate gefunden wurden, statt nur „verbunden"
 - **Neu: Standardordner für die Schlüssel.** Das Add-on legt beim Start `/share/orca_mobile/bambu` an (mit einer Lies-mich). Man kopiert die `.pem`-Dateien einfach dort hinein; im App-Druckersetup gibt es dafür den Knopf **„Standardordner verwenden"**. Das umgeht die Verwirrung mit den unterschiedlichen HA-Pfaden (Vorschlag von Tester René)
-
-## 0.8.4-beta.26
 - **Behoben: Bambu-Signatur (Drucken ohne Entwicklermodus) wurde ignoriert, wenn der Drucker über die Add-on-Konfiguration angelegt war.** Der Pfad `sign_dir` wurde beim Einlesen der Konfig-Drucker verworfen und kam nie beim Signatur-Modul an. Jetzt wird er übernommen
 - **Neu: `sign_dir` lässt sich jetzt direkt in der App einrichten.** Beim Bambu-Drucker gibt es unter „Drucken ohne Entwicklermodus (optional)" ein Feld für den Signatur-Ordner – man muss also nicht mehr die Konfig von Hand bearbeiten. Der Hinweis nennt die Pflicht-Dateien und dass der Ordner unter `/share` oder `/media` liegen muss (nicht `/config`, das sieht das Add-on nicht)
-
-## 0.8.4-beta.25
 - **Behoben: Text, Logos und CAD-Formen schlugen bei Neuinstallation fehl** („module 'manifold3d' has no attribute 'FillRule'“). Die Geometrie-Bibliothek manifold3d ist am 09.12. in Version 4 mit geänderter Schnittstelle erschienen. Orca nutzt jetzt fest Version 3.x
-
-## 0.8.4-beta.24
 - **Neu (optional, experimentell): Bambu drucken OHNE Entwicklermodus.** Neuere Bambu-Firmware nimmt Druckaufträge sonst nur im „Nur LAN“-/Entwicklermodus an – der macht aber die Bambu-Cloud und die Companion-App (Bambu Handy) unbrauchbar. Mit diesem Modul signiert Orca den Druckbefehl, sodass die Cloud/App weiter läuft. Es ist nur aktiv, wenn man es gezielt einrichtet; für alle anderen ändert sich nichts
 - Einrichtung: beim Bambu-Drucker in der Add-on-Konfiguration `sign_dir` auf einen Ordner setzen (z. B. `/share/orca/bambu`) und dort die eigenen Schlüsseldateien `slicer_key.pem` + `slicer_cert.pem` ablegen. Diese stammen aus Bambus eigener Software und werden aus Lizenzgründen **nicht mitgeliefert**. Anleitung und Details: docs/bambu.md
 - Automatisch gedruckt wird wie immer nie – der Start muss bestätigt werden. In den Drucker-Details zeigt eine Zeile „Signatur (Secure-Firmware)“, ob das Modul aktiv ist und den Druckerschlüssel kennt
-
-## 0.8.4-beta.23
 - **Behoben: Licht am Centauri Carbon schaltet nicht (Firmware 1.4.x).** Der Drucker hat den Befehl quittiert, aber nicht geschaltet, und Orca hat das als Erfolg gewertet. Jetzt wird das Licht im Format gesendet, das mit Firmware 1.4.49 geht (1/0 statt true/false), danach prüft Orca am gemeldeten Zustand, ob es wirklich geschaltet hat. Klappt es nicht, kommt eine Meldung mit Grund statt stiller Nichtreaktion
 - **Behoben: Kamera bleibt schwarz.** Orca versucht die Kamera jetzt zuerst direkt (Port 3031, wie die Drucker-Webseite), erst danach per Kamera-Befehl. Kommt kein Bild, gibt es eine Meldung mit Grund (z. B. „alle Kamera-Plätze am Drucker sind belegt“ oder „Kamera liefert kein Bild“) statt eines schwarzen Felds
 - Antwortet der Drucker auf den Kamera-Befehl mit „belegt“, nimmt Orca nicht mehr still eine Ersatz-Adresse
 - Log: Bricht die App eine Kamera-Anfrage ab (z. B. beim Neu-Öffnen), steht kein langer Fehlertext „No response returned“ mehr im Protokoll
-
-## 0.8.4-beta.22
 - **Neu: Schnellvorlagen für den eigenen Drucker anpassen.** „Max. Qualität“, „Max. Speed“ und „Stabil“ lassen sich jetzt pro Druckerprofil verfeinern (z. B. Geschwindigkeit, Wände, Füllung, Temperaturen im Prozess). Weg: in *Vorbereiten* die Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“. Ändern, **Speichern**, fertig
 - Die ausgelieferten Standardwerte bleiben unverändert. Eigene Werte kommen beim Slicen obendrauf und gelten nur für das jeweilige Druckerprofil. **Standard** löscht sie wieder (mit Rückfrage)
 - Angepasste Vorlagen tragen ein ✎, der Hinweis in *Vorbereiten* zeigt „✎ n eigene Werte für diesen Drucker“, im Auftrag steht „(angepasst)“
-
-## 0.8.4-beta.21
 - **Neu: G-Code vom NAS laden.** Unter *＋ → 🗄️ Vom NAS* erscheinen jetzt auch fertige `.gcode`-Dateien (📄). Antippen übernimmt sie als Auftrag und öffnet die Vorschau. Von dort wie gewohnt senden, mit Rückfrage „Platte leer?“ drucken oder in die Warteschlange stellen. Nie automatischer Start
 - Passt das Druckerprofil im G-Code nicht zum gewählten Drucker, warnt die App vorher
 - „🗄️ Vom NAS“ gibt es jetzt auch direkt im Fenster „Diese Platte ist leer“. Das Fenster ist kompakter (zweispaltig), der doppelte Hinweis „Tippe auf ＋ …“ darunter entfällt
 - **Behoben: Android-App zu klein.** Seit der iPhone-Anpassung (beta.14) gab es oben und unten doppelte Ränder (App und Webseite haben beide Platz für Status- und Navigationsleiste gelassen). Jetzt nur noch einmal, die 3D-Ansicht wird dadurch größer. Zusätzlich darf das Einstellungsfeld unten etwas weniger Höhe belegen (46 statt 52 % des Bildschirms)
-
-## 0.8.4-beta.20
 - **Behoben: Fußzeile über den Knöpfen.** Der Hinweis „Orca Mobile – inoffiziell … Quellcode · Anleitung“ im Reiter *Gerät* lag teils mitten über Pause/Weiter/Stopp/Licht. Er hing fest am unteren Bildrand statt unter dem Inhalt. Jetzt steht er ganz unten nach „Dateien auf dem Drucker“, und die Links sind antippbar
-
-## 0.8.4-beta.19
 Verbesserungen an **⇩ Vom Drucker** nach dem Test von stefanhintermayr am echten Snapmaker U1 ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22)):
 - **Behoben: Profil eines fremden Herstellers gewählt.** „3D-Fuel PLA+“ bekam „PolyTerra PLA+“ (Polymaker). Reihenfolge jetzt: Profil des eigenen Herstellers → Generic des Typs → Generic des Grundtyps (PLA+ → Generic PLA) → nur zur Not ein anderer Hersteller. Das Fenster zeigt jetzt auch, welches Profil gewählt wurde
 - **Spoolman-Spule je Kopf beim U1:** Die Extended Firmware speichert sie in `print_task_config` → `filament_spool_id` (gesetzt mit `SET_SPOOL_ID`). Orca liest das jetzt aus und holt Hersteller, Farbe und Restgewicht der Spule aus Spoolman
 - U1 ohne RFID-Etikett: `print_task_config` ist die Quelle, Platzhalter wie „NONE“ aus `filament_detect` werden ignoriert, leere Köpfe (`filament_exist`) übersprungen
-
-## 0.8.4-beta.18
 - **Neu (Test): Bambu-Lab-Drucker im LAN-Modus** (X1, P1, A1, H2, P2 …) – Idee aus der Facebook-Gruppe. Noch **nicht am echten Drucker getestet**, nur mit Simulator. Rückmeldungen erwünscht
   - Einrichten im Assistenten: Hersteller BBL → Modell → Verbindung „Bambu Lab im LAN-Modus“ mit IP, Seriennummer und Zugangscode. Am Drucker „Nur LAN“ und bei neuer Firmware „Entwicklermodus“ einschalten
   - Senden per FTPS (G-Code wird wie bei Bambu Studio in eine .gcode.3mf verpackt), Starten/Pause/Weiter/Stopp/Licht und Status per MQTT, AMS-Fächer in den Drucker-Details und bei „Filamente vom Drucker“, Dateien auf der Speicherkarte ansehen/drucken/löschen. Kamera noch nicht
   - AMS-Zuordnung: Filament 1 = Fach 1, Filament 2 = Fach 2 …
   - Ohne Bambu-Cloud und ohne das geschlossene „Bambu Network Plugin“. Auch hier: nie automatisch drucken
   - Anleitung: Handbuch → Bambu Lab (docs/bambu.md)
-
-## 0.8.4-beta.17
 - **🗄️ NAS: Dateien laden und speichern** (Idee aus der Community). Das NAS bindet Home Assistant selbst ein (*Einstellungen → System → Speicher → Netzwerkspeicher*, SMB oder NFS), Zugangsdaten bleiben in HA. Anleitung: docs/nas.md
   - **Laden:** *＋ → Vom NAS / Netzwerkspeicher* zeigt `/share` und `/media` mit allen STL-, 3MF- und OBJ-Dateien. Antippen legt die Datei auf die Platte
   - **Speichern:** 3MF-Projekt oder STL über *Projekte & Export → Ziel 🗄️ NAS*, G-Code über *Vorschau → 🗄️ Aufs NAS*. Ordner wählen oder neu anlegen, „Hier speichern“. Vorhandene Dateien werden nur nach Rückfrage überschrieben, gelöscht wird auf dem NAS nichts
 - Nach dem Update das Add-on einmal neu starten, damit HA die Ordner einhängt
-
-## 0.8.4-beta.16
 - **Eigene Profile nur beim passenden Drucker:** Eigene Filament- und Prozessprofile erscheinen jetzt nur noch bei den Druckern, denen sie in OrcaSlicer (Reiter „Abhängigkeiten“) zugeordnet sind, auch wenn die Zuordnung von einer eigenen Vorlage geerbt ist. Vorher tauchten sie bei allen Druckern auf. Profile ohne Zuordnung bleiben bei allen Druckern sichtbar. Danke an paeppi88 für den Fix (PR 38)
-
-## 0.8.4-beta.15
 - **Auftragsbild im Kamerabild zuverlässiger:** Wird ein Auftrag aus der Warteschlange (oder direkt) gestartet, erscheint das kleine Vorschaubild unten links jetzt schon beim Aufheizen/Nivellieren. Vorher fehlte es oft, weil der Drucker in dieser Phase noch keinen (oder den alten) Dateinamen meldet. Kommt kein Bild, fragt die Geräteansicht alle 10 s erneut nach, statt aufzugeben
-
-## 0.8.4-beta.14
 - **iPhone/iPad:** Orca lässt sich in Safari über „Teilen → Zum Home-Bildschirm“ als eigene App ablegen – jetzt mit richtigem Icon, ohne Safari-Leisten und ohne dass Knöpfe unter der Notch oder der Home-Leiste verschwinden
 - Neue iOS-App (Test, noch unsigniert) im Repo: siehe Anleitung docs/ios.md
-
-## 0.8.4-beta.13
 - **Plattenname in den Platten-Reitern:** Oben steht unter „Platte 1“, „Platte 2“ … jetzt der Name, den die Platte am Drucker bekommt, und darunter weiterhin die Anzahl der Teile. Beim Tippen ändert sich der Name sofort mit
 - **Feld „🏷 Name am Drucker“ besser sichtbar:** eigener Rahmen, größere Schrift und kurze Erklärung. Solange kein Name eingetragen ist, ist der Rahmen orange, damit man ihn nicht übersieht. Leer lassen geht weiterhin (dann automatischer Name)
-
-## 0.8.4-beta.12
 - **Kamera zoomen:** mit zwei Fingern ins Kamerabild zoomen (bis 6×), mit einem Finger das gezoomte Bild verschieben. Geht in der Geräteanzeige und im Vollbild, am PC mit dem Mausrad. Oben erscheint „🔍 2.5× · ↺“, Tippen darauf oder Doppeltipp ins Bild setzt den Zoom zurück (Doppeltipp ohne Zoom schaltet wie bisher das Vollbild)
-
-## 0.8.4-beta.11
 - **⚙ Drucker-Details für alle Druckertypen:** Das Fenster zeigt jetzt bei jedem Drucker alles, was er über seine Schnittstelle meldet. Die Abschnitte liefert der Server je Druckertyp, das Fenster baut sie automatisch auf. Neue Werte erscheinen so ohne Umbau der Oberfläche
   - **Klipper/Moonraker:** Klipper- und Moonraker-Version, alle Temperaturen und Lüfter, Werkzeugkopf (Position, referenzierte Achsen, max. Geschwindigkeit/Beschleunigung, Tempo- und Flussfaktor, Pressure Advance, Z-Versatz), Filamentsensoren, Bett-Mesh, System (Rechner, CPU, RAM). Dazu der **Druckverlauf** mit Vorschaubild, Dauer, Schichten und Filamentverbrauch
   - **OctoPrint:** Version, Verbindung, alle Temperaturen, Druckerprofil (Bauraum, Düse, Köpfe), Zustand, Auftrag
@@ -383,8 +383,6 @@ Verbesserungen an **⇩ Vom Drucker** nach dem Test von stefanhintermayr am echt
   - **Elegoo:** wie bisher, Geräteinfo und Bauteile kommen jetzt auch vom Server
 - **Alle Rohdaten vom Drucker** (zugeklappt, mit Suche): jeder einzelne Wert, den der Drucker liefert, z. B. „fan“ oder „temp“ eingeben
 - „Steuerung“ erscheint nur noch bei Druckern, die sich steuern lassen (nicht bei PrusaLink)
-
-## 0.8.4-beta.10
 - **⚙ Drucker-Details** (Elegoo Centauri Carbon): neuer Knopf in der Geräteanzeige, öffnet ein Fenster mit allem, was der Drucker hergibt. Die Geräteanzeige selbst bleibt aufgeräumt
   - **Status:** Druckerzustand, Temperaturen mit Zielwerten, Tempo, Lüfter, Z-Versatz, Position, Fehlercode
   - **Steuerung:** Temperaturen, Lüfter, Tempo (wie bisher), dazu **Zeitraffer an/aus**, **Vorheizen überspringen**, **Filamentvorschub stoppen** und **Drucker umbenennen** (alles mit Rückfrage, wo es den Druck betrifft)
@@ -392,79 +390,43 @@ Verbesserungen an **⇩ Vom Drucker** nach dem Test von stefanhintermayr am echt
   - **Geräteinfo:** Modell, Firmware, IP/MAC, Bauraum, Kamera, USB, Speicher, Zustand der Motoren und Sensoren
 - **Benachrichtigung in Home Assistant nennt den Grund**, wenn der Drucker pausiert oder abbricht
 - Hinweis: Der CC hat keine Bauraumheizung, und der Canvas meldet seine Farben nicht live, beides fehlt deshalb
-
-## 0.8.4-beta.9
 - **Rückfrage bei Pause und Stopp** in der Geräteanzeige, damit ein versehentlicher Tipp (z. B. neben 💡 Licht) den Druck nicht anhält. Die Knöpfe sagen klar, was passiert: „⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ (rot) oder „Nein, weiterdrucken“. Vorher hießen beim Stopp beide Knöpfe ähnlich („Abbrechen“ und „Abbrechen des Drucks“)
-
-## 0.8.4-beta.8
 - **Bild des laufenden Auftrags in der Geräteübersicht:** Unten links im Kamerabild erscheint klein, wie das gesliced Objekt fertig aussehen soll. So vergleichst du direkt mit dem Live-Bild. Tippen macht es größer bzw. wieder klein, im Vollbild steht es oben links. Das Bild zeichnet Orca selbst aus den Druckbahnen (in den Filamentfarben), es klappt also bei jedem Drucker. Es erscheint nur bei Aufträgen, die aus Orca gesendet wurden (nicht bei Dateien, die schon auf dem Drucker lagen)
-
-## 0.8.4-beta.7
 - **Eingelegte Filamente vom Klipper-Drucker übernehmen** ([Issue 22](https://github.com/bastiglaser/orca-mobile/issues/22), danke stefanhintermayr): Unter „Filamente“ gibt es bei Klipper/Moonraker-Druckern den Knopf **⇩ Vom Drucker**. Er liest, was in welchem Kopf bzw. Kanal steckt, und stellt Farbe und passendes Filamentprofil ein (Hersteller und Typ, sonst das Generic-Profil des Typs). Filament 1 = Kopf 1 (T0) usw., leere Köpfe werden grau angezeigt. Ein Fenster zeigt, was übernommen wurde (mit Restgewicht aus Spoolman). Danach lässt sich alles wie gewohnt ändern. Nur auf Knopfdruck, es wird nichts ungefragt umgestellt
   - Quellen: Snapmaker U1 (Extended Firmware: `filament_detect`/`print_task_config`), Happy Hare, AFC und Spoolman (Spule je Kopf aus `gcode_macro T0`…`T3` → `spool_id`, sonst die aktive Spule)
 - **Temperaturen aller Köpfe** bei Klipper-Druckern mit mehreren Extrudern (z. B. Snapmaker U1, IDEX): Gerät-Ansicht und Kamera-Vollbild zeigen jede Düse einzeln
-
-## 0.8.4-beta.6
 - **Seitenleiste auch für normale Home-Assistant-Benutzer** (nicht nur Admins), z. B. am Wandtablet mit eigenem Benutzer ([Issue 21](https://github.com/bastiglaser/orca-mobile/issues/21), danke paeppi88). Hinweis: Damit kann jeder HA-Benutzer slicen und Drucke starten (immer nur nach der Bestätigung „Platte ist leer“)
 - **Android-App mit Nicht-Admin-Benutzer über Nabu Casa/Fernzugriff:** Die Anmeldung der App nutzt den Weg, den Home Assistant auch normalen Benutzern erlaubt. Klappt es trotzdem nicht (z. B. altes Home Assistant), sagt die App jetzt klar, woran es liegt, statt einer Fehlermeldung von HA. Die neue App kommt wie gewohnt als „Neue Version verfügbar“
-
-## 0.8.4-beta.5
 - **Behoben: Nach einem Update zeigte die Android-App weiter die alte Oberfläche** (z. B. fehlte ⛶ für das Kamera-Vollbild, und die Fixes aus beta.2 bis beta.4 griffen nicht). Das Handy hatte die Oberfläche zwischengespeichert und nicht neu geprüft. Jetzt prüft es bei jedem Öffnen, ob es eine neuere gibt (kostet kaum Datenvolumen). Einmalig nötig: Android-Einstellungen → Apps → Orca Mobile → Speicher → **Cache leeren** (nicht „Daten löschen“)
-
-## 0.8.4-beta.4
 - **Kamera nach Display-Aus in der Android-App:** Ging das Handy in Standby, hing die Kamera beim Entsperren, bis die App neu gestartet wurde. Zusätzlich zur Erkennung aus beta.2 merkt Orca jetzt auch an der Lücke in der Uhr, dass das Gerät geschlafen hat, und verbindet Drucker und Kamera beim Aufwachen selbst neu. Läuft die Kamera beim Zurückkommen noch, wird sie ebenfalls frisch gestartet
-
-## 0.8.4-beta.3
 - **Kamera im Vollbild:** Bei laufender Kamera (Gerät → 📷 Kamera an) erscheint oben rechts **⛶**. Ein Tipp zeigt das Kamerabild über den ganzen Bildschirm, **✕** (oder Doppeltipp aufs Bild, am PC auch Esc) beendet es. Im Browser schaltet Orca dabei auch echtes Vollbild und, wenn das Handy es erlaubt, Querformat ein. In der Android-App füllt das Bild den Bildschirm, für Querformat das Handy drehen (Auto-Drehen an)
 - **Alle Infos zum laufenden Druck im Kamera-Vollbild:** unten links Zustand, Fortschritt, Dateiname, Schicht, Restzeit, voraussichtliches Ende (Uhrzeit), Temperaturen, Tempo und Lüfter. Tippen auf die Einblendung klappt sie auf eine Zeile zusammen
 - Geräteanzeige: zusätzliche Zeile mit „Fertig ca. … Uhr“, Tempo und Lüftern während eines Drucks
-
-## 0.8.4-beta.2
 - **Behoben: Elegoo meldete beim ersten Senden „Datei nicht gefunden“.** Der Centauri Carbon prüft eine Datei nach dem Hochladen noch kurz. Orca wartet jetzt, bis die Datei in der Dateiliste des Druckers auftaucht, und versucht den Start bei „Datei nicht gefunden“ bis zu dreimal nach kurzer Pause. Die Bestätigung „Platte ist leer“ bleibt Pflicht, es startet nie etwas von selbst
 - **Behoben: Licht und Kamera reagierten nach einem Netzwechsel nicht mehr** (z. B. Weboberfläche in der Firma offen gelassen, zuhause über VPN weiter). Bis zum Neustart ging dann nichts:
   - Die Verbindung zum Drucker wird überwacht: Kommt 30 s lang keine Antwort, verbindet Orca neu. Antwortet der Drucker auf einen Befehl (Licht, Kamera, Pause …) nicht, wird sofort neu verbunden und der Befehl einmal wiederholt (nie beim Druckstart)
   - Kamera: Der Drucker liefert nur wenige Videoströme gleichzeitig. Ein verschwundener Browser hielt seinen Platz bisher fest. Jetzt gewinnt der neueste Zuschauer, alte Ströme werden beendet. Kommt 20 s kein Bild, endet der Strom
   - Weboberfläche: Kamera geht im Hintergrund aus und beim Zurückkommen oder wenn das Netz wieder da ist von selbst neu an. Dabei wird die Verbindung zum Drucker geprüft
   - Hinweis: Schauen zwei Geräte gleichzeitig die Kamera an, bleibt beim älteren das letzte Bild stehen. „📷 Kamera an“ holt sie zurück
-
-## 0.8.4-beta.1
 - Arbeitet mit dem neuen Add-on **Orca CAD Beta** (Port 8768) zusammen: Ist es installiert, öffnet „🧱 Bauen“ die CAD Beta, sonst wie bisher das normale Orca CAD. Die stabile Orca nutzt immer das normale Orca CAD
-
-## 0.8.3-beta.15
 - **Behoben: 🔍 Drucker im Netzwerk suchen** brach im Add-on mit „Interner Fehler“ ab (die Suche nutzte eine Funktion, die der schnelle Server-Unterbau uvloop nicht kennt). Elegoo-Drucker werden wieder gefunden
 - Versionsnummer korrigiert: beta.14 war doppelt vergeben (Anordnen und App-Update). Diese Version enthält beides
 - App-Update ohne Play-Protect-Warnung: Die Android-App (ab 0.1.15) darf selbst keine Apps mehr installieren. Diese Berechtigung lässt Google vor einer „schädlichen App“ warnen. Ein Update lädt sie jetzt in „Downloads“ (**⬇ Laden**), installiert wird mit einem Tipp auf die Benachrichtigung
-
-## 0.8.3-beta.14
 - **Anordnen hält bei Baumstützen genug Abstand:** Baumstützen wachsen nicht nur gerade nach unten, sondern wandern zur Seite. Standen hohe Teile mit Überhang dicht beieinander, brach das Slicen mit „G-code conflicts detected“ ab. Teile mit Überhang bekommen beim Anordnen jetzt zusätzlich etwa 20 % ihrer Höhe Abstand (mit echtem Orca 2.5.3 nachgemessen, z. B. 150 mm hoch → 30 mm), Teile ohne Überhang oder ohne Baumstützen bleiben eng wie bisher. Was nicht mehr passt, kommt auf die nächste Platte
 - Verständlichere Fehlermeldung bei diesem Konflikt
-
-## 0.8.3-beta.13
 - ⚠ **Android-App einmal neu installieren** ([OrcaMobile.apk](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest)). Das ist das letzte Mal von Hand: Ab dieser App kommt jedes App-Update über das Add-on. Beim Öffnen erscheint dann „Neue Version verfügbar“
 - Neu: Das Add-on lädt die neueste App selbst (`/api/app/latest`, `/api/app/apk`). Das klappt auch über Nabu Casa
-
-## 0.8.3-beta.12
 - Behoben: Mit der neuen Android-App war oben (und im CAD unten) doppelt Platz. Den Abstand zu Status- und Navigationsleiste macht jetzt nur noch die App
 - **Platten löschen**: 🗑 neben den Platten-Reitern löscht die aktuelle Platte samt Teilen (mit Rückfrage). Gibt es nur eine Platte, werden ihre Teile entfernt
 - **Leere Platte**: In der Mitte stehen jetzt direkt **📂 Datei laden**, **🧱 Neu bauen (Orca CAD)** und **⬚ Form oder Text**
 - Behoben: Eine neu angelegte, noch leere Platte verschwand nach dem Wechsel ins CAD. Orca merkt sich jetzt die aktive Platte, und das gebaute Teil landet auf der richtigen Platte
 - „🧱 Bauen“ erscheint auch, wenn Orca CAD erst nach Orca gestartet wurde (wird beim Öffnen von ＋ neu geprüft)
-
-## 0.8.3-beta.11
 - **Behoben: die obere Leiste lag am Handy unter der Statusleiste** (Uhrzeit, Akku). Gilt für Orca und Orca CAD; dazu auch die Android-App neu installieren (Rahmen um Status- und Navigationsleiste)
 - Orca CAD 0.2.0: Text und Logos an senkrechte Wände setzen, Bilder als Relief, 4 Farben immer wählbar, 9 neue Vorlagen
-
-## 0.8.3-beta.9
 - Orca CAD: **↶ Rückgängig** für ein Teil gibt es im CAD selbst, bis zum letzten Senden – auch nach einem Wechsel zu Orca (Orca CAD 0.1.1). Das kurze 8-Sekunden-Rückgängig in Orca entfällt
-
-## 0.8.3-beta.8
 - **Verknüpfung mit dem neuen, optionalen Add-on „Orca CAD“** (einfacher Baukasten-Editor fürs Handy): Ist es installiert, gibt es unter **＋ → 🧱 Bauen (Orca CAD)** und bei einem Teil unter **Werkzeuge → 🧱 Im CAD bearbeiten** den Sprung dorthin – auch über Nabu Casa. „An Orca senden“ legt das fertige Teil direkt auf die Platte (mehrere Farben als Bemalung), ein bearbeitetes Teil ersetzt das alte an derselben Stelle. Ohne Orca CAD ändert sich nichts
 - Neue Option **Orca-CAD-Adresse** (nur nötig, wenn Orca CAD auf einem anderen Gerät läuft)
-
-## 0.8.3-beta.7
 - **Behoben: Slicen mit Profilen aus der Orca Cloud brach ab** („Orca-CLI fehlgeschlagen (Code 237)“, „post_process is not supported under CLI“). Post-Processing-Einträge werden auf dem Server geleert, echte Skripte melden einen Hinweis. Beim 3MF-Export für den PC bleiben sie erhalten. Danke an paeppi88 für den Fix!
-
-## 0.8.3-beta.6
 Fasst alle Änderungen seit 0.8.3-beta.3 zusammen.
 - **Behoben: „Orca wurde beim Slicen beendet“ bei großen Teilen mit Gyroid-Füllung.** OrcaSlicer 2.5.3 erzeugt bei Gyroid zig Millionen Mini-Linien. Eine Platte mit großen Gehäuseteilen brauchte so über 13 GB Arbeitsspeicher, mit „Kubisch“ sind es 0,75 GB
   - Schnellwahl „Stabil“ nutzt jetzt 40 % **Kubisch** statt Gyroid
@@ -473,16 +435,9 @@ Fasst alle Änderungen seit 0.8.3-beta.3 zusammen.
 - Gleicher Fehler beim Knopf „⟳ 90°“ behoben
 - **Neues Icon und Logo** im modernen dunklen Look (Düse über geschichtetem Würfel, Beta mit orangem β), passend zu Orca CAD und der Android-App
 - **Handbuch** übersichtlich neu geordnet
-
-## 0.8.3-beta.3
 - **Weniger Arbeitsspeicher beim Slicen** (wichtig für Raspberry Pi): Der Server baut die Datei für Orca jetzt blockweise statt komplett im RAM und liest den G-Code für die 3D-Vorschau speichersparend ein. Server-Spitze bei einer vollen, bunten Platte (16 Modelle, 2,6 Mio. Dreiecke) 0,92 → 0,47 GB, bei 5,2 Mio. Dreiecken 1,8 → 0,58 GB. Ergebnis und Vorschau bleiben identisch
-
-## 0.8.3-beta.2
 - **Fernzugriff** dokumentiert: über Tailscale (`http://<Tailscale-Name>:8766`) und über Nabu Casa/HA-Link (Seitenleiste „Orca Beta“, auch in der HA-App)
 - Android-App kann sich jetzt auch über die Home-Assistant-Adresse (Nabu Casa) verbinden: einmal bei HA anmelden, „Teilen an Orca Mobile“ funktioniert auch dort
-
-## 0.8.3-beta.1
-- Neu: getrennte **Beta** (dieses Add-on, Port 8766) und **stabile** Version (Orca Server, Port 8765). Neue Funktionen kommen zuerst hier, die stabile Version nur nach Freigabe
 
 ## 0.8.2
 - Platten als kleine Kacheln oben links über der 3D-Ansicht – auf dem Tablet im Querformat keine breite Spalte mehr, das Bild bleibt groß
