@@ -70,12 +70,17 @@ async function boot() {
 }
 
 // ---------------------------------------------------------------- Navigation
+// „Gerät“ merkt sich die Rollposition. Wartet dort eine Frage (erste Schicht, Platte abräumen), geht es zu ihr.
+function toNotice() {
+  const el = ['#first-layer', '#dev-clear'].map(x => $(x)).find(e => !e.classList.contains('hidden'));
+  if (el) $('#view-device').scrollTop = 0;
+}
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); }
+  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); toNotice(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); if ($('#nav-badge').textContent === '!') $('#view-jobs').scrollTop = 0; }  // „!“ gilt der Meldung ganz oben
   window.dispatchEvent(new Event('resize'));
 }

@@ -16,7 +16,8 @@ export function initToday() {
 function rows() {
   const out = [], s = printer, q = queue;
   const busy = s?.connected && ![0, 8, 9].includes(s.state_code) && s.state_code != null;
-  if (busy) {
+  if (busy && q?.first_layer) out.push(['device', '🔎', 'Erste Schicht fertig: Haftet alles?']);
+  else if (busy) {
     const left = s.state_code === 13 && s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
     out.push(['device', '🖨', `<b>${esc(s.state)}</b>${s.progress != null && s.state_code === 13 ? ` · ${s.progress} %` : ''}${left > 60 ? ` · fertig gegen ${clock(left)}` : ''}`]);
   } else if (q?.awaiting_clear) out.push(['jobs', '🧹', 'Bitte Platte abräumen']);

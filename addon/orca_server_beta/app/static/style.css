@@ -290,7 +290,7 @@ body.zoning #zone-bar { right: 8px; }
 .cam-wrap.full #cam-zoom { top: calc(60px + env(safe-area-inset-top)); left: auto; right: 10px; }
 
 /* Energie & Steckdose */
-#en-box > summary.en-sum { margin-top: 0; color: var(--text); }
+#view-device summary.en-sum { margin-top: 0; color: var(--text); }
 #en-body { display: flex; min-width: 0; flex-direction: column; gap: 8px; margin-top: 8px; }
 .en-plot { position: relative; }
 .en-chart svg { width: 100%; height: auto; display: block; touch-action: none; }
