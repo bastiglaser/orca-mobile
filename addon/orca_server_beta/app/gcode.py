@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import math
+import mmap
+import os
 import re
 import struct
+import threading
+import zlib
 from array import array
 from pathlib import Path
 
@@ -18,6 +22,10 @@ TRAVEL = TYPES.index("Travel")
 CUSTOM = TYPES.index("Custom")
 
 _word = re.compile(r"([XYZEIJ])(-?\d*\.?\d+)")
+# Der Großteil jedes G-Codes: viele Druckzeilen „G1 X… Y… E…“ hintereinander. Solche Blöcke rechnet numpy am Stück.
+_NUM = rb"-?\d*\.?\d+"
+_run = re.compile(rb"(?:G1 X" + _NUM + rb" Y" + _NUM + rb" E" + _NUM + rb"\n){6,20000}")
+_run_words = bytes.maketrans(b"GXYE\n", b"     ")
 
 
 def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -> dict:
@@ -50,8 +58,40 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
     total = path.stat().st_size if progress else 0
     done = 0
     nxt = 0
-    with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-        for raw in fh:
+    size = path.stat().st_size
+    with open(path, "rb") as bf, (mmap.mmap(bf.fileno(), 0, access=mmap.ACCESS_READ) if size else bf) as fh:
+        while True:
+            pos = fh.tell()
+            block = _run.match(fh, pos) if abs_xyz and layer >= 0 and fh.read(4) == b"G1 X" else None
+            if block:
+                fh.seek(block.end())
+                w4 = np.fromstring(block.group().translate(_run_words), dtype=np.float64, sep=" ").reshape(-1, 4)
+                px, py = np.concatenate(([x], w4[:, 1])), np.concatenate(([y], w4[:, 2]))
+                de = np.diff(w4[:, 3], prepend=e) if abs_e else w4[:, 3]
+                hit = (np.diff(px) != 0) | (np.diff(py) != 0)
+                if not with_travel:
+                    hit &= de > 1e-6
+                k = int(hit.sum())
+                if k:
+                    s5 = np.empty((k, 5), dtype=np.float32)
+                    s5[:, 0], s5[:, 1], s5[:, 2], s5[:, 3], s5[:, 4] = px[:-1][hit], py[:-1][hit], px[1:][hit], py[1:][hit], z
+                    segs.frombytes(s5.tobytes())
+                    typ.frombytes(np.where(de[hit] > 1e-6, cur_type, TRAVEL).astype(np.uint8).tobytes())
+                    tools.extend([tool] * k)
+                    ext.extend(array("f", (feed / 60, width, height, fan, temp)) * k)
+                x, y = float(px[-1]), float(py[-1])
+                e = float(w4[-1, 3]) if abs_e else e + float(w4[:, 3].sum())
+                if progress:
+                    done += block.end() - pos
+                    if done >= nxt:
+                        progress(min(done / total, 1.0) if total else 0.0)
+                        nxt = done + max(total // 100, 65536)
+                continue
+            fh.seek(pos)
+            raw = fh.readline()
+            if not raw:
+                break
+            raw = raw.decode("utf-8", errors="ignore")
             if progress:  # Fortschritt in Bruchteilen der Dateigröße melden (gleichmäßiger Balken bei großen G-Codes)
                 done += len(raw)
                 if done >= nxt:
@@ -179,6 +219,38 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
     return {"segments": n_seg, "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),
             "max_z": max(layer_z) if layer_z else 0, "stats": stats}
+
+
+def compact(bin_path: Path, out: Path) -> None:
+    """Vorschau fürs Handy klein packen (gzip): Spalten statt Zeilen, nur die Änderung zum vorigen Linienstück, Bytes nach
+    Stellenwert sortiert – fast alles wird 0. Koordinaten in µm (feiner schreibt Orca nicht). Gegenstück: preview.js unpack().
+    Aufbau: „OMP2“, n, Schichten, Spaltenzahl, Schichtanfänge u32, Schichthöhen f32, Typen u8, Werkzeuge u8,
+    dann je Spalte 4 Byte-Ebenen: x0−x1(vorher), y0−y1(vorher), x1−x0, y1−y0, z und je nach Datei 5 Zusatzwerte (Bits der f32)."""
+    buf = bin_path.read_bytes()
+    n, nl = struct.unpack_from("<II", buf)
+    o = 8 + nl * 8
+    segs = np.frombuffer(buf, "<f4", n * 5, o).reshape(n, 5)
+    o += n * 20
+    has_tools = len(buf) >= o + 2 * n
+    tools = buf[o + n:o + 2 * n] if has_tools else bytes(n)
+    eo = o + 2 * n
+    has_ext = len(buf) >= eo + 4 + n * 20 and buf[eo:eo + 4] == b"EXT1"
+    q = np.rint(segs.astype(np.float64) * 1000).astype(np.int32)
+    delta = lambda a: np.diff(a, prepend=a.dtype.type(0))
+    cols = [q[:, 0] - np.concatenate(([0], q[:-1, 2])).astype(np.int32), q[:, 1] - np.concatenate(([0], q[:-1, 3])).astype(np.int32),
+            q[:, 2] - q[:, 0], q[:, 3] - q[:, 1], delta(q[:, 4])]
+    if has_ext:
+        cols += [delta(np.frombuffer(buf, "<u4", n, eo + 4 + k * n * 4)) for k in range(5)]
+    z = zlib.compressobj(4, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+    tmp = out.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp")  # zwei Geräte gleichzeitig: jeder schreibt seine eigene
+    with open(tmp, "wb") as fh:
+        fh.write(z.compress(b"OMP2" + struct.pack("<III", n, nl, len(cols)) + buf[8:8 + nl * 8] + buf[o:o + n] + tools))
+        for c in cols:
+            if c.dtype == np.int32:  # Vorzeichen ins letzte Bit: kleine negative Werte bleiben klein
+                c = ((c << 1) ^ (c >> 31)).view(np.uint32)
+            fh.write(z.compress(c.astype("<u4").view(np.uint8).reshape(n, 4).T.tobytes()))
+        fh.write(z.flush())
+    tmp.replace(out)
 
 
 def thumbnail(bin_path: Path, out_png: Path, colors: list[str] | None = None, size: int = 320,

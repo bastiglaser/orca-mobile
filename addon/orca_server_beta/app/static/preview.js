@@ -1,7 +1,7 @@
 // Vorschau: G-Code-Linien je Schicht und Linientyp (Farben wie in OrcaSlicer)
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { $, $$, api, enc, S, fmtTime, toast, emit } from './core.js';
+import { $, $$, api, enc, S, fmtTime, toast, emit, onDemand, disposeGroup } from './core.js';
 import { confirmPlateEmpty, addToQueue } from './jobs.js';
 import { forecast } from './energy.js';
 
@@ -16,6 +16,8 @@ const COLORS = ['#ff7d38', '#ffe74d', '#3050ff', '#b03029', '#9654cc', '#ff4b4b'
   '#ffffff', '#00876e', '#00a88a', '#30d050', '#108a10', '#205020', '#b3b3b3', '#ff8c69', '#7a7a7a', '#3355ff'];
 
 let renderer, scene, camera, controls, group;
+let redraw = () => {};  // nach jeder sichtbaren Änderung aufrufen (gezeichnet wird nur bei Bedarf)
+let wanted = null;      // {id, result}: gewählter Slice, dessen Linien noch nicht geladen sind
 let data = null; // {layerZ, perType:[{lines, starts}], nl}
 let hidden = new Set();
 let mode = 'type';
@@ -57,7 +59,7 @@ function numericValues(m) {
 
 function rangeOf(v) {
   // 1.–99. Perzentil, damit einzelne Ausreißer die Skala nicht verderben
-  const s = Array.from(v).filter(x => x > 0).sort((a, b) => a - b);
+  const s = v.filter(x => x > 0).sort();  // Float32Array sortiert nach Zahlen – viel schneller als ein normales Array
   if (!s.length) return [0, 1];
   let lo = s[Math.floor(s.length * 0.01)], hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.99))];
   if (hi - lo < 1e-6) hi = lo + 1e-6;
@@ -75,6 +77,7 @@ export function initPreview() {
   controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.screenSpacePanning = true;
+  redraw = onDemand(canvas, controls, () => renderer.render(scene, camera));
   group = new THREE.Group();
   scene.add(group);
   const g = [];
@@ -90,13 +93,9 @@ export function initPreview() {
     renderer.setSize(el.clientWidth, el.clientHeight, false);
     camera.aspect = el.clientWidth / el.clientHeight;
     camera.updateProjectionMatrix();
+    renderer.render(scene, camera);  // sofort: setSize leert das Bild (sonst Flackern)
+    loadWanted().catch(e => toast('Vorschau: ' + e.message, true));  // Reiter wurde geöffnet
   }).observe(canvas.parentElement);
-  (function loop() {
-    requestAnimationFrame(loop);
-    if (!canvas.offsetParent) return;
-    controls.update();
-    renderer.render(scene, camera);
-  })();
   $('#layer-max').addEventListener('input', applyRange);
   $('#layer-min').addEventListener('input', applyRange);
   $('#pv-job').addEventListener('change', e => showJob(e.target.value));
@@ -181,28 +180,57 @@ export async function showJob(id) {
     if (!f || S.currentJob !== id) return;
     $('#pv-stats').insertAdjacentHTML('beforeend', `<div style="grid-column: span 3"><span>Strom (Prognose aus Ø ${f.avg_w} W der letzten ${f.samples} Drucke)</span><b>ca. ${f.kwh.toFixed(2)} kWh${f.cost != null ? ` · ${f.cost.toFixed(2)} €` : ''}</b></div>`);
   });
-  await loadPreview(id, j.result);
+  if (raw && raw.id === id) { wanted = null; return; }  // schon geladen (ein fertiger Slice ändert sich nicht)
+  wanted = { id, result: j.result };
+  await loadWanted();
+}
+
+// Linien erst laden, wenn der Reiter „Vorschau“ sichtbar ist (oft viele MB – bremste sonst schon den Start der Seite)
+async function loadWanted() {
+  if (!wanted || !$('#preview-canvas').offsetParent) return;
+  const w = wanted;
+  wanted = null;
+  try { await loadPreview(w.id, w.result); } catch (e) { if (!wanted) wanted = w; throw e; }
+}
+
+// Gegenstück zu gcode.compact() am Server: Spalten mit Änderungen → Linienstücke
+function unpack(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0) !== 0x4f4d5032) throw new Error('Vorschau unlesbar'); // „OMP2“
+  const nseg = dv.getUint32(4, true), nl = dv.getUint32(8, true), nc = dv.getUint32(12, true);
+  let o = 16;
+  const take = (T, n) => { const a = new T(buf.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; };
+  const starts = take(Uint32Array, nl), layerZ = take(Float32Array, nl), types = take(Uint8Array, nseg), tools = take(Uint8Array, nseg);
+  const b = new Uint8Array(buf);
+  const word = (p, i) => b[p + i] | b[p + nseg + i] << 8 | b[p + 2 * nseg + i] << 16 | b[p + 3 * nseg + i] << 24;
+  const zz = v => (v >>> 1) ^ -(v & 1);
+  const segs = new Float32Array(nseg * 5), w = nseg * 4;
+  for (let i = 0, x = 0, y = 0, z = 0, s = 0; i < nseg; i++, s += 5) {
+    x += zz(word(o, i)); y += zz(word(o + w, i));
+    segs[s] = x / 1000; segs[s + 1] = y / 1000;
+    x += zz(word(o + 2 * w, i)); y += zz(word(o + 3 * w, i)); z += zz(word(o + 4 * w, i));
+    segs[s + 2] = x / 1000; segs[s + 3] = y / 1000; segs[s + 4] = z / 1000;
+  }
+  o += 5 * w;
+  let ext = null;
+  if (nc >= 10) {
+    const col = () => {
+      const u = new Uint32Array(nseg);
+      for (let i = 0, v = 0; i < nseg; i++) u[i] = v = (v + word(o, i)) >>> 0;
+      o += w;
+      return new Float32Array(u.buffer);
+    };
+    ext = { speed: col(), width: col(), height: col(), fan: col(), temp: col() };
+  }
+  return { nseg, nl, starts, layerZ, segs, types, tools, ext };
 }
 
 async function loadPreview(id, result) {
-  const buf = await (await fetch(`api/jobs/${id}/preview`)).arrayBuffer();
-  const dv = new DataView(buf);
-  const nseg = dv.getUint32(0, true), nl = dv.getUint32(4, true);
-  const off = 8 + nl * 8 + nseg * 20;
-  raw = {
-    nseg, nl, result,
-    starts: new Uint32Array(buf.slice(8, 8 + nl * 4)),
-    layerZ: new Float32Array(buf.slice(8 + nl * 4, 8 + nl * 8)),
-    segs: new Float32Array(buf.slice(8 + nl * 8, off)),
-    types: new Uint8Array(buf.slice(off, off + nseg)),
-    tools: buf.byteLength >= off + 2 * nseg ? new Uint8Array(buf.slice(off + nseg, off + 2 * nseg)) : new Uint8Array(nseg),
-    ext: null,
-  };
-  const eo = off + 2 * nseg;
-  if (buf.byteLength >= eo + 4 + nseg * 20 && new TextDecoder().decode(new Uint8Array(buf, eo, 4)) === 'EXT1') {
-    const f = k => new Float32Array(buf.slice(eo + 4 + k * nseg * 4, eo + 4 + (k + 1) * nseg * 4));
-    raw.ext = { speed: f(0), width: f(1), height: f(2), fan: f(3), temp: f(4) };
-  }
+  const r = await fetch(`api/jobs/${id}/preview?v=2`);
+  if (!r.ok) throw new Error('Vorschau fehlt auf dem Server');
+  const buf = await r.arrayBuffer();
+  if (S.currentJob !== id) return;  // inzwischen anderer Slice gewählt
+  raw = { id, result, ...unpack(buf) };
   $('#pv-mode').querySelectorAll('option').forEach(o => { o.disabled = !raw.ext && !!NUMERIC[o.value]; });
   if (!raw.ext && NUMERIC[mode]) { mode = 'type'; $('#pv-mode').value = 'type'; }
   build();
@@ -215,7 +243,7 @@ function build() {
   let key, colors, labels;
   if (mode === 'tool') {
     const fl = result.filaments || [];
-    const n = Math.max(1, ...Array.from(tools).map(t => t + 1));
+    const n = tools.reduce((m, t) => Math.max(m, t + 1), 1);  // kein Math.max(...): bricht bei großen Slices ab
     key = tools;
     colors = Array.from({ length: n }, (_, i) => fl[i]?.color || ['#00a896', '#f0a020', '#4d80ba', '#e5534b'][i % 4]);
     labels = colors.map((_, i) => `Filament ${i + 1}${fl[i] ? ': ' + fl[i].name : ''}`);
@@ -261,7 +289,7 @@ function build() {
     t.n++;
   }
   while (layer <= nl) { for (const t of per) t.starts[layer] = t.n; layer++; }
-  group.clear();
+  disposeGroup(group);
   per.forEach((t, i) => {
     if (!t.n) return;
     const g = new THREE.BufferGeometry();
@@ -284,12 +312,14 @@ function build() {
     const i = +cb.dataset.type;
     cb.checked ? hidden.delete(i) : hidden.add(i);
     if (per[i].line) per[i].line.visible = cb.checked;
+    redraw();
   }));
   applyRange();
 }
 
 function applyRange() {
   if (!data) return;
+  redraw();
   let lo = +$('#layer-min').value, hi = +$('#layer-max').value;
   if (lo > hi) { lo = hi; $('#layer-min').value = lo; }
   // Bewegungsregler: Linienstücke der obersten sichtbaren Schicht nacheinander

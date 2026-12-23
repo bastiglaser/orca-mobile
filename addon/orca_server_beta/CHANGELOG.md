@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.8.4-beta.95
+- **Oberfläche am PC deutlich flüssiger.** Ursachen: Die 3D-Ansicht zeichnete ununterbrochen dasselbe Bild (60-mal pro Sekunde, auch ohne Änderung), beim Verschieben eines Teils wurde bei jeder Mausbewegung das ganze Modell neu durchgerechnet, und beim Öffnen der Seite wurde immer schon die letzte Vorschau geladen. Jetzt: gezeichnet wird nur bei Änderungen, Verschieben und Auswählen rechnen den Umriss nicht mehr neu, die Vorschau lädt erst beim Öffnen des Reiters und mehrere Teile laden gleichzeitig. 3D-Daten werden auf dem Server schneller gepackt (gleiche Größe)
+- **Speicher der Grafikkarte wird wieder freigegeben.** Bisher blieb bei jedem Wechsel des Slices die alte Vorschau im Grafikspeicher
+- **Fix: Vorschau „Farbe nach Filament“ brach bei großen Slices ab** (Fehler „Maximum call stack size exceeded“)
+- **Schneller vor und nach dem Slicen.** Vorbereiten der Teile rund 3-mal so schnell (Zwischendatei wird nur noch leicht gepackt), G-Code-Auswertung für die Vorschau rund 2,5-mal so schnell. Das eigentliche Slicen in OrcaSlicer dauert gleich lang, am G-Code ändert sich nichts
+- **Vorschau öffnet in App und Browser schneller.** Die Linien werden jetzt klein gepackt übertragen, im Test ein Bruchteil der Datenmenge (wichtig unterwegs, über VPN und Nabu Casa). Ältere Slices werden beim ersten Öffnen umgepackt
+- **Kamerabild ohne Rückstand, auch über VPN und Nabu Casa.** Ursache: Der Server schickte jedes Bild der Reihe nach; bei langsamer Leitung staute sich alles und das Video hinkte immer weiter hinterher (im Test bei 4 Mbit/s nach 20 s über 16 s, jetzt 0,2 s). Jetzt zählt immer nur das neueste Bild, und reicht die Leitung nicht, kommen kleinere Bilder
+- **Mehrere Geräte gleichzeitig an der Kamera.** PC und Handy teilen sich einen Strom zum Drucker, bisher warf das zweite Gerät das erste hinaus. Auch das Kontrollbild „Platte leer?“ unterbricht das Live-Bild nicht mehr. Hängt die Kamera, wird das Bild abgedunkelt und Orca verbindet von selbst neu
+- Die Android-App zeigt dieselbe Oberfläche und bekommt alles mit dem Add-on-Update, ein App-Update ist nicht nötig
+- Gemessen im Test-Browser ohne Grafikkarte; an einem echten PC und Handy noch ungetestet
+
 ## 0.8.4-beta.94
 - **Elegoo: Upload zu einem pausierten Drucker gibt jetzt eine klare Meldung statt „500 Internal Server Error“.** Der CC lehnt Uploads ab, solange ein Auftrag pausiert ist oder gestoppt wird. Orca prüft das jetzt vorher (nichts wird hochgeladen, nichts gedruckt) und nennt, wenn bekannt, den Pause-Grund. Lehnt der Drucker den Upload sonst mit HTTP-Fehler ab, steht ein Hinweis auf laufenden Auftrag/vollen Speicher da. Ungetestet am echten CC
 

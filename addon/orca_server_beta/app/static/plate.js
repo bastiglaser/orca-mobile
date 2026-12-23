@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog } from './core.js';
+import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
+let redraw = () => {};  // nach jeder sichtbaren Änderung aufrufen (gezeichnet wird nur bei Bedarf)
 let bed = { w: 256, d: 256, h: 256, poly: [[0, 0], [256, 0], [256, 256], [0, 256]], exclude: [] };
 export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s, plate, extruder, settings}
 let selected = null;
@@ -36,6 +37,9 @@ export function initPlate() {
   controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.screenSpacePanning = true;
+  redraw = onDemand(canvas, controls, () => renderer.render(scene, camera));
+  scene.addEventListener('childadded', redraw);
+  scene.addEventListener('childremoved', redraw);
   bedGroup = new THREE.Group();
   scene.add(bedGroup);
   clearGroup = new THREE.Group();
@@ -46,12 +50,6 @@ export function initPlate() {
   setupPointer(canvas);
   bindPanel();
   hist.cur = JSON.stringify(plateSnapshot());
-  (function loop() {
-    requestAnimationFrame(loop);
-    if (!canvas.offsetParent) return;
-    controls.update();
-    renderer.render(scene, camera);
-  })();
 }
 
 function resize() {
@@ -61,6 +59,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.render(scene, camera);  // sofort: setSize leert das Bild (sonst Flackern)
 }
 
 const parsePts = v => (Array.isArray(v) ? v : String(v || '').split(','))
@@ -79,7 +78,8 @@ export function setMachine(values) {
 }
 
 function buildBed() {
-  bedGroup.clear();
+  redraw();
+  disposeGroup(bedGroup);
   const minx = bed.minx || 0, miny = bed.miny || 0;
   const shape = new THREE.Shape(bed.poly.map(p => new THREE.Vector2(p[0], p[1])));
   const plate = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0x30363c, roughness: .9 }));
@@ -171,6 +171,10 @@ function paintGeometry(geo, objExt) {
   const fe = geo.userData.faceExt;
   const overlay = paint.on && paint.obj && paint.obj.mesh.geometry === geo && paint.layer !== 'color';
   if (!fe && !overlay) return false;
+  // Schon genau so eingefärbt (z. B. beim Verschieben)? Dann nicht jedes Dreieck neu rechnen
+  const key = [objExt, slotColors.join(), overlay ? paint.layer : ''].join('|');
+  if (geo.userData.colorKey === key && geo.attributes.color) return true;
+  geo.userData.colorKey = key;
   const n = geo.attributes.position.count;
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
@@ -187,12 +191,13 @@ function colorObject(o) {
   if (painted) paintGeometry(o.mesh.geometry, o.extruder);
   const base = painted ? '#ffffff' : (slotColors[(o.extruder - 1) % slotColors.length] || '#00a896');
   const m = o.mesh.material;
+  if (m.vertexColors !== painted) m.needsUpdate = true;  // nur dann muss der Shader neu geprüft werden
   m.vertexColors = painted;
   m.color.set(base);
   // Beim Bemalen keine Auswahl-Tönung, damit die Farben echt aussehen
   const painting = paint.on && paint.obj === o;
   m.emissive.set(!o.inside || o.inZone ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
-  m.needsUpdate = true;
+  redraw();
 }
 
 // ---------------------------------------------------------------- Malmodus (Bemalen wie in Orca)
@@ -211,6 +216,7 @@ function ensurePaintData(geo, objExt) {
       for (let k = 0; k < 3; k++) c[f * 3 + k] = (p[f * 9 + k] + p[f * 9 + 3 + k] + p[f * 9 + 6 + k]) / 3;
     geo.userData.centroids = c;
   }
+  geo.userData.colorKey = null;
   paintGeometry(geo, objExt);
 }
 
@@ -251,6 +257,7 @@ export function startPaint(o = selected, layer = paint.layer) {
   o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.emissive.set(0x000000); o.mesh.material.needsUpdate = true;
   objects.forEach(x => { if (x !== o) x.mesh.visible = false; });
   clearGroup.visible = false;
+  redraw();
   // Kamera auf das Objekt
   const c = o.bbox.getCenter(new THREE.Vector3()), sz = o.bbox.getSize(new THREE.Vector3()).length();
   controls.target.copy(c);
@@ -278,6 +285,7 @@ export async function stopPaint(save) {
   }
   if (geo.userData[key] && !geo.userData[key].some(v => v)) geo.userData[key] = null;
   paint.on = false; paint.obj = null;
+  geo.userData.colorKey = null;  // Bemalung evtl. verworfen → Farben neu berechnen
   if (!geo.userData.faceExt) geo.deleteAttribute('color');
   $('#paint-bar').classList.add('hidden');
   document.body.classList.remove('painting');
@@ -358,6 +366,7 @@ function paintAt(hit, sizeScale = 1, erase = false) {
   for (const f of changed) faceColor(geo, f, o.extruder);
   geo.attributes.color.needsUpdate = true;
   paint.dirty = true;
+  redraw();
 }
 
 export async function subdividePaintObj() {
@@ -404,14 +413,19 @@ export async function addObject(info, place = null) {
 
 function updateObject(o) {
   const m = o.mesh;
-  m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
-  m.scale.set(o.s / 100 * (o.sx ?? 1), o.s / 100 * (o.sy ?? 1), o.s / 100 * (o.sz ?? 1));
-  m.position.set(o.x, o.y, 0);
+  // Umriss nur neu berechnen, wenn sich Form, Drehung oder Größe geändert hat – beim Verschieben bleibt er gleich
+  // (geht über alle Eckpunkte und bremste sonst jede Mausbewegung)
+  const shape = [m.geometry.uuid, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+  if (o._box?.key !== shape) {
+    m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
+    m.scale.set(o.s / 100 * (o.sx ?? 1), o.s / 100 * (o.sy ?? 1), o.s / 100 * (o.sz ?? 1));
+    m.position.set(0, 0, 0);
+    m.updateMatrixWorld(true);
+    o._box = { key: shape, bb: new THREE.Box3().setFromObject(m, true) }; // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
+  }
+  m.position.set(o.x, o.y, -o._box.bb.min.z); // immer auf der Platte
   m.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(m, true); // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
-  m.position.z = -bb.min.z; // immer auf der Platte
-  m.updateMatrixWorld(true);
-  bb.setFromObject(m, true);
+  const bb = o._box.bb.clone().translate(m.position);
   o.bbox = bb;
   const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
@@ -441,7 +455,8 @@ function roundedRect(x0, y0, x1, y1, r, z) {
 
 function refreshClearance() {
   if (!clearGroup) return;
-  clearGroup.clear();
+  if (clearGroup.children.length) redraw();
+  disposeGroup(clearGroup);
   objects.forEach(o => (o.conflict = ''));
   const objects_ = objects;
   { const objects = objects_.filter(o => o.plate === plates.active);
@@ -476,6 +491,7 @@ function refreshClearance() {
     new THREE.MeshBasicMaterial({ color: tall.length > 1 ? 0xe5534b : 0xf0a020, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
   plane.position.set((bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2, clear.rod);
   clearGroup.add(plane);
+  redraw();
   const n = objects.filter(o => o.conflict).length;
   if (selected && selected.bbox) fillPanel();
   noteClear(n, tall_count(objects));
@@ -631,6 +647,7 @@ export function arrange() {
 export function showPlate(idx = plates.active) {
   plates.active = Math.max(0, Math.min(idx, plates.count - 1));
   objects.forEach(o => (o.mesh.visible = o.plate === plates.active));
+  redraw();
   if (selected && selected.plate !== plates.active) select(null);
   refreshClearance();
   drawModifiers();
@@ -991,6 +1008,7 @@ function setupPointer(canvas) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
   ring.renderOrder = 999; ring.visible = false; scene.add(ring);
   const showRing = (h, e) => {
+    redraw();
     if (!h || paint.tool === 'fill') { ring.visible = false; return; }
     const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
     ring.position.copy(h.point).addScaledVector(n, 0.05);
@@ -999,7 +1017,7 @@ function setupPointer(canvas) {
     ring.material.color.set(penErase(e) || paint.tool === 'erase' ? 0xff6b6b : 0xffffff);
     ring.visible = true;
   };
-  canvas.addEventListener('pointerleave', () => { ring.visible = false; });
+  canvas.addEventListener('pointerleave', () => { if (ring.visible) redraw(); ring.visible = false; });
   canvas.addEventListener('pointerdown', e => {
     active.add(e.pointerId); touches = active.size;
     downAt = { x: e.clientX, y: e.clientY };
@@ -1045,8 +1063,9 @@ function setupPointer(canvas) {
       if (painting && e.pointerId === paintId && paint.tool !== 'fill') {
         // Stift liefert viele Zwischenpunkte – alle nutzen, damit die Linie lückenlos wird
         const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-        for (const ev of (evs.length ? evs : [e])) { const h = paintHit(ev); if (h) paintAt(h, penScale(ev), penErase(ev)); }
-        showRing(paintHit(e), e);
+        let h;
+        for (const ev of (evs.length ? evs : [e])) { h = paintHit(ev); if (h) paintAt(h, penScale(ev), penErase(ev)); }
+        showRing(h, e);  // letzter Treffer genügt (die Suche im Modell ist teuer)
       } else if (e.pointerType === 'pen' || e.pointerType === 'mouse') showRing(paintHit(e), e);
       return;
     }
@@ -1075,7 +1094,7 @@ function setupPointer(canvas) {
     }
     if (paint.on) {
       if (e.pointerId === paintId || !painting) { painting = false; paintId = null; controls.enabled = true; }
-      if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') ring.visible = false;
+      if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { ring.visible = false; redraw(); }
       return;
     }
     if (drag && drag.moved) persist();
@@ -1176,6 +1195,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export async function restorePlate(list, count = 1, active = 0) {
   plates.count = Math.max(1, count || 1);
   plates.active = Math.max(0, Math.min(+active || 0, plates.count - 1));  // z. B. zurück aus Orca CAD: auf derselben Platte weiter
+  for (const p of list || []) geometry(p.id).catch(() => {});  // alle gleichzeitig laden statt nacheinander
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }
@@ -1224,7 +1244,8 @@ const modGroup = new THREE.Group();
 function drawModifiers() {
   if (!scene) return;
   if (!modGroup.parent) scene.add(modGroup);
-  modGroup.clear();
+  if (modGroup.children.length) redraw();
+  disposeGroup(modGroup);
   for (const o of objects) {
     if (o.plate !== plates.active || !o.modifiers?.length) continue;
     for (const m of o.modifiers) {
@@ -1237,6 +1258,7 @@ function drawModifiers() {
       edges.renderOrder = 11;
       edges.position.copy(mesh.position);
       modGroup.add(mesh, edges);
+      redraw();
     }
   }
 }
@@ -1386,7 +1408,8 @@ function zoneMesh(z, draft) {
 function drawZones() {
   if (!scene) return;
   if (!zoneGroup.parent) scene.add(zoneGroup);
-  zoneGroup.clear();
+  redraw();
+  disposeGroup(zoneGroup);
   zonesFor(plates.active).forEach(z => zoneGroup.add(zoneMesh(z)));
   if (zone.draft) zoneGroup.add(zoneMesh({ ...zone.draft, h: zone.h }, true));
 }
