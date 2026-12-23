@@ -268,7 +268,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div id="q-banner" class="banner hidden"></div>
       <button id="q-again" class="hidden">↻ Nochmal drucken</button>
       <div class="row space"><b>Warteschlange</b><button class="ghost" data-act="q-refresh">↻</button></div>
-      <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Weiter“.</div>
+      <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Druck starten“.</div>
       <div id="q-list" class="list"></div>
       <button class="primary big" data-act="q-next" id="q-next">▶ Platte prüfen & nächsten Druck starten</button>
     </div>
@@ -288,7 +288,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="note">Aufträge in der Warteschlange bleiben beim Löschen erhalten. Antippen öffnet den Slice in der Vorschau.</div>
     </div>
     <div class="sheet">
-      <b>Kamera-Prüfung</b>
+      <b>Meldung & Kamera-Prüfung</b>
       <div class="note">Speichere einmal ein Bild der <b>leeren</b> Platte. Danach zeigt dir die App vor jedem Start, ob das aktuelle Bild ähnlich aussieht – nur als Hinweis, die Entscheidung triffst du.</div>
       <label class="check"><input type="checkbox" id="opt-first-layer"> Nach der ersten Schicht melden (mit Kamerabild)</label>
       <button data-act="q-reference">📷 Aktuelles Bild als „leere Platte“ speichern</button>
@@ -643,7 +643,7 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
       <div class="muted small" id="mc-soak-live"></div>
     </div>
     <label class="check"><input type="checkbox" id="mc-ok"> <span id="mc-ok-text">Ich habe geprüft: Die Platte ist leer und sauber.</span></label>
-    <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>Weiter</button></div>
+    <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>▶ Druck starten</button></div>
   </div>
 </div>
 

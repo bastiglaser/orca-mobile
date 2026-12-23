@@ -34,7 +34,7 @@ Danach einmal die Platte leer räumen und unter **Aufträge → 📷 Aktuelles B
 | Filament wählen | Vorbereiten → Filamente | Profil in Slot 1 wählen |
 | Slicen | Vorbereiten, ganz unten | **Platte slicen** |
 | Prüfen | Vorschau | Schieberegler links, Druckzeit und Gewicht ansehen |
-| Drucken | Vorschau | **▶ Drucken** → Kamerabild ansehen → Haken „Platte ist leer“ → **Weiter** |
+| Drucken | Vorschau | **▶ Drucken** → Kamerabild ansehen → Haken „Platte ist leer“ → **▶ Druck starten** |
 | Überwachen | Gerät | Kamera, Fortschritt, ⏸ Pause, ■ Stopp |
 
 Ist der Druck fertig, meldet sich Home Assistant („Platte abräumen“). Den nächsten Druck startest du unter **Aufträge → ▶ Platte prüfen & nächsten Druck starten**.

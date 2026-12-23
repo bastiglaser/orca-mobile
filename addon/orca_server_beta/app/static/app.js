@@ -71,7 +71,7 @@ function showView(name) {
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') { device.loadFiles(); device.camRestore(); }
+  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); if ($('#nav-badge').textContent === '!') $('#view-jobs').scrollTop = 0; }  // „!“ gilt der Meldung ganz oben
   window.dispatchEvent(new Event('resize'));
 }
@@ -118,6 +118,7 @@ function bindUi() {
     else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'go-prepare') showView('prepare');
+    else if (a === 'go-device') showView('device');
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
     else if (a === 'zone-clear') plate.clearZones();

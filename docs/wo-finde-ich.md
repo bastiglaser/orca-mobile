@@ -44,7 +44,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **In Teile trennen** | Objektfenster → ▸ Werkzeuge → ⧉ In Teile trennen | Teil gewählt |
 | **Kalibrierung** (Temperatur, Fluss, PA, Rückzug, Max. Fluss) | Vorbereiten → 🧪 (rechts) · oder 💡 Tipps → Test › | immer |
 | **Kamera live** | Gerät → 📷 Kamera an | Drucker mit Kamera |
-| **Kamerabild „leere Platte“ speichern** | Aufträge → Kamera-Prüfung → 📷 Aktuelles Bild … speichern | Drucker mit Kamera |
+| **Kamerabild „leere Platte“ speichern** | Aufträge → Meldung & Kamera-Prüfung → 📷 Aktuelles Bild … speichern | Drucker mit Kamera |
 | **Kollisionsanzeige** (Objekt für Objekt) | erscheint in Vorbereiten automatisch | Druckreihenfolge „Nach Objekt“ |
 | **Kosten und Verbrauch** | Vorschau → Kennzahlen · Aufträge → Verbrauch | immer |
 | **Licht** am Drucker | Gerät → 💡 Licht | Drucker mit Licht |
@@ -84,7 +84,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Tipps** (Problem → Einstellung) | Vorbereiten → 💡 Tipps (unter Schnellwahl) · Einstellungen → 💡 | immer |
 | **Vereinfachen** (weniger Dreiecke) | Objektfenster → ▸ Werkzeuge → 📉 Vereinfachen | Teil gewählt |
 | **Variable Schichthöhe** | Objektfenster → ▸ Schichthöhe & Höhenbereiche | Teil gewählt |
-| **Meldung nach der ersten Schicht ein/aus** | An der Meldung → Nicht mehr melden · Aufträge → Kamera-Prüfung | Drucker meldet Schichten |
+| **Meldung nach der ersten Schicht ein/aus** | An der Meldung → Nicht mehr melden · Aufträge → Meldung & Kamera-Prüfung | Drucker meldet Schichten |
 | **Nochmal drucken** | Gerät oder Aufträge → ↻ Nochmal drucken (nach dem Druck) · Aufträge → ▸ Frühere Drucke → ↻ Nochmal | Slice noch gespeichert |
 | **Verlauf leeren** | Aufträge → ▸ Frühere Drucke | immer |
 | **Vorschau nach Geschwindigkeit, Temperatur …** | Vorschau → Farbe nach | Slice vorhanden |

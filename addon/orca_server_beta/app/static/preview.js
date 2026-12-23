@@ -401,6 +401,7 @@ export async function sendToPrinter(start) {
       leveling: !ko && $('#opt-leveling').checked, timelapse: $('#opt-timelapse').checked } });
     st.className = 'note ok';
     st.textContent = start ? 'Druck gestartet ✔' : 'Datei hochgeladen ✔';
+    if (start) st.insertAdjacentHTML('beforeend', ' <button class="linkish" data-act="go-device">Druck verfolgen</button>');
     toast(start ? 'Druck gestartet' : 'Hochgeladen');
     if (start) emit('print-started');
   } catch (e) {

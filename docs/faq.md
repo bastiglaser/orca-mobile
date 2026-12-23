@@ -35,7 +35,7 @@ Startet ein Druck auf einer belegten Platte, können Druckkopf, Platte und Teile
 Ja. Das Fenster „Ist die Druckplatte leer?“ kommt trotzdem und zeigt „Kein Kamerabild – bitte direkt am Drucker prüfen“. Du schaust selbst nach und setzt den Haken.
 
 **Kann die App erkennen, ob die Platte leer ist?**
-Nur als Hinweis: Hast du unter *Aufträge → Kamera-Prüfung* ein Bild der leeren Platte gespeichert, vergleicht die App das aktuelle Bild damit. Die Entscheidung triffst immer du.
+Nur als Hinweis: Hast du unter *Aufträge → Meldung & Kamera-Prüfung* ein Bild der leeren Platte gespeichert, vergleicht die App das aktuelle Bild damit. Die Entscheidung triffst immer du.
 
 **Wie drucke ich mehrere Teile nacheinander?**
 In der Vorschau jeweils **＋ Warteschlange**, oder nach **Alle Platten** alle einreihen. Nach jedem Druck: Platte abräumen → *Aufträge → ▶ Platte prüfen & nächsten Druck starten*.

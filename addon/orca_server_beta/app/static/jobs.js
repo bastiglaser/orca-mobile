@@ -16,7 +16,7 @@ export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}
       : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
-    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Weiter“)
+    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Druck starten“)
     $('#mc-soak').classList.toggle('hidden', !opts.soak);
     $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
@@ -75,7 +75,7 @@ export function initJobs() {
   }));
 }
 
-let qBusy = false, lastSig = null;
+let qBusy = false, lastSig = null, seen = false;
 export async function refreshQueue() {
   if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   qBusy = true;
@@ -88,8 +88,12 @@ export async function refreshQueue() {
   if (lastSig !== null && sig !== lastSig && $('#view-jobs').classList.contains('active')) loadStats();
   lastSig = sig;
   const badge = $('#nav-badge');
-  badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
-  badge.textContent = q.awaiting_clear ? '!' : waiting;
+  // „!“ nur, bis der Hinweis zum Abräumen einmal zu sehen war (er steht unter „Aufträge“ und „Gerät“)
+  if (!q.awaiting_clear) seen = false;
+  else if (document.visibilityState === 'visible' && $('#view-jobs.active, #view-device.active')) seen = true;
+  const alert = q.awaiting_clear && !seen;
+  badge.classList.toggle('hidden', !(waiting || alert));
+  badge.textContent = alert ? '!' : waiting;
   for (const banner of [$('#q-banner'), $('#dev-clear')]) {
     banner.classList.toggle('hidden', !q.awaiting_clear);
     banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
@@ -368,7 +372,7 @@ export async function jobsAction(act) {
     $('#opt-first-layer').checked = false;
     for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
     await api('queue/first-layer-seen', { method: 'POST', json: {} });
-    toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Kamera-Prüfung');
+    toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Meldung & Kamera-Prüfung');
   }
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);

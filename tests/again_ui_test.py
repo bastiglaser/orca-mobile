@@ -94,6 +94,7 @@ with sync_playwright() as p:
                  first_layer={"at": 1, "file": "teil.gcode"})
     pg.click("#bottomnav [data-view=jobs]")
     pg.wait_for_selector("#q-again:not(.hidden)")
+    check(pg.locator("#nav-badge").is_hidden(), "„!“ ist weg, sobald der Hinweis zu sehen war")
     pg.screenshot(path=str(SHOTS / "nochmal.png"))
     sent = []
     pg.on("request", lambda r: sent.append(r.url) if "/printer/send/" in r.url else None)

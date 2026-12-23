@@ -1,7 +1,7 @@
 # Änderungen
 
 ## 0.9.2-beta.3
-- **Neu: Meldung nach der ersten Schicht** mit Kamerabild (Bild in der Home-Assistant-App bei `notify.mobile_app_…`). Unter „Gerät“ stehen dann „Passt“ und „Stoppen“. Einmal je Druck, abschaltbar unter Aufträge → Kamera-Prüfung. Am echten Drucker noch nicht bestätigt
+- **Neu: Meldung nach der ersten Schicht** mit Kamerabild (Bild in der Home-Assistant-App bei `notify.mobile_app_…`). Unter „Gerät“ stehen dann „Passt“ und „Stoppen“. Einmal je Druck, abschaltbar unter Aufträge → Meldung & Kamera-Prüfung. Am echten Drucker noch nicht bestätigt
 - **Neu: ↻ Nochmal drucken** nach dem Druck und im Verlauf. Gestartet wird wie immer erst nach „Platte ist leer“
 - **Fehler beim Slicen im Klartext** mit einem Knopf zur Lösung, z. B. „Anordnen und neu slicen“. Orca-Einzelheiten sind zugeklappt
 
