@@ -164,7 +164,7 @@ export async function renderChecks() {
   const care = [...new Set((info?.mats || []).filter(x => x.m.brief).map(x => `${x.t}: ${x.m.brief}`))].join(' · ');
   $('#pre-check-sum').innerHTML = (top === 'ok'
     ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}`
-    : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
+    : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
     + (care ? `<span class="small">📦 ${esc(care)}</span>` : '');
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
     + `<span class="row wrap">${c.fix ? `<button class="primary small-btn" data-fix="${i}">${esc(c.fixText)}</button>` : ''}`

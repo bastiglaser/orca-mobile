@@ -376,6 +376,8 @@ body.zoning #zone-bar { right: 8px; }
 @media (max-width: 899px) { #view-prepare #object-panel { max-height: 38vh; } #object-panel:not(.hidden) ~ #slice-panel > :not(.go-bar) { display: none; } #object-panel:not(.hidden) ~ #slice-panel .go-bar { margin-top: -12px; border-top: 0; } }
 .floating-tools button[data-l] { flex-direction: column; gap: 0; font-size: 18px; line-height: 1.1; }
 .floating-tools button[data-l]::after { content: attr(data-l); font-size: 9px; color: var(--muted); line-height: 1.2; }
+/* Platte schon geändert: „neu slicen“ genügt, die Hinweise zum alten Slice sind überholt */
+#pv-stale:not(.hidden) + #pv-checks { display: none; }
 #go-line { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
 #go-line.hidden { display: none; }
 .go-bar #go-check { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; text-decoration: none; color: var(--text); }

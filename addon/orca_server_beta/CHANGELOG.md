@@ -7,6 +7,10 @@
 - **Neu: Bett langsam abkühlen** bei ABS, ASA, PA und PC (aus, 15–60 min), gegen Verzug. Am echten Drucker noch nicht bestätigt
 - Bedienung: „Platte slicen“ und „Drucken“ bleiben immer sichtbar, Werkzeuge sind beschriftet, geänderte Platte meldet „neu slicen“, fehlender Drucker wird vor der Platten-Abfrage gemeldet, Teile neben der Platte lösen eine Rückfrage aus. Am Handy öffnet sich das Teil-Fenster erst beim Antippen
 - Einstellungen zeigen bei aktiver Schnellwahl die Werte, die wirklich gelten, und lehnen ungültige Eingaben ab. Zurück auf „Profil“ behält eigene Änderungen (vorher gingen sie verloren)
+- Hinweise ohne Meldungsflut: Über „Platte slicen“ steht immer nur der wichtigste, mit Lösungsknopf. Weitere sind zugeklappt
+- Vorab-Check erkennt auch Teile, die ineinander stehen, auf einer Kante stehen oder zu groß für die Platte sind (Anordnen, Hinlegen, Verkleinern). Empfehlungen lassen sich an derselben Stelle zurücknehmen
+- Am PC stehen die Einstellungen jetzt neben dem Modell. Speichern bei aktiver Schnellwahl übernimmt Vorlage und eigene Werte in das neue Profil
+- Behoben: Ein angeklicktes Teil konnte am PC an der Maus hängen bleiben. Die Eingabetaste in Textfeldern brach ab statt zu bestätigen
 - Behoben: Drehen und „Beste Lage“ schoben Teile von der Platte, neue Teile landeten in der Ecke, Anordnen setzt die Gruppe jetzt in die Mitte, 🧪 war am Handy bei leerer Platte verdeckt
 
 ## 0.9.2-beta.1
