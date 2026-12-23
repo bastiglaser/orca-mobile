@@ -35,14 +35,14 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 
 - **Echter OrcaSlicer** auf dem Server: Ergebnisse wie am PC, mit den Original-Profilen der Hersteller.
 - **Jeder Drucker, den Orca kennt**: Einrichtungsassistent beim ersten Start (Hersteller → Modell/Düse → Verbindung). **Mehrere Drucker** gleichzeitig, jeder mit eigenen Profilen, eigener Warteschlange und Plattenprüfung – anlegen in der App oder in der HA-Konfiguration.
-- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink, Bambu Lab im LAN-Modus und (nur Beta) über die Bambu-Cloud ([Anleitung](docs/bambu.md), Test: Status am echten Drucker bestätigt, Druckstart noch nicht) – oder „nur slicen“ mit G-Code-Download.
+- **Verbindungen**: Elegoo Centauri Carbon (SDCP), Klipper/Moonraker (Voron, Creality K1/K2, Qidi, Sovol …), OctoPrint, PrusaLink, Bambu Lab im LAN-Modus und über die Bambu-Cloud ([Anleitung](docs/bambu.md), Test: Status am echten Drucker bestätigt, Druckstart noch nicht) – oder „nur slicen“ mit G-Code-Download.
 - **Läuft auch auf dem Raspberry Pi** (4/5 mit 64-Bit-HA-OS).
 - **Alle Orca-Einstellungen**: 632 Optionen (Prozess, Filament, Drucker) auf Deutsch, Seiten und Gruppen wie in Orca, mit Hilfetexten, Suche und Modi von Einfach bis Entwickler. Sie werden automatisch aus dem Orca-Quellcode erzeugt.
 - **Eigene Profile** wie in Orca: Sie erben vom Systemprofil und speichern nur die Abweichungen. Ungespeicherte Änderungen gelten sofort beim Slicen.
 - **Profile vom PC übernehmen**: Preset-Bundles (`.orca_printer`, `.orca_filament`), ZIP, JSON oder Orca-Projekte (3MF) importieren, als ZIP zurück an Orca am PC. **Orca Cloud** (Beta, inoffiziell): mit deinem Orca-Konto anmelden und Profile in beide Richtungen abgleichen.
 - **💡 Hilfe-Tipps**: „Ich möchte …“ / „Ich habe das Problem …“ → welche Einstellung in welche Richtung, mit Sprung direkt zur Einstellung.
 - **Schnellwahl**: Max. Qualität / Max. Speed / Stabil, Stützen, Rand und Glätten mit einem Tipp.
-- **Vorbereiten**: STL/3MF/OBJ laden (STEP/STP in der Beta), verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
+- **Vorbereiten**: STL/3MF/OBJ und STEP/STP laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
 - **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
 - **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots, Filament pro Objekt, **Bemalen in der App** (Pinsel, Fläche füllen, Radierer). Bemalte 3MF-Dateien bleiben farbig, die Spülmengen ergeben sich aus den Farben.
 - **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
