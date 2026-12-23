@@ -347,3 +347,4 @@ body.zoning #zone-bar { right: 8px; }
 #dry-banner { color: var(--accent, #2dd4bf); background: rgba(45,212,191,.1); border: 1px solid rgba(45,212,191,.35); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
 
 .floating-tools.collapsed button:not(#tools-toggle) { display: none; }
+#hum-body b.ok { color: var(--accent2); } #hum-body b.warn { color: var(--warn); } #hum-body b.err { color: var(--danger); }

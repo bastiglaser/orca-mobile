@@ -1,5 +1,5 @@
 name: Orca Server
-version: "0.9.0"
+version: "0.9.1"
 slug: orca_server
 # Fertiges Image aus GHCR (wird von release-stable.yml gebaut) – HA baut nicht mehr lokal
 image: ghcr.io/bastiglaser/orca-server-{arch}
