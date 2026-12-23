@@ -10,7 +10,12 @@ let seq = 0, timer = null;
 let last = null;           // Stand der Karte: wird beim Slicen mitgeschickt und in der Vorschau gezeigt
 
 export const optName = k => { const m = S.meta?.options?.[k]; return (m && (m.label_de || m.full_label_de || m.label)) || k; };
-const name = optName;
+// Einfache Wörter für die häufigsten Werte, überall gleich (Karte, Empfehlung, Vorschau, Meldungen). Der Name aus „Einstellungen“ steht klein daneben.
+const PLAIN = { wall_loops: 'Wände', sparse_infill_density: 'Füllung innen', top_shell_layers: 'Deckschichten oben', bottom_shell_layers: 'Bodenschichten unten',
+  sparse_infill_pattern: 'Füllmuster', brim_type: 'Rand (Brim)', brim_width: 'Randbreite' };
+export const plainName = k => PLAIN[k] || optName(k);
+const name = plainName;
+const where = r => [PLAIN[r.key] && optName(r.key) !== PLAIN[r.key] ? `„${optName(r.key)}“` : '', place(r.key) || TYPES[r.type]].filter(Boolean).join(' · ');
 let places = null;         // Option → „Seite › Gruppe“ wie im Einstellungen-Reiter (viele Namen kommen doppelt vor)
 function place(k) {
   if (!places) {
@@ -20,9 +25,9 @@ function place(k) {
   }
   return places[k] || '';
 }
-const unit = k => { const m = S.meta?.options?.[k] || {}, u = m.sidetext_de || m.sidetext || ''; return !u || u === '%' || /%/.test(u) || /^bool/.test(m.type) ? '' : ' ' + u; };
+export const unit = k => { const m = S.meta?.options?.[k] || {}, u = m.sidetext_de || m.sidetext || ''; return !u || u === '%' || /%/.test(u) || /^bool/.test(m.type) ? '' : ' ' + u; };
 const fmt = v => { const s = Array.isArray(v) ? v.join(', ') : String(v ?? ''); return s === '' ? '–' : s.length > 28 ? s.slice(0, 26) + '…' : s; };
-const choice = (k, v) => { if (/^bools?$/.test(S.meta?.options?.[k]?.type) && v !== undefined) { const b = String(Array.isArray(v) ? v[0] : v); return b === '1' || b === 'true' ? 'an' : 'aus'; } const e = S.meta?.options?.[k]?.enum_labels_de; const i = S.meta?.options?.[k]?.enum_values?.indexOf?.(String(v)); return e && i >= 0 && e[i] ? e[i] : v; };
+export const choice = (k, v) => { if (/^bools?$/.test(S.meta?.options?.[k]?.type) && v !== undefined) { const b = String(Array.isArray(v) ? v[0] : v); return b === '1' || b === 'true' ? 'an' : 'aus'; } const e = S.meta?.options?.[k]?.enum_labels_de; const i = S.meta?.options?.[k]?.enum_values?.indexOf?.(String(v)); return e && i >= 0 && e[i] ? e[i] : v; };
 
 /** Aufgelöste Werte eines Profils (zwischengespeichert, bis die Profile neu geladen werden). */
 export function clearProfileCache() { for (const k of Object.keys(cache)) delete cache[k]; }
@@ -81,20 +86,22 @@ export async function render() {
   if (own.length) parts.push(`${own.length} ${own.length === 1 ? 'eigene Änderung' : 'eigene Änderungen'}`);
   if (objs.length) parts.push(`${objs.length} Teil${objs.length === 1 ? '' : 'e'} mit eigenen Werten`);
   const plain = !ql && !own.length && !objs.length;
-  $('#slice-card-sum').innerHTML = `<b>Das gilt für diesen Slice</b><span class="small muted">${esc(plain ? parts[0] + ' · unverändert' : parts.join(' · '))}</span>`;
   last = { text: plain ? '' : parts.slice(1).join(' · '),
     rows: [...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
       ...objs.flatMap(o => [...Object.entries(o.set).map(([k, v]) => `${o.name}: ${name(k)} ${fmt(choice(k, v))}${unit(k)}`), ...(o.m + o.r ? [`${o.name}: ${o.m} Modifier, ${o.r} Höhenbereiche`] : [])])].slice(0, 40) };
+  $('#slice-card-sum').innerHTML = `<b>Das gilt für diesen Slice</b><span class="small muted">${esc(plain ? parts[0] + ' · unverändert' : last.text)}</span>`;
   emit('slice-card', last);
   const body = [];
   body.push(`<div class="small muted">Drucker: ${esc(S.state.machine)}<br>Filament: ${esc(S.state.filament)}<br>Prozess: ${esc(hooks.base())}</div>`);
-  const row = (r, i) => `<div class="sc-row"><span><b>${esc(name(r.key))}</b> <small class="muted">${esc(place(r.key) || TYPES[r.type])}</small><br>`
-    + `<small>${r.from === undefined ? '' : esc(fmt(choice(r.key, r.from))) + ' → '}<b>${esc(fmt(choice(r.key, r.to)))}</b>${esc(unit(r.key))}</small>${r.edit ? ' <i class="chip">Einstellungen · ungespeichert</i>' : ''}</span>`
+  const row = (r, i) => `<div class="sc-row"><span><b>${esc(name(r.key))}</b> <small class="muted">${esc(where(r))}</small><br>`
+    + `<small>${r.from === undefined ? '' : esc(fmt(choice(r.key, r.from))) + ' → '}<b>${esc(fmt(choice(r.key, r.to)))}</b>${esc(unit(r.key))}</small>${r.edit ? ' <i class="chip">von dir geändert · nicht gespeichert</i>' : ''}</span>`
     + (r.edit ? `<button class="ghost small-btn" data-sc="reset" data-i="${i}" title="Zurück auf den Wert davor">↺</button>` : '') + '</div>';
   own.forEach((r, i) => body.push(row(r, i)));
   if (ql) body.push(`<div class="sc-row"><span>⚡ <b>${esc(ql)}</b><br><small class="muted">${S.state.quick?.mode && S.state.quick.mode !== 'profile' ? 'Schnellwahl' : 'Oben von dir gewählt'}${quick.length ? `, setzt ${quick.length} Wert${quick.length === 1 ? '' : 'e'}` : ''}</small></span><button class="ghost small-btn" data-sc="quick-off">Ausschalten</button></div>`
     + (quick.length ? `<details class="sc-quick"><summary class="small">Diese Werte zeigen</summary>${quick.map(row).join('')}</details>` : ''));
   const was = k => S.edits.process[k] ?? qv[k] ?? base[k] ?? S.meta?.options?.[k]?.default;
+  // Objektfenster: leere Felder zeigen, was ohne eigenen Wert gilt
+  document.querySelectorAll('input[data-oset]').forEach(f => { f.placeholder = 'Platte: ' + fmt(was(f.dataset.oset)); });
   objs.forEach(o => {
     Object.entries(o.set).forEach(([k, v]) => body.push(`<div class="sc-row"><span>🧩 <b>${esc(o.name)}: ${esc(name(k))}</b><br><small>${esc(fmt(choice(k, was(k))))} → <b>${esc(fmt(choice(k, v)))}</b>${esc(unit(k))}</small> <i class="chip">nur dieses Teil</i></span>`
       + `<button class="ghost small-btn" data-sc="part" data-uid="${esc(o.uid)}" data-k="${esc(k)}" title="Wie die anderen Teile">↺</button></div>`));

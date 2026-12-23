@@ -2,6 +2,7 @@
 // Alles Richtwerte aus der Praxis (keine Messwerte des Nutzers) – läuft ohne Internet im Browser.
 
 // soak: Bauraum vorheizen (min), cool: Bett nach dem Druck langsam abkühlen (min), room: Umgebung im Drucker
+// brief: das Wichtigste in einem Satz (nur bei heiklem Material)
 // bed: übliche Betttemperatur, fan: sinnvolle Lüfterspanne in %, warp: 0 = kaum, 1 = etwas, 2 = stark
 export const MATERIALS = {
   PLA: { soak: 0, cool: 0, room: '20–30 °C, offen', bed: [45, 65], fan: [60, 100], warp: 0, dry: '50 °C, 5 h', care: [
@@ -11,21 +12,21 @@ export const MATERIALS = {
     'Haftet auf glatter PEI-Platte oft zu stark und kann sie beschädigen: texturierte Platte oder Klebestift als Trennschicht nehmen.',
     'Zieht Fäden, wenn es feucht ist. Weniger Kühlung macht die Schichten fester.',
     'Rand einschalten, wenn das Teil klein oder hoch ist.'] },
-  ABS: { soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [90, 110], fan: [0, 40], warp: 2, dry: '80 °C, 5 h', care: [
-    'Braucht einen geschlossenen, warmen Bauraum ohne Zugluft. Vor dem Druck etwa 15 Minuten vorheizen.',
+  ABS: { brief: 'Gehäuse geschlossen halten, gut lüften', soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [90, 110], fan: [0, 40], warp: 2, dry: '80 °C, 5 h', care: [
+    'Braucht einen geschlossenen, warmen Bauraum ohne Zugluft.',
     'Zieht sich stark zusammen: Rand an, wenig Kühlung, große Teile nicht zu dicht füllen.',
     'Riecht und gibt Dämpfe ab: gut lüften oder filtern.'] },
-  ASA: { soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [90, 110], fan: [0, 40], warp: 2, dry: '80 °C, 5 h', care: [
+  ASA: { brief: 'Gehäuse geschlossen halten, gut lüften', soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [90, 110], fan: [0, 40], warp: 2, dry: '80 °C, 5 h', care: [
     'Wie ABS: geschlossener, warmer Bauraum, Rand an, wenig Kühlung, gut lüften.',
     'Hält Sonne und Wetter aus, gut für draußen.'] },
   TPU: { soak: 0, cool: 0, room: '20–35 °C', bed: [30, 60], fan: [30, 100], warp: 0, dry: '55 °C, 6 h', care: [
     'Langsam drucken und trocken halten: Feuchtes TPU zieht starke Fäden.',
     'Weiches TPU gehört meist nicht in Canvas, AMS oder ähnliche Wechsler, sondern direkt an den Druckkopf.',
     'Haftet auf glatter PEI-Platte sehr stark: Klebestift als Trennschicht nehmen.'] },
-  PA: { soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [70, 110], fan: [0, 40], warp: 2, dry: '80 °C, 8 h oder länger', care: [
+  PA: { brief: 'Gehäuse geschlossen halten, vorher trocknen', soak: 20, cool: 30, room: '45–60 °C, geschlossen', bed: [70, 110], fan: [0, 40], warp: 2, dry: '80 °C, 8 h oder länger', care: [
     'Nimmt sehr schnell Wasser auf: unmittelbar vor dem Druck trocknen und aus der Trockenbox drucken.',
     'Zieht sich stark zusammen: geschlossener Bauraum, Rand und Klebestift.'] },
-  PC: { soak: 30, cool: 60, room: 'möglichst über 50 °C, geschlossen', bed: [100, 120], fan: [0, 40], warp: 2, dry: '80 °C, 6 h', care: [
+  PC: { brief: 'Gehäuse geschlossen halten, vorher trocknen', soak: 30, cool: 60, room: 'möglichst über 50 °C, geschlossen', bed: [100, 120], fan: [0, 40], warp: 2, dry: '80 °C, 6 h', care: [
     'Braucht sehr heiße Düse, heißes Bett und warmen, geschlossenen Bauraum.',
     'Zieht sich stark zusammen: Rand an, kaum Kühlung.'] },
   PVA: { soak: 0, cool: 0, room: '20–40 °C, trocken', bed: [45, 60], fan: [50, 100], warp: 0, dry: '50 °C, 8 h', care: ['Nur als wasserlösliche Stütze gedacht. Wird an der Luft schnell unbrauchbar: luftdicht lagern.'] },

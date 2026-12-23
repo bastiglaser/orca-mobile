@@ -14,7 +14,7 @@ import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initSettingsText, settingsTextAction, openSettingsText } from './settingstext.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
-import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, optName } from './slicecard.js';
+import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
 import { initChecks, checkTexts, cooldownFor } from './check.js';
 import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
 
@@ -67,6 +67,7 @@ async function boot() {
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+  document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
   if (name === 'device') { device.loadFiles(); device.camRestore(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
@@ -203,16 +204,22 @@ function bindUi() {
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   initSliceCard({ cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
-  initChecks({ parts: () => plate.partInfo(), base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     arrange: () => { plate.arrange(); } });
   on('slice-card', updateStale);
   on('job-shown', updateStale);
   on('add-printer', () => psetup.startWizard());
-  on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
+  on('edits-changed', () => { updateDirtyNote(); if (!quickParts.length) quickNote([]); updateClearance(); });
   on('quick-changed', () => { renderQuick(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
 
+let quickParts = [];
+function quickNote(parts) {
+  quickParts = parts;
+  const n = Object.values(S.edits).reduce((a, e) => a + Object.keys(e || {}).length, 0);
+  $('#quick-note').textContent = parts.length ? parts.join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : 'Es gilt dein gewähltes Profil.';
+}
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;
   $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${v}">${m.enum_labels_de[i] || v}</option>`).join('');
@@ -423,7 +430,7 @@ function renderQuick() {
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
-  $('#quick-note').textContent = parts.length ? parts.join(' · ') : 'Es gilt dein gewähltes Prozessprofil.';
+  quickNote(parts);
   $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
   renderSliceCard();
 }
@@ -437,12 +444,12 @@ async function setQuick(patch) {
     S.dropped = Object.fromEntries(drop.map(k => [k, S.edits.process[k]]));  // in der Karte „Das gilt für diesen Slice“ zurückholbar
     drop.forEach(k => delete S.edits.process[k]);
     emit('edits-changed');
-    toast(`Schnellwahl übernommen. Ersetzt: ${drop.slice(0, 2).map(optName).join(', ')}${drop.length > 2 ? ` und ${drop.length - 2} weitere` : ''}`);
+    toast(`Schnellwahl übernommen. Ersetzt: ${drop.slice(0, 2).map(plainName).join(', ')}${drop.length > 2 ? ` und ${drop.length - 2} weitere` : ''}`);
   }
   if (quickState().mode === 'profile' && patch.mode && S.dropped) {
     const back = Object.fromEntries(Object.entries(S.dropped).filter(([k]) => !(k in S.edits.process) && !(k in quickOverrides())));
     S.dropped = null;
-    if (Object.keys(back).length) { Object.assign(S.edits.process, back); emit('edits-changed'); toast(`Deine Werte gelten wieder: ${Object.keys(back).slice(0, 3).map(optName).join(', ')}`); }
+    if (Object.keys(back).length) { Object.assign(S.edits.process, back); emit('edits-changed'); toast(`Deine Werte gelten wieder: ${Object.keys(back).slice(0, 3).map(plainName).join(', ')}`); }
   }
   renderQuick();
   updateClearance();
@@ -479,8 +486,9 @@ function bindSliceName() {
 // ---------------------------------------------------------------- Ist der letzte Slice noch aktuell?
 // Kurzer Fingerabdruck von Teilen und Einstellungen je Platte; ändert sich etwas, steht „neu slicen“ da.
 function plateSig(idx) {
-  const parts = plate.plateForSlicing(idx).map(({ uid, ...o }) => ({ ...o, matrix: o.matrix.map(v => Math.round(v * 100) / 100) }));
-  const t = JSON.stringify([parts, S.state.machine, quickBase(), procOverrides(), S.edits.filament, S.edits.machine, slots(), S.state.bed_type, S.state.flush_factor || 1, S.state.cooldown || 0, plate.zonesFor(idx)]);
+  const sorted = o => Object.fromEntries(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)));  // Reihenfolge ist keine Änderung
+  const parts = plate.plateForSlicing(idx).map(({ uid, ...o }) => ({ ...o, ...(o.settings ? { settings: sorted(o.settings) } : {}), matrix: o.matrix.map(v => Math.round(v * 100) / 100) }));
+  const t = JSON.stringify([parts, S.state.machine, quickBase(), sorted(procOverrides()), sorted(S.edits.filament), sorted(S.edits.machine), slots(), S.state.bed_type, S.state.flush_factor || 1, S.state.cooldown || 0, plate.zonesFor(idx)]);
   let h = 5381;
   for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
   return `${t.length}-${h}`;

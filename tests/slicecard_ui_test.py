@@ -142,7 +142,7 @@ try:
         # Slicen → Vorschau zeigt, womit gesliced wurde, Prüfdialog nennt den offenen Hinweis
         pg.click("#btn-slice"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait(1500)
         check("1 eigene Änderung" in txt("#pv-used summary"), "Vorschau nennt eigene Änderung", txt("#pv-used summary"))
-        pg.click("#pv-used summary"); check("Wandschleifen: 2 → 4" in txt("#pv-used") and "Kein Rand" in txt("#pv-used"), "Vorschau: Werte und Hinweis", txt("#pv-used"))
+        pg.click("#pv-used summary"); check("Wände: 2 → 4" in txt("#pv-used") and "Kein Rand" in txt("#pv-used"), "Vorschau: Werte und Hinweis", txt("#pv-used"))
         pg.locator("#view-preview").screenshot(path=str(SHOTS / "preview.png"))
         check(seen("#view-preview [data-act=print]"), "Drucken-Knopf ohne Scrollen sichtbar")
         pg.click("#view-preview [data-act=print]"); wait(500)
@@ -165,12 +165,12 @@ try:
         pg.click("[data-act=go-prepare]"); wait()
         check("neu slicen" in txt("#slice-status"), "… und beim Vorbereiten", txt("#slice-status"))
         if not pg.evaluate("document.querySelector('#slice-card').open"): pg.click("#slice-card-sum")
-        check("box40x30x20: Wandschleifen" in txt("#slice-card-body") and "→ 6" in txt("#slice-card-body"), "Karte nennt den Wert des Teils", txt("#slice-card-body"))
+        check("box40x30x20: Wände" in txt("#slice-card-body") and "→ 6" in txt("#slice-card-body"), "Karte nennt den Wert des Teils", txt("#slice-card-body"))
         pg.click("[data-sc=part]"); wait()
         check(pg.evaluate("Object.keys(window.__om.plate.objects[0].settings).length") == 0, "↺ am Teil wirkt")
         check(pg.locator("#pv-stale").evaluate("e => e.classList.contains('hidden')"), "Zurückgenommen: Slice wieder aktuell")
         pg.click("#quick-mode [data-mode=strong]"); wait(1000)
-        check("Wandschleifen 4" in txt("#slice-card-body"), "Schnellwahl nennt ersetzten Wert", txt("#slice-card-body"))
+        check("Wände 4" in txt("#slice-card-body"), "Schnellwahl nennt ersetzten Wert", txt("#slice-card-body"))
         pg.click("[data-sc=undrop]"); wait()
         check(pg.evaluate("window.__om.S.edits.process.wall_loops") == "4", "Ersetzten Wert zurückgeholt")
         pg.click("#bottomnav [data-view=settings]"); wait(1200)
@@ -211,11 +211,39 @@ try:
         pg.locator("#pre-check").screenshot(path=str(SHOTS / "advice.png"))
         pg.click("[data-advice='0']"); wait(1200)
         check(pg.evaluate("window.__om.plate.objects[0].settings.sparse_infill_density") == "30%", "Empfehlung bei mehreren Teilen nur für dieses Teil")
-        check("passen schon" in txt("[data-box=advice]"), "Danach: passt", txt("[data-box=advice]"))
+        check("Übernommen" in txt("[data-box=advice]"), "Danach: übernommen", txt("[data-box=advice]"))
+        pg.click("[data-unadvice]"); wait(1200)
+        check(not pg.evaluate("window.__om.plate.objects[0].settings.sparse_infill_density"), "Empfehlung an derselben Stelle zurückgenommen")
+        pg.click("[data-advice='0']"); wait(1200)
+
+        # Teile ineinander: echter Schnitt wird gemeldet, Nachbar nicht
+        col = """() => { const P = window.__om.plate, [a, b] = P.objects, v = b.mesh.position.clone(), back = v.clone();
+          const put = (x, y) => { v.set(x - b.mesh.position.x, y - b.mesh.position.y, 0); b.mesh.position.add(v); b.mesh.updateMatrixWorld(true); b.bbox.translate(v); return P.collisions().length; };
+          const w = (a.bbox.max.x - a.bbox.min.x + b.bbox.max.x - b.bbox.min.x) / 2;
+          const r = [put(a.mesh.position.x + 3, a.mesh.position.y + 2), put(a.mesh.position.x + w + 0.05, a.mesh.position.y)]; put(back.x, back.y); return r; }"""
+        got = pg.evaluate(col); check(got == [1, 0], "Ineinander stehende Teile erkannt, Nachbarn nicht", str(got))
+
+        # Teil auf der Kante: hinlegen statt Rand, mit einem Tipp gelöst
+        pg.evaluate("const P = window.__om.plate; P.select(P.objects[0])"); wait(400)
+        pg.fill("#obj-rx", "45"); pg.press("#obj-rx", "Tab"); wait(1200)
+        check("Kante" in txt("#pre-check-sum") and "🔴" in txt("#pre-check-sum"), "Teil auf der Kante: rot", txt("#pre-check-sum"))
+        pg.evaluate("document.querySelector('#pre-check').open = false"); wait(300)
+        pg.click("#go-fix"); wait(1500)
+        check("Kante" not in txt("#pre-check-sum"), "Hinlegen löst es", txt("#pre-check-sum"))
+        pg.evaluate("document.querySelector('#pre-check').open = true"); wait(300)
+        pg.evaluate("window.__om.plate.select(null)"); wait(300)
+
+        # Eingabetaste im Textfeld = OK
+        pg.evaluate("import(new URL('core.js', document.querySelector('script[type=module]').src)).then(m => m.dialog('Name?', { input: 'x' })).then(r => { window.__dlg = r; }); 0"); wait(400)
+        pg.fill("#dlg-input", "Mein Profil"); pg.press("#dlg-input", "Enter"); wait(300)
+        check(pg.evaluate("window.__dlg") == "Mein Profil", "Eingabetaste bestätigt den Dialog")
         check("trocknen" in pg.locator("[data-box='m-PETG']").text_content(), "Materialtipps da")
 
         # Langsam abkühlen: Vorschlag bei ABS, Einstellung landet im Endcode; bei PLA wirkt sie nicht
         pg.locator("#slots select").first.select_option("Elegoo ABS @ECC"); wait(); wait()
+        check(pg.locator("#go-line").is_visible() and pg.locator("#go-check span").count() == 1, "Über dem Slicen-Knopf genau ein Hinweis", txt("#go-line"))
+        check(pg.locator("#pre-check-body > .sc-row").count() <= 2, "Höchstens zwei Hinweise offen, Rest zugeklappt")
+        if pg.locator("[data-box=more]").count() and not pg.evaluate("document.querySelector('[data-box=more]').open"): pg.click("[data-box=more] > summary"); wait(200)
         b_ = pg.locator("#pre-check-body [data-fix]", has_text="30 min einschalten"); check(b_.count() == 1, "ABS: langsames Abkühlen vorgeschlagen"); b_.click(); wait(); wait()
         check("langsam ab" in pg.locator("#slice-card-body").text_content(), "Karte nennt das Abkühlen")
         pg.click("#btn-slice"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()

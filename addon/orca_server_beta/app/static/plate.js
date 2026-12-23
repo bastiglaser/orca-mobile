@@ -741,7 +741,7 @@ function fillPanel() {
   const bs = $('#obj-bool-b');
   if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
-  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${mi.volume_cm3.toLocaleString('de-DE')} cm³`;
+  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {
     $('#obj-mesh').textContent = '';
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
@@ -820,7 +820,7 @@ export async function objectAction(act) {
   const o = selected;
   if (!o) return;
   if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
-  if (act === 'lay-flat') keepPlace(o, () => layFlat(o));
+  if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
   if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
@@ -1393,6 +1393,67 @@ function scanFaces(o) {
     if (lo - z0 >= 1 && nz < -0.9 * len) ceiling -= nz / 2;
   }
   return { contact, ceiling, volume, surface };
+}
+/** Paare von Teilen, die wirklich ineinander stehen: Säulenproben im gemeinsamen Bereich, damit Teile in Ringen oder unter Brücken nicht stören. */
+export function collisions(idx = plates.active) {
+  const l = objects.filter(o => o.plate === idx && o.bbox), out = [];
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const a = l[i], b = l[j];
+    if (!a.bbox.intersectsBox(b.bbox)) continue;
+    const key = a.mesh.matrixWorld.elements.join() + '|' + b.id + b.mesh.matrixWorld.elements.join();
+    a._hit ||= {};
+    if (a._hit[b.uid]?.key !== key) a._hit[b.uid] = { key, hit: intersects(a, b) };
+    if (a._hit[b.uid].hit) out.push([a.name, b.name]);
+  }
+  return out;
+}
+const GRID = 24;
+function intersects(a, b) {
+  const x0 = Math.max(a.bbox.min.x, b.bbox.min.x), y0 = Math.max(a.bbox.min.y, b.bbox.min.y);
+  const dx = (Math.min(a.bbox.max.x, b.bbox.max.x) - x0) / GRID, dy = (Math.min(a.bbox.max.y, b.bbox.max.y) - y0) / GRID;
+  if (Math.min(dx, dy) * GRID < 0.2) return false;           // berühren sich höchstens
+  const ca = columns(a, x0, y0, dx, dy), cb = columns(b, x0, y0, dx, dy);
+  for (let c = 0; c < ca.length; c++) {
+    const p = ca[c], q = cb[c];
+    if (!p || !q || p.length % 2 || q.length % 2) continue;  // offenes Netz an dieser Stelle: keine Aussage
+    p.sort((m, n) => m - n); q.sort((m, n) => m - n);
+    for (let i = 0; i < p.length; i += 2) for (let j = 0; j < q.length; j += 2) if (Math.min(p[i + 1], q[j + 1]) - Math.max(p[i], q[j]) > 0.2) return true;
+  }
+  return false;
+}
+/** Höhen, in denen senkrechte Linien durch das Raster die Oberfläche schneiden (leicht versetzt, damit keine Kante getroffen wird). */
+function columns(o, x0, y0, dx, dy) {
+  const pos = o.mesh.geometry.attributes.position, ix = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements, n = ix ? ix.count : pos.count;
+  const out = new Array(GRID * GRID), px = [0, 0, 0], py = [0, 0, 0], pz = [0, 0, 0], ox = x0 + dx * 0.4871, oy = y0 + dy * 0.5237;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const g = ix ? ix.getX(i + k) : i + k, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
+      px[k] = (e[0] * x + e[4] * y + e[8] * z + e[12] - ox) / dx; py[k] = (e[1] * x + e[5] * y + e[9] * z + e[13] - oy) / dy;
+      pz[k] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    const c0 = Math.max(0, Math.ceil(Math.min(px[0], px[1], px[2]))), c1 = Math.min(GRID - 1, Math.floor(Math.max(px[0], px[1], px[2])));
+    if (c0 > c1) continue;
+    const r0 = Math.max(0, Math.ceil(Math.min(py[0], py[1], py[2]))), r1 = Math.min(GRID - 1, Math.floor(Math.max(py[0], py[1], py[2])));
+    if (r0 > r1) continue;
+    const d = (py[1] - py[2]) * (px[0] - px[2]) + (px[2] - px[1]) * (py[0] - py[2]);
+    if (Math.abs(d) < 1e-12) continue;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const u = ((py[1] - py[2]) * (c - px[2]) + (px[2] - px[1]) * (r - py[2])) / d, v = ((py[2] - py[0]) * (c - px[2]) + (px[0] - px[2]) * (r - py[2])) / d;
+      if (u >= 0 && v >= 0 && u + v < 1) (out[r * GRID + c] ||= []).push(u * pz[0] + v * pz[1] + (1 - u - v) * pz[2]);
+    }
+  }
+  return out;
+}
+/** „Beste Lage“ für mehrere Teile (Vorab-Check). Liefert die uids, für die es keine Lage mit richtiger Auflage gibt, z. B. Kugeln. */
+export function orientParts(uids) {
+  const left = [];
+  for (const o of objects.filter(x => uids.includes(x.uid))) {
+    keepPlace(o, () => autoOrient(o));
+    if (overlaps(o)) findFreeSpot(o);
+    if (scanFaces(o).contact < 5) left.push(o.uid);
+  }
+  persist(); redraw();
+  return left;
 }
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();

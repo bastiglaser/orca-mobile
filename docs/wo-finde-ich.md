@@ -12,7 +12,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Alle Platten slicen** | Vorbereiten → Alle Platten | ab 2 Platten |
 | **Anordnen** (automatisch verteilen) | Vorbereiten → ▦ (rechts) | immer |
 | **Anleitung** (dieses Handbuch) | Gerät → ganz unten „Anleitung“ | immer |
-| **Auf Fläche legen** | Objektfenster → Auf Fläche legen | Teil gewählt |
+| **Auf flache Seite legen** | Objektfenster → Auf flache Seite legen | Teil gewählt |
 | **Auf andere Platte verschieben** | Objektfenster → ▸ Objekt-Einstellungen → Auf Platte | Teil gewählt |
 | **Auto-Ausrichten** (alle Teile drehen und anordnen) | Vorbereiten → 🧭 Auto-Ausrichten (unter den Profilen) | immer |
 | **Beste Lage** (ein Teil) | Objektfenster → 🧭 Beste Lage | Teil gewählt |

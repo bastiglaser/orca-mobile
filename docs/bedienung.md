@@ -103,7 +103,7 @@ Ein Teil antippen öffnet das **Objektfenster**. Oben steht immer:
 - **X / Y** (Position in mm), **Skalierung %**, **Drehen X/Y/Z** in Grad
 - Größe und Warnungen („außerhalb der Platte“, „Kollision“)
 - **Filament**: mit welchem Slot das Teil gedruckt wird (ab zwei Filamenten interessant)
-- Knöpfe: **⟳ 90°** · **Auf Fläche legen** · **🧭 Beste Lage** · **Duplizieren** · **🎨 Malen** · **Löschen**
+- Knöpfe: **⟳ 90°** · **Auf flache Seite legen** · **🧭 Beste Lage** · **Duplizieren** · **🎨 Malen** · **Löschen**
 
 > **🧭 Beste Lage** sucht die Lage mit wenig Überhang und viel Auflage. Achtung: Das kann ein stehendes Teil hinlegen.
 

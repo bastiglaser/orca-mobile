@@ -154,15 +154,16 @@ export async function showJob(id) {
   ub.classList.toggle('hidden', !u);
   if (u) {
     ub.firstElementChild.innerHTML = '<b>Womit gesliced wurde</b><span class="small muted"></span>';
-    ub.querySelector('span').textContent = [j.result.process, u.text || 'unverändert'].join(' · ');
+    ub.querySelector('span').textContent = u.text || `${j.result.process} · unverändert`;
     ub.lastElementChild.textContent = '';
-    for (const t of [`Drucker: ${j.result.machine}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
+    for (const t of [`Drucker: ${j.result.machine}`, `Prozess: ${j.result.process}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
       ub.lastElementChild.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t }));
   }
   emit('job-shown');
   const cl = u?.checks || [], cb = $('#pv-checks');
   cb.classList.toggle('hidden', !cl.length);
-  cb.textContent = cl.length ? `⚠ ${cl[0]}${cl.length > 1 ? ` (+${cl.length - 1} weitere)` : ''}` : '';
+  cb.textContent = cl.length ? `⚠ ${cl[0]}${cl.length > 1 ? ` (+${cl.length - 1} weitere)` : ''} ` : '';
+  if (cl.length) cb.append(Object.assign(document.createElement('button'), { className: 'linkish', textContent: 'beheben' }));
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
