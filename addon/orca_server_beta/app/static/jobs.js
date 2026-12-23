@@ -127,6 +127,7 @@ export async function startNext() {
   try {
     const r = await api('queue/confirm', { method: 'POST', json: { plate_checked: true } });
     toast(r.started ? `Gestartet: ${r.started.name}` : 'Keine wartenden Aufträge');
+    if (r.started) emit('print-started');
   } catch (e) { toast(e.message, true); }
   refreshQueue();
 }

@@ -402,6 +402,7 @@ export async function sendToPrinter(start) {
     st.className = 'note ok';
     st.textContent = start ? 'Druck gestartet ✔' : 'Datei hochgeladen ✔';
     toast(start ? 'Druck gestartet' : 'Hochgeladen');
+    if (start) emit('print-started');
   } catch (e) {
     st.className = 'note err';
     st.textContent = e.message;

@@ -1,5 +1,5 @@
 // Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
-import { $, api, S, toast, dialog, fmtTime } from './core.js';
+import { $, api, S, on, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
@@ -455,12 +455,20 @@ function initReconnect() {
   window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
+// Befehl ist unterwegs: sofort „Startet …“/„Wird gestoppt …“ zeigen, bis der Drucker es selbst meldet (höchstens kurz)
+let pend = null;
+function setPend(text, done, ms) { pend = { text, done, until: Date.now() + ms }; poll(); }
+on('print-started', () => setPend('Startet …', s => ![0, 8, 9].includes(s.state_code), 30000));
+
 let pollBusy = false;
 async function poll() {
   if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   pollBusy = true;
   let s;
   try { s = await api('printer/status', { timeout: 8000 }); } catch (_) { return; } finally { pollBusy = false; }
+  if (pend && (Date.now() > pend.until || !s.connected || pend.done(s))) pend = null;
+  if (pend) s.state = pend.text;
+  $('[data-act=dev-stop]:not(#fl-stop)').disabled = $('[data-act=dev-pause]').disabled = !!pend?.stop;
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
@@ -596,7 +604,9 @@ export async function deviceAction(act) {
       if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) {
         $('#dev-state').textContent = 'Wird gestoppt …';
         $('#first-layer').classList.add('hidden');
-        await api('printer/action/stop', { method: 'POST', json: {} });
+        setPend('Wird gestoppt …', s => [0, 7, 8, 9].includes(s.state_code), 15000);
+        pend.stop = true;
+        try { await api('printer/action/stop', { method: 'POST', json: {} }); } catch (e) { pend = null; throw e; }
         api('queue/first-layer-seen', { method: 'POST', json: {} }).catch(() => {});
       }
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
