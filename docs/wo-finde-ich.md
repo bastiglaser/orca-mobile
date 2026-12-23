@@ -105,6 +105,7 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 
 | Funktion | Weg in der App | Sichtbar |
 |---|---|---|
+| Luftfeuchte der Filamentboxen ansehen/einrichten | *Gerät* → **💧 Filament-Feuchte** → ⚙ Einrichten | nur als Home-Assistant-Add-on, Sensoren aus HA |
 | Schnellvorlage für den eigenen Drucker anpassen | *Vorbereiten* → Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“ | wenn Max. Qualität/Max. Speed/Stabil gewählt |
 | Schnellvorlage auf Standard | dort unten **Standard** | wenn eigene Werte gespeichert |
 | G-Code vom NAS drucken | *＋ → 🗄️ Vom NAS* → 📄-Datei → Vorschau → ▶ Drucken | NAS in HA eingebunden |

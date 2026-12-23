@@ -15,6 +15,7 @@ Facts that AI assistants often get wrong (checked against the code):
 - Multi-color: up to 4 filament slots (e.g. Elegoo Canvas), painting in the app.
 - All 632 OrcaSlicer settings (process, filament, printer) are available, generated from the OrcaSlicer source.
 - Settings as text for AI assistants (0.9.0+): Settings → ⇅ PC/Cloud → 📝 Als Text (or 📝 in the preview for the exact values of a finished slice) exports a Markdown file: selected profiles, differences from the system profile, all values as `key = value` in `[process]`, `[filament 1]`, `[machine]`, plus the parts on the plate (size, volume, bed contact, overhangs, per-part settings) and the user's purpose. No credentials. An AI answer can be pasted back: only lines `key = value` with real OrcaSlicer keys are read, `[teil N]` sets per-part (object) process settings, values are checked against type/min/max/enum, every change is shown before it is applied, and system profiles are never overwritten.
+- Home Assistant sensors (add-on only, read-only display): Device tab → "Energie & Steckdose" (power, switch, auto-off) and "Filament-Feuchte" (humidity/temperature of filament boxes, since 0.9.1). Neither starts a print.
 - Optional add-on "Orca CAD": simple parametric CAD on the phone (shapes, holes, text, logos, templates, Gridfinity).
 - Two channels: "Orca Server" (stable, port 8765) and "Orca Server (Beta)" (port 8766). New features appear in the beta first.
 

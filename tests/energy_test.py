@@ -23,7 +23,7 @@ PORT = 8797
 os.environ["HA_API_URL"] = f"http://127.0.0.1:{PORT}/api"
 os.environ["HA_TOKEN"] = "test"
 
-from app.energy import Energy, integrate_kwh  # noqa: E402
+from app.energy import Energy, integrate_kwh, humidity_entities, humidity_overview  # noqa: E402
 
 # ------------------------------------------------------------------ simuliertes Home Assistant
 NOW = time.time()
@@ -32,6 +32,9 @@ STATES = {
     "sensor.drucker_leistung": {"state": "150", "attributes": {"friendly_name": "Drucker Leistung", "unit_of_measurement": "W", "device_class": "power"}},
     "sensor.drucker_energie": {"state": "12000", "attributes": {"friendly_name": "Drucker Energie", "unit_of_measurement": "Wh", "device_class": "energy"}},
     "sensor.temperatur": {"state": "21", "attributes": {"unit_of_measurement": "°C"}},
+    "sensor.box_feuchte": {"state": "38.5", "attributes": {"friendly_name": "Box PLA Feuchte", "unit_of_measurement": "%", "device_class": "humidity"}},
+    "sensor.box_temp": {"state": "23.4", "attributes": {"friendly_name": "Box PLA Temp", "unit_of_measurement": "°C", "device_class": "temperature"}},
+    "sensor.box2_feuchte": {"state": "unavailable", "attributes": {"friendly_name": "Box 2", "unit_of_measurement": "%", "device_class": "humidity"}},
     "light.flur": {"state": "off", "attributes": {}},
     "automation.rauch": {"state": "on", "attributes": {"friendly_name": "Rauch Werkstatt", "id": "123"}},
     "automation.andere": {"state": "on", "attributes": {"friendly_name": "Andere", "id": "456"}},
@@ -272,6 +275,16 @@ async def main():
     check(ov["smoke"]["active"] and ov["configured"] and ov["ha"], "Übersicht zeigt aktive Notabschaltung")
 
     check(abs(integrate_kwh([(0, 1000.0)], 0, 3600) - 1.0) < 1e-9, "1000 W × 1 h = 1 kWh")
+    he = await humidity_entities(en.ha)
+    check([x["id"] for x in he["humidity"]] == ["sensor.box2_feuchte", "sensor.box_feuchte"], "Feuchtesensoren erkannt")
+    check([x["id"] for x in he["temperature"]] == ["sensor.box_temp"], "Temperatursensor erkannt")
+    ho = await humidity_overview(en.ha, {"boxes": [{"name": "PLA", "humidity": "sensor.box_feuchte", "temp": "sensor.box_temp"},
+                                                  {"name": "", "humidity": "sensor.box2_feuchte", "temp": ""},
+                                                  {"name": "weg", "humidity": "sensor.gibts_nicht", "temp": ""}]})
+    b = ho["boxes"]
+    check(b[0]["humidity"] == 38.5 and b[0]["temp"] == 23.4, f"Feuchte/Temperatur gelesen: {b[0]}")
+    check(b[1]["humidity"] is None and b[1]["error"], "nicht erreichbarer Sensor → Fehlertext")
+    check("nicht gefunden" in b[2]["error"] and ho["warn"] == 30 and ho["bad"] == 45, "fehlender Sensor + Standard-Grenzen")
     print("Alle Energie-Tests bestanden")
 
 
