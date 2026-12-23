@@ -225,6 +225,12 @@ class PrintQueue:
         (folder / name).write_bytes(jpg)
         return f"/media/local/orca_mobile/{name}"
 
+    def _first_layer_old(self, pid: str, s: dict, now: float | None = None):
+        """Unbeantwortete Frage zur ersten Schicht zurückziehen: nach 10 min und 5 Schichten, spätestens zur Hälfte des Drucks."""
+        q = self.ps(pid).get("first_layer")
+        if q and ((now or time.time()) - q["at"] > 600 and (s.get("layer") or 0) >= 6 or (self.part_done(s) or 0) >= .5):
+            self.first_layer_seen(pid)
+
     def cleared(self, pid: str | None = None):
         """„Platte ist leer“: nur die Erinnerung abhaken. Vor dem nächsten Druck wird trotzdem gefragt."""
         self.ps(pid)["awaiting_clear"] = False
@@ -267,6 +273,7 @@ class PrintQueue:
                     last[pid] = code
                     if self._first_layer(pid, s):
                         await self._first_layer_done(pid, s)
+                    self._first_layer_old(pid, s)
                 except Exception:  # noqa: BLE001
                     pass
 

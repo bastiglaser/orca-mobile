@@ -15,7 +15,23 @@ export async function loadSpools() {
 /** Im aktiven Drucker eingelegte Spulen: Fach → Spule */
 export const loadedSpools = () => Object.fromEntries(list.filter(x => x.in && x.in.printer === here()).map(x => [x.in.slot, x]));
 
-export function initSpools() { loadSpools(); }
+// Material und Farbe aus dem Namen vorschlagen („PETG rot“), bis man sie selbst setzt
+const TYPES = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PC', 'PA'];
+const COLORS = { schwarz: '#202020', weiß: '#f5f5f5', weiss: '#f5f5f5', grau: '#808080', silber: '#b8bcc0', rot: '#d32f2f', orange: '#f57c00', gelb: '#fbc02d', grün: '#388e3c', gruen: '#388e3c', blau: '#1976d2', türkis: '#00a896', lila: '#7b1fa2', violett: '#7b1fa2', rosa: '#f06292', pink: '#e91e63', braun: '#795548', beige: '#d7c4a3', gold: '#c9a227',
+  black: '#202020', white: '#f5f5f5', grey: '#808080', gray: '#808080', red: '#d32f2f', yellow: '#fbc02d', green: '#388e3c', blue: '#1976d2' };
+let own = {};
+function guess() {
+  const words = $('#sp-name').value.toLowerCase().split(/[^a-zäöüß0-9]+/);
+  const type = TYPES.find(t => words.includes(t.toLowerCase())), color = words.map(w => COLORS[w] || COLORS[w.replace(/^(hell|dunkel)/, '')]).find(Boolean);
+  if (type && !own.type) $('#sp-type').value = type;
+  if (color && !own.color) $('#sp-color').value = color;
+}
+
+export function initSpools() {
+  loadSpools();
+  $('#sp-name').addEventListener('input', guess);
+  for (const k of ['type', 'color']) $(`#sp-${k}`).addEventListener('input', () => { own[k] = true; });
+}
 
 function place(x) {
   if (!x.in) return '';
@@ -43,6 +59,7 @@ function render() {
 async function open(id) {
   editId = id;
   const x = list.find(y => y.id === id);
+  own = x ? { type: true, color: true } : {};
   $('#sp-title').textContent = x ? 'Spule ändern' : 'Neue Spule';
   $('#sp-name').value = x?.name || '';
   const slots = S.state.slots?.length ? S.state.slots : [{ color: '#00a896' }];

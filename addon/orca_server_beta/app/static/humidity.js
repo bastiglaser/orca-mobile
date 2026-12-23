@@ -94,8 +94,9 @@ function drawHist() {
   }
   const limit = (v, cls, name) => `<line class="lim ${cls}" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L + 3}" y="${y(v) - 3}">${name}</text><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const last = known[known.length - 1], ago = p[Math.max(0, p.length - 25)][1];
-  const diff = ago != null ? last[1] - ago : null;
-  const trend = diff == null ? '' : Math.abs(diff) < 1 ? ' · seit gestern gleich' : ` · seit gestern von ${Math.round(ago)} auf ${Math.round(last[1])} %`;
+  const cur = data.boxes[openBox]?.humidity ?? last[1];
+  const diff = ago != null ? cur - ago : null;
+  const trend = diff == null ? '' : Math.abs(diff) < 1 ? ' · seit gestern gleich' : ` · seit gestern von ${Math.round(ago)} auf ${Math.round(cur)} %`;
   el.innerHTML = `<div class="small" id="hum-read"></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Luftfeuchte der letzten 7 Tage: ${h.d.min} bis ${h.d.max} Prozent">${days}
       <path class="curve" d="${line}"/>${limit(warn, 'warn', 'etwas feucht')}${limit(bad, 'bad', 'zu feucht')}${holes}${peak}<g id="hum-mark"></g></svg>`;
