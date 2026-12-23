@@ -469,3 +469,54 @@ class Energy:
                 "auto_off": {"armed": r["armed"], "skip": r["skip"], "off_at": r.get("off_at"), "why": r.get("why", ""), "err": r.get("err", "")},
                 "smoke": {"active": any(b["on"] for b in smoke), "automations": smoke},
                 "blueprint_url": BLUEPRINT_URL, **self.avg_w(pid), "recent": self.recent(pid)}
+
+
+# ---------------------------------------------------------------- Feuchtesensoren (Filamentboxen)
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+async def humidity_entities(ha: HA) -> dict:
+    """Feuchte- und Temperatursensoren aus Home Assistant für die Auswahllisten."""
+    hum, tmp = [], []
+    for s in await ha.get("/states"):
+        eid, a = s.get("entity_id", ""), s.get("attributes") or {}
+        if not eid.startswith("sensor."):
+            continue
+        item = {"id": eid, "name": a.get("friendly_name") or eid, "state": s.get("state"), "unit": a.get("unit_of_measurement")}
+        dc = a.get("device_class")
+        if dc == "humidity" or a.get("unit_of_measurement") == "%" and "humid" in eid.lower():
+            hum.append(item)
+        elif dc == "temperature":
+            tmp.append(item)
+    key = lambda x: x["name"].lower()  # noqa: E731
+    return {"humidity": sorted(hum, key=key), "temperature": sorted(tmp, key=key)}
+
+
+async def humidity_overview(ha: HA, cfg: dict) -> dict:
+    """Aktuelle Werte der eingerichteten Boxen: [{name, humidity, temp, ...}]."""
+    out = []
+    for b in (cfg.get("boxes") or [])[:20]:
+        row = {"name": b.get("name") or b.get("humidity"), "humidity": None, "temp": None, "error": ""}
+        for k in ("humidity", "temp"):
+            eid = b.get(k)
+            if not eid:
+                continue
+            try:
+                st = await ha.state(eid)
+            except Exception as ex:  # noqa: BLE001
+                row["error"] = str(ex)[:120]
+                continue
+            if st is None:
+                row["error"] = f"{eid} nicht gefunden"
+            else:
+                row[k] = _num(st.get("state"))
+                if row[k] is None and st.get("state") in ("unavailable", "unknown"):
+                    row["error"] = "Sensor nicht erreichbar"
+                if k == "temp" and row[k] is not None and (st.get("attributes") or {}).get("unit_of_measurement") == "°F":
+                    row[k] = round((row[k] - 32) * 5 / 9, 1)
+        out.append(row)
+    return {"ha": ha.available, "boxes": out, "warn": _num(cfg.get("warn")) or 30.0, "bad": _num(cfg.get("bad")) or 45.0}

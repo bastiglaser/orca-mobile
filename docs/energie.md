@@ -68,3 +68,13 @@ Bitte einmal testen: Viele Rauchmelder haben eine Testtaste, die in HA als „Ra
 - Die Steckdose muss die Leistung des Druckers aushalten (Typenschild bzw. Netzteil des Druckers mit der Angabe der Steckdose vergleichen).
 - Hartes Abschalten ist für den Drucker nur dann unkritisch, wenn er fertig und abgekühlt ist. Genau deshalb prüft Auto-Aus die Düsentemperatur.
 - Orca braucht keine eigene Einstellung in der Add-on-Konfiguration. Die Werte liegen im Add-on (`/data/state.json` und `/data/energy.json`).
+
+## Filament-Feuchte (Sensoren der Filamentboxen)
+
+Unter **⎙ Gerät → 💧 Filament-Feuchte** (direkt unter der Steckdose) zeigt Orca die Luftfeuchte deiner Filament- und Trockenboxen aus Home Assistant. Dafür brauchst du nur einen Feuchtesensor in HA (z. B. Zigbee-Thermometer in der Box).
+
+1. **💧 Filament-Feuchte** aufklappen → **⚙ Einrichten**.
+2. Pro Box: **Name**, **Feuchtesensor** und optional einen **Temperatursensor** wählen. **＋ Box hinzufügen** für weitere Boxen.
+3. Grenzwerte (Standard: gelb ab 30 % rF, rot ab 45 % rF) bei Bedarf ändern, **Speichern**.
+
+Die Werte aktualisieren sich alle 30 Sekunden. 🟢 trocken, 🟡 etwas feucht, 🔴 zu feucht (Filament trocknen, siehe 🕹 → 🌡 Trocknen). Die Anzeige gilt für alle Drucker gleich und schaltet nichts. Sie ist nur im Home-Assistant-Add-on verfügbar.

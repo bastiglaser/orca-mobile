@@ -15,6 +15,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
 | Stromverbrauch sehen, Drucker per Steckdose ein-/ausschalten, Rauchmelder-Notabschaltung | **[Energie & Steckdose](energie.md)** |
+| Luftfeuchte von Filament- und Trockenboxen sehen (HA-Sensoren) | **[Filament-Feuchte](energie.md#filament-feuchte-sensoren-der-filamentboxen)** |
 | einen Bambu-Lab-Drucker im LAN-Modus anbinden | **[Bambu Lab](bambu.md)** (Test) |
 | Orca aufs iPhone/iPad holen | **[iPhone und iPad](ios.md)** |
 | „Max. Qualität“ oder „Stabil“ für meinen Drucker anpassen | **[Bedienung → Schnellwahl](bedienung.md#schnellwahl)** |

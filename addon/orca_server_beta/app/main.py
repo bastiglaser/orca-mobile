@@ -25,7 +25,7 @@ import logging
 from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
-from .energy import Energy
+from .energy import Energy, humidity_entities, humidity_overview
 from .printqueue import PrintQueue
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer, safe_filename
@@ -63,6 +63,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
+                 "humidity": {},  # Feuchtesensoren der Filamentboxen: {"boxes": [{name, humidity, temp}], "warn": %, "bad": %}
                  "energy": {}}  # Energie & Steckdose: {"price": €/kWh, "printers": {Drucker-ID: {switch, power, energy, auto_off, …}}}
 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
@@ -2250,6 +2251,43 @@ def _epid(pid: str | None) -> str:
     if not pid or pid not in printer.devices:
         raise HTTPException(404, "Kein Drucker ausgewählt")
     return pid
+
+
+@app.get("/api/humidity")
+async def humidity_get():
+    cfg = load_state().get("humidity") or {}
+    if not energy.ha.available:
+        return {"ha": False, "boxes": [], "cfg": cfg}
+    try:
+        return await humidity_overview(energy.ha, cfg) | {"cfg": cfg}
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Home Assistant nicht erreichbar: {ex}") from ex
+
+
+@app.get("/api/humidity/entities")
+async def humidity_ents():
+    try:
+        return await humidity_entities(energy.ha)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Home Assistant nicht erreichbar: {ex}") from ex
+
+
+@app.put("/api/humidity/config")
+def humidity_config(body: dict = Body(...)):
+    boxes = []
+    for b in (body.get("boxes") or [])[:20]:
+        h, t = str(b.get("humidity") or "").strip(), str(b.get("temp") or "").strip()
+        if not h.startswith("sensor.") or (t and not t.startswith("sensor.")):
+            raise HTTPException(400, "Ungültiger Sensor")
+        boxes.append({"name": str(b.get("name") or "").strip()[:40], "humidity": h, "temp": t})
+    try:
+        warn, bad = float(body.get("warn", 30)), float(body.get("bad", 45))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Ungültige Grenzwerte") from None
+    st = load_state()
+    st["humidity"] = {"boxes": boxes, "warn": max(1, min(99, warn)), "bad": max(1, min(100, bad))}
+    save_state(st)
+    return {"ok": True}
 
 
 @app.get("/api/energy")
