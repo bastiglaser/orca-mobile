@@ -191,18 +191,21 @@ async function jogHome() {
 // Live-Bild: Die Oberfläche holt sich immer das NEUESTE Bild (camPull). Bei langsamer Verbindung (VPN, Nabu Casa) fallen
 // Bilder weg, statt dass das Video immer weiter hinterherhinkt; reicht das nicht, schickt der Server kleinere Bilder.
 // Rückfall, wenn das nicht geht (z. B. Kamera ohne JPEG): der Dauerstrom api/printer/camera direkt im <img>.
+// Nach dem Zurückholen der App hängen Anfragen gern auf einer toten Verbindung oder das VPN ist noch nicht da. Darum: erste
+// Anfragen früh abbrechen und neu stellen, bei fehlendem Netz CAM_PATIENCE lang weiterversuchen.
+const CAM_WAIT = [5000, 10000, 30000], CAM_PATIENCE = 60000;
 let camSnap = false, camRun = 0, camAbort = null, camStale;
 async function camPull() {
   const run = ++camRun, img = $('#dev-cam'), viewer = Math.random().toString(36).slice(2);
   camSnap = true;
   camAbort = new AbortController();
   const stop = camAbort.signal, on = () => camOn && run === camRun;
-  let shown = 0, fails = 0, q = 0, ms = 0, changed = 0, hold = 15000;
+  let shown = 0, fails = 0, lastOk = Date.now(), q = 0, ms = 0, changed = 0, hold = 15000;
   const worker = async second => {
     while (on()) {
       // zweite Anfrage überbrückt die Laufzeit; bei langsamer Übertragung würde sie nur Bandbreite wegnehmen
       if (second && (!shown || ms > 120 || fails)) { await new Promise(r => setTimeout(r, 300)); continue; }
-      const ac = new AbortController(), end = () => ac.abort(), tm = setTimeout(end, 30000);
+      const ac = new AbortController(), end = () => ac.abort(), tm = setTimeout(end, CAM_WAIT[Math.min(fails, 2)]);
       stop.addEventListener('abort', end);
       try {
         const r = await fetch(`api/printer/camera/frame?v=${viewer}&q=${q}`, { cache: 'no-store', signal: ac.signal });
@@ -213,7 +216,7 @@ async function camPull() {
         }
         const t = performance.now(), blob = await r.blob(), n = +r.headers.get('X-Frame') || shown + 1;
         if (!on()) return;
-        fails = 0; camRetry = 0;
+        fails = 0; camRetry = 0; lastOk = Date.now();
         // Übertragungszeit je Bild (gleitend) → Bildgröße anpassen, nicht ständig hin und her
         ms = ms * 0.8 + (performance.now() - t) * 0.2;
         const now = Date.now();
@@ -232,13 +235,14 @@ async function camPull() {
         if (!on()) return;
         if (second) { await new Promise(r => setTimeout(r, 1000)); continue; }
         if (e.status === 415 || e.status === 404) return camStream();
-        if (++fails > 2) {
+        if (++fails > 2 && (e.status || Date.now() - lastOk > CAM_PATIENCE)) {
           const why = e.status ? e.message : await camProbe();
           if (!on()) return;
-          camSet(false);
+          camLost();
           return toast(`Kamera getrennt${why ? ': ' + why : ''} – zum Neustart „📷 Kamera an“ tippen`, true);
         }
-        await new Promise(r => setTimeout(r, 2000 * fails));
+        // hing die Anfrage (Abbruch durch CAM_WAIT), ist schon genug gewartet
+        await new Promise(r => setTimeout(r, e.name === 'AbortError' ? 200 : Math.min(2000 * fails, 4000)));
       } finally { clearTimeout(tm); stop.removeEventListener('abort', end); }
     }
   };
@@ -251,6 +255,17 @@ function camStop() {
   camSnap = false;
   clearTimeout(camStale);
   $('#dev-cam').classList.remove('stale');
+}
+// Von selbst abgebrochen (nicht vom Nutzer ausgeschaltet): beim Zurückkommen / wieder online von allein neu starten
+function camLost() {
+  camSet(false);
+  camPaused = true;
+}
+// Nach längerer Pause lädt die Android-App die Seite neu: lief die Kamera vorher, beim Öffnen von „Gerät“ wieder starten
+export function camRestore() {
+  let was = '';
+  try { was = sessionStorage.getItem('om-cam'); } catch (_) { /* ohne Speicher */ }
+  if (was && !camOn && !camPaused) camSet(true);
 }
 function camStream() {
   camStop();
@@ -390,9 +405,10 @@ async function wakeUp() {
   // Mehrere Auslöser (sichtbar, Fokus, App-Resume) feuern oft zugleich → nur einmal pro 1,5 s
   if (Date.now() - lastWake < 1500) return;
   lastWake = Date.now();
+  // Kamera sofort frisch verbinden, nicht erst auf den Drucker warten (die Anfrage kann bis zu 10 s hängen)
+  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); }
   try { await api('printer/reconnect', { method: 'POST', json: {}, signal: AbortSignal.timeout(10000) }); } catch (_) { /* egal */ }
   poll();
-  if (camPaused || camOn) { camPaused = false; camRetry = 0; camSet(true); } // Kamera frisch verbinden
 }
 
 function initReconnect() {
@@ -411,7 +427,7 @@ function initReconnect() {
     // nur noch im Rückfall (Dauerstrom)
     if (camRetry++ < 2) setTimeout(() => camOn && !camSnap && camStream(), 2000 * camRetry); // kurz warten, neu versuchen
     else {
-      camSet(false);
+      camLost();
       // Grund vom Server holen (z. B. „alle Kamera-Plätze belegt“), ein Bild kann keinen Text zeigen
       api('printer/camera/error').then(r => r.error, () => '')
         .then(why => why || camProbe()) // kein Serverfehler → Anfrage selbst prüfen (HTTP-Status, Inhaltstyp)
@@ -421,6 +437,7 @@ function initReconnect() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if (camOn) { camPaused = true; camSet(false); }
+      lastWake = 0;  // „hidden“ kann verspätet erst beim Zurückkommen eintreffen: das folgende „visible“ muss zählen
     } else wakeUp();
   });
   window.addEventListener('online', wakeUp);
@@ -592,7 +609,9 @@ export async function deviceAction(act) {
       toast('Gesendet');
     } else if (act === 'cam') {
       camRetry = 0;
+      camPaused = false;
       camSet(!camOn);
+      try { sessionStorage.setItem('om-cam', camOn ? '1' : ''); } catch (_) { /* ohne Speicher */ }
     } else if (act === 'cam-full') {
       camFull(!$('#cam-wrap').classList.contains('full'));
     } else if (act === 'jog') {

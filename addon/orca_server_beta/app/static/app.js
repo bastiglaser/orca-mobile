@@ -64,7 +64,7 @@ function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') device.loadFiles();
+  if (name === 'device') { device.loadFiles(); device.camRestore(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
   window.dispatchEvent(new Event('resize'));
 }

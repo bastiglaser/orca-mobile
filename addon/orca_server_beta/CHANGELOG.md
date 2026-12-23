@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.4-beta.97
+- **Fix: Kamerabild kam nach dem Zurückholen der App nicht wieder.** Ursache (seit beta.95): Schlugen die Bildanfragen im Hintergrund fehl, schaltete sich die Kamera ganz aus und startete beim Zurückkommen nicht mehr. Jetzt startet sie immer von selbst neu, solange du sie nicht ausgeschaltet hast
+- **Robuster beim Zurückkommen:** Die Kamera wartet nicht mehr erst auf den Drucker, hängende Anfragen werden nach 5 s neu gestellt, und solange das Netz (z. B. VPN) noch fehlt, versucht Orca es eine Minute weiter. Lädt die App nach längerer Pause neu, läuft die Kamera beim Öffnen von „Gerät“ wieder
+- Mit simulierter Kamera im Browser nachgestellt, in der echten Android-App ungetestet
+
 ## 0.8.4-beta.96
 - **Elegoo: Pausengrund wird angezeigt.** Pausiert der Drucker, steht der gemeldete Grund (z. B. „Filament verklemmt/verstopft“) in der Geräteansicht und im Kamera-Vollbild. Druckt er von selbst weiter, bleibt die Info bis zum nächsten Auftrag stehen, mit Anzahl, Uhrzeit und Schicht der letzten Pause. Nennt der Drucker keinen Grund, steht das da
 - **Fix: „Nivelliert“ mitten im Druck war falsch beschriftet.** Die Zustände 18 bis 21 heißen laut Elegoos eigenem Code „Druck startet“, „Nivellieren fertig“, „Aufheizen fertig“ und „Referenzfahrt fertig“. Auch „Wird fortgesetzt“, „Fehler“ und die Filament-Zustände haben jetzt Klartext statt „Status 12“
