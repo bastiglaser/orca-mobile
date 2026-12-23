@@ -13,7 +13,7 @@ S = {
     "switch.drucker_steckdose": {"state": "on", "attributes": {"friendly_name": "Drucker Steckdose"}},
     "sensor.drucker_leistung": {"state": "112", "attributes": {"friendly_name": "Drucker Leistung", "unit_of_measurement": "W", "device_class": "power"}},
     "sensor.drucker_energie": {"state": "18.4", "attributes": {"friendly_name": "Drucker Energie", "unit_of_measurement": "kWh", "device_class": "energy"}},
-    "sensor.filamentbox_pla_feuchte": {"state": "31", "attributes": {"friendly_name": "Filamentbox PLA Feuchte", "unit_of_measurement": "%", "device_class": "humidity"}},
+    "sensor.filamentbox_pla_feuchte": {"state": "24", "attributes": {"friendly_name": "Filamentbox PLA Feuchte", "unit_of_measurement": "%", "device_class": "humidity"}},
     "sensor.filamentbox_pla_temp": {"state": "22.6", "attributes": {"friendly_name": "Filamentbox PLA Temperatur", "unit_of_measurement": "°C", "device_class": "temperature"}},
     "sensor.filamentbox_petg_feuchte": {"state": "47", "attributes": {"friendly_name": "Filamentbox PETG Feuchte", "unit_of_measurement": "%", "device_class": "humidity"}},
     "sensor.filamentbox_petg_temp": {"state": "22.1", "attributes": {"friendly_name": "Filamentbox PETG Temperatur", "unit_of_measurement": "°C", "device_class": "temperature"}},
