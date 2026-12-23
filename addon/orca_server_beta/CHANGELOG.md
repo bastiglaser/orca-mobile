@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.9.2-beta.1
+- Gleicher Stand wie die stabile Version 0.9.1, nur die Nummer ist neu
+
+## 0.9.1
+- **Neu: 💧 Filament-Feuchte.** Im Reiter Gerät zeigt Orca unter ⚡ Energie & Steckdose die Luftfeuchte (und optional die Temperatur) deiner Filament- und Trockenboxen aus Home Assistant. Einrichten über ⚙ Einrichten: Feuchtesensor aus HA wählen, Namen vergeben, beliebig viele Boxen. Grün/gelb/rot nach einstellbaren Grenzen (Standard: gelb ab 30 %, rot ab 45 % rF). Nur im Home-Assistant-Add-on, nur Anzeige
+- Mit einem echten Sensor noch nicht bestätigt, Rückmeldungen willkommen
+
 ## 0.9.1-beta.2
 - **Neu: 💧 Filament-Feuchte.** Im Reiter Gerät zeigt Orca unter ⚡ Energie & Steckdose die Luftfeuchte (und optional die Temperatur) deiner Filament- und Trockenboxen aus Home Assistant. Einrichten über ⚙ Einrichten: Feuchtesensor aus HA wählen, Namen vergeben, beliebig viele Boxen. Grün/gelb/rot nach einstellbaren Grenzen (Standard: gelb ab 30 %, rot ab 45 % rF). Nur im Home-Assistant-Add-on, nur Anzeige
 
