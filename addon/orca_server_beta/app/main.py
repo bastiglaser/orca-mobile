@@ -63,6 +63,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
                  "cooldown": 0,  # Bett nach dem Druck langsam abkühlen (Minuten), nur bei ABS/ASA/PC/PA
+                 "first_layer": True,  # nach der ersten Schicht Meldung mit Kamerabild
                  "check_off": [],  # im Vorab-Check ausgeblendete Hinweise
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
                  "humidity": {},  # Feuchtesensoren der Filamentboxen: {"boxes": [{name, humidity, temp}], "warn": %, "bad": %}
@@ -2148,6 +2149,15 @@ async def _cam_snapshot() -> bytes:
     return await queue.snapshot()
 
 
+async def _snap_for(pid: str) -> bytes:
+    """Bild für die Meldung nach der ersten Schicht: Beim aktiven Drucker das laufende Live-Bild mitnutzen."""
+    return await (_cam_snapshot() if pid == printer.active else queue.snapshot(pid))
+
+
+queue.snap = _snap_for
+queue.first_layer_on = lambda: load_state().get("first_layer", True)
+
+
 @app.get("/api/printer/camera/error")
 def printer_camera_error():
     """Grund, warum die Kamera zuletzt nicht ging (für die Meldung in der App – ein Bild kann keinen Text zeigen)."""
@@ -2180,6 +2190,13 @@ async def _upload_and_start(jid: str, pid: str | None = None):
 @app.get("/api/queue")
 def queue_state():
     return queue.state() | {"printer_idle": queue.printer_idle()}
+
+
+@app.post("/api/queue/first-layer-seen")
+def queue_first_layer_seen(body: dict = Body(default={})):
+    """„Passt“ nach der ersten Schicht: Rückfrage unter „Gerät“ ausblenden."""
+    queue.first_layer_seen(body.get("printer"))
+    return queue.state()
 
 
 @app.post("/api/queue")

@@ -266,8 +266,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <section id="view-jobs" class="view">
     <div class="sheet" id="q-banner-wrap">
       <div id="q-banner" class="banner hidden"></div>
+      <button id="q-again" class="hidden">↻ Nochmal drucken</button>
       <div class="row space"><b>Warteschlange</b><button class="ghost" data-act="q-refresh">↻</button></div>
-      <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Weiter“.</div>
+      <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Druck starten“.</div>
       <div id="q-list" class="list"></div>
       <button class="primary big" data-act="q-next" id="q-next">▶ Platte prüfen & nächsten Druck starten</button>
     </div>
@@ -275,7 +276,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="row space"><b>Verbrauch</b><span class="muted small" id="st-sum"></span></div>
       <div class="stats" id="st-boxes"></div>
       <div id="st-fil" class="list"></div>
-      <details><summary>Verlauf</summary><div id="st-hist" class="list"></div>
+    </div>
+    <div class="sheet">
+      <details id="hist-box"><summary><b>Frühere Drucke</b> <span class="small muted">ansehen, nochmal drucken</span></summary><div id="st-hist" class="list"></div>
         <button class="ghost danger" data-act="st-clear">Verlauf und Verbrauch leeren</button></details>
     </div>
     <div class="sheet">
@@ -285,8 +288,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="note">Aufträge in der Warteschlange bleiben beim Löschen erhalten. Antippen öffnet den Slice in der Vorschau.</div>
     </div>
     <div class="sheet">
-      <b>Kamera-Prüfung</b>
+      <b>Meldung & Kamera-Prüfung</b>
       <div class="note">Speichere einmal ein Bild der <b>leeren</b> Platte. Danach zeigt dir die App vor jedem Start, ob das aktuelle Bild ähnlich aussieht – nur als Hinweis, die Entscheidung triffst du.</div>
+      <label class="check"><input type="checkbox" id="opt-first-layer"> Nach der ersten Schicht melden (mit Kamerabild)</label>
       <button data-act="q-reference">📷 Aktuelles Bild als „leere Platte“ speichern</button>
     </div>
     <div class="sheet">
@@ -358,10 +362,13 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         </details>
       </div>
       <div id="dry-banner" class="note hidden"></div>
+      <div id="first-layer" class="note ok hidden"><b>Erste Schicht fertig.</b> Haftet alles? Kurz auf dem Bild prüfen. Wenn nicht: unten „■ Stopp“.<div class="row"><button class="primary small-btn" data-act="q-fl-ok">✓ Passt</button><button class="linkish small" data-act="q-fl-off">Nicht mehr melden</button></div></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
       <div id="dev-extra" class="muted small"></div>
+      <div id="dev-clear" class="note warn hidden"></div>
+      <button id="dev-again" class="hidden">↻ Nochmal drucken</button>
       <div class="temps">
         <div data-act="heat-dlg:nozzle" id="t-noz-w"><span>Düse</span><b id="t-noz">–</b></div>
         <div data-act="heat-dlg:bed" id="t-bed-w"><span>Bett</span><b id="t-bed">–</b></div>
@@ -417,6 +424,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
           <option value="expert">Experte</option><option value="develop">Entwickler</option>
         </select>
       </div>
+      <button class="linkish small" data-act="go-notes">🔔 Meldungen & Kamera einstellen ›</button>
       <div class="tabs" id="set-pages"></div>
     </div>
     <div id="set-groups"></div>
@@ -433,7 +441,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <button data-view="prepare" class="on"><span>▣</span>Vorbereiten</button>
   <button data-view="preview"><span>≋</span>Vorschau</button>
   <button data-view="jobs"><span>☰</span>Aufträge<i id="nav-badge" class="badge hidden"></i></button>
-  <button data-view="device"><span>⎙</span>Gerät</button>
+  <button data-view="device"><span>⎙</span>Gerät<i id="dev-badge" class="badge hidden">!</i></button>
   <button data-view="settings"><span>⚙</span>Einstellungen</button>
 </nav>
 
@@ -636,7 +644,7 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
       <div class="muted small" id="mc-soak-live"></div>
     </div>
     <label class="check"><input type="checkbox" id="mc-ok"> <span id="mc-ok-text">Ich habe geprüft: Die Platte ist leer und sauber.</span></label>
-    <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>Weiter</button></div>
+    <div class="row end"><button class="ghost" data-act="mc-reload">↻ Neues Bild</button><button class="ghost" data-act="mc-cancel">Abbrechen</button><button class="primary" data-act="mc-go" id="mc-go" disabled>▶ Druck starten</button></div>
   </div>
 </div>
 

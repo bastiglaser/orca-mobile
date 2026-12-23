@@ -229,7 +229,12 @@ function render() {
       box.append(el);
     }
   }
-  if (!count) box.innerHTML = '<div class="sheet muted">Keine Einstellungen gefunden. Tipp: Modus auf „Experte“ stellen.</div>';
+  if (!count) {
+    // Hier stehen nur Druckprofile. Wer nach Meldungen sucht, kommt mit einem Tipp zum richtigen Schalter.
+    const notes = /meld|nachricht|kamera|erste schicht/i.test($('#set-search').value);
+    box.innerHTML = notes ? '<div class="sheet">Meldungen und Kamera stellst du unter „Aufträge“ ein. <button class="linkish" data-act="go-notes">Dorthin</button></div>'
+      : '<div class="sheet muted">Keine Einstellungen gefunden. Tipp: Modus auf „Experte“ stellen.</div>';
+  }
   if (openGroups.size === 0) box.querySelectorAll('.group').forEach((g, i) => { if (i > 1 && !q) g.classList.add('closed'); });
   updateSavebar();
 }

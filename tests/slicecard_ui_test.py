@@ -150,7 +150,7 @@ try:
         pg.route("**/api/printer/status", lambda r: r.fulfill(json={"type": "sdcp", "ip": "127.0.0.1", "connected": True, "state": "bereit", "caps": {}}))
         pg.click("#view-preview [data-act=print]"); wait(1000)
         check("Kein Rand" in txt("#mc-checks"), "Prüfdialog nennt offenen Hinweis")
-        check(pg.locator("#mc-go").is_disabled(), "Weiter bleibt gesperrt, bis „Platte leer“ bestätigt ist")
+        check(pg.locator("#mc-go").is_disabled(), "„Druck starten“ bleibt gesperrt, bis „Platte leer“ bestätigt ist")
         pg.screenshot(path=str(SHOTS / "dialog.png"))
         pg.click("[data-act=mc-cancel]")
         # Eingelegtes Filament passt nicht

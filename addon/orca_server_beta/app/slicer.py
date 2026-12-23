@@ -678,6 +678,7 @@ class Job:
         self.status = "wartend"
         self.log = ""
         self.error = ""
+        self.code = 0  # Fehlercode der Orca-CLI (negativ) – die Oberfläche bietet dazu den passenden Lösungsknopf an
         self.created = time.time()
         self.result: dict = {}
         self.progress = {"percent": 0, "text": "Wartet"}
@@ -685,7 +686,7 @@ class Job:
         self.pipe_events = 0  # Anzahl Fortschrittsmeldungen von Orca (--pipe)
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
+        return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "code": self.code, "progress": self.progress,
                 "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode",
                 "reopenable": (self.folder / "restore.json").exists()}
 
@@ -704,6 +705,7 @@ class Slicer:
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
                 j = Job(d["id"], f.parent, d["name"])
+                j.code = d.get("code", 0)
                 j.status, j.error, j.created, j.result, j.log = d["status"], d.get("error", ""), d["created"], d.get("result", {}), d.get("log", "")
                 if j.status in ("wartend", "slicen"):
                     j.status, j.error = "fehler", "Server wurde neu gestartet"
@@ -799,6 +801,7 @@ class Slicer:
                     # und sprengt den Arbeitsspeicher. Einmal automatisch mit „Kubisch“ neu slicen.
                     job.warnings.append(GYROID_NOTE)
                     job.progress = {"percent": 1, "text": "Neuer Versuch mit Füllung „Kubisch“"}
+                    job.code = 0
                     await self._slice(job, _without_gyroid(req), models)
                 job.status = "fertig"
                 from .housekeeping import slim_job
@@ -1005,7 +1008,9 @@ class Slicer:
                 job.warnings.append(w)
         gfiles = sorted(out.glob("*.gcode"))
         if proc.returncode != 0 or not gfiles:
-            msg = cli_error(proc.returncode or 0)
+            rc = proc.returncode or 0
+            job.code = rc - 256 if rc > 127 else rc
+            msg = cli_error(rc)
             detail = orca_de(str(res.get("error_string") or ""))
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"

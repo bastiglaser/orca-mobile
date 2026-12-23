@@ -17,7 +17,7 @@ button, .button {
 }
 button:active, .button:active { filter: brightness(1.25); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.primary:disabled { opacity: .5; }
+button:disabled { opacity: .5; }
 button.big { width: 100%; min-height: 50px; font-size: 17px; }
 button.danger { color: #fff; background: #5a2523; border-color: #7a3431; }
 button.ghost { background: transparent; }
@@ -384,6 +384,7 @@ body.zoning #zone-bar { right: 8px; }
 #go-check span { max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #go-fix { flex: none; }
 #toast { bottom: calc(var(--nav-h) + 132px); }
+body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* „Stopp“ bleibt frei */
 #pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Werkzeuge am Handy: zwei feste Spalten, damit kein Knopf den Platz wechselt, wenn sich die Höhe ändert */
 @media (max-width: 899px) {
@@ -407,3 +408,4 @@ body.zoning #zone-bar { right: 8px; }
 #view-preview .row:has(> #pv-name) { flex-wrap: wrap; justify-content: flex-start; }
 #view-preview #pv-name, #view-preview #pv-job { flex: 1 1 100%; min-width: 0; }
 #pre-check[open] > summary > .muted { display: none; }
+.wrap-name { overflow-wrap: anywhere; white-space: normal; }

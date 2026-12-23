@@ -16,7 +16,7 @@ export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}
       : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
-    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Weiter“)
+    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Druck starten“)
     $('#mc-soak').classList.toggle('hidden', !opts.soak);
     $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
@@ -67,13 +67,15 @@ export function initJobs() {
   $('#mc-ok').addEventListener('change', e => ($('#mc-go').disabled = !e.target.checked));
   qTimer = setInterval(refreshQueue, 5000);
   refreshQueue();
+  $('#opt-first-layer').addEventListener('change', e => saveState({ first_layer: e.target.checked }));
+  $('#st-hist').addEventListener('click', e => { const b = e.target.closest('[data-again]'); if (b) emit('print-again', b.dataset.again); });
   $$('#cal-kind button').forEach(b => b.addEventListener('click', () => {
     $$('#cal-kind button').forEach(x => x.classList.toggle('on', x === b));
     showCalInfo(b.dataset.kind);
   }));
 }
 
-let qBusy = false;
+let qBusy = false, lastSig = null, seen = false;
 export async function refreshQueue() {
   if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   qBusy = true;
@@ -81,14 +83,29 @@ export async function refreshQueue() {
   try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
   const waiting = q.items.filter(i => i.status === 'wartet').length;
   nextJob = q.items.find(i => i.status === 'wartet')?.job;
+  // Druck gestartet, fertig oder gestoppt: offene Liste „Frühere Drucke“ gleich mitziehen
+  const sig = `${q.current}|${q.awaiting_clear}|${q.note}|${q.again?.job}`;
+  if (lastSig !== null && sig !== lastSig && $('#view-jobs').classList.contains('active')) loadStats();
+  lastSig = sig;
   const badge = $('#nav-badge');
-  badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
-  badge.textContent = q.awaiting_clear ? '!' : waiting;
-  const banner = $('#q-banner');
-  banner.classList.toggle('hidden', !q.awaiting_clear);
-  banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  // „!“ nur, bis der Hinweis zum Abräumen einmal zu sehen war (er steht unter „Aufträge“ und „Gerät“)
+  if (!q.awaiting_clear) seen = false;
+  else if (document.visibilityState === 'visible' && $('#view-jobs.active, #view-device.active')) seen = true;
+  const alert = q.awaiting_clear && !seen;
+  badge.classList.toggle('hidden', !(waiting || alert));
+  badge.textContent = alert ? '!' : waiting;
+  for (const banner of [$('#q-banner'), $('#dev-clear')]) {
+    banner.classList.toggle('hidden', !q.awaiting_clear);
+    banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  }
   $('#q-next').disabled = !waiting;
   $('#q-next').textContent = waiting ? `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)` : 'Keine wartenden Aufträge';
+  for (const again of [$('#q-again'), $('#dev-again')]) {
+    again.classList.toggle('hidden', !q.again);
+    if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
+  }
+  for (const id of ['#first-layer', '#dev-badge']) $(id).classList.toggle('hidden', !q.first_layer);
+  if (q.first_layer && $('#view-device').classList.contains('active')) emit('first-layer', q.first_layer.at);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
   for (const i of q.items) {
@@ -120,6 +137,7 @@ export async function startNext() {
   try {
     const r = await api('queue/confirm', { method: 'POST', json: { plate_checked: true } });
     toast(r.started ? `Gestartet: ${r.started.name}` : 'Keine wartenden Aufträge');
+    if (r.started) emit('print-started');
   } catch (e) { toast(e.message, true); }
   refreshQueue();
 }
@@ -232,13 +250,17 @@ export async function loadStats() {
   loadSlices();
   try {
     const s = await api('stats');
-    $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
+    $('#st-sum').textContent = `${s.prints} ${s.prints === 1 ? 'Druck' : 'Drucke'}${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
     $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
       `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
-    $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
-      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}${h.kwh != null ? ` · ⚡ ${h.kwh.toFixed(2)} kWh` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+    $('#st-hist').innerHTML = s.history.map(h => {
+      const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, `${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g`,
+        h.cost ? `${h.cost.toFixed(2)} €` : '', h.kwh != null ? `⚡ ${h.kwh.toFixed(2)} kWh` : ''].filter(Boolean).join(' · ');
+      return `<div class="item"><span class="grow"><b class="wrap-name">${escH(h.name)}</b><br><small class="muted">${info}</small></span>`
+        + `${h.again && h.result !== 'druckt' ? `<button class="ghost small-btn" data-again="${escH(h.job)}">↻ Nochmal</button>` : ''}</div>`;
+    }).join('') || '<div class="muted">Noch keine Drucke</div>';
   } catch (_) { /* ignore */ }
 }
 
@@ -345,6 +367,14 @@ export async function jobsAction(act) {
     } catch (e) { toast(e.message, true); }
   }
   else if (act === 'q-next') startNext();
+  else if (act === 'q-fl-ok') api('queue/first-layer-seen', { method: 'POST', json: {} }).then(refreshQueue).catch(e => toast(e.message, true));
+  else if (act === 'q-fl-off') {
+    await saveState({ first_layer: false });
+    $('#opt-first-layer').checked = false;
+    for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
+    await api('queue/first-layer-seen', { method: 'POST', json: {} });
+    toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Meldung & Kamera-Prüfung');
+  }
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);
   else if (act === 'sl-clear') clearSlices();

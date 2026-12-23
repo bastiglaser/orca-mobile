@@ -138,6 +138,7 @@ let curSoak = false; // Filament ist ASA/ABS → im Prüfdialog Vorheizen anbiet
 
 export async function showJob(id) {
   const j = await api('jobs/' + id);
+  if (S.currentJob !== id) $('#send-status').textContent = '';
   S.currentJob = id;
   $('#pv-empty').classList.add('hidden');
   $('#pv-content').classList.remove('hidden');
@@ -382,6 +383,7 @@ async function hasPrinter() {
 
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  $('#send-status').textContent = '';  // Meldung vom vorigen Druck gilt nicht mehr
   if (!(await hasPrinter())) return;
   const ko = !!curKeepout;
   if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko, soak: curSoak, job: S.currentJob }))) return;
@@ -399,7 +401,9 @@ export async function sendToPrinter(start) {
       leveling: !ko && $('#opt-leveling').checked, timelapse: $('#opt-timelapse').checked } });
     st.className = 'note ok';
     st.textContent = start ? 'Druck gestartet ✔' : 'Datei hochgeladen ✔';
+    if (start) st.insertAdjacentHTML('beforeend', ' <button class="linkish" data-act="go-device">Druck verfolgen</button>');
     toast(start ? 'Druck gestartet' : 'Hochgeladen');
+    if (start) emit('print-started');
   } catch (e) {
     st.className = 'note err';
     st.textContent = e.message;
