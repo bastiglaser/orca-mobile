@@ -101,6 +101,22 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 
 Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
 
+## Neu seit 0.8.8 (Stand 0.9.0)
+
+| Funktion | Weg in der App | Sichtbar |
+|---|---|---|
+| Rückgängig / Wiederholen | *Vorbereiten* → **↶ / ↷** in der Werkzeugleiste | immer |
+| Werkzeugleiste ein-/ausklappen | **☰** in der Werkzeugleiste | immer |
+| STEP/STP laden | *＋ → Datei* (.step/.stp), siehe [Bedienung](bedienung.md) | immer |
+| Fertiges Teil bleibt auf der Platte | *＋ → 🚧 Sperrzone*, siehe [Bedienung](bedienung.md#-sperrzone-teil-liegt-noch-auf-der-platte) | immer |
+| Fertigen Slice neu bearbeiten | *Aufträge → Geslicte Dateien* → **↩️** | Slices ab 0.9.0 |
+| Einstellungen als Text für eine KI | *Einstellungen → ⇅ PC/Cloud → 📝 Als Text* (oder 📝 in der Vorschau) | immer |
+| Filament auf dem Heizbett trocknen | *Gerät* → **🕹** → 🌡 → **🧺 Filament trocknen** | kein Druck läuft; Elegoo CC, Klipper, OctoPrint |
+| Verbrauch, Steckdose, Auto-Aus, Rauchmelder | siehe [Energie & Steckdose](energie.md) | Add-on in Home Assistant |
+| Canvas-Fächer auslesen | *Vorbereiten → Filamente* → **⇩ Vom Drucker** | Elegoo CC mit Canvas |
+| Grund einer Pause | *Gerät*, beim Status | Elegoo CC |
+| Bambu über Bambu-Konto (Cloud) | Druckerstatus → ＋ Drucker → BBL → „Bambu Lab über Cloud-Konto“, siehe [Bambu Lab](bambu.md) | immer; Druckstart über die Cloud noch nicht am echten Drucker bestätigt |
+
 ## Neu seit 0.8.4
 
 | Funktion | Weg in der App | Sichtbar |
