@@ -208,6 +208,11 @@ JPG = bytes.fromhex(  # gültiges 16×16-JPEG
 )
 
 
+import os  # noqa: E402
+if os.environ.get("MOCK_CAM_JPG"):  # eigenes Kamerabild (z. B. für Erklärvideos)
+    JPG = open(os.environ["MOCK_CAM_JPG"], "rb").read()
+
+
 async def video(request):
     """MJPEG-Strom wie die CC-Kamera (Port 3031). Zählt offene Ströme, damit Tests hängende Ströme sehen."""
     if STATE.get("video") in ("empty", "full"):

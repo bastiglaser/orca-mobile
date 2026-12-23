@@ -1,0 +1,82 @@
+name: Anfänger-Erklärvideos erzeugen
+
+# Baut den Orca Server wie Home Assistant (mit echter Orca-CLI), nimmt die Bedienung im Browser auf,
+# spricht die Texte mit der Stimme „Thorsten“ (Piper) und legt die Videos als Artefakt ab.
+# Veröffentlichen (Branch „videos“ + Release „videos“): Commit-Text mit [publish] oder Start per workflow_dispatch mit publish=true.
+on:
+  push:
+    branches: ["claude/project-thread-irx6aa"]
+    paths: ["tools/videos/**", ".github/workflows/anfaenger-videos.yml"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Videos in den Branch videos legen und Release aktualisieren"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Werkzeuge installieren (Piper, Playwright, ffmpeg)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install piper-tts playwright httpx aiohttp websockets numpy pillow fastapi uvicorn python-multipart
+          playwright install ffmpeg
+      - name: Orca Server bauen und starten (wie Home Assistant, Beta-Add-on)
+        run: |
+          docker build --build-arg BUILD_ARCH=amd64 -t orca-server addon/orca_server_beta
+          mkdir -p /tmp/data
+          docker run -d --name orca --network host -v /tmp/data:/data orca-server
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8766/api/info && break; sleep 2; done
+      - name: Simulierten Drucker starten (Elegoo, mit Platzhalter-Kamerabild)
+        run: |
+          python3 tools/videos/make_cam.py /tmp/cam.jpg
+          MOCK_CAM_JPG=/tmp/cam.jpg nohup python3 tests/mock_printer.py > /tmp/mockprinter.log 2>&1 &
+          sleep 2
+      - name: Stimme Thorsten laden und Texte sprechen
+        run: |
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high
+          curl -fsSL -o thorsten.onnx "$base/de_DE-thorsten-high.onnx"
+          curl -fsSL -o thorsten.onnx.json "$base/de_DE-thorsten-high.onnx.json"
+          python3 tools/videos/tts.py thorsten.onnx /tmp/wavs
+      - name: Videos aufnehmen
+        run: python3 tools/videos/record.py --base http://127.0.0.1:8766 --out /tmp/videos --wavs /tmp/wavs --chrome /usr/bin/google-chrome
+      - name: Ergebnis
+        if: always()
+        run: |
+          ls -la /tmp/videos || true
+          docker logs orca 2>&1 | tail -30 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anfaenger-videos
+          path: |
+            /tmp/videos/*.mp4
+            /tmp/videos/*.srt
+            /tmp/videos/*.png
+          if-no-files-found: warn
+      - name: In Branch „videos“ legen und Release aktualisieren
+        if: ${{ success() && (inputs.publish || contains(github.event.head_commit.message, '[publish]')) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git fetch origin refs/heads/videos:refs/remotes/origin/videos
+          git worktree add -b vpub /tmp/vb origin/videos
+          cp /tmp/videos/*.mp4 /tmp/vb/
+          cd /tmp/vb
+          git add *.mp4
+          git commit -m "Anfänger-Erklärvideos (Thorsten) [skip ci]" || echo "keine Änderung"
+          git push origin vpub:refs/heads/videos
+          gh workflow run videos.yml --ref main
