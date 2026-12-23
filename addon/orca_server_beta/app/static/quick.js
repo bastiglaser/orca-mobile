@@ -56,3 +56,28 @@ export async function saveQuickCustom(mode, values, machine = S.state.machine) {
   if (Object.keys(m).length) all[machine] = m; else delete all[machine];
   await saveState({ quick_custom: all });
 }
+
+// ---------------------------------------------------------------- Auswahl in „Vorbereiten“ → Werte fürs Slicen
+const SUPPORTS = {
+  off: { enable_support: '0' },
+  tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
+  tree_plate: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '1' },
+};
+const BRIM = {
+  off: { brim_type: 'no_brim' }, auto: { brim_type: 'auto_brim' },
+  outer: { brim_type: 'outer_only', brim_width: '5' }, ears: { brim_type: 'brim_ears' },
+};
+
+export function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, ...(S.state.quick || {}) }; }
+
+export function quickBase() {
+  const q = quickState();
+  if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
+  return quickBaseName(q.mode);
+}
+
+export function quickOverrides() {
+  const q = quickState();
+  return { ...quickValues(q.mode), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
+    ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
+}

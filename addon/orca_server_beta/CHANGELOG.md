@@ -1,11 +1,19 @@
 # Änderungen
 
+## 0.9.2-beta.2
+- **Neu: Das gilt für diesen Slice.** Eine Karte beim Vorbereiten zeigt Profil, Schnellwahl, eigene Änderungen und Werte einzelner Teile mit altem und neuem Wert und ↺. Oranger Punkt am Reiter Einstellungen bei ungespeicherten Änderungen. Die Vorschau zeigt, womit gesliced wurde
+- **Neu: Vorab-Check** vor dem Slicen (Haftung und Rand, Lage, Stützen, Temperaturen, Druckplatte, Schichthöhe, Material) mit „Beheben“. Vor dem Druckstart zusätzlich: Passt und reicht das eingelegte Filament? Es wird nie etwas ungefragt geändert
+- **Neu: Materialtipps und 🎯 Empfehlung passend zum Bauteil** für Wände, Füllung, Deckschichten und Rand (Richtwerte, läuft ohne Internet)
+- **Neu: Bett langsam abkühlen** bei ABS, ASA, PA und PC (aus, 15–60 min), gegen Verzug. Am echten Drucker noch nicht bestätigt
+- Bedienung: „Platte slicen“ und „Drucken“ bleiben immer sichtbar, Werkzeuge sind beschriftet, geänderte Platte meldet „neu slicen“, fehlender Drucker wird vor der Platten-Abfrage gemeldet, Teile neben der Platte lösen eine Rückfrage aus. Am Handy öffnet sich das Teil-Fenster erst beim Antippen
+- Einstellungen zeigen bei aktiver Schnellwahl die Werte, die wirklich gelten, und lehnen ungültige Eingaben ab. Zurück auf „Profil“ behält eigene Änderungen (vorher gingen sie verloren)
+- Behoben: Drehen und „Beste Lage“ schoben Teile von der Platte, neue Teile landeten in der Ecke, Anordnen setzt die Gruppe jetzt in die Mitte, 🧪 war am Handy bei leerer Platte verdeckt
+
 ## 0.9.2-beta.1
 - Gleicher Stand wie die stabile Version 0.9.1, nur die Nummer ist neu
 
 ## 0.9.1
 - **Neu: 💧 Filament-Feuchte.** Im Reiter Gerät zeigt Orca unter ⚡ Energie & Steckdose die Luftfeuchte (und optional die Temperatur) deiner Filament- und Trockenboxen aus Home Assistant. Einrichten über ⚙ Einrichten: Feuchtesensor aus HA wählen, Namen vergeben, beliebig viele Boxen. Grün/gelb/rot nach einstellbaren Grenzen (Standard: gelb ab 30 %, rot ab 45 % rF). Nur im Home-Assistant-Add-on, nur Anzeige
-- Mit einem echten Sensor noch nicht bestätigt, Rückmeldungen willkommen
 
 ## 0.9.1-beta.2
 - **Neu: 💧 Filament-Feuchte.** Im Reiter Gerät zeigt Orca unter ⚡ Energie & Steckdose die Luftfeuchte (und optional die Temperatur) deiner Filament- und Trockenboxen aus Home Assistant. Einrichten über ⚙ Einrichten: Feuchtesensor aus HA wählen, Namen vergeben, beliebig viele Boxen. Grün/gelb/rot nach einstellbaren Grenzen (Standard: gelb ab 30 %, rot ab 45 % rF). Nur im Home-Assistant-Add-on, nur Anzeige

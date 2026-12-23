@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup } from './core.js';
+import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
@@ -510,6 +510,8 @@ function noteClear(n) {
   }
 }
 
+const overlaps = o => !o.inside || o.inZone || objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox));
+
 function findFreeSpot(o) {
   // erstes freies Rasterfeld neben vorhandenen Objekten
   const size = o.bbox.getSize(new THREE.Vector3());
@@ -518,15 +520,32 @@ function findFreeSpot(o) {
   const cands = [[(bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2]];
   for (let y = miny; y <= (bed.miny || 0) + bed.d - size.y / 2; y += step)
     for (let x = minx; x <= (bed.minx || 0) + bed.w - size.x / 2; x += step) cands.push([x, y]);
+  // möglichst nah an der Plattenmitte (Rand braucht Platz, in den Ecken haftet es am schlechtesten)
+  const [mx, my] = cands[0];
+  cands.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
   for (const [x, y] of cands) {
     o.x = x; o.y = y;
     updateObject(o);
-    if (!objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox))) return;
+    const room = o.bbox.clone().expandByScalar(6);
+    if (!objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(room))) return;
   }
 }
 
 // Um die senkrechte Achse der Platte drehen (Welt-Z). Nicht einfach rz ändern: Bei Euler 'XYZ' dreht rz um die
 // eigene Achse des Teils – ist es gekippt (rx/ry ≠ 0, z. B. nach „Auf Fläche legen“/„Beste Lage“), kippt es sonst auf eine andere Seite.
+// Drehen/Kippen soll das Teil an seinem Platz lassen: Mitte der Grundfläche bleibt, notfalls zurück auf die Platte
+function keepPlace(o, turn) {
+  const was = o.bbox.getCenter(new THREE.Vector3());
+  const r = turn();
+  updateObject(o);
+  const c = o.bbox.getCenter(new THREE.Vector3()), s = o.bbox.getSize(new THREE.Vector3());
+  const fit = (v, lo, len, half) => (2 * half > len ? lo + len / 2 : Math.min(Math.max(v, lo + half), lo + len - half));
+  o.x += fit(was.x, bed.minx || 0, bed.w, s.x / 2) - c.x;
+  o.y += fit(was.y, bed.miny || 0, bed.d, s.y / 2) - c.y;
+  updateObject(o);
+  return r;
+}
+
 function rotateWorldZ(o, deg) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
   q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * DEG));
@@ -623,6 +642,13 @@ export function arrange() {
     updateObject(it.o);
     // tatsächliche Grundfläche freigeben (nicht die geplante), damit sich nie etwas überlappt
     cut(best.f[0], best.f[1], Math.max(best.w, best.lx + s2.x + gap + ex), Math.max(best.h, best.ly + s2.y + gap + ex));
+  }
+  // Gruppe in die Plattenmitte schieben (dort haftet es am besten) – nur ohne Sperrflächen, sonst bliebe das Ergebnis nicht gültig
+  const done = items.filter(it => !rest.includes(it)).map(it => it.o);
+  if (done.length && bed.exclude.length < 3 && !zonesFor(plates.active).length) {
+    const all = done.reduce((b, o) => b.union(o.bbox), new THREE.Box3()), c = all.getCenter(new THREE.Vector3());
+    const dx = (bed.minx || 0) + bed.w / 2 - c.x, dy = (bed.miny || 0) + bed.d / 2 - c.y;
+    for (const o of done) { o.x += dx; o.y += dy; updateObject(o); }
   }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
   const placed = items.length - rest.length;
@@ -783,7 +809,7 @@ function bindPanel() {
       if (!selected) return;
       const v = parseFloat(e.target.value);
       if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
-      selected[k] = v;
+      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else selected[k] = v;
       updateObject(selected);
       persist();
     });
@@ -793,9 +819,9 @@ function bindPanel() {
 export async function objectAction(act) {
   const o = selected;
   if (!o) return;
-  if (act === 'rot-z') rotateWorldZ(o, 90);
-  if (act === 'lay-flat') layFlat(o);
-  if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
+  if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
+  if (act === 'lay-flat') keepPlace(o, () => layFlat(o));
+  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
     modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }
@@ -1170,6 +1196,7 @@ document.addEventListener('keydown', e => {
 
 export function persist() {
   histRecord();
+  emit('plate-changed');
   clearTimeout(persistT);
   persistT = setTimeout(() => {
     persistT = null;
@@ -1218,7 +1245,9 @@ export async function uploadFiles(files) {
       const res = await api('models', { method: 'POST', body: fd });
       let last;
       for (const info of res) last = await addObject(info);
-      if (last) select(last);
+      // Am Handy bleibt der Blick auf Platte, Filament und „Slicen“ frei; ein Tipp aufs Teil öffnet sein Fenster
+      if (last && innerWidth >= 900) select(last);
+      else if (last) { select(null); toast(`${last.name} liegt auf der Platte. Antippen zum Drehen oder Ändern.`); }
     } catch (e) { toast(`${f.name}: ${e.message}`, true); }
   }
 }
@@ -1331,6 +1360,39 @@ export function setObjectSetting(uid, key, value) {
   if (o === selected) fillPanel();
   persist();
   return true;
+}
+// Kennwerte der Teile für den Vorab-Check: Auflagefläche und flache Unterseiten (mm²), je Lage zwischengespeichert.
+export function partInfo(idx = plates.active) {
+  return objects.filter(o => o.plate === idx && o.bbox).map(o => {
+    const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+    if (!o._pi || o._pi.key !== key) o._pi = { key, ...scanFaces(o) };
+    const s = o.settings || {};
+    return { uid: o.uid, name: o.name, inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+      height: o.bbox.max.z - o.bbox.min.z,
+      edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
+      length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };
+  });
+}
+function scanFaces(o) {
+  const pos = o.mesh.geometry.attributes.position, idx = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements;
+  const n = idx ? idx.count : pos.count, z0 = o.bbox.min.z, p = new Float64Array(9);
+  let contact = 0, ceiling = 0, volume = 0, surface = 0;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const g = idx ? idx.getX(i + k) : i + k, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
+      p[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      p[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      p[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    const lo = Math.min(p[2], p[5], p[8]), hi = Math.max(p[2], p[5], p[8]);
+    const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    surface += len / 2;
+    volume += (p[0] * nx + p[1] * ny + (p[2] - z0) * nz) / 6;
+    if (hi - z0 <= 0.05) { contact += Math.abs(nz) / 2; continue; }
+    if (lo - z0 >= 1 && nz < -0.9 * len) ceiling -= nz / 2;
+  }
+  return { contact, ceiling, volume, surface };
 }
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();

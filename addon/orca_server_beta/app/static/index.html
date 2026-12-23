@@ -37,14 +37,14 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <button data-act="cad" class="cad-only hidden wide">🧱 Neu bauen (CAD)</button>
       </div>
       <div class="floating-tools" id="tools-prep">
-        <button data-act="tools-toggle" id="tools-toggle" title="Werkzeugleiste ein-/ausklappen">☰</button>
-        <button data-act="add" title="Modell hinzufügen">＋</button>
-        <button data-act="arrange" title="Anordnen">▦</button>
-        <button data-act="undo" title="Rückgängig (Strg+Z)" disabled>↶</button>
-        <button data-act="redo" title="Wiederholen (Strg+Y)" disabled>↷</button>
-        <button data-act="view-top" title="Draufsicht">⬒</button>
-        <button data-act="view-iso" title="3D-Ansicht">◈</button>
-        <button data-act="calib" title="Kalibrieren">🧪</button>
+        <button data-act="tools-toggle" id="tools-toggle" data-l="Menü" title="Werkzeugleiste ein-/ausklappen">☰</button>
+        <button data-act="add" data-l="Laden" title="Modell hinzufügen">＋</button>
+        <button data-act="arrange" data-l="Ordnen" title="Anordnen">▦</button>
+        <button data-act="undo" data-l="Zurück" title="Rückgängig (Strg+Z)" disabled>↶</button>
+        <button data-act="redo" data-l="Vor" title="Wiederholen (Strg+Y)" disabled>↷</button>
+        <button data-act="view-top" data-l="Oben" title="Draufsicht">⬒</button>
+        <button data-act="view-iso" data-l="3D" title="3D-Ansicht">◈</button>
+        <button data-act="calib" data-l="Test" title="Kalibrieren">🧪</button>
       </div>
       <div id="paint-bar" class="paint-bar hidden">
         <div class="seg seg-sm" style="margin-bottom:6px"><button data-player="color" class="on">🎨 Farbe</button><button data-player="supports">🛟 Stützen</button><button data-player="seam">🧵 Naht</button></div>
@@ -198,14 +198,18 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <button class="ghost" data-act="edit-filament">⚙ Filament</button>
         <button data-act="orient-all" title="Teile platzsparend um die Hochachse drehen (Lage bleibt), dann anordnen">🧭 Auto-Ausrichten</button>
       </div>
-      <div id="dirty-note" class="note hidden"></div>
+      <details id="slice-card" class="slice-card"><summary id="slice-card-sum"><b>Das gilt für diesen Slice</b></summary><div id="slice-card-body"></div></details>
+      <details id="pre-check" class="slice-card hidden"><summary id="pre-check-sum"></summary><div id="pre-check-body"></div></details>
       <div id="clear-note" class="note hidden"></div>
-      <label class="slice-name"><b>🏷 Name am Drucker</b><span class="small">So heißt der Druck am Drucker und in der Liste, damit du ihn wiederfindest</span><input id="slice-name" maxlength="80" placeholder="z. B. Halter Werkstatt (leer = automatisch)"></label>
+      <label class="slice-name"><b>🏷 Name am Drucker <span class="muted">(freiwillig)</span></b><span class="small">So heißt der Druck am Drucker und in der Liste, damit du ihn wiederfindest</span><input id="slice-name" maxlength="80" placeholder="z. B. Halter Werkstatt (leer = automatisch)"></label>
+      <div class="go-bar">
+      <button id="go-check" class="linkish hidden"></button>
       <div class="row">
         <button id="btn-slice" class="primary big" data-act="slice">Platte slicen</button>
         <button id="btn-slice-all" class="big hidden" data-act="slice-all">Alle Platten</button>
       </div>
       <div id="slice-status" class="note"></div>
+      </div>
     </div>
   </section>
 
@@ -227,6 +231,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div id="pv-content" class="hidden">
         <div class="row space"><b id="pv-name"></b><select id="pv-job"></select><button class="ghost" data-act="pv-ren" title="Umbenennen (Dateiname am Drucker)">✏️</button><button class="ghost" data-act="pv-ai" title="Einstellungen dieses Slice als Text – mit KI besprechen">📝</button><button class="ghost danger" data-act="pv-del" title="Diesen Slice löschen">🗑</button></div>
         <div class="small muted" id="pv-file"></div>
+        <details id="pv-used" class="slice-card hidden"><summary></summary><div></div></details>
         <div class="stats" id="pv-stats"></div>
         <label class="range-row">Unterste Schicht <input type="range" id="layer-min" min="0" max="0" value="0"></label>
         <label class="range-row">Bewegung <input type="range" id="move-pos" min="0" max="0" value="0"></label>
@@ -239,9 +244,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <div id="pv-scale" class="pv-scale hidden"><span id="pv-scale-min"></span><i></i><span id="pv-scale-max"></span></div>
         <details open><summary>Legende</summary><div id="pv-legend" class="legend"></div></details>
         <div class="row wrap">
-          <button class="primary" data-act="print">▶ Drucken</button>
           <button data-act="upload-only">Nur hochladen</button>
-          <button data-act="to-queue">＋ Warteschlange</button>
           <a id="pv-download" class="button" download>G-Code laden</a>
           <button data-act="gcode-nas" title="G-Code aufs NAS speichern">🗄️ Aufs NAS</button>
         </div>
@@ -249,7 +252,12 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
           <label class="check"><input type="checkbox" id="opt-leveling"> Bett nivellieren</label>
           <label class="check"><input type="checkbox" id="opt-timelapse"> Zeitraffer</label>
         </div>
-        <div id="send-status" class="note"></div>
+        <div class="go-bar">
+          <div id="pv-stale" class="note warn hidden">Die Platte wurde seit diesem Slice geändert. Zum Drucken der neuen Fassung erst <button class="linkish" data-act="go-prepare">neu slicen</button></div>
+          <div id="pv-checks" class="note warn hidden"></div>
+          <div id="send-status" class="note"></div>
+          <div class="row"><button class="primary big grow" data-act="print">▶ Drucken</button><button data-act="to-queue">＋ Warteschlange</button></div>
+        </div>
       </div>
     </div>
   </section>
@@ -620,8 +628,9 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
     <b id="mc-title">Ist die Druckplatte leer?</b>
     <div class="cam-wrap"><img id="mc-img" alt=""><span id="mc-loading" class="muted">Lade Kamerabild …</span></div>
     <div id="mc-hint" class="note"></div>
+    <div id="mc-checks" class="note warn hidden"></div>
     <div id="mc-soak" class="note hidden">
-      <b>🔥 ASA/ABS erkannt</b> – Bauraum vor dem Druck aufwärmen?
+      <b>🔥 Material braucht Wärme (ABS, ASA, PC, PA)</b> – Bauraum vor dem Druck aufwärmen?
       <div class="row wrap"><select id="mc-soak-min"><option>10</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> min
         <button data-act="mc-soak-go" id="mc-soak-go">Bett vorheizen</button></div>
       <div class="muted small" id="mc-soak-live"></div>

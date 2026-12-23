@@ -348,3 +348,47 @@ body.zoning #zone-bar { right: 8px; }
 
 .floating-tools.collapsed button:not(#tools-toggle) { display: none; }
 #hum-body b.ok { color: var(--accent2); } #hum-body b.warn { color: var(--warn); } #hum-body b.err { color: var(--danger); }
+
+.slice-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 8px 0; }
+.slice-card summary { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.sc-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.chip { font-style: normal; font-size: 11px; background: rgba(240,160,32,.15); color: var(--warn); border-radius: 8px; padding: 1px 6px; }
+#bottomnav button.dot span { position: relative; }
+#bottomnav button.dot span::after { content: ''; position: absolute; top: -2px; right: -6px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+/* Handy: „Diese Platte ist leer“ links halten, damit die Werkzeugspalte (🧪 …) rechts frei bleibt */
+@media (max-width: 700px) { .plate-empty { left: 10px; transform: translateY(-50%); width: calc(100% - 150px); max-width: 300px; min-width: 0; } }
+#pre-check.check-warn { border-color: rgba(240,160,32,.6); }
+#pre-check.check-bad { border-color: var(--danger); }
+.slice-card summary b { color: var(--text); font-size: 14px; }
+.slice-card summary { list-style: none; position: relative; padding-right: 22px; margin-top: 0; }
+.slice-card summary::-webkit-details-marker { display: none; }
+.slice-card summary::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--muted); transition: transform .15s; }
+.slice-card[open] > summary::after { transform: translateY(-50%) rotate(180deg); }
+/* Slicen und Drucken bleiben beim Scrollen unten sichtbar */
+.go-bar { position: sticky; bottom: -12px; z-index: 2; background: var(--panel); margin: 8px -12px -12px; padding: 2px 12px 12px; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+.go-bar .grow { flex: 1; }
+.go-bar .note { max-height: 30vh; overflow-y: auto; }
+.go-bar .note:empty { display: none; }
+.go-bar .linkish { display: inline; padding: 0; text-decoration: underline; }
+/* Handy: ist ein Teil gewählt, gehört der Platz seinem Fenster – vom Slice-Bereich bleibt der Knopf */
+@media (max-width: 899px) { #object-panel:not(.hidden) ~ #slice-panel > :not(.go-bar) { display: none; } #object-panel:not(.hidden) ~ #slice-panel .go-bar { margin-top: -12px; border-top: 0; } }
+#tools-prep button[data-l] { flex-direction: column; gap: 0; font-size: 18px; line-height: 1.1; }
+#tools-prep button[data-l]::after { content: attr(data-l); font-size: 9px; color: var(--muted); line-height: 1.2; }
+.go-bar #go-check { display: block; width: 100%; text-decoration: none; color: var(--text); padding-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.go-bar #go-check.hidden { display: none; }
+#toast { bottom: calc(var(--nav-h) + 108px); }
+#pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Werkzeuge am Handy: zwei feste Spalten, damit kein Knopf den Platz wechselt, wenn sich die Höhe ändert */
+@media (max-width: 899px) {
+  #tools-prep { display: grid; grid-template-columns: 46px 46px; grid-auto-rows: 46px; direction: rtl; align-content: start; gap: 6px; }
+  #view-preview .row:has(> #pv-name) { flex-wrap: wrap; justify-content: flex-start; }
+  #pv-name { flex: 1 0 100%; } #pv-job { flex: 1; min-width: 0; }
+}
+/* Einstellungen am PC: zweispaltig statt überbreiter Felder */
+@media (min-width: 1100px) { #set-groups { columns: 2; column-gap: 0; max-width: 1300px; } #set-groups > * { break-inside: avoid; } #set-groups > .note, #set-groups > .focus-note { column-span: all; } }
+.tipbox { border-top: 1px solid var(--line); margin-top: 8px; }
+.tipbox > summary { padding: 8px 22px 8px 0; }
+.tipbox ul { margin: 0 0 6px; padding-left: 18px; }
+.tipbox li { margin: 3px 0; }
+#adv-purpose button { min-height: 36px; font-size: 13px; }
+.sc-row > button { flex: none; }

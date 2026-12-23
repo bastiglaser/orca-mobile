@@ -1,7 +1,7 @@
 // Vorschau: G-Code-Linien je Schicht und Linientyp (Farben wie in OrcaSlicer)
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { $, $$, api, enc, S, fmtTime, toast, emit, onDemand, disposeGroup } from './core.js';
+import { $, $$, api, enc, S, fmtTime, toast, emit, dialog, onDemand, disposeGroup } from './core.js';
 import { confirmPlateEmpty, addToQueue } from './jobs.js';
 import { forecast } from './energy.js';
 
@@ -150,6 +150,19 @@ export async function showJob(id) {
   dl.href = `api/jobs/${id}/${S.currentGcode3mf ? 'gcode3mf' : 'gcode'}`;
   dl.textContent = S.currentGcode3mf ? '.gcode.3mf laden' : 'G-Code laden';
   dl.dataset.file = S.currentGcode3mf ? `${(j.file || 'Orca').replace(/\.gcode$/i, '')}.gcode.3mf` : '';
+  const u = j.result.used, ub = $('#pv-used');  // womit gesliced wurde (Slices ab 0.9.2-beta.2)
+  ub.classList.toggle('hidden', !u);
+  if (u) {
+    ub.firstElementChild.innerHTML = '<b>Womit gesliced wurde</b><span class="small muted"></span>';
+    ub.querySelector('span').textContent = [j.result.process, u.text || 'unverändert'].join(' · ');
+    ub.lastElementChild.textContent = '';
+    for (const t of [`Drucker: ${j.result.machine}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
+      ub.lastElementChild.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t }));
+  }
+  emit('job-shown');
+  const cl = u?.checks || [], cb = $('#pv-checks');
+  cb.classList.toggle('hidden', !cl.length);
+  cb.textContent = cl.length ? `⚠ ${cl[0]}${cl.length > 1 ? ` (+${cl.length - 1} weitere)` : ''}` : '';
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
@@ -157,7 +170,7 @@ export async function showJob(id) {
   const warns = j.result.warnings || [];
   // Sperrzone: Auto-Nivellierung würde die ganze Platte abtasten und das liegende Teil treffen → aus
   curKeepout = (j.result.keepout || []).length;
-  curSoak = (j.result.filaments || []).some(f => /\b(ASA|ABS)\b/i.test(f.name || ''));
+  curSoak = (j.result.filaments || []).some(f => /\b(ASA|ABS|PC|PA\d*)\b/i.test(f.name || ''));
   const lv = $('#opt-leveling');
   lv.disabled = !!curKeepout;
   if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
@@ -357,10 +370,20 @@ export function queueCurrent() {
   addToQueue([S.currentJob]);
 }
 
+// Vor der Platten-Abfrage klären, ob überhaupt ein Drucker da ist
+async function hasPrinter() {
+  let s;
+  try { s = await api('printer/status'); } catch (_) { return true; }  // Netz kurz weg: der Versand meldet es selbst
+  if (s.type !== 'none' && s.ip) return true;
+  if (await dialog('Es ist noch kein Drucker eingerichtet. Jetzt einrichten?', { okText: 'Drucker einrichten' })) emit('add-printer');
+  return false;
+}
+
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  if (!(await hasPrinter())) return;
   const ko = !!curKeepout;
-  if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko, soak: curSoak }))) return;
+  if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko, soak: curSoak, job: S.currentJob }))) return;
   const st = $('#send-status');
   st.className = 'note';
   st.textContent = 'Übertrage an den Drucker …';
