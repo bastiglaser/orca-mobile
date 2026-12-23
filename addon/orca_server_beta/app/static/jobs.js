@@ -91,9 +91,10 @@ export async function refreshQueue() {
   banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
   $('#q-next').disabled = !waiting;
   $('#q-next').textContent = waiting ? `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)` : 'Keine wartenden Aufträge';
-  const again = $('#q-again');
-  again.classList.toggle('hidden', !q.again);
-  if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
+  for (const again of [$('#q-again'), $('#dev-again')]) {
+    again.classList.toggle('hidden', !q.again);
+    if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
+  }
   $('#first-layer').classList.toggle('hidden', !q.first_layer);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
@@ -243,8 +244,12 @@ export async function loadStats() {
       `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
-    $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
-      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}${h.kwh != null ? ` · ⚡ ${h.kwh.toFixed(2)} kWh` : ''}</span>${h.again && h.result !== 'druckt' ? `<button class="ghost small-btn" data-again="${h.job}">↻ Nochmal</button>` : ''}</div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+    $('#st-hist').innerHTML = s.history.map(h => {
+      const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, `${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g`,
+        h.cost ? `${h.cost.toFixed(2)} €` : '', h.kwh != null ? `⚡ ${h.kwh.toFixed(2)} kWh` : ''].filter(Boolean).join(' · ');
+      return `<div class="item"><span class="grow"><b class="wrap-name">${escH(h.name)}</b><br><small class="muted">${info}</small></span>`
+        + `${h.again && h.result !== 'druckt' ? `<button class="ghost small-btn" data-again="${escH(h.job)}">↻ Nochmal</button>` : ''}</div>`;
+    }).join('') || '<div class="muted">Noch keine Drucke</div>';
   } catch (_) { /* ignore */ }
 }
 
@@ -352,6 +357,13 @@ export async function jobsAction(act) {
   }
   else if (act === 'q-next') startNext();
   else if (act === 'q-fl-ok') api('queue/first-layer-seen', { method: 'POST', json: {} }).then(refreshQueue).catch(e => toast(e.message, true));
+  else if (act === 'q-fl-off') {
+    await saveState({ first_layer: false });
+    $('#opt-first-layer').checked = false;
+    $('#first-layer').classList.add('hidden');
+    await api('queue/first-layer-seen', { method: 'POST', json: {} });
+    toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Kamera-Prüfung');
+  }
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);
   else if (act === 'sl-clear') clearSlices();

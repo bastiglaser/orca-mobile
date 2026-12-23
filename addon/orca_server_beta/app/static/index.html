@@ -276,7 +276,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="row space"><b>Verbrauch</b><span class="muted small" id="st-sum"></span></div>
       <div class="stats" id="st-boxes"></div>
       <div id="st-fil" class="list"></div>
-      <details><summary>Verlauf</summary><div id="st-hist" class="list"></div>
+    </div>
+    <div class="sheet">
+      <details id="hist-box"><summary><b>Frühere Drucke</b> <span class="small muted">ansehen, nochmal drucken</span></summary><div id="st-hist" class="list"></div>
         <button class="ghost danger" data-act="st-clear">Verlauf und Verbrauch leeren</button></details>
     </div>
     <div class="sheet">
@@ -360,11 +362,12 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         </details>
       </div>
       <div id="dry-banner" class="note hidden"></div>
-      <div id="first-layer" class="note ok hidden"><b>Erste Schicht fertig.</b> Haftet alles? Auf dem Kamerabild prüfen.<div class="row"><button class="primary small-btn" data-act="q-fl-ok">✓ Passt</button><button id="fl-stop" class="danger small-btn" data-act="dev-stop">■ Stoppen</button></div></div>
+      <div id="first-layer" class="note ok hidden"><b>Erste Schicht fertig.</b> Haftet alles? Auf dem Kamerabild prüfen.<div class="row"><button class="primary small-btn" data-act="q-fl-ok">✓ Passt</button><button id="fl-stop" class="danger small-btn" data-act="dev-stop">■ Stoppen</button><button class="linkish small" data-act="q-fl-off">Nicht mehr melden</button></div></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
       <div id="dev-extra" class="muted small"></div>
+      <button id="dev-again" class="hidden">↻ Nochmal drucken</button>
       <div class="temps">
         <div data-act="heat-dlg:nozzle" id="t-noz-w"><span>Düse</span><b id="t-noz">–</b></div>
         <div data-act="heat-dlg:bed" id="t-bed-w"><span>Bett</span><b id="t-bed">–</b></div>

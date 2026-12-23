@@ -72,7 +72,7 @@ function showView(name) {
   document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
   if (name === 'device') { device.loadFiles(); device.camRestore(); }
-  if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
+  if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); if ($('#nav-badge').textContent === '!') $('#view-jobs').scrollTop = 0; }  // „!“ gilt der Meldung ganz oben
   window.dispatchEvent(new Event('resize'));
 }
 

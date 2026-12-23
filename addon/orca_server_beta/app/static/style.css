@@ -407,3 +407,4 @@ body.zoning #zone-bar { right: 8px; }
 #view-preview .row:has(> #pv-name) { flex-wrap: wrap; justify-content: flex-start; }
 #view-preview #pv-name, #view-preview #pv-job { flex: 1 1 100%; min-width: 0; }
 #pre-check[open] > summary > .muted { display: none; }
+.wrap-name { overflow-wrap: anywhere; white-space: normal; }

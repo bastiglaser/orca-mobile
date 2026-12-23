@@ -16,7 +16,7 @@ job = NS(id="j1", name="Halter", status="fertig", result={"grams": [3.2]})
 slicer = NS(jobs={"j1": job})
 dev = NS(summary=lambda: {})
 printer = NS(active="cc", devices={"cc": dev}, names={"cc": "Centauri"}, get=lambda pid=None: dev)
-(T / "options.json").write_text("{}")
+(T / "options.json").write_text('{"notify_service": "notify.mobile_app_handy"}')
 q = PrintQueue(T, printer, slicer, T / "options.json")
 
 
@@ -63,9 +63,14 @@ async def main():
     q.snap = broken
     await q._first_layer_done("cc", {"filename": "Halter.gcode"})
     assert sent[-1][2] == "" and len(sent) == 2
-    q.first_layer_on = lambda: False
+    (T / "options.json").write_text("{}")
+    q.snap = snap
     await q._first_layer_done("cc", {"filename": "Halter.gcode"})
-    assert len(sent) == 2 and q.state()["first_layer"]
+    assert sent.pop()[2] == ""                             # ohne Handy-App kein Bild ablegen
+    q.first_layer_on = lambda: False
+    q.first_layer_seen()
+    await q._first_layer_done("cc", {"filename": "Halter.gcode"})
+    assert len(sent) == 2 and q.state()["first_layer"] is None
     print("5) Bild abgelegt, fremde Dateien bleiben, ohne Kamera Meldung ohne Bild, abschaltbar: OK")
 
     q.log_start(job, "direkt")

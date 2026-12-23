@@ -138,6 +138,7 @@ let curSoak = false; // Filament ist ASA/ABS → im Prüfdialog Vorheizen anbiet
 
 export async function showJob(id) {
   const j = await api('jobs/' + id);
+  if (S.currentJob !== id) $('#send-status').textContent = '';
   S.currentJob = id;
   $('#pv-empty').classList.add('hidden');
   $('#pv-content').classList.remove('hidden');
@@ -368,6 +369,7 @@ function applyRange() {
 
 export function queueCurrent() {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  $('#send-status').textContent = '';  // Meldung vom vorigen Druck gilt nicht mehr
   addToQueue([S.currentJob]);
 }
 

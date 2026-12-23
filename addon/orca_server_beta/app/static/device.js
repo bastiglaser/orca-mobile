@@ -593,7 +593,12 @@ export async function deviceAction(act) {
     }
     else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
     else if (act === 'dev-stop') {
-      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) await api('printer/action/stop', { method: 'POST', json: {} });
+      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) {
+        $('#dev-state').textContent = 'Wird gestoppt …';
+        $('#first-layer').classList.add('hidden');
+        await api('printer/action/stop', { method: 'POST', json: {} });
+        api('queue/first-layer-seen', { method: 'POST', json: {} }).catch(() => {});
+      }
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
     else if (act === 'dev-apply') {
       const body = {};

@@ -198,12 +198,13 @@ class PrintQueue:
         return False
 
     async def _first_layer_done(self, pid: str, s: dict):
-        self.ps(pid)["first_layer"] = {"at": time.time(), "file": s.get("filename") or ""}
         if not self.first_layer_on():
             return
+        self.ps(pid)["first_layer"] = {"at": time.time(), "file": s.get("filename") or ""}
         img = ""
         try:
-            img = self._share_image(pid, await asyncio.wait_for(self.snap(pid), 20))
+            if self._service().startswith("notify.mobile_app_"):  # nur dort kann HA das Bild anzeigen
+                img = self._share_image(pid, await asyncio.wait_for(self.snap(pid), 20))
         except Exception:  # noqa: BLE001 – ohne Kamera kommt die Meldung ohne Bild
             pass
         await self.notify("Erste Schicht fertig", f"{self.label(pid)}: {s.get('filename') or 'Druck'} – haftet alles? "
@@ -265,11 +266,11 @@ class PrintQueue:
             p["current"] = None
         p["awaiting_clear"] = True
         waiting = len([i for i in self.items if i["status"] == "wartet" and self._mine(i, pid)])
-        p["note"] = ("Druck fertig." if ok else "Druck abgebrochen.") + " Bitte Platte abräumen und in Orca Mobile bestätigen."
+        p["note"] = ("Druck fertig." if ok else "Druck abgebrochen.") + " Bitte Platte abräumen. Vor dem nächsten Druck fragt die App danach."
         self._save()
         why = "" if ok else await self._reason(self.printer.get(pid))
         msg = (f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist {'fertig' if ok else 'abgebrochen'}"
-               + (f" (Grund: {why})" if why else "") + ". Platte abräumen und in Orca Mobile „Platte ist leer – weiter“ tippen.")
+               + (f" (Grund: {why})" if why else "") + ". Bitte Platte abräumen.")
         if waiting:
             msg += f" Noch {waiting} Auftrag/Aufträge in der Warteschlange."
         await self.notify("3D-Druck fertig" if ok else "3D-Druck abgebrochen", msg)
@@ -291,11 +292,14 @@ class PrintQueue:
         except (OSError, ValueError):
             return {}
 
+    def _service(self) -> str:
+        return (self._options().get("notify_service") or "persistent_notification.create").strip()
+
     async def notify(self, title: str, message: str, image: str = ""):
         token = os.environ.get("SUPERVISOR_TOKEN")
         if not token:
             return
-        service = (self._options().get("notify_service") or "persistent_notification.create").strip()
+        service = self._service()
         domain, _, name = service.partition(".")
         data = {"title": title, "message": message}
         if domain == "persistent_notification":
