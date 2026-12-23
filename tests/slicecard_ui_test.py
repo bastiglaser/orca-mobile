@@ -110,29 +110,29 @@ try:
         pg.evaluate("window.__om.plate.select(window.__om.plate.objects[0])"); wait(300)
         check(seen("#btn-slice") and pg.locator("#quick-mode").is_hidden(), "Teil gewählt: nur sein Fenster und der Slicen-Knopf")
         pg.screenshot(path=str(SHOTS / "teil.png")); pg.evaluate("window.__om.plate.select(null)"); wait(300)
-        check("alles gut" in txt("#pre-check-sum"), "PLA-Quader: grün", txt("#pre-check-sum"))
+        check("alles gut" in pg.text_content("#pre-check-sum"), "PLA-Quader: grün", pg.text_content("#pre-check-sum"))
         pg.locator("#slots select").first.select_option("Elegoo PETG @ECC"); wait(1500)
-        check("Kein Rand" in txt("#pre-check-sum"), "PETG ohne Brim: Hinweis", txt("#pre-check-sum"))
+        check("Kein Rand" in pg.text_content("#pre-check-sum"), "PETG ohne Brim: Hinweis", pg.text_content("#pre-check-sum"))
         pg.screenshot(path=str(SHOTS / "check.png"))
         pg.click("#pre-check-sum"); pg.click("#pre-check-body [data-fix]"); wait(1500)
-        check("alles gut" in txt("#pre-check-sum"), "Beheben: Rand an, grün", txt("#pre-check-sum"))
+        check("alles gut" in pg.text_content("#pre-check-sum"), "Beheben: Rand an, grün", pg.text_content("#pre-check-sum"))
         check(pg.evaluate("window.__om.S.state.quick.brim") == "outer", "Rand steht in der Schnellwahl")
         check("Rand" in txt("#slice-card-sum"), "Karte nennt den Rand", txt("#slice-card-sum"))
         pg.select_option("#quick-brim", "profile"); wait(1200)
         pg.select_option("#sel-bed", "Cool Plate"); wait(1500)
-        check("🔴" in txt("#pre-check-sum") and "Druckplatte" in txt("#pre-check-sum"), "PETG auf kalter Platte: rot", txt("#pre-check-sum"))
+        check("🔴" in pg.text_content("#pre-check-sum") and "Druckplatte" in pg.text_content("#pre-check-sum"), "PETG auf kalter Platte: rot", pg.text_content("#pre-check-sum"))
         pg.select_option("#sel-bed", "Textured PEI Plate"); wait(1500)
         if not pg.evaluate("document.querySelector('#pre-check').open"): pg.click("#pre-check-sum")
         pg.click("#pre-check-body [data-mute]"); wait(1000)
-        check("alles gut" in txt("#pre-check-sum"), "Ausblenden wirkt", txt("#pre-check-sum"))
+        check("alles gut" in pg.text_content("#pre-check-sum"), "Ausblenden wirkt", pg.text_content("#pre-check-sum"))
         pg.click("#pre-check-body [data-unmute]"); wait(1000)
-        check("Kein Rand" in txt("#pre-check-sum"), "Wieder einblenden wirkt")
+        check("Kein Rand" in pg.text_content("#pre-check-sum"), "Wieder einblenden wirkt")
 
         # Änderung im Einstellungen-Reiter → Punkt, Karte, ↺
         pg.evaluate("() => { const S = window.__om.S; S.edits.process.wall_loops = '4'; S.edits.process.layer_height = '0.36'; S.bus.dispatchEvent(new CustomEvent('edits-changed')); }"); wait(1000)
         check(dot(), "Punkt am Einstellungen-Reiter")
         check("2 eigene Änderungen" in txt("#slice-card-sum"), "Karte zählt eigene Änderungen", txt("#slice-card-sum"))
-        check("Schichthöhe" in txt("#pre-check-sum"), "Zu große Schichthöhe: rot", txt("#pre-check-sum"))
+        check("Schichthöhe" in pg.text_content("#pre-check-sum"), "Zu große Schichthöhe: rot", pg.text_content("#pre-check-sum"))
         pg.click("#slice-card-sum"); wait(300)
         check("2 → 4" in txt("#slice-card-body"), "Karte zeigt alt → neu", txt("#slice-card-body"))
         pg.locator("#slice-card").screenshot(path=str(SHOTS / "card.png"))
@@ -226,12 +226,38 @@ try:
         # Teil auf der Kante: hinlegen statt Rand, mit einem Tipp gelöst
         pg.evaluate("const P = window.__om.plate; P.select(P.objects[0])"); wait(400)
         pg.fill("#obj-rx", "45"); pg.press("#obj-rx", "Tab"); wait(1200)
-        check("Kante" in txt("#pre-check-sum") and "🔴" in txt("#pre-check-sum"), "Teil auf der Kante: rot", txt("#pre-check-sum"))
+        check("Kante" in pg.text_content("#pre-check-sum") and "🔴" in pg.text_content("#pre-check-sum"), "Teil auf der Kante: rot", pg.text_content("#pre-check-sum"))
         pg.evaluate("document.querySelector('#pre-check').open = false"); wait(300)
         pg.click("#go-fix"); wait(1500)
-        check("Kante" not in txt("#pre-check-sum"), "Hinlegen löst es", txt("#pre-check-sum"))
+        check("Kante" not in pg.text_content("#pre-check-sum"), "Hinlegen löst es", pg.text_content("#pre-check-sum"))
         pg.evaluate("document.querySelector('#pre-check').open = true"); wait(300)
         pg.evaluate("window.__om.plate.select(null)"); wait(300)
+
+        # Gekippter Turm: Hinlegen bleibt auf der Platte. Klick am rechten Rand: Teil klebt nicht an der Maus.
+        pos = pg.evaluate("""async () => { const P = window.__om.plate, o = P.objects[0], old = [o.x, o.y, o.sz];
+          o.sz = 5; P.select(o); return old; }""")
+        pg.fill("#obj-ry", "30"); pg.press("#obj-ry", "Tab"); wait(600)
+        pg.evaluate("window.__om.plate.orientParts([window.__om.plate.objects[0].uid])"); wait(600)
+        check(pg.evaluate("window.__om.plate.objects[0].inside") and not pg.evaluate("window.__om.plate.collisions().length"), "Hinlegen bleibt auf der Platte")
+        pg.evaluate("window.__om.plate.objects[0].sz = 1"); pg.fill("#obj-ry", "0"); pg.press("#obj-ry", "Tab"); wait(400); pg.evaluate("window.__om.plate.select(null)"); wait(300)
+
+        # Zu großes Teil: klare Meldung, passend verkleinern
+        pg.evaluate("const P = window.__om.plate; P.select(P.objects[0])"); pg.evaluate("window.__s0 = window.__om.plate.objects[0].s")
+        pg.fill("#obj-s", "2000"); pg.press("#obj-s", "Tab"); wait(900)
+        check("zu groß" in pg.text_content("#pre-check-body"), "Zu großes Teil erkannt", pg.text_content("#pre-check-sum"))
+        pg.evaluate("document.querySelector('#pre-check').open = false"); wait(300); pg.click("#go-fix"); wait(1200)
+        check(pg.evaluate("window.__om.plate.objects[0].inside") and "zu groß" not in pg.text_content("#pre-check-body"), "Passend verkleinert")
+        pg.fill("#obj-s", str(pg.evaluate("window.__s0"))); pg.press("#obj-s", "Tab"); wait(500)
+        pg.evaluate("document.querySelector('#pre-check').open = true"); pg.evaluate("window.__om.plate.select(null)"); wait(300)
+
+        # Speichern bei aktiver Schnellwahl: der eigene Wert und die Vorlage landen im Profil
+        pg.click("#quick-mode [data-mode=strong]"); wait()
+        pg.evaluate("window.__om.S.edits.process.wall_loops = '7'"); pg.click("#bottomnav [data-view=settings]"); wait(800)
+        pg.click("[data-act=set-save]"); wait(400); pg.fill("#dlg-input", "Fest 7"); pg.press("#dlg-input", "Enter"); wait(2500)
+        got = pg.evaluate("fetch('api/presets/process/Fest%207').then(r => r.json()).then(d => [String([].concat(d.values.wall_loops)[0]), String([].concat(d.values.sparse_infill_density)[0]), window.__om.S.state.quick.mode, window.__om.S.state.process])")
+        check(got[0] == "7" and got[2] == "profile" and got[3] == "Fest 7", "Speichern mit Schnellwahl behält eigenen Wert und Vorlage", str(got))
+        pg.evaluate("window.__om.S.edits.process.wall_loops = '4'")  # für die folgenden Schritte wieder eine offene Änderung
+        pg.click("#bottomnav [data-view=prepare]"); wait()
 
         # Eingabetaste im Textfeld = OK
         pg.evaluate("import(new URL('core.js', document.querySelector('script[type=module]').src)).then(m => m.dialog('Name?', { input: 'x' })).then(r => { window.__dlg = r; }); 0"); wait(400)

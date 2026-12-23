@@ -373,7 +373,7 @@ body.zoning #zone-bar { right: 8px; }
 .go-bar .note:empty { display: none; }
 .go-bar .linkish { display: inline; padding: 0; text-decoration: underline; }
 /* Handy: ist ein Teil gewählt, gehört der Platz seinem Fenster – vom Slice-Bereich bleibt der Knopf */
-@media (max-width: 899px) { #object-panel:not(.hidden) ~ #slice-panel > :not(.go-bar) { display: none; } #object-panel:not(.hidden) ~ #slice-panel .go-bar { margin-top: -12px; border-top: 0; } }
+@media (max-width: 899px) { #view-prepare #object-panel { max-height: 38vh; } #object-panel:not(.hidden) ~ #slice-panel > :not(.go-bar) { display: none; } #object-panel:not(.hidden) ~ #slice-panel .go-bar { margin-top: -12px; border-top: 0; } }
 .floating-tools button[data-l] { flex-direction: column; gap: 0; font-size: 18px; line-height: 1.1; }
 .floating-tools button[data-l]::after { content: attr(data-l); font-size: 9px; color: var(--muted); line-height: 1.2; }
 #go-line { display: flex; align-items: center; gap: 8px; padding-top: 8px; }

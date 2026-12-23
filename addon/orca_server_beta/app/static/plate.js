@@ -512,24 +512,24 @@ function noteClear(n) {
 
 const overlaps = o => !o.inside || o.inZone || objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox));
 
-function findFreeSpot(o) {
-  // erstes freies Rasterfeld neben vorhandenen Objekten
-  const size = o.bbox.getSize(new THREE.Vector3());
-  const step = Math.max(size.x, size.y) + 6;
-  const minx = (bed.minx || 0) + size.x / 2 + 3, miny = (bed.miny || 0) + size.y / 2 + 3;
-  const cands = [[(bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2]];
-  for (let y = miny; y <= (bed.miny || 0) + bed.d - size.y / 2; y += step)
-    for (let x = minx; x <= (bed.minx || 0) + bed.w - size.x / 2; x += step) cands.push([x, y]);
-  // möglichst nah an der Plattenmitte (Rand braucht Platz, in den Ecken haftet es am schlechtesten)
-  const [mx, my] = cands[0];
-  cands.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
-  for (const [x, y] of cands) {
-    o.x = x; o.y = y;
-    updateObject(o);
-    const room = o.bbox.clone().expandByScalar(6);
-    if (!objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(room))) return;
-  }
+function findFreeSpot(o, near = null) {
+  // freier Platz möglichst nah an der Plattenmitte (Rand braucht Platz, in den Ecken haftet es am schlechtesten)
+  // oder nah an der bisherigen Stelle. Gerechnet mit dem Umriss, nicht mit o.x/o.y: Bei gekippten Teilen liegt der Ursprung nicht in der Mitte.
+  const bx = bed.minx || 0, by = bed.miny || 0, c = o.bbox.getCenter(new THREE.Vector3()), s = o.bbox.getSize(new THREE.Vector3());
+  const hx = s.x / 2, hy = s.y / 2, mid = [bx + bed.w / 2, by + bed.d / 2], [nx, ny] = near || mid;
+  const others = objects.filter(p => p !== o && p.plate === o.plate && p.bbox).map(p => p.bbox);
+  const zones = zonesFor(o.plate);
+  const free = (x, y, gap) => !others.some(b => b.min.x < x + hx + gap && b.max.x > x - hx - gap && b.min.y < y + hy + gap && b.max.y > y - hy - gap)
+    && !zones.some(z => x - hx < z.x1 + ZONE_MARGIN && x + hx > z.x0 - ZONE_MARGIN && y - hy < z.y1 + ZONE_MARGIN && y + hy > z.y0 - ZONE_MARGIN);
+  const cands = [[nx, ny], mid], step = 6;
+  for (let y = by + hy + 3; y <= by + bed.d - hy - 3; y += step) for (let x = bx + hx + 3; x <= bx + bed.w - hx - 3; x += step) cands.push([x, y]);
+  const fits = ([x, y]) => x - hx >= bx && x + hx <= bx + bed.w && y - hy >= by && y + hy <= by + bed.d;
+  const list = cands.filter(fits).sort((a, b) => Math.hypot(a[0] - nx, a[1] - ny) - Math.hypot(b[0] - nx, b[1] - ny));
+  const [x, y] = list.find(p => free(...p, 6)) || list.find(p => free(...p, 1)) || mid;
+  o.x += x - c.x; o.y += y - c.y;
+  updateObject(o);
 }
+const centerOf = o => { const c = o.bbox.getCenter(new THREE.Vector3()); return [c.x, c.y]; };
 
 // Um die senkrechte Achse der Platte drehen (Welt-Z). Nicht einfach rz ändern: Bei Euler 'XYZ' dreht rz um die
 // eigene Achse des Teils – ist es gekippt (rx/ry ≠ 0, z. B. nach „Auf Fläche legen“/„Beste Lage“), kippt es sonst auf eine andere Seite.
@@ -820,8 +820,8 @@ export async function objectAction(act) {
   const o = selected;
   if (!o) return;
   if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
-  if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
-  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
+  if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
+  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
     modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }
@@ -1075,9 +1075,12 @@ function setupPointer(canvas) {
       if (!ray.ray.intersectPlane(dragPlane, p)) p.copy(hit.point);
       drag = { o, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: o.x - p.x, dy: o.y - p.y, moved: false, armed: false };
       controls.enabled = false;
+      // Beim Auswählen klappt am PC die Spalte auf und die Ansicht wird schmaler: Loslassen trotzdem mitbekommen
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* Zeiger schon weg */ }
     }
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && !e.buttons && active.has(e.pointerId)) up(e);  // Loslassen verpasst: Ziehen beenden
     if (zone.on) {
       if (!zone.draft || e.pointerId !== zone.draft.id) return;
       ray.setFromCamera(ndc(e), camera);
@@ -1367,7 +1370,8 @@ export function partInfo(idx = plates.active) {
     const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
     if (!o._pi || o._pi.key !== key) o._pi = { key, ...scanFaces(o) };
     const s = o.settings || {};
-    return { uid: o.uid, name: o.name, inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+    const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
+    return { uid: o.uid, name: o.name, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
       height: o.bbox.max.z - o.bbox.min.z,
       edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
       length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };
@@ -1449,11 +1453,19 @@ export function orientParts(uids) {
   const left = [];
   for (const o of objects.filter(x => uids.includes(x.uid))) {
     keepPlace(o, () => autoOrient(o));
-    if (overlaps(o)) findFreeSpot(o);
+    if (overlaps(o)) findFreeSpot(o, centerOf(o));
     if (scanFaces(o).contact < 5) left.push(o.uid);
   }
   persist(); redraw();
   return left;
+}
+/** Zu großes Teil auf Plattengröße verkleinern (mit etwas Luft) und in die Mitte legen. Liefert die neue Größe in %. */
+export function shrinkToFit(uid) {
+  const o = objects.find(x => x.uid === uid), sz = o.bbox.getSize(new THREE.Vector3());
+  const f = Math.min((bed.w - 12) / sz.x, (bed.d - 12) / sz.y, bed.h / sz.z, 1);
+  o.s = Math.floor(o.s * f * 10) / 10;
+  updateObject(o); findFreeSpot(o); persist(); redraw();
+  return o.s;
 }
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();

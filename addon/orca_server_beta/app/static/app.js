@@ -205,7 +205,13 @@ function bindUi() {
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   initSliceCard({ cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
   initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
-    arrange: () => { plate.arrange(); } });
+    shrink: plate.shrinkToFit, bed: plate.bedSize,
+    arrange: () => {
+      const here = () => plate.partInfo().length, n = here();
+      plate.arrange();
+      const moved = n - here();
+      return moved > 0 ? `Platte war voll, ${moved === 1 ? '1 Teil liegt' : moved + ' Teile liegen'} jetzt auf Platte ${plate.plates.active + 2}` : null;
+    } });
   on('slice-card', updateStale);
   on('job-shown', updateStale);
   on('add-printer', () => psetup.startWizard());

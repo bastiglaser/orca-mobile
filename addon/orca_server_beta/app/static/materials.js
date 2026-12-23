@@ -63,11 +63,12 @@ export function recommend(p, purpose, e) {
   if (m.warp === 2 && parseInt(set.sparse_infill_density, 10) > 25) { set.sparse_infill_density = '25%'; why.push(`${m.key}: Mehr Füllung würde den Verzug verstärken.`); }
   // mittlere Dicke aus Volumen und Oberfläche: dünne Teile sind schon durch die Wände massiv
   if (p.volume > 0 && 2 * p.volume / p.surface < 2 * loops * lw * 0.6) why.push('Dünnes Teil: Es wird schon durch die Wände fast massiv, die Füllung spielt kaum eine Rolle.');
+  let brim = '';
   const slim = p.height > 5 * Math.sqrt(Math.max(p.contact, 0.01)), small = p.contact < (m.key === 'PETG' ? 4000 : 150);
   if (m.warp === 2 || slim || (small && (m.warp || p.contact < 150))) {
     const w = m.warp === 2 && p.length > 80 ? 8 : 5;
     set.brim_type = 'outer_only'; set.brim_width = String(w);
-    why.push(`Rand ${w} mm: ${m.warp === 2 ? `${m.key} hebt sonst an den Ecken ab` : slim ? 'hohes Teil auf kleiner Auflage' : 'kleine Auflage'}.`);
+    brim = `Rand ${w} mm: ${m.warp === 2 ? `${m.key} hebt sonst an den Ecken ab` : slim ? 'hohes Teil auf kleiner Auflage' : 'kleine Auflage'}.`;
   }
-  return { set, why };
+  return { set, why, brim };
 }

@@ -42,7 +42,12 @@ export async function runChecks() {
   const names = l => l.length > 2 ? `${l.length} Teile` : l.map(p => `„${p.name}“`).join(' und ');
 
   // --- Lage
-  const off = parts.filter(p => !p.inside), zone = parts.filter(p => p.inside && p.inZone);
+  const big = parts.filter(p => !p.inside && (p.big || p.tight));
+  for (const p of big.slice(0, 1)) out.push(p.big
+    ? { id: 'big', level: 'bad', title: `„${p.name}“ ist zu groß für den Drucker`, why: `Das Teil misst ${p.size.join(' × ')} mm, die Platte ${hooks.bed().join(' × ')} mm. Vielleicht hilft eine andere Lage, sonst verkleinern oder schneiden.`,
+      fixText: 'Passend verkleinern', short: 'Verkleinern', fix: () => `„${p.name}“ hat jetzt ${hooks.shrink(p.uid)} % der Größe` }
+    : { id: 'big', level: 'bad', title: `„${p.name}“ passt nur genau in die Mitte`, why: 'Das Teil ist fast so groß wie die Platte.', fixText: 'In die Mitte legen', short: 'Mittig legen', done: 'Teil liegt in der Mitte', fix: () => { hooks.shrink(p.uid); } });
+  const off = parts.filter(p => !p.inside && !big.includes(p)), zone = parts.filter(p => p.inside && p.inZone);
   if (off.length) out.push({ id: 'outside', level: 'bad', title: `${names(off)} ${off.length > 1 ? 'liegen' : 'liegt'} nicht ganz auf der Platte`,
     why: 'Solche Teile werden nicht mitgedruckt.', fixText: 'Anordnen', short: 'Anordnen', done: 'Teile neu angeordnet', fix: hooks.arrange });
   if (zone.length) out.push({ id: 'zone', level: 'bad', title: `${names(zone)} ${zone.length > 1 ? 'liegen' : 'liegt'} in der Sperrzone`, why: 'Dort liegt noch ein fertiges Teil.' });
@@ -116,7 +121,7 @@ export async function runChecks() {
   const slow = mats.filter(x => x.m.cool).sort((a, b) => b.m.cool - a.m.cool)[0];
   if (slow && !S.state.cooldown) out.push({ id: 'cool', level: 'info', title: `${slow.t} nach dem Druck langsam abkühlen lassen`,
     why: `Geht das Bett sofort aus, wirft sich das Teil leicht hoch. Mit dieser Option sinkt das Bett über ${slow.m.cool} Minuten in kleinen Schritten, erst dann geht es aus.`,
-    fixText: `${slow.m.cool} min einschalten`, short: 'Einschalten', done: `Bett kühlt über ${slow.m.cool} Minuten ab`, fix: () => setCooldown(slow.m.cool) });
+    fixText: `${slow.m.cool} min einschalten`, short: `${slow.m.cool} min einschalten`, done: `Bett kühlt über ${slow.m.cool} Minuten ab`, fix: () => setCooldown(slow.m.cool) });
   const kinds = [...new Set(mats.map(x => x.m.key))];
   if (kinds.length > 1) out.push({ id: 'bond', level: 'warn', title: `${kinds.join(' und ')} haften kaum aneinander`, why: 'Verschiedene Materialien in einem Druck trennen sich leicht. Als Stütze ist das gewollt, sonst besser ein Material nehmen.' });
   info = { mats, parts: use, proc, layer: num(proc.layer_height) || 0.2, nozzle: num(mach.nozzle_diameter) || 0.4, typeOf: p => typ(fil(p)) };
@@ -192,18 +197,18 @@ function adviceHtml() {
   const rows = info.parts.slice(0, 8).map((p, i) => {
     const r = recommend(p, use, { type: info.typeOf(p), nozzle: info.nozzle, layer: info.layer });
     // „Belastet“ macht ein Teil nie schwächer: Was schon stärker eingestellt ist, bleibt
-    const keep = ([k, v]) => k === 'brim_width' ? now(p, 'brim_type') !== 'no_brim' && isMore(now(p, k), v) : use === 'last' && STRONG.includes(k) && isMore(now(p, k), v);
+    const keep = ([k, v]) => k === 'brim_width' ? now(p, 'brim_type') !== 'no_brim' && isMore(now(p, k), 5) : use === 'last' && STRONG.includes(k) && isMore(now(p, k), v);
     const diff = Object.entries(r.set).filter(([k, v]) => !eq(k, now(p, k), v) && !keep([k, v]));
-    const less = diff.some(([k, v]) => STRONG.includes(k) && isMore(now(p, k), v));
+    const less = diff.filter(([k, v]) => STRONG.includes(k) && isMore(now(p, k), v)).map(([k]) => plainName(k));
     const undo = applied[p.uid] && Object.entries(applied[p.uid].set).every(([k, v]) => eq(k, now(p, k), v));
     advice[i] = { p, set: Object.fromEntries(diff) };
-    return `<div class="sc-row"><span><b>${esc(p.name)}</b><br>`
-      + (diff.length ? diff.map(([k, v]) => `<small>${esc(plainName(k))}: ${esc(show(k, now(p, k)))} → <b>${esc(show(k, v))}</b>${esc(unit(k))}</small>`).join('<br>') : `<small>✓ ${undo ? 'Übernommen.' : 'Deine Einstellungen passen schon.'}</small>`)
-      + (less ? '<br><small>Weniger Wände, Schichten oder Füllung reichen hier und sparen Zeit und Material. Mit deinen jetzigen Werten wird das Teil fester.</small>' : '')
-      + `<br><small class="muted">${r.why.map(esc).join(' ')}</small></span>${diff.length ? `<button class="small-btn" data-advice="${i}">Übernehmen</button>` : undo ? `<button class="ghost small-btn" data-unadvice="${esc(p.uid)}">Zurücknehmen</button>` : ''}</div>`;
-  }).join('');
+    return { n: diff.length, h: `<div class="sc-row"><span><b>${esc(p.name)}</b><br>`
+      + (diff.length ? diff.map(([k, v]) => `<small>${esc(plainName(k))}: ${esc(show(k, now(p, k)))} → <b>${esc(show(k, v))}</b>${esc(unit(k))}</small>`).join('<br>') : `<small>✓ ${undo ? `Übernommen${applied[p.uid].edits ? ', steht jetzt auch unter Einstellungen' : ''}.` : 'Deine Einstellungen passen schon.'}</small>`)
+      + (less.length ? `<br><small>${less.length === diff.filter(([k]) => STRONG.includes(k)).length ? 'Das reicht hier' : `Weniger (${less.map(esc).join(', ')}) reicht hier`} und spart Zeit und Material. So wie jetzt wird das Teil fester.</small>` : '')
+      + `<br><small class="muted">${[...r.why, ...('brim_type' in advice[i].set || 'brim_width' in advice[i].set ? [r.brim] : [])].map(esc).join(' ')}</small></span>${diff.length ? `<button class="small-btn" data-advice="${i}">Übernehmen</button>` : undo ? `<button class="ghost small-btn" data-unadvice="${esc(p.uid)}">Zurücknehmen</button>` : ''}</div>` };
+  }).sort((a, b) => !!b.n - !!a.n).map(r => r.h).join('');
   const open = advice.filter(a => Object.keys(a.set).length).length;
-  return `<details class="tipbox" data-box="advice" ${openBox.advice ? 'open' : ''}><summary>🎯 Empfehlung passend zum Bauteil <span class="small muted">${open ? `· ${open === 1 ? '1 Vorschlag' : open + ' Vorschläge'}` : '· ✓ passt'}</span></summary>
+  return `<details class="tipbox" data-box="advice" ${openBox.advice ? 'open' : ''}><summary>🎯 Empfehlung passend zum Bauteil <span class="small muted">${open ? `· ${open === 1 ? '1 Vorschlag, freiwillig' : open + ' Vorschläge, freiwillig'}` : '· ✓ passt'}</span></summary>
     <div class="seg" id="adv-purpose">${Object.entries(PURPOSES).map(([k, l]) => `<button data-purpose="${k}" class="${k === use ? 'on' : ''}">${l}</button>`).join('')}</div>${rows}
     <div class="small muted">Berechnet aus Größe, Auflage und Material. Richtwerte, kein Ersatz für einen Testdruck bei sicherheitswichtigen Teilen.</div></details>`
     + info.mats.map(({ t, m }) => `<details class="tipbox" data-box="m-${esc(t)}" ${openBox['m-' + t] ? 'open' : ''}><summary>📦 ${esc(t)}: Das ist zu beachten</summary><ul class="small">${m.care.map(c => `<li>${esc(c)}</li>`).join('')}<li>Bett: ${m.bed[0]}–${m.bed[1]} °C. Umgebung im Drucker: ${m.room}.</li>${m.soak ? `<li>Vorheizen: etwa ${m.soak} Minuten. Das bietet dir die App beim Tippen auf „Drucken“ an.</li>` : ''}<li>Filament trocknen: ${m.dry}.</li></ul>`
@@ -213,12 +218,14 @@ function adviceHtml() {
 /** Offene Hinweise als Text: gehen mit dem Slice mit und stehen vor dem Druckstart noch einmal da. */
 export async function checkTexts() { await renderChecks(); return last.filter(c => c.level !== 'info').map(c => c.title); }
 
+async function solve(c) { const msg = await c.fix(); toast(`Erledigt: ${typeof msg === 'string' ? msg : c.done || c.fixText}`); }
+
 export function initChecks(h) {
   hooks = h;
   const el = $('#pre-check');
   // Kurzzeile über „Platte slicen“ führt zum Vorab-Check
-  $('#go-check').onclick = () => { $('[data-act=deselect]').click(); el.open = true; requestAnimationFrame(() => el.scrollIntoView({ block: 'start' })); };
-  $('#go-fix').onclick = async e => { const c = last[0]; if (!c?.fix) return; e.target.disabled = true; await c.fix(); toast(`Erledigt: ${c.done || c.fixText}`); renderChecks(); };
+  $('#go-check').onclick = () => { $('[data-act=deselect]').click(); el.open = true; seen = last.map(c => c.id); $('#go-line').classList.add('hidden'); requestAnimationFrame(() => el.scrollIntoView({ block: 'start' })); };
+  $('#go-fix').onclick = async e => { const c = last[0]; if (!c?.fix) return; e.target.disabled = true; await solve(c); renderChecks(); };
   el.addEventListener('change', e => { if (e.target.matches('[data-cool]')) setCooldown(+e.target.value); });
   el.addEventListener('toggle', () => { seen = el.open ? last.map(c => c.id) : []; $('#go-line').classList.toggle('hidden', el.open || !last.length); });
   // Hinweis in der Vorschau: führt zur Lösung in „Vorbereiten“
@@ -227,7 +234,7 @@ export function initChecks(h) {
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const off = S.state.check_off || [];
-    if (b.dataset.fix !== undefined) { const c = last[+b.dataset.fix]; b.disabled = true; await c.fix(); toast(`Erledigt: ${c.done || c.fixText}`); }
+    if (b.dataset.fix !== undefined) { const c = last[+b.dataset.fix]; b.disabled = true; await solve(c); }
     else if (b.dataset.purpose) purpose = b.dataset.purpose;
     else if (b.dataset.advice !== undefined) {
       const { p, set } = advice[+b.dataset.advice];
@@ -244,7 +251,8 @@ export function initChecks(h) {
       if (a.edits) { for (const [k, v] of Object.entries(a.edits)) if (v === undefined) delete S.edits.process[k]; else S.edits.process[k] = v; emit('edits-changed'); }
     } else if (b.dataset.mute !== undefined) await saveState({ check_off: [...new Set([...off, last[+b.dataset.mute].id])] });
     else if ('unmute' in b.dataset) await saveState({ check_off: [] });
-    renderChecks();
+    await renderChecks();
+    if ('advice' in b.dataset || 'unadvice' in b.dataset) el.querySelector('[data-box=advice]')?.scrollIntoView({ block: 'nearest' });
   });
   on('slice-card', () => { clearTimeout(timer); timer = setTimeout(renderChecks, 50); });
 }

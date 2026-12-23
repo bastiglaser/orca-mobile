@@ -86,8 +86,10 @@ export async function render() {
   if (own.length) parts.push(`${own.length} ${own.length === 1 ? 'eigene Änderung' : 'eigene Änderungen'}`);
   if (objs.length) parts.push(`${objs.length} Teil${objs.length === 1 ? '' : 'e'} mit eigenen Werten`);
   const plain = !ql && !own.length && !objs.length;
+  const was = k => S.edits.process[k] ?? qv[k] ?? base[k] ?? S.meta?.options?.[k]?.default;
+  const key = ['layer_height', 'wall_loops', 'sparse_infill_density'].map(k => `${name(k)} ${fmt(was(k))}${unit(k)}`).join(' · ');
   last = { text: plain ? '' : parts.slice(1).join(' · '),
-    rows: [...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
+    rows: [key, ...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
       ...objs.flatMap(o => [...Object.entries(o.set).map(([k, v]) => `${o.name}: ${name(k)} ${fmt(choice(k, v))}${unit(k)}`), ...(o.m + o.r ? [`${o.name}: ${o.m} Modifier, ${o.r} Höhenbereiche`] : [])])].slice(0, 40) };
   $('#slice-card-sum').innerHTML = `<b>Das gilt für diesen Slice</b><span class="small muted">${esc(plain ? parts[0] + ' · unverändert' : last.text)}</span>`;
   emit('slice-card', last);
@@ -99,7 +101,6 @@ export async function render() {
   own.forEach((r, i) => body.push(row(r, i)));
   if (ql) body.push(`<div class="sc-row"><span>⚡ <b>${esc(ql)}</b><br><small class="muted">${S.state.quick?.mode && S.state.quick.mode !== 'profile' ? 'Schnellwahl' : 'Oben von dir gewählt'}${quick.length ? `, setzt ${quick.length} Wert${quick.length === 1 ? '' : 'e'}` : ''}</small></span><button class="ghost small-btn" data-sc="quick-off">Ausschalten</button></div>`
     + (quick.length ? `<details class="sc-quick"><summary class="small">Diese Werte zeigen</summary>${quick.map(row).join('')}</details>` : ''));
-  const was = k => S.edits.process[k] ?? qv[k] ?? base[k] ?? S.meta?.options?.[k]?.default;
   // Objektfenster: leere Felder zeigen, was ohne eigenen Wert gilt
   document.querySelectorAll('input[data-oset]').forEach(f => { f.placeholder = 'Platte: ' + fmt(was(f.dataset.oset)); });
   objs.forEach(o => {
@@ -112,7 +113,7 @@ export async function render() {
   if (plain) body.push('<div class="small muted">Alles kommt aus den gewählten Profilen, nichts wurde angepasst.</div>');
   if (cool) body.push(`<div class="sc-row"><span>🌡 <b>Bett kühlt nach dem Druck langsam ab</b><br><small class="muted">über ${cool} Minuten, danach geht es aus</small></span><button class="ghost small-btn" data-sc="cool-off">Aus</button></div>`);
   if (dirty) body.push(`<div class="row"><button class="ghost" data-sc="discard">Alle ungespeicherten Änderungen verwerfen</button></div>`);
-  body.push('<div class="small muted">Ungespeicherte Änderungen aus „Einstellungen“ gelten sofort. Speichern machst du dort.</div>');
+  if (own.length) body.push('<div class="small muted">Ungespeicherte Änderungen aus „Einstellungen“ gelten sofort. Speichern machst du dort.</div>');
   $('#slice-card-body').innerHTML = body.join('');
   $('#slice-card-body').onclick = async e => {
     const b = e.target.closest('[data-sc]'); if (!b) return;
