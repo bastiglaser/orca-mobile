@@ -1,6 +1,6 @@
 name: Anfänger-Erklärvideos erzeugen
 
-# Baut den Orca Server wie Home Assistant (mit echter Orca-CLI), nimmt die Bedienung im Browser auf,
+# Nimmt Folge 1–7 auf. Baut den Orca Server wie Home Assistant (mit echter Orca-CLI), nimmt die Bedienung im Browser auf,
 # spricht die Texte mit der Stimme „Thorsten“ (Piper) und legt die Videos als Artefakt ab.
 # Veröffentlichen (Branch „videos“ + Release „videos“): Commit-Text mit [publish] oder Start per workflow_dispatch mit publish=true.
 on:
@@ -36,7 +36,10 @@ jobs:
         run: |
           docker build --build-arg BUILD_ARCH=amd64 -t orca-server addon/orca_server_beta
           mkdir -p /tmp/data
-          docker run -d --name orca --network host -v /tmp/data:/data orca-server
+          # simuliertes Home Assistant (Steckdose, Feuchtesensoren) für Folge 7
+          nohup python3 tools/videos/mock_ha.py 8797 > /tmp/mockha.log 2>&1 &
+          sleep 2
+          docker run -d --name orca --network host -v /tmp/data:/data -e HA_API_URL=http://127.0.0.1:8797/api -e HA_TOKEN=x orca-server
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8766/api/info && break; sleep 2; done
       - name: Simulierten Drucker starten (Elegoo, mit Platzhalter-Kamerabild)
         run: |
