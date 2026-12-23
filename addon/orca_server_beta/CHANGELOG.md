@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.4-beta.95
+- **Oberfläche am PC deutlich flüssiger.** Ursachen: Die 3D-Ansicht zeichnete ununterbrochen dasselbe Bild (60-mal pro Sekunde, auch ohne Änderung), beim Verschieben eines Teils wurde bei jeder Mausbewegung das ganze Modell neu durchgerechnet, und beim Öffnen der Seite wurde immer schon die letzte Vorschau geladen. Jetzt: gezeichnet wird nur bei Änderungen, Verschieben und Auswählen rechnen den Umriss nicht mehr neu, die Vorschau lädt erst beim Öffnen des Reiters und mehrere Teile laden gleichzeitig. 3D-Daten werden auf dem Server schneller gepackt (gleiche Größe)
+- **Speicher der Grafikkarte wird wieder freigegeben.** Bisher blieb bei jedem Wechsel des Slices die alte Vorschau im Grafikspeicher
+- **Fix: Vorschau „Farbe nach Filament“ brach bei großen Slices ab** (Fehler „Maximum call stack size exceeded“)
+- Gemessen im Test-Browser ohne Grafikkarte; an einem echten PC noch ungetestet
+
 ## 0.8.4-beta.93
 - **Teile auf der Platte zuverlässiger antippen und verschieben (Touch).** Ursachen: Der Finger-Zähler blieb nach abgebrochenen Berührungen hängen (dann wurde nichts mehr ausgewählt), jeder Finger konnte das Teil bewegen (Sprünge beim Zoomen), und die Berührungsebene lag auf der Platte statt auf der Oberfläche des Teils. Jetzt: nur der Finger, der das Teil angefasst hat, bewegt es; erst ab ca. 8 px Fingerweg (Tippen verschiebt nichts); das Teil bleibt mit dem Mittelpunkt auf der Platte. Ungetestet am echten Handy
 - **Schließen-Kreuz im Objektmenü nicht mehr von der Werkzeug-Seitenleiste verdeckt.** Auf schmalen Handy-Bildschirmen war die Leiste (＋, Raster, ↶ ↷ …) länger als die Platte und ragte über das Objektmenü. Jetzt bricht sie bei wenig Platz in eine zweite Spalte nach links um, und das Menü liegt immer über der Leiste. Neu: Knopf ☰ ganz oben in der Leiste klappt sie ein (nur ☰ bleibt sichtbar); die Wahl wird gemerkt. Am echten Handy ungetestet

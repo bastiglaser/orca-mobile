@@ -37,6 +37,37 @@ export async function api(path, opts = {}) {
 
 export const enc = encodeURIComponent;
 
+// 3D-Ansicht nur zeichnen, wenn sich etwas geändert hat (statt 60–144× pro Sekunde dasselbe Bild) → schont CPU/GPU am PC.
+// frame() zeichnet ein Bild; Rückgabe: redraw() – beliebig oft aufrufbar, höchstens ein Bild je Bildschirm-Takt.
+export function onDemand(canvas, controls, frame) {
+  let queued = false;
+  const redraw = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!canvas.offsetParent) return;  // Reiter nicht sichtbar; beim Öffnen meldet sich der ResizeObserver
+      controls.update();                 // Nachlauf der Drehung: meldet „change“, solange sie sich noch bewegt
+      frame();
+    });
+  };
+  controls.addEventListener('change', redraw);
+  canvas.addEventListener('webglcontextrestored', redraw);
+  // zurück aus dem Hintergrund: manche Browser/WebViews verwerfen das Bild
+  document.addEventListener('visibilitychange', redraw);
+  for (const ev of ['pageshow', 'focus', 'orca-resume']) window.addEventListener(ev, redraw);
+  return redraw;
+}
+
+// Inhalt einer 3D-Gruppe entfernen und den Grafikspeicher freigeben (clear() allein gibt ihn nicht frei)
+export function disposeGroup(group) {
+  group.traverse(x => {
+    x.geometry?.dispose();
+    if (x.material) { x.material.map?.dispose(); x.material.dispose(); }
+  });
+  group.clear();
+}
+
 // globaler Zustand
 export const S = {
   meta: null,          // Einstellungs-Metadaten aus dem Orca-Quellcode

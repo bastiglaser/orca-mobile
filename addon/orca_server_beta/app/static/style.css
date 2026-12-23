@@ -188,7 +188,7 @@ select:disabled { opacity: .55; }
 body.painting .plate-empty { display: none !important; }
 .plate-tabs::-webkit-scrollbar { display: none; }
 .plate-tabs button { pointer-events: auto; flex: none; flex-direction: column; gap: 0; min-height: 0; height: 38px; padding: 3px 10px;
-  font-size: 12px; line-height: 1.1; background: rgba(35, 39, 43, .88); backdrop-filter: blur(4px); }
+  font-size: 12px; line-height: 1.1; background: rgba(35, 39, 43, .94); }
 .plate-tabs button small { font-size: 10px; color: var(--muted); }
 .plate-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .plate-tabs button.on small { color: #d8f5f1; }

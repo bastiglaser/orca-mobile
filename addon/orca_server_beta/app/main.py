@@ -211,7 +211,8 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
-app.add_middleware(GZipMiddleware, minimum_size=2000)
+# Stufe 4 statt 9: 3D-Daten werden praktisch gleich klein, aber um ein Vielfaches schneller gepackt
+app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=4)
 
 META = json.loads((APP_DIR / "data/settings_meta.json").read_text(encoding="utf-8"))
 INGRESS_IP = "172.30.32.2"  # HA-Supervisor (Seitenleiste) – immer erlaubt
