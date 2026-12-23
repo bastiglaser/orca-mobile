@@ -467,7 +467,7 @@ on('first-layer', at => {
 });
 on('print-started', () => setPend('Startet …', s => ![0, 8, 9].includes(s.state_code), 30000));
 
-let pollBusy = false;
+let pollBusy = false, mgrSeen = false;
 async function poll() {
   if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   pollBusy = true;
@@ -492,6 +492,8 @@ async function poll() {
   S.printerFilaments = !!(caps.filaments && s.connected);  // Vorab-Check vergleicht dann das eingelegte Filament
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
+  if (!s.connected && !mgrSeen) $('#dev-mgr').open = true;   // ohne Verbindung sind das die Knöpfe, die man braucht
+  mgrSeen = true;
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
   conn.title = s.error || '';

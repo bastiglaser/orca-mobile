@@ -210,6 +210,13 @@ function bindUi() {
     await selectPreset(type, name);
     if (!stay) settings.openSettings(type);
   });
+  on('spool-color', async ({ slot, color }) => {
+    const sl = slots();
+    if (!sl[slot] || sl[slot].color === color) return;
+    sl[slot].color = color;
+    await saveState({ slots: sl });
+    renderSlots();
+  });
   // Zeile der Startkarte angetippt: zur passenden Stelle
   on('goto', to => {
     showView(to === 'jobs' ? 'jobs' : 'device');

@@ -312,11 +312,11 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="note" id="dev-conninfo"></div>
       <div class="row hidden" id="dev-poweron"><button data-act="en-on">⏻ Drucker einschalten (Steckdose)</button></div>
       <div class="note hidden" id="dev-sign"></div>
-      <div class="row wrap">
+      <details id="dev-mgr"><summary class="muted">Drucker wechseln, Verbindung, neuer Drucker</summary><div class="row wrap">
         <button data-act="pr-switch">⇄ Drucker wechseln</button>
         <button data-act="pr-edit">✎ Verbindung</button>
         <button data-act="pr-add">＋ Drucker</button>
-      </div>
+      </div></details>
     </div>
     <div class="sheet">
       <div class="cam-wrap" id="cam-wrap"><img id="dev-cam" alt=""><button id="cam-btn" data-act="cam">📷 Kamera an</button><button id="cam-full" class="hidden" data-act="cam-full" title="Vollbild">⛶</button><div id="cam-info" title="Tippen: Details ein/aus"></div><button id="cam-zoom" class="hidden" title="Zoom zurücksetzen"></button><img id="cam-thumb" class="hidden" alt="Gesliceter Auftrag" title="Tippen: größer/kleiner"><button id="cam-jog" class="hidden" data-act="jog" title="Kopf bewegen (nur ohne Druck)">🕹</button></div>
@@ -368,7 +368,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>
       <div id="dev-extra" class="muted small"></div>
-      <div id="dev-clear" class="note warn hidden"></div>
+      <div id="dev-clear" class="banner hidden"></div>
       <button id="dev-again" class="hidden">↻ Nochmal drucken</button>
       <div class="temps">
         <div data-act="heat-dlg:nozzle" id="t-noz-w"><span>Düse</span><b id="t-noz">–</b></div>
@@ -655,6 +655,7 @@ Danach erscheint die Freigabe hier unter /media/3D-Druck bzw. /share/3D-Druck. O
     <div class="cam-wrap"><img id="mc-img" alt=""><span id="mc-loading" class="muted">Lade Kamerabild …</span></div>
     <div id="mc-hint" class="note"></div>
     <div id="mc-checks" class="note warn hidden"></div>
+    <button id="mc-spool" class="hidden" data-act="mc-spool">🧵 Rest auf der Spule berichtigen</button>
     <div id="mc-soak" class="note hidden">
       <b>🔥 Material braucht Wärme (ABS, ASA, PC, PA)</b> – Bauraum vor dem Druck aufwärmen?
       <div class="row wrap"><select id="mc-soak-min"><option>10</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> min

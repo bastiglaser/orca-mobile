@@ -4,6 +4,7 @@
 - **Neu: 🧵 Spulen** (Reiter Gerät). Einmal anlegen, danach zieht Orca nach jedem Druck den Verbrauch ab, bei Abbruch anteilig. Vor dem Druckstart kommt ein Hinweis, wenn das Filament nicht reicht
 - **Neu: 💧 Wochenverlauf der Filament-Feuchte.** Box antippen, dann erscheint die Kurve der letzten 7 Tage aus Home Assistant mit deinen Grenzwerten
 - **Startkarte auf der leeren Platte**: laufender Druck mit Endzeit, fast leere Spule, zu feuchte Box oder „nochmal drucken“. Höchstens zwei Zeilen, jede führt per Tipp zur Stelle
+- „Bitte Platte abräumen“ lässt sich abhaken. Vor jedem Druck wird weiter gefragt
 - Frühere Drucke zeigen bei Abbruch den ungefähren Verbrauch statt der vollen Menge
 
 ## 0.9.2-beta.3

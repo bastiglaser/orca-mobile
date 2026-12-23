@@ -225,6 +225,11 @@ class PrintQueue:
         (folder / name).write_bytes(jpg)
         return f"/media/local/orca_mobile/{name}"
 
+    def cleared(self, pid: str | None = None):
+        """„Platte ist leer“: nur die Erinnerung abhaken. Vor dem nächsten Druck wird trotzdem gefragt."""
+        self.ps(pid)["awaiting_clear"] = False
+        self._save()
+
     def first_layer_seen(self, pid: str | None = None):
         self.ps(pid).pop("first_layer", None)
 

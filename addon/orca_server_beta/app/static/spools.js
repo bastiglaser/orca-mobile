@@ -1,7 +1,7 @@
 // Spulen: was ist noch drauf, was ist eingelegt? Der Verbrauch wird nach jedem Druck vom Server abgezogen.
 import { $, api, S, toast, dialog, emit } from './core.js';
 
-export const LOW = 100;   // ab hier „fast leer“ (g)
+export const LOW = 50;   // ab hier „fast leer“ (g)
 let list = [], editId = null;
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const here = () => S.state.active_printer || (S.state.printer_list || [])[0]?.id || null;
@@ -73,6 +73,7 @@ async function save() {
   $('#modal-spool').classList.add('hidden');
   toast('Gespeichert');
   $('#spool-box').open = true;
+  if (body.in) emit('spool-color', { slot: body.in.slot, color: body.color });   // Farbe der eingelegten Spule auch im Modell zeigen
   await loadSpools();
 }
 
@@ -93,12 +94,18 @@ export async function spoolAction(act, btn) {
 }
 
 /** Reicht das Filament? Für den Prüfdialog vor dem Druck. known = Fächer, deren Rest der Drucker selbst meldet. */
+let short = null;
+/** Spule, die beim letzten Vergleich nicht gereicht hat (für den Knopf „Rest berichtigen“) */
+export const shortSpool = () => short;
 export function spoolHints(grams, known = []) {
   const on = loadedSpools(), out = [];
+  short = null;
   grams.forEach((need, i) => {
     const x = on[i];
     if (!x || !(need > 0) || known.includes(i)) return;
-    if (need > x.left) out.push(`Filament reicht nicht: Auf „${x.name}“ sind noch ${g(x.left)}, der Druck braucht ${Math.ceil(need)} g. Volle Spule einlegen oder unter „Gerät → Spulen“ den Rest berichtigen.`);
+    if (need <= x.left) return;
+    short ||= x.id;
+    out.push(`Filament reicht nicht: Auf „${x.name}“ sind noch ${g(x.left)}, der Druck braucht ${need.toFixed(1).replace('.0', '').replace('.', ',')} g. Volle Spule einlegen oder den Rest berichtigen.`);
   });
   return out;
 }

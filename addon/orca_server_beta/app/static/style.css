@@ -433,3 +433,7 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* ‚
 #today:empty { display: none; }
 #today { display: grid; gap: 6px; margin-bottom: 4px; }
 .plate-empty .today-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; white-space: normal; font-size: 14px; }
+.hum-hist .peak { fill: var(--text); font-weight: 600; }
+#modal-spool { z-index: 210; }  /* auch aus dem Pr√ºffenster heraus */
+#dev-mgr summary { font-size: 13px; cursor: pointer; padding: 4px 0; }
+.banner .row { margin-top: 6px; }

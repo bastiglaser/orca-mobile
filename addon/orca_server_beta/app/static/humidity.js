@@ -76,6 +76,15 @@ function drawHist() {
   const x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   let line = '', gap = true;
   for (const [t, v] of p) { if (v == null) { gap = true; continue; } line += `${gap ? 'M' : 'L'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; gap = false; }
+  // Lücken ab 6 Stunden beschriften und den Höchstwert an die Kurve schreiben
+  let holes = '', from = null;
+  p.forEach(([t, v], i) => {
+    if (v == null) { from ??= t; if (i < p.length - 1) return; }
+    if (from != null && t - from >= 6 * 3600) holes += `<text x="${(x(from) + x(t)) / 2}" y="${H - B - 8}" text-anchor="middle">${t - from >= 20 * 3600 ? 'keine Daten' : '–'}</text>`;
+    from = null;
+  });
+  const topP = known.reduce((a, b) => (b[3] > a[3] ? b : a)), tx = x(topP[0]);
+  const peak = `<text class="peak" x="${Math.min(Math.max(tx, L + 14), W - 20)}" y="${y(topP[1]) - 6}" text-anchor="middle">${Math.round(topP[3])} %</text>`;
   let days = '';
   const d = new Date(t0 * 1000); d.setHours(24, 0, 0, 0);
   for (; d / 1000 <= t1; d.setDate(d.getDate() + 1)) {
@@ -83,13 +92,13 @@ function drawHist() {
     days += `<line class="grid" x1="${a}" x2="${a}" y1="${T}" y2="${H - B}"/>`;
     if (a < W - 24) days += `<text x="${a + 3}" y="${H - 6}">${day(d / 1000)}</text>`;
   }
-  const limit = (v, cls, name) => `<line class="lim ${cls}" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R - 2}" y="${y(v) - 3}" text-anchor="end">${name}</text><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const limit = (v, cls, name) => `<line class="lim ${cls}" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L + 3}" y="${y(v) - 3}">${name}</text><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const last = known[known.length - 1], ago = p[Math.max(0, p.length - 25)][1];
   const diff = ago != null ? last[1] - ago : null;
   const trend = diff == null ? '' : ` · in 24 h ${Math.abs(diff) < 1 ? 'gleich geblieben' : `${Math.abs(diff).toFixed(0)} Punkte ${diff > 0 ? 'gestiegen' : 'gefallen'}`}`;
   el.innerHTML = `<div class="small" id="hum-read"></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Luftfeuchte der letzten 7 Tage: ${h.d.min} bis ${h.d.max} Prozent">${days}
-      <path class="curve" d="${line}"/>${limit(warn, 'warn', 'etwas feucht')}${limit(bad, 'bad', 'zu feucht')}<g id="hum-mark"></g></svg>`;
+      <path class="curve" d="${line}"/>${limit(warn, 'warn', 'etwas feucht')}${limit(bad, 'bad', 'zu feucht')}${holes}${peak}<g id="hum-mark"></g></svg>`;
   const read = $('#hum-read'), mark = $('#hum-mark'), svg = el.querySelector('svg');
   const base = () => { read.textContent = `Letzte 7 Tage: ${Math.round(h.d.min)} bis ${Math.round(h.d.max)} %${trend}`; mark.innerHTML = `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4"/>`; };
   base();

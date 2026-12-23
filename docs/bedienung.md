@@ -257,7 +257,9 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 - **⏸ Pause · ▶ Weiter · ■ Stopp · 💡 Licht** (Licht nur, wenn der Drucker es kann). Pause und Stopp fragen nach („⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ oder „Nein, weiterdrucken“), damit ein Fehltipp nichts anhält. Beim Elegoo CC steht nach einer Pause der gemeldete **Grund** dabei, auch wenn der Drucker schon weiterdruckt (Anzahl, Uhrzeit, Schicht).
 - **⚙ Drucker-Details**: Fenster mit allem, was der Drucker meldet, je nach Typ: Status, Temperaturen, Lüfter, Werkzeugkopf, Geräteinfo, **Druckverlauf** (mit Vorschaubild und Fehlergrund, beim CC auch 🎬 Zeitraffer-Download) und **Alle Rohdaten vom Drucker** (zugeklappt, mit Suche). Beim Elegoo CC zusätzlich Zeitraffer an/aus, Vorheizen überspringen, Filamentvorschub stoppen und Drucker umbenennen.
 - **▸ Steuerung (experimentell)**: Geschwindigkeit (Leise / Normal / Sport / Ludicrous), Zieltemperaturen, Lüfter (je nach Drucker). **Übernehmen** schickt die Werte.
-- **🧵 Spulen**: Jede Spule einmal anlegen (Name, Gramm, eingelegt oder im Regal). Nach jedem Druck wird der Verbrauch von der eingelegten Spule abgezogen, bei Abbruch nach gedruckten Schichten geschätzt. Es zählen nur Drucke, die du aus Orca startest. Reicht der Rest nicht, steht es vor dem Druckstart im Prüffenster.
+- **🧵 Spulen**: Jede Spule einmal anlegen (Name, Gramm, eingelegt oder im Regal). Nach jedem Druck wird der Verbrauch von der eingelegten Spule abgezogen, bei Abbruch nach gedruckten Schichten geschätzt. Es zählen nur Drucke, die du aus Orca startest. Reicht der Rest nicht, steht es vor dem Druckstart im Prüffenster, mit dem Knopf „Rest auf der Spule berichtigen“.
+- **✓ Platte ist leer** hakt nach dem Druck nur die Erinnerung ab. Vor dem nächsten Start fragt Orca trotzdem.
+- **Drucker wechseln, Verbindung, neuer Drucker** ist oben zugeklappt, solange der Drucker verbunden ist.
 - **Dateien auf dem Drucker**: ▶ drucken (mit Kamera-Prüfung), 🗑 löschen, ↻ neu laden.
 
 ---

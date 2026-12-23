@@ -38,7 +38,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 400, "height": 850})
     pg.set_default_timeout(8000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1})
+    pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1, "printers": [], "active_printer": ""})
     extra = {}   # Zusätze zur Warteschlange, wie sie der Server bei echtem Drucker liefert
 
     def queue(route):

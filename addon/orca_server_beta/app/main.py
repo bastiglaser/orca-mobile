@@ -2194,6 +2194,13 @@ def queue_state():
     return queue.state() | {"printer_idle": queue.printer_idle()}
 
 
+@app.post("/api/queue/cleared")
+def queue_cleared(body: dict = Body(default={})):
+    """Erinnerung „Bitte Platte abräumen“ abhaken. Startet nichts, vor jedem Druck wird weiter gefragt."""
+    queue.cleared(body.get("printer"))
+    return queue.state()
+
+
 @app.post("/api/queue/first-layer-seen")
 def queue_first_layer_seen(body: dict = Body(default={})):
     """„Passt“ nach der ersten Schicht: Rückfrage unter „Gerät“ ausblenden."""
