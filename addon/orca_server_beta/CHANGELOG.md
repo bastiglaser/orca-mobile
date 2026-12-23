@@ -6,6 +6,8 @@
 - **Fix: Vorschau „Farbe nach Filament“ brach bei großen Slices ab** (Fehler „Maximum call stack size exceeded“)
 - **Schneller vor und nach dem Slicen.** Vorbereiten der Teile rund 3-mal so schnell (Zwischendatei wird nur noch leicht gepackt), G-Code-Auswertung für die Vorschau rund 2,5-mal so schnell. Das eigentliche Slicen in OrcaSlicer dauert gleich lang, am G-Code ändert sich nichts
 - **Vorschau öffnet in App und Browser schneller.** Die Linien werden jetzt klein gepackt übertragen, im Test ein Bruchteil der Datenmenge (wichtig unterwegs, über VPN und Nabu Casa). Ältere Slices werden beim ersten Öffnen umgepackt
+- **Kamerabild ohne Rückstand, auch über VPN und Nabu Casa.** Ursache: Der Server schickte jedes Bild der Reihe nach; bei langsamer Leitung staute sich alles und das Video hinkte immer weiter hinterher (im Test bei 4 Mbit/s nach 20 s über 16 s, jetzt 0,2 s). Jetzt zählt immer nur das neueste Bild, und reicht die Leitung nicht, kommen kleinere Bilder
+- **Mehrere Geräte gleichzeitig an der Kamera.** PC und Handy teilen sich einen Strom zum Drucker, bisher warf das zweite Gerät das erste hinaus. Auch das Kontrollbild „Platte leer?“ unterbricht das Live-Bild nicht mehr. Hängt die Kamera, wird das Bild abgedunkelt und Orca verbindet von selbst neu
 - Die Android-App zeigt dieselbe Oberfläche und bekommt alles mit dem Add-on-Update, ein App-Update ist nicht nötig
 - Gemessen im Test-Browser ohne Grafikkarte; an einem echten PC und Handy noch ungetestet
 
