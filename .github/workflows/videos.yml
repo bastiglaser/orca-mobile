@@ -27,7 +27,7 @@ jobs:
           body: |
             Erklärvideos zu Orca Mobile mit deutscher Sprecherstimme (Thorsten).
 
-            **Die Reihe (Folge 1–7, je ca. 1–1½ min, mit Untertiteln):**
+            **Die Reihe (Folge 1–8, je ca. 1–1½ min, mit Untertiteln):**
             1. **01-Einrichten.mp4**: Add-on, App und Drucker-Assistent
             2. **02-Erster-Druck.mp4**: vom Modell bis zum Druckstart mit Kamera-Prüfung
             3. **03-Druck-ueberwachen.mp4**: Gerät, Kamera, Pause/Stopp, Aufträge
@@ -35,6 +35,7 @@ jobs:
             5. **05-Platten-und-Farben.mp4**: mehrere Platten, Filament-Plätze, Bemalen
             6. **06-Kopf-bewegen-und-Trocknen.mp4**: Kopfsteuerung, Temperatur, Filament trocknen
             7. **07-Steckdose-und-Feuchte.mp4**: Steckdose, Strom, Auto-Aus, Filament-Feuchte
+            8. **08-Kalibrieren.mp4**: die fünf Kalibrier-Tests und Wert übernehmen
 
             **Zur Vertiefung:**
             - **Orca-Mobile-Einstellungen-erklaert.mp4** (13 min): Prozess, Filament und Drucker – jede Seite und Gruppe

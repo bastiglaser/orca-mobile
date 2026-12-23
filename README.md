@@ -103,7 +103,7 @@ Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port)
 
 Alle Videos als Download: [Release „Erklärvideos“](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
 
-**Die Reihe zum Anschauen der Reihe nach** (Folge 1–7 je ca. 1–1½ Minuten, mit Untertiteln im Bild):
+**Die Reihe zum Anschauen der Reihe nach** (Folge 1–8 je ca. 1–1½ Minuten, mit Untertiteln im Bild):
 
 | Folge | Inhalt |
 |---|---|
@@ -114,6 +114,7 @@ Alle Videos als Download: [Release „Erklärvideos“](https://github.com/basti
 | ▶ [5 · Platten & Farben](https://github.com/bastiglaser/orca-mobile/releases/download/videos/05-Platten-und-Farben.mp4) | Mehrere Platten, Filament-Plätze (Canvas), Farbe je Teil, Bemalen |
 | ▶ [6 · Kopf bewegen & Trocknen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/06-Kopf-bewegen-und-Trocknen.mp4) | Kopfsteuerung am Kamerabild, Temperatur von Hand, Filament auf dem Druckbett trocknen |
 | ▶ [7 · Steckdose & Feuchte](https://github.com/bastiglaser/orca-mobile/releases/download/videos/07-Steckdose-und-Feuchte.mp4) | Steckdose, Stromverbrauch, Auto-Aus nach dem Druck, Filament-Feuchte aus Home Assistant |
+| ▶ [8 · Filament kalibrieren](https://github.com/bastiglaser/orca-mobile/releases/download/videos/08-Kalibrieren.mp4) | Die fünf Kalibrier-Tests, Testmodell erzeugen und drucken, Wert ins Filamentprofil übernehmen |
 
 **Zur Vertiefung:**
 
