@@ -1,7 +1,7 @@
 configuration:
   printers:
     name: Drucker
-    description: Beliebig viele Drucker. Je Eintrag: name (frei wählbar), type (sdcp = Elegoo Centauri Carbon, moonraker = Klipper, octoprint, prusalink, bambu = Bambu Lab im LAN-Modus (Test), none = nur slicen), host (IP oder Adresse, bei Moonraker auch mit Port), api_key (Moonraker/OctoPrint), user + password (PrusaLink; bei bambu: user = Seriennummer, password = Zugangscode), optional vendor (Hersteller wie in Orca, z. B. Elegoo, Voron, Prusa, BBL) und profile (Orca-Druckerprofil, z. B. „Voron 2.4 350 0.4 nozzle“). Drucker lassen sich auch in der App anlegen.
+    description: "Beliebig viele Drucker. Je Eintrag: name (frei wählbar), type (sdcp = Elegoo Centauri Carbon, moonraker = Klipper, octoprint, prusalink, bambu = Bambu Lab im LAN-Modus (Test), none = nur slicen), host (IP oder Adresse, bei Moonraker auch mit Port), api_key (Moonraker/OctoPrint), user + password (PrusaLink; bei bambu: user = Seriennummer, password = Zugangscode), optional vendor (Hersteller wie in Orca, z. B. Elegoo, Voron, Prusa, BBL) und profile (Orca-Druckerprofil, z. B. „Voron 2.4 350 0.4 nozzle“). Drucker lassen sich auch in der App anlegen."
   printer_ip:
     name: Drucker-IP
     description: Veraltet – bitte „Drucker“ verwenden. IP eines einzelnen Elegoo Centauri Carbon.

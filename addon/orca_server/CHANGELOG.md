@@ -1,5 +1,38 @@
 # Änderungen
 
+## 0.9.0
+**Einmalig zu tun (Android-App):** Bitte die App auf die neueste Version bringen, sonst fehlen Speicherdialog und Kamera-Neustart. Meldet sich das Update nicht oder lädt es nicht: einmal **OrcaMobile.apk** von der [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) laden und über die alte App installieren. Einstellungen bleiben erhalten.
+
+**Neu**
+- **Einfacheres Update:** Home Assistant lädt ein fertiges Image, statt das Add-on selbst zu bauen
+- **STEP-Dateien** (.step/.stp) direkt laden
+- **Rückgängig ↶ / Wiederholen ↷** beim Vorbereiten, Vorderseite der Platte markiert, Werkzeugleiste mit ☰ einklappbar
+- **Fertigen Slice neu bearbeiten** (↩️ unter Aufträge → Geslicte Dateien), für Slices ab dieser Version
+- **Sperrzone 🚧:** ein fertiges Teil darf auf der Platte liegen bleiben
+- **Einstellungen als Text** für eine KI exportieren und Vorschläge geprüft übernehmen (Einstellungen → ⇅ PC/Cloud → 📝 Als Text)
+- **🕹 beim Kamerabild:** Kopf bewegen, Temperaturen setzen, ASA/ABS vorheizen, Filament auf dem Heizbett trocknen
+- **⚡ Energie & Steckdose:** Verbrauch je Auftrag, Drucker ein- und ausschalten, automatisch aus nach dem Druck, Vorlage für eine Notabschaltung per Rauchmelder
+- **Kalibrierung** mit Erklärung, eigenen Testwerten und Sicherung vor dem Übernehmen
+- **Elegoo Centauri Carbon:** Canvas-Fächer auslesen (⇩ Vom Drucker), Vorschaubild auf dem Display, Grund einer Pause anzeigen, Auftragsbild auch bei Start am Display
+- **Bambu Lab (experimentell):** Anmeldung und Live-Status über das Bambu-Konto, `.gcode.3mf` herunterladen oder aufs NAS legen
+
+**Verbessert**
+- Oberfläche am PC deutlich flüssiger, Vorbereiten und Vorschau schneller
+- Kamerabild ohne Rückstand über VPN und Nabu Casa, mehrere Geräte gleichzeitig, startet nach App-Wechsel von selbst wieder
+- Schnellvorlagen beim Centauri Carbon deutlich langsamer und damit zuverlässiger
+- Gleichmäßiger Fortschrittsbalken beim Slicen, keine Hänger mehr bei schlechter Verbindung
+- Teile per Finger zuverlässiger auswählen und verschieben
+- Android-App: alle Downloads über den Speicherdialog, auch über Nabu Casa und VPN
+
+**Behoben**
+- Slicen brach bei manchen Druckerprofilen mit „Code 238 / -18“ ab
+- Eigene Prozess-Änderungen gingen bei aktiver Schnellwahl verloren
+- Nach „Stopp“ sah es aus, als liefe der Druck noch
+- Upload zu einem pausierten Elegoo ergab „500 Internal Server Error“, jetzt steht der Grund da
+- Fehler in den Übersetzungsdateien im Supervisor-Protokoll
+
+**Noch nicht am echten Drucker bestätigt:** Trocknen über 1 Stunde hinaus (beim ersten Mal das Bett kontrollieren), Druckstart über die Bambu-Cloud. Gedruckt wird weiterhin nie automatisch.
+
 ## 0.8.8
 - **Sicherheit (Bambu, Drucken ohne Entwicklermodus): kein unbeabsichtigter Druck mehr bei abgelehnter Signatur.** Lehnt der Drucker den signierten Druckbefehl ab („mqtt message verify failed"), startete manche Firmware trotzdem einen Rohdruck – ohne Bettnivellierung, ohne Flusskalibrierung, ohne Filament aus dem AMS. Orca sendet jetzt bei einer Ablehnung sofort einen **Stopp** an den Drucker und meldet klar, dass **nicht** gedruckt wurde und man am Drucker prüfen soll. **Bitte den ersten Druck weiter beaufsichtigen** und im Zweifel den Knopf am Drucker drücken
 - Das Signaturformat ist noch in Arbeit (die Ablehnung „verify failed" heißt, der Drucker akzeptiert die Signatur noch nicht). Mit dem Add-on-Protokoll eines echten Drucks lässt sich das genaue Format anpassen

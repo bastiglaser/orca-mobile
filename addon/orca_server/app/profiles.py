@@ -97,7 +97,7 @@ class ProfileStore:
 
     def _read(self, path: Path) -> dict:
         if path not in self._cache:
-            self._cache[path] = json.loads(path.read_text(encoding="utf-8"))
+            self._cache[path] = json.loads(path.read_text(encoding="utf-8-sig"))
         return self._cache[path]
 
     def _user_path(self, t: str, name: str) -> Path:

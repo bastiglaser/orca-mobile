@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog } from './core.js';
+import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
+let redraw = () => {};  // nach jeder sichtbaren Änderung aufrufen (gezeichnet wird nur bei Bedarf)
 let bed = { w: 256, d: 256, h: 256, poly: [[0, 0], [256, 0], [256, 256], [0, 256]], exclude: [] };
 export const objects = []; // {uid, id, name, mesh, x, y, rx, ry, rz, s, plate, extruder, settings}
 let selected = null;
@@ -36,6 +37,9 @@ export function initPlate() {
   controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.screenSpacePanning = true;
+  redraw = onDemand(canvas, controls, () => renderer.render(scene, camera));
+  scene.addEventListener('childadded', redraw);
+  scene.addEventListener('childremoved', redraw);
   bedGroup = new THREE.Group();
   scene.add(bedGroup);
   clearGroup = new THREE.Group();
@@ -45,12 +49,7 @@ export function initPlate() {
   new ResizeObserver(resize).observe(canvas.parentElement);
   setupPointer(canvas);
   bindPanel();
-  (function loop() {
-    requestAnimationFrame(loop);
-    if (!canvas.offsetParent) return;
-    controls.update();
-    renderer.render(scene, camera);
-  })();
+  hist.cur = JSON.stringify(plateSnapshot());
 }
 
 function resize() {
@@ -60,6 +59,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.render(scene, camera);  // sofort: setSize leert das Bild (sonst Flackern)
 }
 
 const parsePts = v => (Array.isArray(v) ? v : String(v || '').split(','))
@@ -78,7 +78,8 @@ export function setMachine(values) {
 }
 
 function buildBed() {
-  bedGroup.clear();
+  redraw();
+  disposeGroup(bedGroup);
   const minx = bed.minx || 0, miny = bed.miny || 0;
   const shape = new THREE.Shape(bed.poly.map(p => new THREE.Vector2(p[0], p[1])));
   const plate = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0x30363c, roughness: .9 }));
@@ -98,6 +99,20 @@ function buildBed() {
   }
   const box = new THREE.Box3(new THREE.Vector3(minx, miny, 0), new THREE.Vector3(minx + bed.w, miny + bed.d, bed.h));
   bedGroup.add(new THREE.Box3Helper(box, 0x3a4248));
+  // Vorderseite (Y-Minimum, dort ist beim Drucker vorne): farbige Kante + Beschriftung vor der Platte
+  const fy = miny, fw = Math.min(bed.w, 120);
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute([minx, fy, 0.15, minx + bed.w, fy, 0.15], 3));
+  bedGroup.add(new THREE.Line(fg, new THREE.LineBasicMaterial({ color: 0xffb74d })));
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 96;
+  const cx2 = cv.getContext('2d');
+  cx2.fillStyle = '#ffb74d'; cx2.font = 'bold 56px sans-serif'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+  cx2.fillText('▲ VORNE ▲', 256, 50);
+  const tex = new THREE.CanvasTexture(cv);
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(fw, fw * 96 / 512), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  lab.position.set(minx + bed.w / 2, fy - 2 - fw * 96 / 512 / 2, 0.1);
+  bedGroup.add(lab);
   const ax = new THREE.AxesHelper(20);
   ax.position.set(minx, miny, 0.1);
   bedGroup.add(ax);
@@ -156,6 +171,10 @@ function paintGeometry(geo, objExt) {
   const fe = geo.userData.faceExt;
   const overlay = paint.on && paint.obj && paint.obj.mesh.geometry === geo && paint.layer !== 'color';
   if (!fe && !overlay) return false;
+  // Schon genau so eingefärbt (z. B. beim Verschieben)? Dann nicht jedes Dreieck neu rechnen
+  const key = [objExt, slotColors.join(), overlay ? paint.layer : ''].join('|');
+  if (geo.userData.colorKey === key && geo.attributes.color) return true;
+  geo.userData.colorKey = key;
   const n = geo.attributes.position.count;
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
@@ -172,12 +191,13 @@ function colorObject(o) {
   if (painted) paintGeometry(o.mesh.geometry, o.extruder);
   const base = painted ? '#ffffff' : (slotColors[(o.extruder - 1) % slotColors.length] || '#00a896');
   const m = o.mesh.material;
+  if (m.vertexColors !== painted) m.needsUpdate = true;  // nur dann muss der Shader neu geprüft werden
   m.vertexColors = painted;
   m.color.set(base);
   // Beim Bemalen keine Auswahl-Tönung, damit die Farben echt aussehen
   const painting = paint.on && paint.obj === o;
-  m.emissive.set(!o.inside ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
-  m.needsUpdate = true;
+  m.emissive.set(!o.inside || o.inZone ? 0x7a1010 : (o === selected && !painting ? 0x1d6b60 : 0x000000));
+  redraw();
 }
 
 // ---------------------------------------------------------------- Malmodus (Bemalen wie in Orca)
@@ -196,6 +216,7 @@ function ensurePaintData(geo, objExt) {
       for (let k = 0; k < 3; k++) c[f * 3 + k] = (p[f * 9 + k] + p[f * 9 + 3 + k] + p[f * 9 + 6 + k]) / 3;
     geo.userData.centroids = c;
   }
+  geo.userData.colorKey = null;
   paintGeometry(geo, objExt);
 }
 
@@ -236,6 +257,7 @@ export function startPaint(o = selected, layer = paint.layer) {
   o.mesh.material.vertexColors = true; o.mesh.material.color.set('#ffffff'); o.mesh.material.emissive.set(0x000000); o.mesh.material.needsUpdate = true;
   objects.forEach(x => { if (x !== o) x.mesh.visible = false; });
   clearGroup.visible = false;
+  redraw();
   // Kamera auf das Objekt
   const c = o.bbox.getCenter(new THREE.Vector3()), sz = o.bbox.getSize(new THREE.Vector3()).length();
   controls.target.copy(c);
@@ -263,6 +285,7 @@ export async function stopPaint(save) {
   }
   if (geo.userData[key] && !geo.userData[key].some(v => v)) geo.userData[key] = null;
   paint.on = false; paint.obj = null;
+  geo.userData.colorKey = null;  // Bemalung evtl. verworfen → Farben neu berechnen
   if (!geo.userData.faceExt) geo.deleteAttribute('color');
   $('#paint-bar').classList.add('hidden');
   document.body.classList.remove('painting');
@@ -343,6 +366,7 @@ function paintAt(hit, sizeScale = 1, erase = false) {
   for (const f of changed) faceColor(geo, f, o.extruder);
   geo.attributes.color.needsUpdate = true;
   paint.dirty = true;
+  redraw();
 }
 
 export async function subdividePaintObj() {
@@ -389,18 +413,25 @@ export async function addObject(info, place = null) {
 
 function updateObject(o) {
   const m = o.mesh;
-  m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
-  m.scale.set(o.s / 100 * (o.sx ?? 1), o.s / 100 * (o.sy ?? 1), o.s / 100 * (o.sz ?? 1));
-  m.position.set(o.x, o.y, 0);
+  // Umriss nur neu berechnen, wenn sich Form, Drehung oder Größe geändert hat – beim Verschieben bleibt er gleich
+  // (geht über alle Eckpunkte und bremste sonst jede Mausbewegung)
+  const shape = [m.geometry.uuid, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+  if (o._box?.key !== shape) {
+    m.rotation.set(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ');
+    m.scale.set(o.s / 100 * (o.sx ?? 1), o.s / 100 * (o.sy ?? 1), o.s / 100 * (o.sz ?? 1));
+    m.position.set(0, 0, 0);
+    m.updateMatrixWorld(true);
+    o._box = { key: shape, bb: new THREE.Box3().setFromObject(m, true) }; // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
+  }
+  m.position.set(o.x, o.y, -o._box.bb.min.z); // immer auf der Platte
   m.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(m, true); // genau über die Eckpunkte (sonst bei schräger Drehung viel zu groß)
-  m.position.z = -bb.min.z; // immer auf der Platte
-  m.updateMatrixWorld(true);
-  bb.setFromObject(m, true);
+  const bb = o._box.bb.clone().translate(m.position);
   o.bbox = bb;
   const inside = bb.min.x >= (bed.minx || 0) - 0.01 && bb.min.y >= (bed.miny || 0) - 0.01 &&
     bb.max.x <= (bed.minx || 0) + bed.w + 0.01 && bb.max.y <= (bed.miny || 0) + bed.d + 0.01 && bb.max.z <= bed.h + 0.01;
   o.inside = inside;
+  o.inZone = zonesFor(o.plate).some(z => bb.min.x < z.x1 + ZONE_MARGIN && bb.max.x > z.x0 - ZONE_MARGIN &&
+    bb.min.y < z.y1 + ZONE_MARGIN && bb.max.y > z.y0 - ZONE_MARGIN);
   colorObject(o);
   refreshClearance();
   if (o.modifiers?.length) drawModifiers();
@@ -424,7 +455,8 @@ function roundedRect(x0, y0, x1, y1, r, z) {
 
 function refreshClearance() {
   if (!clearGroup) return;
-  clearGroup.clear();
+  if (clearGroup.children.length) redraw();
+  disposeGroup(clearGroup);
   objects.forEach(o => (o.conflict = ''));
   const objects_ = objects;
   { const objects = objects_.filter(o => o.plate === plates.active);
@@ -459,6 +491,7 @@ function refreshClearance() {
     new THREE.MeshBasicMaterial({ color: tall.length > 1 ? 0xe5534b : 0xf0a020, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
   plane.position.set((bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2, clear.rod);
   clearGroup.add(plane);
+  redraw();
   const n = objects.filter(o => o.conflict).length;
   if (selected && selected.bbox) fillPanel();
   noteClear(n, tall_count(objects));
@@ -559,6 +592,11 @@ export function arrange() {
     const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
     cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
   }
+  // Sperrzonen dieser Platte (liegendes Teil) samt Sicherheitsabstand freihalten
+  for (const z of zonesFor(plates.active)) {
+    const m = ZONE_MARGIN + 1 + gap / 2;
+    cut(z.x0 - m, z.y0 - m, z.x1 - z.x0 + 2 * m, z.y1 - z.y0 + 2 * m);
+  }
   const items = onPlate().map(o => ({ o, s: o.bbox.getSize(new THREE.Vector3()), ex: supportExtra(o) }))
     .sort((p, q) => Math.max(q.s.x, q.s.y) * Math.min(q.s.x, q.s.y) - Math.max(p.s.x, p.s.y) * Math.min(p.s.x, p.s.y));
   const rest = [];
@@ -609,9 +647,11 @@ export function arrange() {
 export function showPlate(idx = plates.active) {
   plates.active = Math.max(0, Math.min(idx, plates.count - 1));
   objects.forEach(o => (o.mesh.visible = o.plate === plates.active));
+  redraw();
   if (selected && selected.plate !== plates.active) select(null);
   refreshClearance();
   drawModifiers();
+  drawZones();
   document.dispatchEvent(new Event('plate-shown'));
   const tabs = $('#plate-tabs');
   if (!tabs) return;
@@ -620,7 +660,8 @@ export function showPlate(idx = plates.active) {
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   tabs.innerHTML = counts.map((n, i) => {
     const nm = (names[i] || '').trim();
-    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile">Platte ${i + 1}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
+    const zn = zonesFor(i).length;
+    return `<button data-plate="${i}" class="${i === plates.active ? 'on' : ''}" title="Platte ${i + 1}${nm ? ': ' + esc(nm) : ''} · ${n} Teile${zn ? ' · Sperrzone' : ''}">Platte ${i + 1}${zn ? ' 🚧' : ''}<small class="pname${nm ? '' : ' hidden'}">${esc(nm)}</small><small>${n} ${n === 1 ? 'Teil' : 'Teile'}</small></button>`;
   }).join('') +
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
@@ -643,6 +684,7 @@ async function deletePlate(idx, n) {
     objects.forEach(o => { if (o.plate > idx) o.plate--; });
     plates.count--;
   }
+  shiftZones(idx, only);
   refreshClearance();
   showPlate(only ? 0 : Math.max(0, idx - 1));
   persist();
@@ -948,6 +990,8 @@ function setupPointer(canvas) {
   const ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let drag = null, downAt = null, touches = 0;
+  const active = new Set(); // aktive Finger/Stifte (Zähler allein blieb bei pointercancel hängen)
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const ndc = e => {
     const r = canvas.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -964,6 +1008,7 @@ function setupPointer(canvas) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
   ring.renderOrder = 999; ring.visible = false; scene.add(ring);
   const showRing = (h, e) => {
+    redraw();
     if (!h || paint.tool === 'fill') { ring.visible = false; return; }
     const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
     ring.position.copy(h.point).addScaledVector(n, 0.05);
@@ -972,10 +1017,17 @@ function setupPointer(canvas) {
     ring.material.color.set(penErase(e) || paint.tool === 'erase' ? 0xff6b6b : 0xffffff);
     ring.visible = true;
   };
-  canvas.addEventListener('pointerleave', () => { ring.visible = false; });
+  canvas.addEventListener('pointerleave', () => { if (ring.visible) redraw(); ring.visible = false; });
   canvas.addEventListener('pointerdown', e => {
-    touches++;
+    active.add(e.pointerId); touches = active.size;
     downAt = { x: e.clientX, y: e.clientY };
+    if (zone.on) {
+      if (touches > 1) { zone.draft = null; drawZones(); controls.enabled = true; return; }
+      ray.setFromCamera(ndc(e), camera);
+      const p = new THREE.Vector3();
+      if (ray.ray.intersectPlane(plane, p)) { zone.draft = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, id: e.pointerId }; controls.enabled = false; }
+      return;
+    }
     if (paint.on) {
       if (e.pointerType === 'pen' && !paint.pen) { paint.pen = true; renderPaintBar(); }
       // mit Stift: Finger/Handballen malen nie, sie drehen und zoomen nur
@@ -985,40 +1037,64 @@ function setupPointer(canvas) {
       if (h) { painting = true; paintId = e.pointerId; controls.enabled = false; paintAt(h, penScale(e), penErase(e)); }
       return;
     }
-    if (touches > 1) { drag = null; controls.enabled = true; return; }
+    if (touches > 1) { if (drag && drag.moved) persist(); drag = null; controls.enabled = true; return; }
     ray.setFromCamera(ndc(e), camera);
     const hit = ray.intersectObjects(onPlate().map(o => o.mesh))[0];
     if (hit) {
       const o = hit.object.userData.obj;
       select(o);
+      // Greifpunkt liegt auf der Oberfläche (Höhe z), nicht auf der Platte – sonst springt das Teil beim Anfassen
+      dragPlane.constant = -hit.point.z;
       const p = new THREE.Vector3();
-      ray.ray.intersectPlane(plane, p);
-      drag = { o, dx: o.x - p.x, dy: o.y - p.y, moved: false };
+      if (!ray.ray.intersectPlane(dragPlane, p)) p.copy(hit.point);
+      drag = { o, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: o.x - p.x, dy: o.y - p.y, moved: false, armed: false };
       controls.enabled = false;
     }
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
+    if (zone.on) {
+      if (!zone.draft || e.pointerId !== zone.draft.id) return;
+      ray.setFromCamera(ndc(e), camera);
+      const p = new THREE.Vector3();
+      if (ray.ray.intersectPlane(plane, p)) { zone.draft.x1 = p.x; zone.draft.y1 = p.y; drawZones(); }
+      return;
+    }
     if (paint.on) {
       if (painting && e.pointerId === paintId && paint.tool !== 'fill') {
         // Stift liefert viele Zwischenpunkte – alle nutzen, damit die Linie lückenlos wird
         const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-        for (const ev of (evs.length ? evs : [e])) { const h = paintHit(ev); if (h) paintAt(h, penScale(ev), penErase(ev)); }
-        showRing(paintHit(e), e);
+        let h;
+        for (const ev of (evs.length ? evs : [e])) { h = paintHit(ev); if (h) paintAt(h, penScale(ev), penErase(ev)); }
+        showRing(h, e);  // letzter Treffer genügt (die Suche im Modell ist teuer)
       } else if (e.pointerType === 'pen' || e.pointerType === 'mouse') showRing(paintHit(e), e);
       return;
     }
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id || active.size > 1) return;
+    // erst ab ~8 px Fingerweg verschieben, damit ein Tippen das Teil nicht verrutscht
+    if (!drag.armed) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return; drag.armed = true; }
     ray.setFromCamera(ndc(e), camera);
     const p = new THREE.Vector3();
-    if (!ray.ray.intersectPlane(plane, p)) return;
-    drag.o.x = p.x + drag.dx; drag.o.y = p.y + drag.dy; drag.moved = true;
+    if (!ray.ray.intersectPlane(dragPlane, p)) return;
+    // Mittelpunkt bleibt auf der Platte (kein Springen ins „tote Feld“, auch bei flachem Blickwinkel)
+    const minx = bed.minx || 0, miny = bed.miny || 0;
+    drag.o.x = Math.min(minx + bed.w, Math.max(minx, p.x + drag.dx));
+    drag.o.y = Math.min(miny + bed.d, Math.max(miny, p.y + drag.dy));
+    drag.moved = true;
     updateObject(drag.o);
   });
   const up = e => {
-    touches = Math.max(0, touches - 1);
+    active.delete(e.pointerId); touches = active.size;
+    if (zone.on) {
+      const d = zone.draft;
+      if (d && e.pointerId === d.id) finishZoneDraft(d);
+      zone.draft = null;
+      controls.enabled = true;
+      drawZones();
+      return;
+    }
     if (paint.on) {
       if (e.pointerId === paintId || !painting) { painting = false; paintId = null; controls.enabled = true; }
-      if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') ring.visible = false;
+      if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { ring.visible = false; redraw(); }
       return;
     }
     if (drag && drag.moved) persist();
@@ -1035,7 +1111,65 @@ function setupPointer(canvas) {
 let persistT;
 const plateSnapshot = () => ({ plates: plates.count, plate_active: plates.active, plate: objects.map(({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer }) => ({ uid, id, name, x, y, rx, ry, rz, s, sx, sy, sz, plate, extruder, settings, modifiers, ranges, variable_layer })) });
 
+// Teile einer Platte so, wie sie gespeichert werden (für „Auftrag neu bearbeiten“)
+export const snapshotPlate = idx => plateSnapshot().plate.filter(o => o.plate === idx).map(o => ({ ...o, plate: 0 }));
+
+// Rückgängig/Wiederholen: Schnappschüsse (JSON) des Platten-Zustands, aufgenommen bei jedem persist()
+const hist = { cur: null, undo: [], redo: [], t: 0 };
+const HIST_MAX = 60;
+function histRecord() {
+  const js = JSON.stringify(plateSnapshot());
+  if (hist.cur === null) hist.cur = js;
+  if (js === hist.cur) return;
+  const now = Date.now();
+  if (now - hist.t > 700 || !hist.undo.length) { hist.undo.push(hist.cur); if (hist.undo.length > HIST_MAX) hist.undo.shift(); } // schnelle Folgeänderungen (Regler) = ein Schritt
+  hist.t = now;
+  hist.cur = js;
+  hist.redo = [];
+  histButtons();
+}
+function histButtons() {
+  const u = document.querySelector('[data-act="undo"]'), r = document.querySelector('[data-act="redo"]');
+  if (u) u.disabled = !hist.undo.length;
+  if (r) r.disabled = !hist.redo.length;
+}
+const SNAP_KEYS = ['name', 'x', 'y', 'rx', 'ry', 'rz', 's', 'sx', 'sy', 'sz', 'plate', 'extruder', 'settings', 'modifiers', 'ranges', 'variable_layer'];
+async function applySnap(js) {
+  const snap = JSON.parse(js);
+  const want = new Map(snap.plate.map(p => [p.uid, p]));
+  for (const o of [...objects]) if (!want.has(o.uid)) { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); if (selected === o) select(null); }
+  plates.count = Math.max(1, snap.plates || 1);
+  for (const [uid, p] of want) {
+    const o = objects.find(x => x.uid === uid);
+    if (o) { for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o); }
+    else { try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ } }
+  }
+  plates.active = Math.max(0, Math.min(snap.plate_active || 0, plates.count - 1));
+  showPlate();
+  if (selected) fillPanel();
+  hist.cur = js;
+  histButtons();
+  persist();
+}
+export async function undo() {
+  if (!hist.undo.length) return toast('Nichts zum Rückgängigmachen');
+  hist.redo.push(hist.cur);
+  await applySnap(hist.undo.pop());
+}
+export async function redo() {
+  if (!hist.redo.length) return toast('Nichts zum Wiederholen');
+  hist.undo.push(hist.cur);
+  await applySnap(hist.redo.pop());
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !$('#plate-canvas')?.offsetParent) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
+
 export function persist() {
+  histRecord();
   clearTimeout(persistT);
   persistT = setTimeout(() => {
     persistT = null;
@@ -1061,9 +1195,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export async function restorePlate(list, count = 1, active = 0) {
   plates.count = Math.max(1, count || 1);
   plates.active = Math.max(0, Math.min(+active || 0, plates.count - 1));  // z. B. zurück aus Orca CAD: auf derselben Platte weiter
+  for (const p of list || []) geometry(p.id).catch(() => {});  // alle gleichzeitig laden statt nacheinander
   for (const p of list || []) {
     try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ }
   }
+  hist.cur = JSON.stringify(plateSnapshot()); hist.undo = []; hist.redo = []; histButtons();
 }
 
 export async function addShape(body) {
@@ -1089,7 +1225,7 @@ export async function uploadFiles(files) {
 
 export function plateForSlicing(idx = plates.active) {
   // nur Teile dieser Platte, die ganz auf der Platte liegen
-  return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, matrix: o.mesh.matrixWorld.elements.slice(),
+  return objects.filter(o => o.plate === idx && o.inside).map(o => ({ id: o.id, uid: o.uid, name: o.name, matrix: o.mesh.matrixWorld.elements.slice(),
     extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings,
     modifiers: (o.modifiers || []).map(m => ({ shape: m.shape, size: [m.sx, m.sy, m.sz], center: modCenter(o, m), settings: cleanSet(m.settings), name: m.name })),
     ranges: (o.ranges || []).map(r => ({ min_z: r.min_z, max_z: r.max_z, settings: cleanSet(r.settings) })).filter(r => r.max_z > r.min_z && Object.keys(r.settings).length),
@@ -1108,7 +1244,8 @@ const modGroup = new THREE.Group();
 function drawModifiers() {
   if (!scene) return;
   if (!modGroup.parent) scene.add(modGroup);
-  modGroup.clear();
+  if (modGroup.children.length) redraw();
+  disposeGroup(modGroup);
   for (const o of objects) {
     if (o.plate !== plates.active || !o.modifiers?.length) continue;
     for (const m of o.modifiers) {
@@ -1121,6 +1258,7 @@ function drawModifiers() {
       edges.renderOrder = 11;
       edges.position.copy(mesh.position);
       modGroup.add(mesh, edges);
+      redraw();
     }
   }
 }
@@ -1184,6 +1322,16 @@ export function plateCount(idx) { return objects.filter(o => o.plate === idx).le
 
 // ---------------------------------------------------------------- Orca CAD (Verknüpfung)
 export const selectedObject = () => selected;
+/** Einstellung eines Teils setzen (Import aus Text/KI). '' entfernt sie wieder. */
+export function setObjectSetting(uid, key, value) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return false;
+  o.settings = o.settings || {};
+  if (value === '' || value == null) delete o.settings[key]; else o.settings[key] = String(value);
+  if (o === selected) fillPanel();
+  persist();
+  return true;
+}
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();
 
@@ -1197,4 +1345,123 @@ export async function replaceModel(uid, info) {
   updateObject(o);
   persist();
   return o;
+}
+
+// ---------------------------------------------------------------- Sperrzonen (Teil liegt noch auf der Platte)
+// Je Platte Rechtecke + Höhe des liegenden Teils. Der Server gibt sie Orca als Kollisionsvolumen: keine Teile, kein
+// Rand und keine Leerfahrten dort. Gespeichert in S.state.keepout { plattenNr: [{x0,y0,x1,y1,h}] }.
+const ZONE_MARGIN = 5;  // wie KEEPOUT_MARGIN im Server
+export const zone = { on: false, draft: null, h: 20 };
+const zoneGroup = new THREE.Group();
+
+export function zonesFor(idx = plates.active) {
+  return ((S.state && S.state.keepout) || {})[idx] || [];
+}
+
+function saveZones(idx, list) {
+  const all = { ...((S.state && S.state.keepout) || {}) };
+  if (list.length) all[idx] = list; else delete all[idx];
+  S.state.keepout = all;  // sofort anzeigen, Server folgt
+  saveState({ keepout: all }).catch(e => toast('Sperrzone nicht gespeichert: ' + e.message, true));
+  objects.forEach(o => { if (o.plate === idx) updateObject(o); });
+  drawZones();
+  showPlateTabsOnly();
+}
+
+function shiftZones(idx, only) {
+  const old = (S.state && S.state.keepout) || {};
+  if (!Object.keys(old).length) return;
+  const all = {};
+  for (const [k, v] of Object.entries(old)) {
+    const i = +k;
+    if (i === idx) continue;  // gelöschte/geleerte Platte: Zone weg
+    all[only || i < idx ? i : i - 1] = v;
+  }
+  S.state.keepout = all;
+  saveState({ keepout: all }).catch(() => {});
+}
+
+function showPlateTabsOnly() { showPlate(plates.active); }
+
+function zoneMesh(z, draft) {
+  const g = new THREE.Group();
+  const w = Math.abs(z.x1 - z.x0), d = Math.abs(z.y1 - z.y0), h = z.h > 0 ? z.h : 8;
+  const cx = (z.x0 + z.x1) / 2, cy = (z.y0 + z.y1) / 2;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, d, h),
+    new THREE.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: draft ? .25 : .35, depthWrite: false }));
+  box.position.set(cx, cy, h / 2);
+  g.add(box);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: 0xffb74d }));
+  edges.position.copy(box.position);
+  g.add(edges);
+  // Sicherheitsabstand gestrichelt auf der Platte
+  const m = ZONE_MARGIN, x0 = Math.min(z.x0, z.x1) - m, x1 = Math.max(z.x0, z.x1) + m, y0 = Math.min(z.y0, z.y1) - m, y1 = Math.max(z.y0, z.y1) + m;
+  const pts = [x0, y0, .2, x1, y0, .2, x1, y0, .2, x1, y1, .2, x1, y1, .2, x0, y1, .2, x0, y1, .2, x0, y0, .2];
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const dash = new THREE.LineSegments(lg, new THREE.LineDashedMaterial({ color: 0xff9800, dashSize: 3, gapSize: 2 }));
+  dash.computeLineDistances();
+  g.add(dash);
+  return g;
+}
+
+function drawZones() {
+  if (!scene) return;
+  if (!zoneGroup.parent) scene.add(zoneGroup);
+  redraw();
+  disposeGroup(zoneGroup);
+  zonesFor(plates.active).forEach(z => zoneGroup.add(zoneMesh(z)));
+  if (zone.draft) zoneGroup.add(zoneMesh({ ...zone.draft, h: zone.h }, true));
+}
+
+function finishZoneDraft(d) {
+  const minx = bed.minx || 0, miny = bed.miny || 0;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const z = { x0: clamp(Math.min(d.x0, d.x1), minx, minx + bed.w), y0: clamp(Math.min(d.y0, d.y1), miny, miny + bed.d),
+    x1: clamp(Math.max(d.x0, d.x1), minx, minx + bed.w), y1: clamp(Math.max(d.y0, d.y1), miny, miny + bed.d), h: zone.h };
+  const list = zonesFor(plates.active);
+  if (z.x1 - z.x0 < 3 || z.y1 - z.y0 < 3) {
+    // nur angetippt: Zone unter dem Finger löschen
+    const k = list.findIndex(q => d.x0 >= q.x0 && d.x0 <= q.x1 && d.y0 >= q.y0 && d.y0 <= q.y1);
+    if (k >= 0) { saveZones(plates.active, list.filter((_, i) => i !== k)); toast(`Sperrzone ${k + 1} entfernt`); }
+    return;
+  }
+  if (list.length >= 10) return toast('Höchstens 10 Sperrzonen je Platte', true);
+  const r = v => Math.round(v * 10) / 10;
+  saveZones(plates.active, [...list, { x0: r(z.x0), y0: r(z.y0), x1: r(z.x1), y1: r(z.y1), h: r(z.h) }]);
+  const bad = objects.filter(o => o.plate === plates.active && o.inZone).length;
+  toast(bad ? `Sperrzone ${list.length + 1} gesetzt – ${bad} Teil(e) liegen darin (rot): „Anordnen“ tippen` : `Sperrzone ${list.length + 1} gesetzt`);
+}
+
+export function startZones() {
+  if (paint.on) return;
+  select(null);
+  zone.on = true;
+  document.body.classList.add('zoning');
+  $('#zone-bar').classList.remove('hidden');
+  $('#zone-h').value = zone.h;
+  setView('top');
+  drawZones();
+}
+
+export function stopZones() {
+  zone.on = false;
+  zone.draft = null;
+  document.body.classList.remove('zoning');
+  $('#zone-bar').classList.add('hidden');
+  drawZones();
+}
+
+export function clearZones() {
+  if (!zonesFor().length) return;
+  saveZones(plates.active, []);
+  toast('Sperrzonen dieser Platte entfernt');
+}
+
+export function setZoneHeight(v) {
+  const h = Math.max(0, Math.min(bed.h || 250, Number(v) || 0));
+  zone.h = h;
+  // Höhe gilt auch für die zuletzt gezeichnete Zone (meist will man genau die anpassen)
+  const list = zonesFor();
+  if (list.length) saveZones(plates.active, list.map((z, i) => i === list.length - 1 ? { ...z, h } : z));
 }

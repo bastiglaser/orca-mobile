@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import os
 import shutil
@@ -70,7 +71,7 @@ def auto_name(base: str, slots: list, stats: dict, store) -> str:
     return "_".join(p for p in parts if p)[:80]
 
 
-def bed_check(parts: list, machine: dict):
+def bed_check(parts: list, machine: dict, zones: list | None = None):
     """Vor dem Slicen: Liegt jedes Teil auf der Platte und passt in die Höhe? Nennt das betroffene Teil beim Namen."""
     try:
         pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
@@ -101,6 +102,195 @@ def bed_check(parts: list, machine: dict):
             if ex1 - ex0 > 0.1 and ey1 - ey0 > 0.1 and mn[0] < ex1 - 0.3 and mx[0] > ex0 + 0.3 and mn[1] < ey1 - 0.3 and mx[1] > ey0 + 0.3:
                 raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht grau markiert). "
                                  "Bitte verschieben oder „Anordnen“ tippen.")
+        for k, z in enumerate(zones or [], 1):
+            g = KEEPOUT_MARGIN
+            if mn[0] < z["x1"] + g and mx[0] > z["x0"] - g and mn[1] < z["y1"] + g and mx[1] > z["y0"] - g:
+                raise ValueError(f"„{m.name}“ liegt in der Sperrzone {k} oder näher als {g:.0f} mm daran. "
+                                 "Bitte verschieben oder „Anordnen“ tippen (hält die Sperrzone frei).")
+
+
+# ---------------------------------------------------------------- Sperrzonen (Teil liegt noch auf der Platte)
+KEEPOUT_MARGIN = 5.0   # mm Sicherheitsabstand rund um eine Sperrzone (Düse/Heizblock): Orca leitet außen herum, Prüfung mit 0,5 mm Luft
+KEEPOUT_ZMARGIN = 2.0  # mm über der angegebenen Höhe
+KEEPOUT_MAX = 10
+
+
+def keepout_zones(req: dict) -> list[dict]:
+    """Sperrzonen aus dem Auftrag prüfen: Rechtecke in Plattenkoordinaten, h = Höhe des liegenden Teils (0 = ganz hoch)."""
+    out = []
+    for z in (req.get("keepout") or [])[:KEEPOUT_MAX]:
+        try:
+            x0, y0, x1, y1 = (float(z[k]) for k in ("x0", "y0", "x1", "y1"))
+            h = float(z.get("h") or 0)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise ValueError("Sperrzone ungültig – bitte neu einzeichnen.") from None
+        if not all(np.isfinite([x0, y0, x1, y1, h])):
+            raise ValueError("Sperrzone ungültig – bitte neu einzeichnen.")
+        x0, x1 = sorted((x0, x1))
+        y0, y1 = sorted((y0, y1))
+        if x1 - x0 < 1 or y1 - y0 < 1:
+            continue
+        out.append({"x0": round(x0, 2), "y0": round(y0, 2), "x1": round(x1, 2), "y1": round(y1, 2), "h": round(max(0.0, h), 2)})
+    return out
+
+
+def keepout_spec(zones: list[dict]) -> str:
+    """Orca 2.5.3 „Kollisionsvolumen“ (bed_exclude_volumes): „ZMIN..ZMAX;XxY, …“, mehrere mit „|“.
+    Orca hält damit Teile/Rand fern und leitet Leerfahrten außen herum."""
+    f = lambda v: f"{v:.2f}".rstrip("0").rstrip(".")
+    specs = []
+    for z in zones:
+        m = KEEPOUT_MARGIN
+        a, b, c, d = z["x0"] - m, z["y0"] - m, z["x1"] + m, z["y1"] + m
+        poly = f"{f(a)}x{f(b)}, {f(c)}x{f(b)}, {f(c)}x{f(d)}, {f(a)}x{f(d)}"
+        specs.append(f"0..{f(z['h'] + KEEPOUT_ZMARGIN)};{poly}" if z["h"] > 0 else poly)
+    return "|".join(specs)
+
+
+_MOVE = re.compile(r"^(G[0-3])(?:\s|$)")
+_LEVEL = re.compile(r"^(G29|BED_MESH_CALIBRATE)\b", re.I)
+
+
+def _arc_segments(x, y, nx, ny, i, j, cw, step=1.0):
+    """G2/G3-Bogen (Mittelpunkt x+I, y+J) als Folge kurzer Strecken (Sehne ≤ step mm, höchstens 720 Stücke)."""
+    cx, cy = x + i, y + j
+    r = math.hypot(i, j)
+    if r < 1e-6:
+        return [((x, y), (nx, ny))]
+    a0, a1 = math.atan2(y - cy, x - cx), math.atan2(ny - cy, nx - cx)
+    sweep = (a0 - a1) if cw else (a1 - a0)
+    sweep %= 2 * math.pi
+    if sweep < 1e-9:  # Start = Ende → Vollkreis
+        sweep = 2 * math.pi
+    n = max(1, min(720, math.ceil(r * sweep / step)))
+    sgn = -1 if cw else 1
+    pts = [(cx + r * math.cos(a0 + sgn * sweep * t / n), cy + r * math.sin(a0 + sgn * sweep * t / n)) for t in range(n + 1)]
+    pts[-1] = (nx, ny)
+    return list(zip(pts, pts[1:]))
+
+
+def keepout_check(path: Path, zones: list[dict]) -> dict:
+    """Fertigen G-Code gegen die Sperrzonen prüfen (unabhängig von Orca): Welche Bewegung fährt unterhalb der
+    Zonenhöhe durch eine Zone? Getrennt nach Startcode, Druck und Endcode. Z ist nach G28 unbekannt → als 0 gewertet."""
+    g = KEEPOUT_MARGIN - 0.5
+    boxes = [(z["x0"] - g, z["y0"] - g, z["x1"] + g, z["y1"] + g, z["h"] or 1e9) for z in zones]
+
+    def hits(ax, ay, bx, by, z):
+        for k, (x0, y0, x1, y1, h) in enumerate(boxes):
+            if z > h:
+                continue
+            t0, t1, dx, dy = 0.0, 1.0, bx - ax, by - ay
+            ok = True
+            for p_, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+                if p_ == 0:
+                    if q < 0:
+                        ok = False
+                        break
+                else:
+                    r = q / p_
+                    if p_ < 0:
+                        t0 = max(t0, r)
+                    else:
+                        t1 = min(t1, r)
+            if ok and t0 <= t1:
+                return k
+        return None
+
+    x = y = None
+    z = 0.0
+    rel = False
+    sec = "start"
+    found, last_extr, level = [], 0, []
+    with open(path, encoding="utf-8", errors="ignore") as fh:
+        for n, line in enumerate(fh, 1):
+            if line[0] == ";":
+                if sec == "start" and line.startswith(";LAYER_CHANGE"):
+                    sec = "print"
+                continue
+            code = line.split(";", 1)[0].strip()
+            if not code:
+                continue
+            if sec == "start" and _LEVEL.match(code):
+                level.append(code.split()[0])
+            m = _MOVE.match(code)
+            if not m:
+                c0 = code.split()[0].upper()
+                if c0 == "G91":
+                    rel = True
+                elif c0 == "G90":
+                    rel = False
+                elif c0 == "G28":
+                    x = y = None
+                    z = 0.0
+                continue
+            d = {}
+            for w in code.split()[1:]:
+                k = w[:1].upper()
+                if k in "XYZEIJ":
+                    try:
+                        d[k] = float(w[1:])
+                    except ValueError:
+                        pass
+            if rel:
+                nx = None if x is None else x + d.get("X", 0)
+                ny = None if y is None else y + d.get("Y", 0)
+                z += d.get("Z", 0)
+            else:
+                nx, ny = d.get("X", x), d.get("Y", y)
+                z = d.get("Z", z)
+            extr = d.get("E", 0) > 0
+            if extr and sec != "start":
+                last_extr = n
+            if x is not None and y is not None and nx is not None and ny is not None:
+                if m.group(1) in ("G2", "G3") and ("I" in d or "J" in d) and not rel:
+                    # Bogen in kurze Stücke zerlegen und die prüfen. Früher wurde die Zone um den ganzen Radius
+                    # vergrößert – bei fast geraden Bögen (Radius oft > 100 mm) gab das Fehlalarme weit weg von der Zone.
+                    k = None
+                    for (ax, ay), (bx, by) in _arc_segments(x, y, nx, ny, d.get("I", 0), d.get("J", 0), m.group(1) == "G2"):
+                        k = hits(ax, ay, bx, by, z)
+                        if k is not None:
+                            break
+                else:
+                    k = hits(x, y, nx, ny, z)
+                if k is not None and len(found) < 2000:
+                    found.append({"line": n, "sec": sec, "zone": k + 1, "extrude": extr, "z": round(z, 2), "code": code[:60]})
+            x, y = nx, ny
+    for f_ in found:
+        if f_["sec"] == "print" and f_["line"] > last_extr:
+            f_["sec"] = "end"
+    return {"hits": found, "leveling": sorted(set(level))}
+
+
+def keepout_error(res: dict) -> str | None:
+    """Klartext, wenn der G-Code durch eine Sperrzone fährt (sonst None)."""
+    hs = res.get("hits") or []
+    if not hs:
+        return None
+    first = lambda sec, ex=None: next((h for h in hs if h["sec"] == sec and (ex is None or h["extrude"] == ex)), None)
+    parts = []
+    h = first("print", True)
+    if h:
+        parts.append(f"• Es würde in Sperrzone {h['zone']} gedruckt (z. B. Skirt, Rand oder Reinigungsturm; Zeile {h['line']}). "
+                     "Skirt/Rand ausschalten oder den Reinigungsturm verschieben.")
+    h = first("print", False)
+    if h:
+        parts.append(f"• Der Druckkopf müsste durch Sperrzone {h['zone']} fahren (Höhe {str(h['z']).replace('.', ',')} mm, Zeile {h['line']}) – "
+                     "Orca findet keinen Weg außen herum, z. B. weil die Zone die Platte teilt. Zone kleiner zeichnen oder "
+                     "die Teile auf eine Seite der Zone legen.")
+    h = first("start")
+    if h:
+        parts.append(f"• Der Startcode des Druckers ({'Spüllinie' if h['extrude'] else 'Anfahrt'}, Zeile {h['line']}: {h['code']}) "
+                     f"läuft durch Sperrzone {h['zone']}. Das kann Orca nicht umleiten – das liegende Teil dort wegschieben.")
+    h = first("end")
+    if h:
+        parts.append(f"• Der Endcode des Druckers fährt durch Sperrzone {h['zone']} (Höhe {str(h['z']).replace('.', ',')} mm, Zeile {h['line']}). "
+                     "Höhe der Zone prüfen oder das Teil wegschieben.")
+    return "Sperrzone wird nicht eingehalten – nicht gedruckt:\n" + "\n".join(parts)
+
+
+KEEPOUT_NOTE = ("Sperrzone aktiv: Orca leitet Leerfahrten außen herum, die Auto-Nivellierung wird für diesen Druck "
+                "ausgeschaltet. Bewegungen, die der Drucker selbst macht (Referenzfahrt, Düsenreinigung, Filamentwechsel), "
+                "stehen nicht im G-Code – beim ersten Druck zuschauen.")
 
 
 def _rgb(hexcol: str):
@@ -258,6 +448,7 @@ def step_de(text: str) -> str:
 async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
     """Liest die JSON-Zeilen der Orca-CLI (--pipe) und aktualisiert job.progress."""
     buf = b""
+    tick, real = time.monotonic(), 0
     while True:
         try:
             data = os.read(fd, 65536)
@@ -282,12 +473,109 @@ async def watch_pipe(fd: int, job: "Job", stop: asyncio.Event):
                 pct = m.get("total_percent", m.get("plate_percent"))
                 if isinstance(pct, (int, float)) and pct >= 0:
                     # 0–95 % für Orca, der Rest für G-Code-Auswertung und Vorschau
+                    real = min(95, int(pct * 0.95))
+                    tick = time.monotonic()
                     job.progress = {"percent": max(job.progress["percent"], min(95, int(pct * 0.95))),
                                     "text": step_de(m.get("message", ""))}
         elif stop.is_set():
             return
         else:
             await asyncio.sleep(0.25)
+            # Orca meldet nur grobe Sprünge: zwischen zwei Meldungen alle 4 s 1 % weiterzählen (höchstens 4 % über dem
+            # letzten echten Wert, nie über 94 %), damit man sieht, dass etwas läuft
+            now = time.monotonic()
+            if now - tick >= 4 and job.progress["percent"] < min(94, real + 4) and job.progress["percent"] >= 1:
+                job.progress = {"percent": job.progress["percent"] + 1, "text": job.progress["text"]}
+                tick = now
+
+
+_OPTS: dict | None = None
+_NUM_TYPES = {"float", "floats", "percent", "percents", "floatorpercent", "int", "ints"}
+
+
+def _options() -> dict:
+    global _OPTS
+    if _OPTS is None:
+        try:
+            _OPTS = json.loads((Path(__file__).parent / "data" / "settings_meta.json").read_text(encoding="utf-8"))["options"]
+        except (OSError, ValueError, KeyError):
+            _OPTS = {}
+    return _OPTS
+
+
+def _num(x: str) -> str:
+    return ("%.4f" % x).rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
+
+
+def cli_safe(cfg: dict, warnings: list, nozzles: list | None = None, collect: list | None = None) -> dict:
+    """Werte, die die Orca-CLI vor dem Slicen ablehnt („Invalid parameter value(s) included in the 3mf file“, Code 238/-18),
+    in den erlaubten Bereich holen – wie OrcaSlicers Prüfung (PrintConfig.cpp validate / ConfigOptionDef::is_value_valid).
+    Betrifft v. a. fehlerhafte Herstellerprofile (z. B. Anycubic Kobra 3 V2/S1 Max, Creality K2), die die Orca-Oberfläche
+    durchgehen lässt, die CLI aber nicht. Geänderte Werte werden als Hinweis gemeldet (Issue #57)."""
+    opts = _options()
+    changed = []
+    for k, v in list(cfg.items()):
+        od = opts.get(k)
+        if not od or od.get("type") not in _NUM_TYPES:
+            continue
+        lo, hi = od.get("min"), od.get("max")
+        is_int = od.get("type") in ("int", "ints")
+        dflt = od.get("default")
+        dflt = (dflt[0] if isinstance(dflt, list) and dflt else dflt)
+        dflt = str(dflt).split(",")[0] if dflt not in (None, "") else None
+        vals = v if isinstance(v, list) else [v]
+        out, touched = [], False
+        for x in vals:
+            parts = str(x).split(",") if not isinstance(x, list) else [str(y) for y in x]
+            new = []
+            for raw in parts:
+                t = raw.strip()
+                if t == "nil":
+                    # nil ist nur bei „nullable“-Gleitkommawerten erlaubt; bei Ganzzahlen ist es intern INT_MAX -> außerhalb
+                    if (is_int or not od.get("nullable")) and dflt is not None:
+                        new.append(dflt); touched = True
+                        continue
+                    new.append(raw); continue
+                try:
+                    n = float(t.rstrip("%"))
+                except ValueError:
+                    new.append(raw); continue
+                pct = t.endswith("%")
+                m = n
+                if lo is not None and (n < lo or (lo == 0 and n < 0)) and abs(n - lo) > 1e-4:
+                    m = lo
+                if hi is not None and n > hi and abs(n - hi) > 1e-4:
+                    m = hi
+                if m != n:
+                    touched = True
+                    new.append((str(int(m)) if is_int else _num(float(m))) + ("%" if pct else ""))
+                else:
+                    new.append(raw)
+            out.append(",".join(new) if not isinstance(x, list) else new)
+        if touched:
+            cfg[k] = out if isinstance(v, list) else out[0]
+            changed.append(k)
+    # Brücken-Linienbreite darf nicht breiter sein als die kleinste Düse (bei Druckern mit verschiedenen Düsen)
+    try:
+        nd = [float(x) for x in (nozzles or [])]
+        bw = cfg.get("bridge_line_width", opts.get("bridge_line_width", {}).get("default", "100%") if "layer_height" in cfg else "")
+        bw = str((bw or [""])[0] if isinstance(bw, list) else bw or "")
+        if nd and bw:
+            absw = float(bw.rstrip("%")) / 100 * max(nd) if bw.endswith("%") else float(bw)
+            if absw > min(nd) + 1e-6:
+                cfg["bridge_line_width"] = _num(min(nd))
+                changed.append("bridge_line_width")
+    except ValueError:
+        pass
+    if collect is not None:
+        collect.extend(changed)
+        return cfg
+    if changed:
+        names = ", ".join(dict.fromkeys(opts.get(k, {}).get("label_de") or k for k in changed))
+        note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+        if note not in warnings:
+            warnings.append(note)
+    return cfg
 
 
 def project_config(machine: dict, process: dict, filaments: list[dict], req: dict) -> dict:
@@ -328,6 +616,30 @@ def gcode_settings(path: Path) -> dict:
     return out
 
 
+def save_settings_snapshot(folder: Path, req: dict, prep: dict, name: str):
+    """Genau die Werte dieses Slice + Kennzahlen der Teile merken (für „Einstellungen dieses Slice als Text“).
+    Klein und gepackt (~20 KB), bleibt nach dem Aufräumen des Auftrags erhalten."""
+    import gzip
+    from . import settings_text
+    try:
+        infos = []
+        for prt, o in zip(prep["parts"], req["objects"]):
+            try:
+                infos.append(settings_text.part_info(prt["mesh"], prt["matrix"], {**o, "extruder": prt.get("extruder")}))
+            except Exception:  # noqa: BLE001
+                infos.append({"name": prt["mesh"].name, "size": [0, 0, 0], "volume_cm3": 0, "bed_contact_mm2": 0,
+                              "overhang_mm2": 0, "overhang_pct": 0})
+        snap = {"sel": {"machine": req["machine"], "process": req["process"], "filament": req.get("filament"),
+                        "filaments": [{"name": x["name"], "color": x.get("color", "")} for x in prep["slots"]],
+                        "bed_type": req.get("bed_type", ""), "quick": req.get("quick") or ""},
+                "values": {"machine": prep["machine"], "process": prep["process"], "filaments": prep["fil_dicts"]},
+                "parts": infos}
+        (folder / "settings.json.gz").write_bytes(gzip.compress(json.dumps(snap, ensure_ascii=False).encode("utf-8")))
+    except Exception as ex:  # noqa: BLE001 – nur Zusatzinfo, darf das Slicen nie stören
+        import logging
+        logging.getLogger("orca").warning("Einstellungen des Slice nicht gespeichert: %s", ex)
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -342,7 +654,8 @@ class Job:
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "status": self.status, "error": self.error, "progress": self.progress,
-                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode"}
+                "created": self.created, "result": self.result, "log": self.log[-6000:], "file": safe_filename(self.name) + ".gcode",
+                "reopenable": (self.folder / "restore.json").exists()}
 
     def save(self):
         (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
@@ -369,6 +682,18 @@ class Slicer:
     def list(self):
         return [j.to_dict() | {"log": ""} for j in sorted(self.jobs.values(), key=lambda j: -j.created)]
 
+    def next_name(self, name: str) -> str:
+        """Gleicher Name mit hochgezählter Nummer am Ende („Teil“ → „Teil 1“, „Teil 1“ → „Teil 2“), der noch frei ist."""
+        base = re.sub(r"\s+\d+$", "", name).strip() or name
+        used = {j.name for j in self.jobs.values()}
+        n = 1
+        m = re.search(r"\s(\d+)$", name)
+        if m:
+            n = int(m.group(1)) + 1
+        while f"{base} {n}" in used:
+            n += 1
+        return f"{base} {n}"[:80]
+
     def delete(self, jid: str):
         j = self.jobs.pop(jid)
         shutil.rmtree(j.folder, ignore_errors=True)
@@ -383,6 +708,12 @@ class Slicer:
         if not custom and int(req.get("plates") or 1) > 1 and req.get("plate") is not None:
             name += f" P{int(req['plate']) + 1}"
         req["_auto_name"] = not custom
+        restore = req.pop("restore", None)  # Platte + Auswahl der App, damit der Auftrag später neu bearbeitet werden kann
+        if isinstance(restore, dict):
+            try:
+                (folder / "restore.json").write_text(json.dumps(restore, ensure_ascii=False), encoding="utf-8")
+            except (OSError, TypeError, ValueError):
+                pass
         job = Job(jid, folder, name)
         self.jobs[jid] = job
         job.save()
@@ -477,8 +808,14 @@ class Slicer:
                     first_h = 0.2
                 prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
             parts.append(prt)
+        zones = keepout_zones(req)
+        if zones:
+            # Sperrzonen als Orca-Kollisionsvolumen: Orca hält Teile/Rand fern und leitet Leerfahrten außen herum
+            prev = str(machine.get("bed_exclude_volumes") or "").strip()
+            machine["bed_exclude_volumes"] = f"{prev}|{keepout_spec(zones)}" if prev else keepout_spec(zones)
+            machine["bed_exclude_volume_mode"] = "shared"
         if not for_export:
-            bed_check(parts, machine)
+            bed_check(parts, machine, zones)
         shift = (0.0, 0.0)  # Projekteinstellungen im 3MF: Orca übernimmt die Platzierung direkt
         # Gemalte Stützen gelten in Orca nur bei eingeschalteten Stützen. Sind sie aus, bekommt das Teil
         # Stützen vom Typ „manuell“ – also nur an den gemalten Stellen (wie Orcas Nachfrage im Programm).
@@ -520,6 +857,24 @@ class Slicer:
             process["flush_multiplier"] = "1"
         if req.get("bed_type"):
             process["curr_bed_type"] = req["bed_type"]
+        # Werte außerhalb des erlaubten Bereichs (fehlerhafte Herstellerprofile) korrigieren, sonst bricht die CLI mit -18 ab
+        noz = machine.get("nozzle_diameter")
+        noz = noz if isinstance(noz, list) else str(noz or "").split(",")
+        fixed: list = []
+        for d in (machine, process):
+            cli_safe(d, warnings, noz, fixed)
+        for fd, p in zip(fil_dicts, fil_files):
+            n0 = len(fixed)
+            cli_safe(fd, warnings, None, fixed)
+            if len(fixed) > n0:
+                Path(p).write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Hinweis nur für Einstellungen, die man in Orca auch sieht (nicht für versteckte Entwickler-Optionen)
+        fixed = [k for k in fixed if _options().get(k, {}).get("mode") != "develop"]
+        if fixed:
+            names = ", ".join(dict.fromkeys(_options().get(k, {}).get("label_de") or k for k in fixed))
+            note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+            if note not in warnings:
+                warnings.append(note)
         for n, d in (("machine", machine), ("process", process)):
             (f / f"{n}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         # Druckereinstellungen immer ins 3MF: dann platziert Orca die Teile direkt auf der echten Platte.
@@ -540,13 +895,15 @@ class Slicer:
             project["post_process"] = []
             process["post_process"] = []
             (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
-        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
-        return {"machine": machine, "process": process, "fil_files": fil_files, "slots": slots}
+        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf", level=None if for_export else 1)
+        return {"machine": machine, "process": process, "fil_files": fil_files, "fil_dicts": fil_dicts, "slots": slots, "zones": zones,
+                "parts": parts}
 
     async def _slice(self, job: Job, req: dict, models: dict):
         f = job.folder
         prep = await asyncio.to_thread(self.prepare, req, models, f, job.warnings)
         machine, process, fil_files, slots = prep["machine"], prep["process"], prep["fil_files"], prep["slots"]
+        save_settings_snapshot(f, req, prep, job.name)
 
         out = f / "out"
         out.mkdir(exist_ok=True)
@@ -559,6 +916,9 @@ class Slicer:
                "--slice", "0", "--outputdir", str(out),
                # Zusätzlich: Orcas Projektprüfung (lehnt u. a. post_process ab) ist für den Server nicht nötig
                "--normative-check=0"]
+        # Bambu-Drucker: Orca schreibt zusätzlich die fertige .gcode.3mf (Vorschau, Einstellungen, Farben) – für „Aufs NAS“/Teilen
+        if str(req.get("machine") or "").lower().startswith("bambu lab"):
+            cmd += ["--export-3mf", "result.gcode.3mf"]  # relativ zu --outputdir
         # Fortschritt: Orca schreibt JSON-Zeilen in eine benannte Pipe (nur Linux). Lesende Seite vorher öffnen.
         fifo, pfd, stop, watcher = f / "progress.fifo", None, asyncio.Event(), None
         try:
@@ -603,17 +963,58 @@ class Slicer:
             detail = orca_de(str(res.get("error_string") or ""))
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
+            # Bei ungültigen Werten (-18) nennt Orca die betroffenen Einstellungen nur im Protokoll – hier mit anzeigen
+            bad = re.search(r"Param values in 3mf/config error:\s*\n(.*?)(?:\n\S*run found error|\Z)", job.log, re.S)
+            if bad:
+                opts = _options()
+                lines = []
+                for ln in bad.group(1).strip().splitlines()[:6]:
+                    k, _, why = ln.partition(":")
+                    lab = opts.get(k.strip(), {}).get("label_de")
+                    lines.append(f"• {lab} ({k.strip()}):{why}" if lab else f"• {ln.strip()}")
+                msg += "\nBetroffene Einstellungen:\n" + "\n".join(lines)
             if proc.returncode in (-9, 137, -119):
                 raise OrcaKilled(msg, _uses_gyroid(process, req))
             raise RuntimeError(msg)
         gpath = f / "result.gcode"
         shutil.move(str(gfiles[0]), gpath)
+        # Orcas fertige .gcode.3mf behalten (nur Bambu; bei nachträglich geändertem G-Code wäre sie veraltet → verwerfen)
+        g3 = out / "result.gcode.3mf"
+        if g3.is_file() and not req.get("calib"):
+            shutil.move(str(g3), f / "result.gcode.3mf")
+        zones = prep.get("zones") or []
+        if zones:
+            job.progress = {"percent": 95, "text": "Sperrzone prüfen"}
+            ko = await asyncio.to_thread(keepout_check, gpath, zones)
+            err = keepout_error(ko)
+            if err:
+                raise RuntimeError(err)
+            # Orcas eigene Warnung dazu ist nach der eigenen Prüfung überholt (sie wertet auch Fahrten in großer Höhe)
+            job.warnings = [w for w in job.warnings if "Kollisionsvolumen" not in w and "collision volume" not in w]
+            if ko["leveling"]:
+                job.warnings.append(f"Achtung: Der Startcode enthält eine Bett-Vermessung ({', '.join(ko['leveling'])}). Sie tastet "
+                                    "evtl. die ganze Platte ab und kann das liegende Teil treffen – im Druckerprofil prüfen.")
+            job.warnings.append(KEEPOUT_NOTE)
         if req.get("calib"):
             from . import calib
             await asyncio.to_thread(calib.postprocess, gpath, req["calib"])
         job.progress = {"percent": 96, "text": "Vorschau wird erstellt"}
-        info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin")
+
+        def _pp(frac: float):  # G-Code-Auswertung: 96 → 99 %, gleichmäßig nach Dateifortschritt
+            job.progress = {"percent": max(job.progress["percent"], 96 + int(frac * 3)),
+                            "text": f"Vorschau wird erstellt ({int(frac * 100)} %)"}
+        info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin", False, _pp)
+        try:  # klein gepackt für schnelles Öffnen am Handy; fehlt sie, packt der Server beim ersten Öffnen
+            await asyncio.to_thread(gcode.compact, f / "preview.bin", f / "preview.omp.gz")
+        except Exception as e:  # noqa: BLE001
+            job.log += f"\n[Vorschau packen: {e}]"
+        job.progress = {"percent": 99, "text": "Vorschaubild wird eingefügt"}
+        try:  # Orca-CLI liefert oft kein Vorschaubild → selbst einfügen (Drucker-Display, z. B. Centauri Carbon)
+            await asyncio.to_thread(gcode.embed_thumbnails, gpath, f / "preview.bin", [x.get("color", "") for x in slots] or None)
+        except Exception as e:  # nie den Slice-Auftrag daran scheitern lassen
+            job.log += f"\n[Vorschaubild im G-Code: {e}]"
         info["size"] = gpath.stat().st_size
+        info["gcode3mf"] = (f / "result.gcode.3mf").is_file()
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
         info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
         info["plate"] = req.get("plate")
@@ -621,6 +1022,7 @@ class Slicer:
         info["warnings"] = job.warnings[:20]
         info["pipe_events"] = job.pipe_events
         info["calib"] = req.get("calib")
+        info["keepout"] = zones
         # Kosten aus den Filamentprofilen (€/kg)
         try:
             grams = [float(x) for x in str(info["stats"].get("filament used [g]", "0")).split(",")]

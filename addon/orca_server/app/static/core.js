@@ -9,10 +9,26 @@ export async function api(path, opts = {}) {
     o.headers = { ...(o.headers || {}), 'Content-Type': 'application/json' };
     delete o.json;
   }
-  const r = await fetch('api/' + path, o);
+  // Zeitlimit: Bei hängender Verbindung (VPN, schlechtes Netz) blieb fetch sonst ewig offen → Slice-Abfrage/Oberfläche hing.
+  // Uploads (FormData) und Druckerübertragung ohne Limit; sonst GET 20 s, Schreibzugriffe 60 s. opts.timeout (ms) überschreibt, 0 = aus.
+  const tmo = o.timeout !== undefined ? o.timeout
+    : (o.body instanceof FormData || path.startsWith('printer/send')) ? 0
+    : (!o.method || o.method === 'GET') ? 20000 : 60000;
+  delete o.timeout;
+  if (tmo && !o.signal) o.signal = AbortSignal.timeout(tmo);
+  let r;
+  try { r = await fetch('api/' + path, o); } catch (e) {
+    if (e && e.name === 'TimeoutError') {
+      const te = new TypeError('Zeitüberschreitung – Verbindung zu langsam (fetch)');  // TypeError: wie ein Netzfehler behandeln (Wiederholen)
+      te.timeout = true;
+      throw te;
+    }
+    throw e;
+  }
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail || msg; } catch (_) { /* ignore */ }
+    if (!msg) msg = `Fehler ${r.status}`;  // statusText kann leer sein (HTTP/2, Ingress) – nie eine leere Meldung zeigen
     throw new Error(msg);
   }
   const ct = r.headers.get('content-type') || '';
@@ -20,6 +36,37 @@ export async function api(path, opts = {}) {
 }
 
 export const enc = encodeURIComponent;
+
+// 3D-Ansicht nur zeichnen, wenn sich etwas geändert hat (statt 60–144× pro Sekunde dasselbe Bild) → schont CPU/GPU am PC.
+// frame() zeichnet ein Bild; Rückgabe: redraw() – beliebig oft aufrufbar, höchstens ein Bild je Bildschirm-Takt.
+export function onDemand(canvas, controls, frame) {
+  let queued = false;
+  const redraw = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!canvas.offsetParent) return;  // Reiter nicht sichtbar; beim Öffnen meldet sich der ResizeObserver
+      controls.update();                 // Nachlauf der Drehung: meldet „change“, solange sie sich noch bewegt
+      frame();
+    });
+  };
+  controls.addEventListener('change', redraw);
+  canvas.addEventListener('webglcontextrestored', redraw);
+  // zurück aus dem Hintergrund: manche Browser/WebViews verwerfen das Bild
+  document.addEventListener('visibilitychange', redraw);
+  for (const ev of ['pageshow', 'focus', 'orca-resume']) window.addEventListener(ev, redraw);
+  return redraw;
+}
+
+// Inhalt einer 3D-Gruppe entfernen und den Grafikspeicher freigeben (clear() allein gibt ihn nicht frei)
+export function disposeGroup(group) {
+  group.traverse(x => {
+    x.geometry?.dispose();
+    if (x.material) { x.material.map?.dispose(); x.material.dispose(); }
+  });
+  group.clear();
+}
 
 // globaler Zustand
 export const S = {

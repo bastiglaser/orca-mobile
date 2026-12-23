@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import ftplib
+import logging
 import re
 import ssl
 import time
@@ -16,7 +17,86 @@ from urllib.parse import quote
 
 import httpx
 
-from . import bambu, bambu_sign, sdcp
+from . import bambu, bambu_cloud, bambu_sign, sdcp
+
+log = logging.getLogger("orca")
+
+# ---------------------------------------------------------------- Achsen von Hand bewegen (Tasten beim Kamerabild)
+# Zweck: nach dem Druck gelöste Teile mit dem Kopf vorsichtig von der Platte schieben, ohne zum Drucker zu gehen.
+# Sicherheit: nur kleine feste Schritte, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
+MOVE_STEPS = (0.1, 1.0, 10.0)
+MOVE_F_XY, MOVE_F_Z = 1200, 300          # mm/min: 20 mm/s waagrecht, 5 mm/s senkrecht
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
+Z_MIN = 0.2                              # Z nie tiefer als 0,2 mm fahren (Düse nicht aufs Bett)
+
+
+def check_move(axis: str, dist) -> tuple[str, float]:
+    """Achse und Weg prüfen: nur X/Y/Z und die festen Schritte ±0,1/1/10 mm."""
+    axis = str(axis or "").upper()
+    if axis not in ("X", "Y", "Z"):
+        raise ValueError("Achse muss X, Y oder Z sein")
+    try:
+        d = float(dist)
+    except (TypeError, ValueError):
+        raise ValueError("Weg muss eine Zahl sein") from None
+    if round(abs(d), 3) not in MOVE_STEPS:
+        raise ValueError("Erlaubt sind nur Schritte von 0,1 / 1 / 10 mm")
+    return axis, d
+
+
+def gcode_move(axis: str, dist: float) -> str:
+    """Relativ fahren und danach wieder absolut – langsam."""
+    f = MOVE_F_Z if axis == "Z" else MOVE_F_XY
+    return f"G91\nG1 {axis}{dist:g} F{f}\nG90"
+
+
+def parse_coord(c) -> list[float] | None:
+    """„x,y,z“ (SDCP) bzw. Liste → [x, y, z]."""
+    try:
+        v = [float(x) for x in (c.split(",") if isinstance(c, str) else c)][:3]
+        return v if len(v) == 3 else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _klipper_err(text: str) -> str:
+    t = text or ""
+    if "home" in t.lower():
+        return "Achse noch nicht referenziert – erst „🏠 X/Y“ tippen"
+    if "out of range" in t.lower() or "move out" in t.lower():
+        return "Ziel liegt außerhalb des Druckbereichs"
+    return t[:200] or "Drucker hat abgelehnt"
+
+# ---------------------------------------------------------------- Temperaturen von Hand / Vorheizen (ASA, ABS)
+TEMP_MAX = {"nozzle": 300, "bed": 110, "chamber": 60}   # °C, 0 = aus
+# ASA/ABS verzieht sich ohne warmen Bauraum. Der CC hat keine Bauraumheizung: das Bett (100 °C) wärmt den geschlossenen
+# Raum. „ready“ = Bauraumtemperatur, ab der es sich lohnt zu starten. Düse bleibt kalt (kein Nachtropfen beim Warten).
+PREHEAT = {"asa_abs": {"bed": 100, "nozzle": 0, "chamber": 45, "ready": 40, "minutes": 30,
+                       "name": "ASA/ABS"}}
+SOAK_MINUTES = (10, 15, 20, 30, 45, 60)
+# Filament trocknen auf dem Heizbett (Spule unter Deckel/Box aufs Bett). Richtwerte Bett-°C und Stunden je Material.
+DRY_PRESETS = {"pla": (50, 5), "petg": (65, 6), "tpu": (55, 6), "abs_asa": (80, 5), "pa": (80, 8), "pc": (80, 6)}
+DRY_BED = (40, 100)      # °C, erlaubter Bereich
+DRY_HOURS = (1, 12)      # Stunden
+
+
+def check_temps(body: dict) -> dict:
+    """Zieltemperaturen prüfen: nur Düse/Bett/Raum, ganze Zahlen 0 … Höchstwert."""
+    out = {}
+    for k, mx in TEMP_MAX.items():
+        if body.get(k) is None or body.get(k) == "":
+            continue
+        try:
+            v = float(body[k])
+        except (TypeError, ValueError):
+            raise ValueError(f"{k}: Temperatur muss eine Zahl sein") from None
+        if not 0 <= v <= mx:
+            raise ValueError(f"{ {'nozzle': 'Düse', 'bed': 'Bett', 'chamber': 'Raum'}[k] } darf 0 … {mx} °C sein")
+        out[k] = int(round(v))
+    if not out:
+        raise ValueError("Keine Temperatur angegeben")
+    return out
+
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
@@ -26,6 +106,7 @@ TYPES = {
     "octoprint": {"name": "OctoPrint", "fields": ["host", "api_key"]},
     "prusalink": {"name": "PrusaLink (Prusa MK4/MK3.9/XL/Mini/Core One)", "fields": ["host", "user", "password"]},
     "bambu": {"name": "Bambu Lab im LAN-Modus (X1, P1, A1, H2 …) – Test", "fields": ["host", "user", "password"]},
+    "bambu_cloud": {"name": "Bambu Lab über Cloud-Konto (ohne Entwicklermodus) – Test", "fields": ["cloud"]},
     "none": {"name": "Kein Drucker – nur slicen und G-Code herunterladen", "fields": []},
 }
 
@@ -126,7 +207,7 @@ class _HttpPrinter:
                 "nozzle": d.get("nozzle"), "nozzle_target": d.get("nozzle_target"),
                 "nozzles": d.get("nozzles"),
                 "bed": d.get("bed"), "bed_target": d.get("bed_target"), "chamber": d.get("chamber"),
-                "fans": None, "light": None, "z_offset": None, "coord": None, "raw": {}}
+                "fans": None, "light": None, "z_offset": None, "coord": d.get("coord"), "raw": {}}
 
     async def video_url(self) -> str:
         raise RuntimeError("Für diesen Drucker ist keine Kamera eingerichtet.")
@@ -158,6 +239,15 @@ class _HttpPrinter:
 
     async def control(self, body: dict):
         raise RuntimeError("Wird für diesen Drucker nicht unterstützt.")
+
+    async def set_temps(self, temps: dict):
+        raise RuntimeError("Temperaturen setzen wird für diesen Drucker nicht unterstützt.")
+
+    async def move(self, axis: str, dist: float):
+        raise RuntimeError("Bewegen wird für diesen Drucker nicht unterstützt.")
+
+    async def home(self, axes: str):
+        raise RuntimeError("Referenzfahrt wird für diesen Drucker nicht unterstützt.")
 
 
 # ---------------------------------------------------------------- Klipper / Moonraker
@@ -275,7 +365,7 @@ def spool_to_slot(sp: dict) -> dict:
 class Moonraker(_HttpPrinter):
     kind = "moonraker"
     caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "filaments": True,
-            "control": True, "history": True}
+            "control": True, "history": True, "move": True, "heat": True}
     HIST = {"completed": (1, "Fertig"), "cancelled": (3, "Abgebrochen"), "error": (2, "Fehler"),
             "klippy_shutdown": (2, "Klipper abgeschaltet"), "klippy_disconnect": (2, "Klipper getrennt"),
             "interrupted": (2, "Unterbrochen"), "in_progress": (0, "Läuft")}
@@ -383,7 +473,7 @@ class Moonraker(_HttpPrinter):
     async def poll(self):
         async with self.client() as c:
             await self._objects(c)
-            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": ""}
+            q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": "", "toolhead": ""}
             q.update({e: "" for e in self._extruders()})
             r = await c.get(f"{self.url}/printer/objects/query", params=q)
             r.raise_for_status()
@@ -409,6 +499,44 @@ class Moonraker(_HttpPrinter):
                          nozzle=ex.get("temperature"), nozzle_target=ex.get("target"),
                          nozzles=heads if len(heads) > 1 else None,
                          bed=bed.get("temperature"), bed_target=bed.get("target"))
+        th = st.get("toolhead") or {}
+        pos, homed = th.get("position") or [], str(th.get("homed_axes") or "")
+        # Position nur, wenn referenziert – sonst sind die Zahlen bedeutungslos
+        self.data["coord"] = ",".join(f"{v:.2f}" for v in pos[:3]) if len(pos) >= 3 and "z" in homed else None
+        self.data["homed"] = homed
+
+    async def _gcode(self, script: str):
+        async with self.client(timeout=60) as c:
+            r = await c.post(f"{self.url}/printer/gcode/script", params={"script": script})
+        if r.status_code >= 400:
+            try:
+                msg = r.json()["error"]["message"]
+            except Exception:  # noqa: BLE001
+                msg = r.text
+            raise RuntimeError(_klipper_err(str(msg)))
+
+    async def move(self, axis: str, dist: float):
+        await self._gcode(gcode_move(axis, dist))
+
+    async def home(self, axes: str):
+        await self._gcode("G28 " + " ".join(axes))
+
+    def _chamber_heater(self) -> str | None:
+        """Name der Bauraumheizung in Klipper („heater_generic chamber“), sonst None."""
+        return next((o.split(" ", 1)[1] for o in (self.objects or []) if re.fullmatch(r"heater_generic \S*chamber\S*", o, re.I)), None)
+
+    def summary(self) -> dict:
+        d = super().summary()
+        d["caps"] = {**self.caps, "chamber_heat": bool(self._chamber_heater())}
+        return d
+
+    async def set_temps(self, temps: dict):
+        if "nozzle" in temps:
+            await self._gcode(f"M104 S{temps['nozzle']}")
+        if "bed" in temps:
+            await self._gcode(f"M140 S{temps['bed']}")
+        if "chamber" in temps and self._chamber_heater():
+            await self._gcode(f"SET_HEATER_TEMPERATURE HEATER={self._chamber_heater()} TARGET={temps['chamber']}")
 
     # ------------------------------------------------ eingelegte Filamente (Issue 22)
     async def filaments(self) -> dict:
@@ -526,7 +654,8 @@ class Moonraker(_HttpPrinter):
 # ---------------------------------------------------------------- OctoPrint
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
-    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True}
+    caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True,
+            "move": True, "heat": True}
 
     async def details(self) -> dict:
         async with self.client() as c:
@@ -634,6 +763,30 @@ class OctoPrint(_HttpPrinter):
             if "PrintSpeedPct" in body:
                 await c.post(f"{self.url}/api/printer/printhead", json={"command": "feedrate", "factor": int(body["PrintSpeedPct"])})
         return {"ok": True}
+
+    async def set_temps(self, temps: dict):
+        async with self.client() as c:
+            if "nozzle" in temps:
+                r = await c.post(f"{self.url}/api/printer/tool", json={"command": "target", "targets": {"tool0": temps["nozzle"]}})
+                if r.status_code >= 400:
+                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+            if "bed" in temps:
+                r = await c.post(f"{self.url}/api/printer/bed", json={"command": "target", "target": temps["bed"]})
+                if r.status_code >= 400:
+                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+
+    async def _printhead(self, payload: dict):
+        async with self.client() as c:
+            r = await c.post(f"{self.url}/api/printer/printhead", json=payload)
+        if r.status_code >= 400:
+            raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+
+    async def move(self, axis: str, dist: float):
+        await self._printhead({"command": "jog", axis.lower(): dist, "absolute": False,
+                               "speed": MOVE_F_Z if axis == "Z" else MOVE_F_XY})
+
+    async def home(self, axes: str):
+        await self._printhead({"command": "home", "axes": [a.lower() for a in axes]})
 
     async def files(self) -> list[dict]:
         async with self.client() as c:
@@ -800,6 +953,10 @@ class Bambu(_HttpPrinter):
         if not self.ip or not self.serial or not self.cfg.get("password"):
             raise RuntimeError("Bitte IP, Seriennummer und Zugangscode eintragen.")
 
+    async def _prepare(self):
+        """Vor jedem Verbindungsversuch (Standard: nichts). Der Cloud-Drucker holt hier die uid nach."""
+        pass
+
     def _new_mqtt(self) -> bambu.Mqtt:
         return bambu.Mqtt(self.ip, self.mqtt_port, self.cfg.get("password") or "", self.serial)
 
@@ -809,9 +966,11 @@ class Bambu(_HttpPrinter):
         while True:
             mq = None
             try:
+                await self._prepare()
                 self._check_cfg()
                 mq = self._new_mqtt()
                 await mq.connect()
+                log.info("%s: MQTT verbunden (%s:%s, Serie %s)", self.kind, mq.host, mq.port, self.serial)
                 if self._signer and not self._signer.has_device_key() and mq.peer_cert:
                     self._signer.set_device_key(mq.peer_cert)
                 self._mq, wait = mq, 5
@@ -832,12 +991,13 @@ class Bambu(_HttpPrinter):
                 self.last_error = str(ex) or type(ex).__name__
                 if isinstance(ex, (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError)):
                     self.last_error = f"Drucker nicht erreichbar ({type(ex).__name__}). {bambu.HINT}"
+                log.warning("%s: Verbindung getrennt/fehlgeschlagen: %s", self.kind, self.last_error)
             finally:
                 if mq:
                     mq.close()
                 self._mq = None
             await asyncio.sleep(wait)
-            wait = min(wait * 2, 60)
+            wait = min(wait * 2, getattr(self, "_max_wait", 60))
 
     async def _pinger(self, mq):
         while True:
@@ -988,6 +1148,11 @@ class Bambu(_HttpPrinter):
     async def upload(self, path: Path, filename: str, progress=None):
         gcode = path.read_bytes()
         name = bambu.threemf_name(filename)
+        # Schlanke Eigenverpackung (bambu.wrap_gcode) – das ist der Weg, der bei René nachweislich am
+        # Drucker ankam (0.8.7/beta.28). Orcas echte --export-3mf (seit beta.67 hier probeweise bevorzugt)
+        # kam bei ihm NICHT an (nichts auf dem Drucker, trotz „erfolgreich gesendet“) – ungetestet und
+        # darum wieder zurückgenommen für den Live-Druckweg. Die echte .gcode.3mf bleibt für „Aufs NAS“/
+        # Herunterladen weiter verfügbar (dort unkritisch, da kein Live-Upload zum Drucker).
         data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
         self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
 
@@ -1020,12 +1185,12 @@ class Bambu(_HttpPrinter):
         ams = self.raw.get("ams") or {}
         return any((a.get("tray") or []) for a in ams.get("ams") or []) and str(ams.get("ams_exist_bits", "1")) != "0"
 
-    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
-        name = bambu.threemf_name(filename)
+    def _project_file_cmd(self, name: str, url: str, leveling: bool, timelapse: bool) -> dict:
+        """Druckbefehl „project_file" (gleich für LAN und Cloud; nur die url unterscheidet sich)."""
         n = self._ams_count.get(name, 1)
         use_ams = self._ams_loaded()
         cmd = {"print": {
-            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": bambu.print_url(self.serial, name),
+            "command": "project_file", "param": "Metadata/plate_1.gcode", "url": url,
             "file": name, "subtask_name": re.sub(r"\.gcode\.3mf$|\.3mf$", "", name), "md5": "",
             "bed_type": "auto", "timelapse": bool(timelapse),
             "bed_leveling": bool(leveling), "auto_bed_leveling": 1 if leveling else 0,
@@ -1034,6 +1199,11 @@ class Bambu(_HttpPrinter):
             "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0"}}
         if use_ams:  # Filament 1 → AMS-Fach 1, Filament 2 → Fach 2 …
             cmd["print"]["ams_mapping"] = list(range(n))
+        return cmd
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        name = bambu.threemf_name(filename)
+        cmd = self._project_file_cmd(name, bambu.print_url(self.serial, name), leveling, timelapse)
         if self._signer:  # Signatur-Modul aktiv: Befehl signieren (Drucken ohne Entwicklermodus)
             if not self._signer.has_device_key():
                 raise RuntimeError("Signatur aktiv, aber der öffentliche Schlüssel des Druckers fehlt. "
@@ -1172,6 +1342,138 @@ class Bambu(_HttpPrinter):
         return {"sections": sections, "raw": {"print": self.raw, "version": self.modules}}
 
 
+class BambuCloud(Bambu):
+    """Bambu-Drucker über die Bambu-CLOUD (Konto-Login statt LAN-Zugangscode).
+
+    Der Drucker bleibt im normalen Cloud-Modus – KEIN Entwicklermodus, die Companion-App läuft weiter.
+    Status und Befehle laufen über die Cloud-MQTT (us/cn.mqtt.bambulab.com), Anmeldung per Bambu-Konto
+    (siehe bambu_cloud.py). cfg: user = Geräte-Seriennummer (dev_id), password = Konto-Token (Secret),
+    cloud_user = „u_<id>", region = global/china. Druckstart: 3MF in die Cloud laden + project_file über die
+    Cloud-MQTT (Bambu signiert selbst). „Nie automatisch drucken" (plate_checked) wird zentral erzwungen.
+    EXPERIMENTELL/ungetestet am echten Drucker."""
+    kind = "bambu_cloud"
+    caps = {"files": False, "camera": False, "light": True, "fans": False, "temps": True, "discover": False,
+            "filaments": True, "untested": True, "cloud": True}
+
+    @property
+    def cloud_user(self) -> str:
+        return (self.cfg.get("cloud_user") or "").strip()
+
+    @property
+    def region(self) -> str:
+        return (self.cfg.get("region") or "global").strip().lower()
+
+    @property
+    def cloud_host(self) -> str:
+        return bambu.CLOUD_MQTT.get(self.region, bambu.CLOUD_MQTT["global"])
+
+    # Cloud schonend behandeln: scheitert der Login, NICHT im Minutentakt neu verbinden (sonst stuft Bambus
+    # Cloudflare die Anfragen womöglich als Bot ein und blockt). Wartezeit zwischen Versuchen bis zu 5 Minuten.
+    _max_wait = 300
+
+    def __init__(self, cfg: dict):
+        super().__init__(cfg)
+        self._cloud_file: dict = {}  # zuletzt hochgeladene Datei {name, url}
+        self._uid_tried_at = 0.0     # letzte uid-Abfrage (drosselt die Cloud-Abfragen)
+        self._uid_hint = ""          # Klartext-Grund, falls die Benutzer-ID fehlt (für die Anzeige)
+        # Der Sendeweg verlangt eine „ip"; im Cloud-Modus gibt es keine – Cloud-Host als Platzhalter,
+        # damit der Druckstart nicht mit „Kein Drucker eingerichtet" abbricht.
+        if not self.ip:
+            self.ip = self.cloud_host
+        # WICHTIG: Die Basis startet die Verbindungsschleife nur, wenn beim super().__init__ schon eine „ip"
+        # steht – die haben wir aber erst oben gesetzt. Also hier nachholen, sonst bleibt der Cloud-Drucker
+        # dauerhaft „getrennt" (Status-MQTT läuft nie an).
+        if self.ip and not self._task:
+            self._task = asyncio.create_task(self._loop())
+
+    def _init_signer(self):
+        pass  # Cloud braucht keine eigene Signatur – Bambus Cloud signiert selbst.
+
+    async def _prepare(self):
+        """Benutzer-ID (MQTT-Login „u_<id>") sicherstellen. Ältere Drucker haben keinen gespeicherten
+        cloud_user (die uid ließ sich beim Anmelden nicht aus dem Token lesen) – hier aus Token/Konto
+        nachholen, damit der Cloud-MQTT-Login gelingt. Kein erneutes Anmelden nötig.
+        Die Abfrage ist gedrosselt (höchstens alle 15 Min), damit wiederholte Fehlversuche die Bambu-Cloud
+        nicht mit Anfragen überhäufen und dort als Bot auffallen."""
+        if self.cloud_user or not self.cfg.get("password"):
+            return
+        now = time.time()
+        if now - self._uid_tried_at < 900:  # vor <15 Min schon probiert – nicht erneut die Cloud fragen
+            return
+        self._uid_tried_at = now
+        try:
+            c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
+            uid = await c.ensure_uid()
+            if uid:
+                self.cfg["cloud_user"], self._uid_hint = uid, ""  # für diese Sitzung übernehmen
+                log.info("%s: Benutzer-ID aus Token/Konto ermittelt (%s)", self.kind, uid)
+            else:
+                self._uid_hint = c.uid_error or "Token nicht lesbar"
+                log.warning("%s: keine Benutzer-ID ermittelbar – %s", self.kind, self._uid_hint)
+        except Exception as ex:  # noqa: BLE001
+            self._uid_hint = str(ex)
+            log.warning("%s: Benutzer-ID konnte nicht ermittelt werden: %s", self.kind, ex)
+
+    def _check_cfg(self):
+        # Je nachdem, WAS fehlt, eine eigene Meldung – damit in der App (Fehlerzeile / Drucker-Details → Status)
+        # und im Protokoll sofort klar ist, woran es hakt, statt immer nur „Bitte am Bambu-Konto anmelden".
+        if not self.serial:
+            raise RuntimeError("Kein Drucker gewählt – unter „Verbindung“ einen Drucker aus dem Bambu-Konto auswählen.")
+        if not self.cfg.get("password"):
+            raise RuntimeError("Kein Zugang gespeichert – bitte erneut am Bambu-Konto anmelden "
+                               "(Verbindung → „Anderes Konto / neu anmelden“). Hinweis: Beim Umbenennen/Neu-Anlegen "
+                               "eines Cloud-Druckers muss man sich einmal neu anmelden.")
+        if not self.cloud_user:
+            extra = f" [{self._uid_hint}]" if self._uid_hint else ""
+            raise RuntimeError("Benutzer-ID fehlt – bitte erneut am Bambu-Konto anmelden." + extra)
+
+    def _new_mqtt(self) -> bambu.Mqtt:
+        return bambu.Mqtt(self.cloud_host, self.mqtt_port, self.cfg.get("password") or "", self.serial,
+                          user=self.cloud_user, ssl_ctx=bambu.cloud_tls_context())
+
+    def _cloud_client(self) -> "bambu_cloud.BambuCloud":
+        """Cloud-REST-Client aus den gespeicherten Konto-Daten (Token als „password", Region)."""
+        self._check_cfg()
+        c = bambu_cloud.BambuCloud("", self.region, token=self.cfg.get("password") or "")
+        c.username = self.cloud_user  # aus der Konfig, spart einen Abruf
+        return c
+
+    async def upload(self, path: Path, filename: str, progress=None):
+        """G-Code als schlanke .3mf verpacken und in die Bambu-Cloud laden (kein Entwicklermodus nötig)."""
+        gcode = path.read_bytes()
+        name = bambu.threemf_name(filename)
+        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
+        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+        if progress:
+            progress(0.1)
+        self._cloud_file = await self._cloud_client().upload(name, data)
+        if progress:
+            progress(1.0)
+
+    async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        """Druck über Bambus CLOUD-REST-Schnittstelle starten (POST /v1/iot-service/api/user/print).
+        Bambus Server signiert den Druckbefehl selbst und schickt ihn an den Drucker – so macht es Bambu Handy,
+        kein Entwicklermodus/keine eigene Signatur. (Der frühere Weg, project_file direkt per Cloud-MQTT zu
+        senden, wurde vom Drucker als unsigniert abgelehnt – „Überprüfung des MQTT-Befehls fehlgeschlagen".)"""
+        name = bambu.threemf_name(filename)
+        if not self._cloud_file or self._cloud_file.get("name") != name:
+            raise RuntimeError("Die Datei wurde noch nicht in die Cloud geladen. Bitte erneut senden.")
+        use_ams = self._ams_loaded()
+        n = self._ams_count.get(name, 1)
+        prev, self.code = self.code, 16  # „RUNNING" kann schon vor der Antwort kommen
+        try:
+            await self._cloud_client().start_print(
+                self.serial, name, self._cloud_file["url"],
+                ams_mapping=list(range(n)) if use_ams else None, use_ams=use_ams,
+                leveling=leveling, timelapse=timelapse)
+        except Exception as ex:
+            self.code = prev
+            raise RuntimeError(f"Cloud-Druckstart fehlgeschlagen: {ex}") from ex
+
+    async def files(self) -> list[dict]:
+        return []
+
+
 # ---------------------------------------------------------------- Kein Drucker
 class NoPrinter:
     kind = "none"
@@ -1196,10 +1498,48 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True}
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True,
+            "heat": True}
+
+    @staticmethod
+    def _canvas_slots(info: dict | None) -> list[dict]:
+        """Canvas-Fächer → Slots (Canvas 1 Fach 1 = Index 0 …). Leere Fächer (kein Typ) fallen weg."""
+        out = []
+        for box in (info or {}).get("canvas_list") or []:
+            if box.get("connected") in (0, False):
+                continue
+            for t in box.get("tray_list") or []:
+                typ = str(t.get("filament_type") or "").strip()
+                if not typ or typ == "?" or t.get("status") == 0:
+                    continue
+                clean = lambda v: "" if str(v or "").startswith(("—", "-")) else str(v or "").strip()  # noqa: E731
+                name, vendor = clean(t.get("filament_name")), clean(t.get("brand"))
+                # „PLA Matte“ → Untertyp „Matte“, „PLA“/„PLA Basic“ → Basic bzw. leer
+                sub = name[len(typ):].strip() if name.lower().startswith(typ.lower()) else ""
+                idx = int(box.get("canvas_id") or 0) * 4 + int(t.get("tray_id") or 0)
+                out.append(_empty(idx) | {"type": typ, "sub": sub, "vendor": vendor, "color": _hex(t.get("filament_color")),
+                                          "name": name, "temp": [t.get("min_nozzle_temp"), t.get("max_nozzle_temp")]})
+        return sorted(out, key=lambda x: x["index"])
+
+    async def filaments(self) -> dict:
+        """Was steckt in welchem Canvas-Fach (Befehl 324, Daten vom RFID-Etikett bzw. am Drucker eingestellt)."""
+        info = await self.canvas()
+        if not info:
+            raise RuntimeError("Kein Canvas erkannt – ist es angeschlossen und die Drucker-Firmware aktuell (ab 1.4.x)?")
+        return {"source": "Canvas", "slots": self._canvas_slots(info)}
 
     async def details(self) -> dict:
         d = self._device_info()
+        info = await self.canvas()
+        rows = []
+        for x in self._canvas_slots(info):
+            t = x.get("temp") or [None, None]
+            rows.append([f"Fach {x['index'] + 1}", " ".join(v for v in (x["vendor"], x["name"] or x["type"]) if v)
+                         + (f" {x['color']}" if x["color"] else "") + (f", {t[0]}–{t[1]} °C" if t[0] and t[1] else "")])
+        if info:
+            act = info.get("active_tray_id")
+            rows.append(["Aktives Fach", int(act) + 1 if isinstance(act, int) and act >= 0 else "keins"])
+            rows.append(["Automatisch nachfüllen", "an" if info.get("auto_refill") else "aus"])
         a = self.attributes or {}
         mem = d.get("memory")
         sections = _secs(
@@ -1209,8 +1549,9 @@ class Elegoo(sdcp.Printer):
                                 ["Cloud-Verbindungen", d["cloud"]], ["USB-Stick", d["usb"]],
                                 ["Freier Speicher", f"{mem / 1e9:.1f} GB" if isinstance(mem, (int, float)) and mem > 1e6 else mem],
                                 ["Netzwerk", d["network"]], ["Fähigkeiten", a.get("Capabilities")]]),
-            _sec("Bauteile", list(d["parts"].items())))
-        return {"sections": sections, "raw": {"status": self.status, "attributes": a}}
+            _sec("Bauteile", list(d["parts"].items())),
+            _sec("Canvas", rows))
+        return {"sections": sections, "raw": {"status": self.status, "attributes": a, "canvas": info}}
 
     def __init__(self, cfg: dict):
         super().__init__()
@@ -1232,6 +1573,8 @@ class Elegoo(sdcp.Printer):
         if action == "light":
             return await self.set_light(bool(body.get("on", True)))
         if action == "control":
+            # Die Oberfläche sagt TargetTemp…, der Drucker kennt TempTarget… (wie in seinem Status)
+            body = {{"TargetTempNozzle": "TempTargetNozzle", "TargetTempHotbed": "TempTargetHotbed"}.get(k, k): v for k, v in body.items()}
             return await self.command(sdcp.CMD_CONTROL, body)
         if action == "refresh":
             return await self.command(sdcp.CMD_STATUS, wait=False)
@@ -1252,7 +1595,7 @@ class Elegoo(sdcp.Printer):
 
 
 CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
-           "none": NoPrinter}
+           "bambu_cloud": BambuCloud, "none": NoPrinter}
 
 
 def slug(name: str) -> str:
@@ -1274,7 +1617,7 @@ class PrinterHub:
         new = {}
         for p in printers:
             pid = p.get("id") or slug(p.get("name"))
-            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password", "sign_dir")}
+            conn = {k: str(p.get(k) or "") for k in ("type", "host", "api_key", "user", "password", "sign_dir", "region", "cloud_user")}
             conn["type"] = conn["type"] or "sdcp"
             new[pid] = conn
         for pid in list(self.devices):
