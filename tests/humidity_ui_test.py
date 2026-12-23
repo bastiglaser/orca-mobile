@@ -136,6 +136,10 @@ def main():
             bb = pg.locator("#hum-hist svg").bounding_box()
             pg.mouse.move(bb["x"] + bb["width"] * .8, bb["y"] + 40)
             check("Uhr" in pg.inner_text("#hum-read") or ":" in pg.inner_text("#hum-read"), "Antippen zeigt den Wert: " + pg.inner_text("#hum-read"))
+            base = pg.inner_text("#hum-read")
+            pg.evaluate("([x, y]) => { const s = document.querySelector('#hum-hist svg'); for (const t of ['pointerdown', 'pointerleave']) s.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', clientX: x, clientY: y })); }",
+                        [bb["x"] + bb["width"] * .9, bb["y"] + 40])
+            check(pg.inner_text("#hum-read") not in (base, "") and "Letzte" not in pg.inner_text("#hum-read"), "am Handy bleibt der angetippte Wert stehen")
             row.nth(2).click()
             pg.wait_for_function("document.querySelector('#hum-hist')?.innerText.includes('Noch kein Verlauf')")
             check(pg.locator("#hum-hist").count() == 1, "immer nur ein Verlauf offen, ohne Daten verständlicher Text")

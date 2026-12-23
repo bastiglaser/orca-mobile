@@ -109,7 +109,7 @@ function drawHist() {
     read.textContent = `${when(n[0])}: ${n[1].toFixed(0)} %`;
     mark.innerHTML = `<line x1="${x(n[0])}" x2="${x(n[0])}" y1="${T}" y2="${H - B}"/><circle cx="${x(n[0])}" cy="${y(n[1])}" r="4"/>`;
   };
-  svg.onpointerleave = base;
+  svg.onpointerleave = e => { if (e.pointerType === 'mouse') base(); };   // am Handy bleibt der angetippte Wert stehen
 }
 
 function opts(list, cur, empty) {
