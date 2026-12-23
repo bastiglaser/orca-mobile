@@ -103,6 +103,17 @@ Beide Orca-Server können parallel installiert sein (eigene Daten, eigener Port)
 
 Alle Videos als Download: [Release „Erklärvideos“](https://github.com/bastiglaser/orca-mobile/releases/tag/videos)
 
+**Neu hier? Die vier Anfänger-Folgen** (je ca. 1½ Minuten, mit Untertiteln im Bild):
+
+| Folge | Inhalt |
+|---|---|
+| ▶ [1 · Einrichten](https://github.com/bastiglaser/orca-mobile/releases/download/videos/01-Einrichten.mp4) | Add-on in Home Assistant installieren, App öffnen, Drucker mit dem Assistenten einrichten, „leere Platte“ merken |
+| ▶ [2 · Dein erster Druck](https://github.com/bastiglaser/orca-mobile/releases/download/videos/02-Erster-Druck.mp4) | Modell laden, anordnen, Qualität wählen, slicen, Vorschau prüfen, Druck mit Kamera-Prüfung starten |
+| ▶ [3 · Druck überwachen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/03-Druck-ueberwachen.mp4) | Gerät, Temperaturen, Kamera, Pause und Stopp, Aufträge und Warteschlange |
+| ▶ [4 · Hilfe & Tipps](https://github.com/bastiglaser/orca-mobile/releases/download/videos/04-Hilfe-und-Tipps.mp4) | 💡 Tipps, Schnellwahl, Einstellungen mit Suche, Kalibrieren, wo es mehr Hilfe gibt |
+
+**Für Fortgeschrittene:**
+
 | Video | Inhalt |
 |---|---|
 | ▶ [Die neuen Funktionen](https://github.com/bastiglaser/orca-mobile/releases/download/videos/Orca-Mobile-Neue-Funktionen.mp4) (7 min) | Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung |
