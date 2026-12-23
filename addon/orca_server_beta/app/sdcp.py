@@ -46,6 +46,7 @@ ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer
                 23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
                 26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
                 33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
+UPLOAD_BLOCK = {5, 6, 7}  # Wird pausiert, Pausiert, Wird gestoppt
 TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
 TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
 MACHINE_STATUS = {0: "Bereit", 1: "Druckt", 2: "Datei wird übertragen", 3: "Kalibriert", 4: "Gerätetest"}
@@ -523,6 +524,17 @@ class Printer:
             await self._settle(before, timeout=40 if "Z" in a else 20, need_change=False)
 
     async def upload(self, path: Path, filename: str, progress=None):
+        # Pausiert/wird pausiert/wird gestoppt: der CC lehnt den Upload mit HTTP 500 ab (Basti 22.12.). Vorher klar warnen.
+        sm = self.summary()
+        if sm.get("connected") and sm.get("state_code") in UPLOAD_BLOCK:
+            why = ""
+            try:
+                why = await self.task_reason()
+            except Exception:  # noqa: BLE001
+                pass
+            raise RuntimeError(f"Der Drucker ist {PRINT_STATUS.get(sm['state_code'], 'beschäftigt').lower()} – Hochladen geht so nicht. "
+                               "Alten Auftrag am Drucker-Display stoppen (oder hier „Stopp“), dann erneut senden."
+                               + (f" Grund der Pause: {why}." if why else ""))
         data = path.read_bytes()
         md5 = hashlib.md5(data).hexdigest()
         uid = uuid.uuid4().hex
@@ -534,7 +546,10 @@ class Printer:
                                       data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
                                             "TotalSize": str(total)},
                                       files={"File": (filename, chunk, "application/octet-stream")})
-                r.raise_for_status()
+                if r.status_code >= 400:
+                    raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
+                                       "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
+                                       "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
                 body = r.json()
                 if str(body.get("code")) != "000000":
                     msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
