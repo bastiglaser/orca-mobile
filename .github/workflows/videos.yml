@@ -27,6 +27,13 @@ jobs:
           body: |
             Erklärvideos zu Orca Mobile mit deutscher Sprecherstimme (Thorsten).
 
+            **Für Einsteiger (je ca. 1½ min):**
+            - **01-Einrichten.mp4**: Add-on, App und Drucker-Assistent
+            - **02-Erster-Druck.mp4**: vom Modell bis zum Druckstart mit Kamera-Prüfung
+            - **03-Druck-ueberwachen.mp4**: Gerät, Kamera, Pause/Stopp, Aufträge
+            - **04-Hilfe-und-Tipps.mp4**: Tipps, Schnellwahl, Einstellungen, Kalibrieren
+
+            **Für Fortgeschrittene:**
             - **Orca-Mobile-Neue-Funktionen.mp4** (7 min): Schnellwahl, mehrere Platten, Canvas & Bemalen, Warteschlange mit Kamera-Prüfung, Kalibrierung
             - **Orca-Mobile-Einstellungen-erklaert.mp4** (13 min): Prozess, Filament und Drucker – jede Seite und Gruppe
             - **Orca-CAD-erklaert.mp4** (4 min): Orca CAD – Formen, Löcher, Text, Vorlagen, Gridfinity, Werkzeuge und ein ESP32-Gehäuse Schritt für Schritt
