@@ -119,6 +119,7 @@ function bindUi() {
     else if (a === 'arrange') plate.arrange();
     else if (a === 'go-prepare') showView('prepare');
     else if (a === 'go-device') showView('device');
+    else if (a === 'go-notes') { showView('jobs'); $('#opt-first-layer').scrollIntoView({ block: 'center' }); }
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
     else if (a === 'zone-clear') plate.clearZones();
