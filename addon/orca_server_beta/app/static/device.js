@@ -48,7 +48,7 @@ function jogInfo(text, err) {
   el.classList.toggle('err', !!err);
 }
 // Zustände, in denen ein Druck läuft (SDCP-Codes; andere Drucker melden 13/16)
-const RUNNING = [1, 2, 10, 13, 16, 18, 19, 20, 21];
+const RUNNING = [1, 2, 10, 12, 13, 15, 16, 18, 19, 20, 21];
 function jogState(s) {
   const caps = s.caps || {};
   const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
@@ -533,12 +533,23 @@ async function jobThumb(s) {
 
 // Alle Infos zum laufenden Druck: Zeile in der Geräteanzeige + Einblendung im Kamera-Vollbild
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Pause des laufenden Auftrags mit Grund (nur Elegoo). Bleibt nach dem Weiterdrucken stehen, sonst verpasst man sie.
+function pauseText(s) {
+  const p = s.pause;
+  if (!p) return '';
+  const why = p.reason || 'Drucker nennt keinen Grund';
+  if ([5, 6].includes(s.state_code)) return `⏸ Grund: ${why}${p.count > 1 ? ` (${p.count}. Pause)` : ''}`;
+  const at = new Date(p.at * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return `⏸ ${p.count}× pausiert, zuletzt ${at} Uhr${p.layer != null ? ` bei Schicht ${p.layer}` : ''}: ${why}`;
+}
+
 function printInfo(s, left) {
-  const active = s.connected && s.filename && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const active = s.connected && s.filename && [5, 6, ...RUNNING].includes(s.state_code);
+  const pause = active ? pauseText(s) : '';
   const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
   const f = s.fans || {};
   const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
-  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`].filter(Boolean);
+  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`, pause].filter(Boolean);
   $('#dev-extra').textContent = extra.join(' · ');
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
   const box = $('#cam-info');
@@ -551,6 +562,7 @@ function printInfo(s, left) {
     + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
     + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
     + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + (pause ? `<br>${esc(pause)}` : '')
     + '</div>';
 }
 

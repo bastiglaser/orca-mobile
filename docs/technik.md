@@ -56,7 +56,9 @@ Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`
 
 ## SDCP (Elegoo)
 
-- Status/Befehle: WebSocket `ws://IP:3030/websocket`, JSON mit `Cmd` (0 Status, 128 Start, 129 Pause, 130 Stopp, 131 Fortsetzen, 258 Dateien, 259 Löschen, 386 Video)
+- Status/Befehle: WebSocket `ws://IP:3030/websocket`, JSON mit `Cmd` (0 Status, 128 Start, 129 Pause, 130 Stopp, 131 Fortsetzen, 258 Dateien, 259 Löschen, 321 Auftragsdetails, 386 Video)
+- Zustände (`PrintInfo.Status`): Bedeutung nach Elegoos Code [elegoo-link](https://github.com/ELEGOO-3D/elegoo-link). 15 = nivelliert, 18–21 = Zwischenschritte beim Start und nach einer Pause
+- Pausengrund: beim Wechsel auf 5/6 wird `ErrorStatusReason` aus den Auftragsdetails (321) gelesen
 - Upload: `POST http://IP:3030/uploadFile/upload` in 1-MB-Blöcken (MD5, Uuid, Offset, TotalSize)
 - Suche: UDP-Broadcast `M99999` an Port 3000
 

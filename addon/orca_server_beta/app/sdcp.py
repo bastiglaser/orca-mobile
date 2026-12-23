@@ -35,9 +35,14 @@ CMD_MOVE, CMD_HOME = 401, 402
 
 log = logging.getLogger("orca")
 
+# Bedeutung laut Elegoos eigenem Code (ELEGOO-3D/elegoo-link, elegoo_fdm_cc_message_adapter.cpp). 18–22 sind
+# Zwischenschritte beim Start und beim Weiterdrucken nach einer Pause, dort wird nicht (mehr) nivelliert.
 PRINT_STATUS = {0: "Bereit", 1: "Referenzfahrt", 2: "Absenken", 5: "Wird pausiert", 6: "Pausiert",
-                7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 13: "Druckt",
-                16: "Heizt auf", 18: "Nivelliert", 19: "Nivelliert", 20: "Nivelliert", 21: "Lädt Filament"}
+                7: "Wird gestoppt", 8: "Gestoppt", 9: "Fertig", 10: "Datei wird geprüft", 11: "Drucker wird geprüft",
+                12: "Wird fortgesetzt", 13: "Druckt", 14: "Fehler", 15: "Nivelliert", 16: "Heizt auf",
+                17: "Resonanztest", 18: "Druck startet", 19: "Nivellieren fertig", 20: "Aufheizen fertig",
+                21: "Referenzfahrt fertig", 22: "Resonanztest fertig", 23: "Lädt Filament", 24: "Entlädt Filament",
+                25: "Filament entladen gestört", 26: "Filament entladen pausiert"}
 # Grund für Abbruch/Pause (ErrorStatusReason in den Auftragsdetails), laut OpenCentauri-Doku
 ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer", 6: "Filament verklemmt/verstopft",
                 7: "Automatisches Nivellieren fehlgeschlagen", 12: "USB-Stick während des Drucks entfernt",
@@ -106,6 +111,9 @@ class Printer:
         self._up: asyncio.Event | None = None
         self._gen = 0                # Nummer der aktuellen Verbindungs-Schleife (alte stören die neue nicht)
         self._stopping_since = 0.0   # seit wann der Drucker „Wird gestoppt“ (7) meldet
+        self._pause: dict | None = None  # letzte Pause des laufenden Auftrags (Anzahl, Zeit, Schicht, Grund)
+        self._last_state: int | None = None
+        self._pause_task: asyncio.Task | None = None
         self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
 
     # ------------------------------------------------------------ Verbindung
@@ -115,6 +123,9 @@ class Printer:
             return
         self.ip = ip
         self.connected, self.status, self.attributes, self.mainboard = False, {}, {}, ""
+        self._pause, self._last_state = None, None
+        if self._pause_task:
+            self._pause_task.cancel()
         if self._task:
             self._task.cancel()
         self._drop("Drucker geändert")
@@ -216,6 +227,7 @@ class Printer:
         if "Status" in d:
             self.status = d["Status"]
             self.updated = time.time()
+            self._track_pause()
         if "Attributes" in d:
             self.attributes = d["Attributes"]
         data = d.get("Data")
@@ -223,6 +235,36 @@ class Printer:
             fut = self._pending.pop(data["RequestID"])
             if not fut.done():
                 fut.set_result(data.get("Data", {}))
+
+    def _track_pause(self):
+        """Pausen des laufenden Auftrags merken. Der CC druckt manchmal nach kurzer Zeit von selbst weiter; dann
+        wäre der Grund sonst schon wieder weg, bevor man hinschaut."""
+        pi = (self.status or {}).get("PrintInfo") or {}
+        st, tid = pi.get("Status"), pi.get("TaskId") or ""
+        if st is None:
+            return
+        if self._pause and tid and self._pause["task"] and tid != self._pause["task"]:
+            self._pause = None  # neuer Auftrag
+        prev, self._last_state = self._last_state, st
+        if st not in (5, 6) or prev in (5, 6):
+            return
+        self._pause = {"task": tid, "count": (self._pause or {}).get("count", 0) + 1, "at": time.time(),
+                       "layer": pi.get("CurrentLayer"), "reason": ""}
+        if self._pause_task:
+            self._pause_task.cancel()
+        self._pause_task = asyncio.create_task(self._fetch_pause_reason(self._pause))
+
+    async def _fetch_pause_reason(self, pause: dict):
+        """Grund beim Drucker abfragen (nur lesen). Er steht evtl. erst kurz nach Beginn der Pause fest."""
+        for wait in (0.5, 2, 4):
+            await asyncio.sleep(wait)
+            try:
+                pause["reason"] = await self.task_reason(pause["task"], retry=False)
+            except Exception as ex:  # noqa: BLE001 – reine Zusatzinfo, darf nie stören
+                log.debug("Pausengrund nicht lesbar: %s", ex)
+            if pause["reason"]:
+                break
+        log.info("Druck pausiert (Schicht %s, %s. Pause): %s", pause["layer"], pause["count"], pause["reason"] or "kein Grund gemeldet")
 
     async def _send_raw(self, cmd: int, data: dict, wait: bool = False, timeout: float = 15):
         if not self._ws:
@@ -369,12 +411,12 @@ class Printer:
         self._thumb = (tid, url, data, ctype)
         return tid, data, ctype
 
-    async def task_reason(self, task_id: str | None = None) -> str:
+    async def task_reason(self, task_id: str | None = None, retry: bool = True) -> str:
         """Fehlergrund des aktuellen (oder angegebenen) Auftrags im Klartext, leer wenn keiner."""
         tid = task_id or (self.status.get("PrintInfo") or {}).get("TaskId")
         if not tid:
             return ""
-        d = await self.command(CMD_TASK, {"Id": [tid]}, timeout=8)
+        d = await self.command(CMD_TASK, {"Id": [tid]}, retry=retry, timeout=8)
         lst = (d or {}).get("HistoryDetailList") or []
         code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
         return ERROR_REASON.get(code, f"Fehlercode {code}")
@@ -587,6 +629,7 @@ class Printer:
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
                 "state_code": st, "current_status": s.get("CurrentStatus"), "hint": hint,
+                "pause": {k: self._pause[k] for k in ("count", "at", "layer", "reason")} if self._pause else None,
                 "machine_busy": machine == 1,
                 "filename": pi.get("Filename"), "progress": pi.get("Progress"),
                 "layer": pi.get("CurrentLayer"), "layers": pi.get("TotalLayer"),
