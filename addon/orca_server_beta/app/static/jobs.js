@@ -266,7 +266,7 @@ export async function loadStats() {
   try {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} ${s.prints === 1 ? 'Druck' : 'Drucke'}${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
-    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
+    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${Math.round(s.grams)} g` : `${(s.grams / 1000).toFixed(2)} kg`}</b></div>` +
       `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');

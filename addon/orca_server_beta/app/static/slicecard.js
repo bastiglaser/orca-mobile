@@ -128,7 +128,9 @@ export async function render() {
 
 export function initSliceCard(h) {
   hooks = h;
-  on('plate-changed', () => { clearTimeout(timer); timer = setTimeout(render, 200); });
+  const later = () => { clearTimeout(timer); timer = setTimeout(render, 200); };
+  on('plate-changed', later);
+  document.addEventListener('plate-shown', later);   // andere Platte gewählt: Karte, Hinweise und „Gesliced“ gelten je Platte
   document.addEventListener('plate-shown', () => { clearTimeout(timer); timer = setTimeout(render, 200); });
   $('#sel-bed').addEventListener('change', () => setTimeout(render, 300));
   render();

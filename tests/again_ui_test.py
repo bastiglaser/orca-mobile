@@ -78,6 +78,12 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('#view-preview').classList.contains('active')", timeout=20000)
     check(True, "Lösungsknopf ordnet an und slict neu")
     pg.click("#bottomnav [data-view=prepare]")
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === 'Gesliced ✔'")
+    pg.click("#plate-tabs [data-plate=new]")   # ＋ neue, leere Platte
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === ''")
+    pg.locator("#plate-tabs button").first.click()
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === 'Gesliced ✔'")
+    check(True, "„Gesliced“ steht nur bei der Platte, die gesliced ist")
     fail["on"] = {"code": -61, "error": "Das Filament passt nicht zur gewählten Druckplatte."}
     slice_()
     st.locator("button").click()
