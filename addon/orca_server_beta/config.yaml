@@ -1,5 +1,5 @@
 name: Orca Server (Beta)
-version: "0.9.2-beta.2"
+version: "0.9.2-beta.3"
 slug: orca_server_beta
 # Fertiges Image aus GHCR (wird von addon.yml nach den Tests gebaut) – HA baut nicht mehr lokal
 image: ghcr.io/bastiglaser/orca-server-beta-{arch}
