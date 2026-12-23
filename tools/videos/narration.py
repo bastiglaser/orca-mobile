@@ -20,7 +20,7 @@ N = {
     "v1.15": "Das war es schon! In der nächsten Folge machst du deinen ersten Druck.",
     # ---------------------------------------------------------------- 2 Erster Druck
     "v2.01": "Willkommen zurück! Heute machst du deinen ersten Druck, vom Modell bis zum Start.",
-    "v2.02": "Du brauchst eine Modelldatei, zum Beispiel eine S T L Datei von Printables oder Thingiverse.",
+    "v2.02": "Du brauchst eine Modelldatei, zum Beispiel eine STL-Datei von Printables oder Thingiverse.",
     "v2.03": "Tippe auf das Plus und wähle Datei laden. Dann suchst du dein Modell aus.",
     "v2.04": "Das Modell erscheint auf der Platte. Mit einem Finger verschiebst du es, mit zwei Fingern drehst und zoomst du die Ansicht.",
     "v2.05": "Mit dem Raster-Symbol ordnet die App alles automatisch an. Bei mehreren Teilen ist das besonders praktisch.",
@@ -61,6 +61,12 @@ N = {
     "v4.10": "Mit einem Tipp übernimmst du den Wert ins Filamentprofil. Beim nächsten Druck gilt er automatisch.",
     "v4.11": "Eine ausführliche Anleitung, Antworten auf häufige Fragen und die Seite Wo finde ich, findest du im Ordner docs auf GitHub.",
     "v4.12": "Und kommst du nicht weiter, schreibe uns dort ein Issue. Viel Spaß beim Drucken!",
+}
+
+
+# Aussprache für die Stimme, wo sie vom Untertitel abweicht (Schlüssel -> gesprochener Text)
+SPOKEN = {
+    "v2.02": "Du brauchst eine Modelldatei, zum Beispiel eine S T L Datei von Printables oder Thingiverse.",
 }
 
 

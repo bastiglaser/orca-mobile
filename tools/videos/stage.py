@@ -96,7 +96,7 @@ class Stage:
     def caption(self, text):
         self.page.evaluate("t => { document.getElementById('cap').textContent = t }", text)
 
-    def say(self, key, fn=None, min_after=0.4):
+    def say(self, key, fn=None, min_after=0.4, lead=None):
         """Satz sprechen (Untertitel + Audio-Marke), Aktion parallel ausführen, bis die Sprechzeit um ist."""
         from narration import N
         text = N[key]
@@ -105,6 +105,8 @@ class Stage:
         self.caption(text)
         self.cues.append((t - self.t0, key, d))
         if fn:
+            # Aktion erst nach einem Teil des Satzes, damit Bild und Wort zusammenpassen
+            self.wait(min(3.0, d * 0.35) if lead is None else lead)
             fn()
         rest = d + min_after - (time.time() - t)
         if rest > 0:

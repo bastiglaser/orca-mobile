@@ -6,7 +6,7 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from narration import N  # noqa: E402
+from narration import N, SPOKEN  # noqa: E402
 
 model, out = sys.argv[1], Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
@@ -17,6 +17,7 @@ try:
 except Exception as e:  # noqa: BLE001
     print("Python-API nicht nutzbar:", e)
 for key, text in N.items():
+    text = SPOKEN.get(key, text)
     wav = out / f"{key}.wav"
     if voice is not None:
         with wave.open(str(wav), "wb") as w:

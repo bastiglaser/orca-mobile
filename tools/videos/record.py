@@ -83,7 +83,7 @@ def v1(st):
     st.card(card("⬇️", "Orca Server", ["Im Store suchen", "→ Installieren", "→ Starten", "<small>Erster Start: ein paar Minuten</small>"]))
     say("v1.06")
     st.mark(1)
-    st.card(card("📱", "Orca Mobile öffnen", ["In der Seitenleiste von Home Assistant", "oder per Android-App mit Adresse:"], "http://&lt;IP von Home Assistant&gt;:8765"))
+    st.card(card("📱", "Orca Mobile öffnen", ["In der Seitenleiste von Home Assistant", "oder per Android-App mit Adresse:"], "http://&lt;HA-IP&gt;:8765"))
     say("v1.07")
     st.mark(2)
     st.card(None)
@@ -281,7 +281,7 @@ def finish(st, name, out, wavs, total):
         cmd += ["-i", str(wavs / f"{k}.wav")]
     if have:
         parts = "".join(f"[{i + 1}:a]adelay={int(t * 1000 + 250)}|{int(t * 1000 + 250)}[a{i}];" for i, (t, _) in enumerate(have))
-        mix = "".join(f"[a{i}]" for i in range(len(have))) + f"amix=inputs={len(have)}:normalize=0:dropout_transition=0[aout]"
+        mix = "".join(f"[a{i}]" for i in range(len(have))) + f"amix=inputs={len(have)}:normalize=0:dropout_transition=0,alimiter=limit=0.9[aout]"
         cmd += ["-filter_complex", parts + mix, "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "128k"]
     cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p", "-r", "25", "-movflags", "+faststart", str(out / f"{name}.mp4")]
     subprocess.run(cmd, check=True)
