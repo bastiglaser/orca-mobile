@@ -25,8 +25,9 @@ import logging
 from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
-from .energy import Energy, humidity_entities, humidity_overview
+from .energy import Energy, humidity_entities, humidity_history, humidity_overview
 from .printqueue import PrintQueue
+from .spools import Spools
 from .profiles import TYPES, ProfileStore
 from .slicer import Slicer, safe_filename
 
@@ -52,6 +53,7 @@ printer = PrinterHub()  # aktive Drucker-Anbindung (Elegoo, Moonraker, OctoPrint
 models = ModelStore(MODELS)  # nur die zuletzt benutzten Modelle im RAM
 upload_progress: dict[str, dict] = {}
 queue = PrintQueue(DATA, printer, slicer, OPTIONS_FILE)
+queue.spools = spools = Spools(DATA)
 energy = Energy(DATA, printer, queue, lambda: load_state().get("energy") or {},
                 heating=lambda pid: pid in _preheat)
 
@@ -2272,6 +2274,36 @@ def _epid(pid: str | None) -> str:
     return pid
 
 
+# ---------------------------------------------------------------- Filamentspulen (Restmenge)
+@app.get("/api/spools")
+def spools_get():
+    return {"spools": spools.items}
+
+
+@app.post("/api/spools")
+def spools_new(body: dict = Body(...)):
+    try:
+        return spools.put(body)
+    except (ValueError, TypeError) as ex:
+        raise HTTPException(400, str(ex)) from ex
+
+
+@app.put("/api/spools/{sid}")
+def spools_put(sid: str, body: dict = Body(...)):
+    try:
+        return spools.put(body, sid)
+    except LookupError as ex:
+        raise HTTPException(404, str(ex)) from ex
+    except (ValueError, TypeError) as ex:
+        raise HTTPException(400, str(ex)) from ex
+
+
+@app.delete("/api/spools/{sid}")
+def spools_del(sid: str):
+    spools.remove(sid)
+    return {"ok": True}
+
+
 @app.get("/api/humidity")
 async def humidity_get():
     cfg = load_state().get("humidity") or {}
@@ -2281,6 +2313,16 @@ async def humidity_get():
         return await humidity_overview(energy.ha, cfg) | {"cfg": cfg}
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"Home Assistant nicht erreichbar: {ex}") from ex
+
+
+@app.get("/api/humidity/history/{index}")
+async def humidity_hist(index: int):
+    try:
+        return await humidity_history(energy.ha, load_state().get("humidity") or {}, index)
+    except LookupError as ex:
+        raise HTTPException(404, str(ex)) from ex
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Verlauf aus Home Assistant nicht lesbar: {ex}") from ex
 
 
 @app.get("/api/humidity/entities")

@@ -1,5 +1,5 @@
 // Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
-import { $, api, S, on, toast, dialog, fmtTime } from './core.js';
+import { $, api, S, on, emit, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
@@ -485,6 +485,7 @@ async function poll() {
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
   lastS = s;
+  emit('printer-status', s);
   jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);

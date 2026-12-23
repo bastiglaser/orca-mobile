@@ -77,4 +77,6 @@ Unter **⎙ Gerät → 💧 Filament-Feuchte** (direkt unter der Steckdose) zeig
 2. Pro Box: **Name**, **Feuchtesensor** und optional einen **Temperatursensor** wählen. **＋ Box hinzufügen** für weitere Boxen.
 3. Grenzwerte (Standard: gelb ab 30 % rF, rot ab 45 % rF) bei Bedarf ändern, **Speichern**.
 
+**Wochenverlauf:** Box antippen. Die Kurve zeigt die letzten 7 Tage aus dem Verlauf von Home Assistant, dazu die Grenzen „etwas feucht“ und „zu feucht“. Mit dem Finger über die Kurve fahren zeigt den Wert zu jeder Stunde. Lücken bedeuten: Der Sensor hat nichts gemeldet.
+
 Die Werte aktualisieren sich alle 30 Sekunden. 🟢 trocken, 🟡 etwas feucht, 🔴 zu feucht (Filament trocknen, siehe 🕹 → 🌡 Trocknen). Die Anzeige gilt für alle Drucker gleich und schaltet nichts. Sie ist nur im Home-Assistant-Add-on verfügbar.

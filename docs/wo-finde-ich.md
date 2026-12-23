@@ -76,6 +76,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Slicen** | Vorbereiten → Platte slicen | immer |
 | **Speicher aufräumen** | Aufträge → Speicher → 🧹 | immer |
 | **Spiegeln** | Objektfenster → ▸ Größe & Spiegeln → ⇋ | Teil gewählt |
+| **Spulen** (Restmenge, eingelegt) | Gerät → 🧵 Spulen | immer |
 | **Spülmenge** (Farbwechsel) | Vorbereiten → Filamente → Spülmenge | ab 2 Filamenten |
 | **STL exportieren** | Vorbereiten → ＋ → 📁 Projekte & Export → ⬇ STL | immer |
 | **Stützen** an/aus | Vorbereiten → Schnellwahl → Stützen · für ein Teil: Objektfenster → ▸ Objekt-Einstellungen | immer |
@@ -134,11 +135,12 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 
 | Funktion | Weg in der App | Sichtbar |
 |---|---|---|
+| Wochenverlauf der Filament-Feuchte | *Gerät* → **💧 Filament-Feuchte** → Box antippen | Sensor aus HA eingerichtet |
 | Luftfeuchte der Filamentboxen ansehen/einrichten | *Gerät* → **💧 Filament-Feuchte** → ⚙ Einrichten | nur als Home-Assistant-Add-on, Sensoren aus HA |
 | Schnellvorlage für den eigenen Drucker anpassen | *Vorbereiten* → Vorlage wählen → **✎ Diese Vorlage für meinen Drucker anpassen**, oder *Einstellungen → Prozess* → Profilauswahl → „⚡ Schnellvorlagen anpassen“ | wenn Max. Qualität/Max. Speed/Stabil gewählt |
 | Schnellvorlage auf Standard | dort unten **Standard** | wenn eigene Werte gespeichert |
 | G-Code vom NAS drucken | *＋ → 🗄️ Vom NAS* → 📄-Datei → Vorschau → ▶ Drucken | NAS in HA eingebunden |
-| Vom NAS laden (leere Platte) | **🗄️ Vom NAS** im Fenster „Diese Platte ist leer“ | Platte leer |
+| Vom NAS laden (leere Platte) | **🗄️ Vom NAS** auf der Startkarte „Was möchtest du drucken?“ | Platte leer |
 | Kamera-Vollbild | *Gerät* → Kamera an → **⛶** | Kamera läuft |
 | Kamera zoomen | zwei Finger im Kamerabild, zurück mit **🔍 … ↺** oder Doppeltipp | Kamera läuft |
 | Kopf bewegen / Teile von der Platte schieben | *Gerät* → **🕹** unten rechts im Kamerabild | kein Druck läuft; Elegoo CC, Klipper, OctoPrint |

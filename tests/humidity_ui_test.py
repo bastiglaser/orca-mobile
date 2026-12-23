@@ -4,12 +4,14 @@
 Prüft: Bereich erscheint nur mit HA, Einrichten (Sensorlisten aus HA), Speichern, Anzeige mit Farbstufen,
 Entfernen. Screenshots nach /tmp/om/shots. Aufruf: python3 tests/humidity_ui_test.py
 """
+import math
 import os
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import uvicorn
@@ -45,6 +47,23 @@ def state(eid: str):
     if eid not in STATES:
         raise HTTPException(404)
     return {"entity_id": eid, **STATES[eid]}
+
+
+HIST_CALLS = []
+
+
+@ha.get("/api/history/period/{start}")
+def history(start: str, filter_entity_id: str):
+    """Eine Woche mit Wechseln alle 20 min, dazwischen ein Tag „unavailable“ (Batterie leer)."""
+    HIST_CALLS.append(filter_entity_id)
+    if "tpu" in filter_entity_id:
+        return []
+    now, out = time.time(), []
+    for k in range(7 * 72, 0, -1):
+        t = now - k * 1200
+        s = "unavailable" if 72 * 3 < k < 72 * 4 else f"{24 + 14 * math.exp(-((k - 90) / 60) ** 2) + 2 * math.sin(k / 11):.1f}"
+        out.append({"state": s, "last_changed": datetime.fromtimestamp(t, timezone.utc).isoformat()})
+    return [out]
 
 
 def check(c, msg):
@@ -104,6 +123,24 @@ def main():
             check("24 % · 36 % · 58 %" in pg.inner_text("#hum-sub").replace("\n", " "), "Kurzfassung in der Titelzeile")
             pg.locator("#hum-sheet").scroll_into_view_if_needed()
             pg.screenshot(path=str(SHOTS / "feuchte-anzeige.png"))
+            # Wochenverlauf
+            row = pg.locator("[data-act=hum-hist]")
+            check(not HIST_CALLS, "Verlauf wird erst beim Antippen geladen")
+            row.nth(0).click()
+            pg.wait_for_selector("#hum-hist svg")
+            d = pg.get_attribute("#hum-hist .curve", "d")
+            check(d.count("M") == 2, "Lücke ohne Messwerte bleibt eine Lücke")
+            check("Letzte 7 Tage" in pg.inner_text("#hum-read"), "Kurzfassung: " + pg.inner_text("#hum-read"))
+            pg.locator("#hum-hist svg").scroll_into_view_if_needed()
+            pg.screenshot(path=str(SHOTS / "feuchte-woche.png"))
+            bb = pg.locator("#hum-hist svg").bounding_box()
+            pg.mouse.move(bb["x"] + bb["width"] * .8, bb["y"] + 40)
+            check("Uhr" in pg.inner_text("#hum-read") or ":" in pg.inner_text("#hum-read"), "Antippen zeigt den Wert: " + pg.inner_text("#hum-read"))
+            row.nth(2).click()
+            pg.wait_for_function("document.querySelector('#hum-hist')?.innerText.includes('Noch kein Verlauf')")
+            check(pg.locator("#hum-hist").count() == 1, "immer nur ein Verlauf offen, ohne Daten verständlicher Text")
+            row.nth(2).click()
+            check(pg.locator("#hum-hist").count() == 0, "nochmal antippen klappt zu")
             # Entfernen
             pg.click("[data-act=hum-setup]")
             pg.wait_for_selector("#hum-list select.hum-h")

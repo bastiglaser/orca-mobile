@@ -5,6 +5,8 @@ import * as preview from './preview.js';
 import * as device from './device.js';
 import * as energy from './energy.js';
 import * as humidity from './humidity.js';
+import { initSpools, spoolAction } from './spools.js';
+import { initToday, todayAction } from './today.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
@@ -35,6 +37,8 @@ async function boot() {
   settings.initSettings();
   device.initDevice();
   energy.initEnergy();
+  initToday();
+  initSpools();
   humidity.initHumidity();
   jobs.initJobs();
   bindUi();
@@ -183,6 +187,8 @@ function bindUi() {
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
     else if (a.startsWith('en-')) energy.energyAction(a);
     else if (a.startsWith('hum-')) humidity.humidityAction(a, b);
+    else if (a.startsWith('sp-')) spoolAction(a, b);
+    else if (a.startsWith('today-')) todayAction(a);
     else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
@@ -203,6 +209,12 @@ function bindUi() {
     if (reload) await loadPresets(false);
     await selectPreset(type, name);
     if (!stay) settings.openSettings(type);
+  });
+  // Zeile der Startkarte angetippt: zur passenden Stelle
+  on('goto', to => {
+    showView(to === 'jobs' ? 'jobs' : 'device');
+    const box = { spools: '#spool-box', hum: '#hum-box' }[to];
+    if (box) { $(box).open = true; $(box).scrollIntoView({ block: 'start' }); } else $(`#view-${to}`).scrollTop = 0;
   });
   on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
   // „Nochmal drucken“: Slice öffnen, dann derselbe Weg wie „Drucken“ (Prüfung „Platte leer?“ inklusive)

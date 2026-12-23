@@ -496,6 +496,41 @@ async def humidity_entities(ha: HA) -> dict:
     return {"humidity": sorted(hum, key=key), "temperature": sorted(tmp, key=key)}
 
 
+def hourly(points: list[tuple[float, float | None]], start: float, end: float) -> list[list]:
+    """Treppenkurve (HA speichert nur Änderungen) auf Stundenwerte verdichten: [[Beginn, Mittel, Min, Max]], None = keine Daten."""
+    out, n = [], int((end - start + 3599) // 3600)
+    acc = [[0.0, 0.0, None, None] for _ in range(n)]   # Sekunden, Summe, Min, Max
+    for k, (t, v) in enumerate(points):
+        if v is None:
+            continue
+        a, b = max(t, start), min(points[k + 1][0] if k + 1 < len(points) else end, end)
+        while a < b:
+            i = int((a - start) // 3600)
+            z = min(b, start + (i + 1) * 3600)
+            x = acc[i]
+            x[0] += z - a
+            x[1] += v * (z - a)
+            x[2] = v if x[2] is None else min(x[2], v)
+            x[3] = v if x[3] is None else max(x[3], v)
+            a = z
+    for i, (sec, total, lo, hi) in enumerate(acc):
+        out.append([round(start + i * 3600)] + ([round(total / sec, 1), lo, hi] if sec else [None, None, None]))
+    return out
+
+
+async def humidity_history(ha: HA, cfg: dict, index: int, days: int = 7) -> dict:
+    """Verlauf einer eingerichteten Box aus dem HA-Verlauf (HA hebt normalerweise 10 Tage auf)."""
+    boxes = (cfg.get("boxes") or [])[:20]
+    if not 0 <= index < len(boxes):
+        raise LookupError("Box nicht gefunden")
+    b, end = boxes[index], time.time()
+    start = end - days * 86400
+    pts = [(t, _num(s)) for t, s in await ha.history(b["humidity"], start, end)]
+    vals = [v for _, v in pts if v is not None]
+    return {"name": b.get("name") or b["humidity"], "points": hourly(pts, start, end),
+            "min": min(vals) if vals else None, "max": max(vals) if vals else None}
+
+
 async def humidity_overview(ha: HA, cfg: dict) -> dict:
     """Aktuelle Werte der eingerichteten Boxen: [{name, humidity, temp, ...}]."""
     out = []

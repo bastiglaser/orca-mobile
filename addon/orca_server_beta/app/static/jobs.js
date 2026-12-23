@@ -1,6 +1,7 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
 import { $, $$, api, enc, S, toast, emit, dialog, saveState } from './core.js';
 import { printHints } from './check.js';
+import { loadSpools } from './spools.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
@@ -81,6 +82,8 @@ export async function refreshQueue() {
   qBusy = true;
   let q;
   try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
+  if (lastSig !== null && lastSig.split('|')[1] !== String(q.awaiting_clear)) loadSpools();   // Druck zu Ende: Rest auf der Spule hat sich geändert
+  emit('queue-state', q);
   const waiting = q.items.filter(i => i.status === 'wartet').length;
   nextJob = q.items.find(i => i.status === 'wartet')?.job;
   // Druck gestartet, fertig oder gestoppt: offene Liste „Frühere Drucke“ gleich mitziehen
@@ -256,7 +259,7 @@ export async function loadStats() {
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
     $('#st-hist').innerHTML = s.history.map(h => {
-      const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, `${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g`,
+      const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, `${h.result === 'abgebrochen' && h.part != null ? 'etwa ' : ''}${((h.grams || []).reduce((a, b) => a + b, 0) * (h.part ?? 1)).toFixed(1)} g`,
         h.cost ? `${h.cost.toFixed(2)} €` : '', h.kwh != null ? `⚡ ${h.kwh.toFixed(2)} kWh` : ''].filter(Boolean).join(' · ');
       return `<div class="item"><span class="grow"><b class="wrap-name">${escH(h.name)}</b><br><small class="muted">${info}</small></span>`
         + `${h.again && h.result !== 'druckt' ? `<button class="ghost small-btn" data-again="${escH(h.job)}">↻ Nochmal</button>` : ''}</div>`;

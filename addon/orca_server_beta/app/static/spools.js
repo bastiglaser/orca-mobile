@@ -1,0 +1,104 @@
+// Spulen: was ist noch drauf, was ist eingelegt? Der Verbrauch wird nach jedem Druck vom Server abgezogen.
+import { $, api, S, toast, dialog, emit } from './core.js';
+
+export const LOW = 100;   // ab hier „fast leer“ (g)
+let list = [], editId = null;
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const here = () => S.state.active_printer || (S.state.printer_list || [])[0]?.id || null;
+const g = v => `${Math.round(v)} g`;
+
+export async function loadSpools() {
+  try { list = (await api('spools')).spools; } catch (_) { return; }
+  render();
+  emit('spools');
+}
+/** Im aktiven Drucker eingelegte Spulen: Fach → Spule */
+export const loadedSpools = () => Object.fromEntries(list.filter(x => x.in && x.in.printer === here()).map(x => [x.in.slot, x]));
+
+export function initSpools() { loadSpools(); }
+
+function place(x) {
+  if (!x.in) return '';
+  const p = (S.state.printer_list || []).find(y => y.id === x.in.printer);
+  const many = (S.state.printer_list || []).length > 1;
+  return `eingelegt${many ? ` in ${p ? p.name : 'anderem Drucker'}` : ''}${x.in.slot || list.some(y => y.in && y.in.printer === x.in.printer && y.in.slot) ? ` · Filament ${x.in.slot + 1}` : ''}`;
+}
+
+function render() {
+  const sheet = $('#spool-sheet');
+  const on = Object.values(loadedSpools());
+  $('#spool-sub').textContent = on.length ? on.map(x => `${x.name}: ${g(x.left)}`).join(' · ') : list.length ? `${list.length} · keine eingelegt` : 'Wie viel ist noch drauf?';
+  const sorted = [...list].sort((a, b) => !!b.in - !!a.in || (a.in?.slot || 0) - (b.in?.slot || 0) || a.name.localeCompare(b.name));
+  sheet.querySelector('#spool-body').innerHTML = (list.length ? `<div class="list">${sorted.map(x => {
+    const low = x.left < LOW;
+    const sub = [x.type !== x.name.toUpperCase() ? x.type : '', place(x), low ? (x.left > 0 ? '⚠ fast leer' : '⚠ leer') : ''].filter(Boolean).join(' · ');
+    return `<div class="item tap" data-act="sp-edit" data-id="${x.id}" role="button" tabindex="0"><span class="sp-dot" style="background:${x.color}"></span>
+      <span class="grow"><b class="wrap-name">${esc(x.name)}</b>${sub ? `<br><small class="${low ? 'sp-low' : 'muted'}">${esc(sub)}</small>` : ''}
+      <span class="sp-bar"><i style="width:${Math.min(100, x.left / x.full * 100)}%${low ? ';background:var(--warn)' : ''}"></i></span></span><b>${g(x.left)}</b></div>`;
+  }).join('')}</div><div class="muted small">Antippen zum Ändern. Der Verbrauch wird nach jedem Druck von der eingelegten Spule abgezogen.</div>`
+    : '<div class="note">Leg deine Spulen einmal an. Orca zieht dann nach jedem Druck den Verbrauch ab und warnt vor dem Start, wenn das Filament nicht reicht.</div>')
+    + '<div class="row"><button data-act="sp-new">＋ Spule anlegen</button></div>';
+}
+
+async function open(id) {
+  editId = id;
+  const x = list.find(y => y.id === id);
+  $('#sp-title').textContent = x ? 'Spule ändern' : 'Neue Spule';
+  $('#sp-name').value = x?.name || '';
+  const slots = S.state.slots?.length ? S.state.slots : [{ color: '#00a896' }];
+  $('#sp-type').value = x?.type || '';
+  $('#sp-color').value = x?.color || slots[0].color || '#00a896';
+  $('#sp-left').value = x ? Math.round(x.left) : 1000;
+  $('#sp-del').classList.toggle('hidden', !x);
+  // Bis 4 Fächer anbieten, wenn der Drucker mehrere Filamente kann oder gerade nutzt; sonst nur „eingelegt“
+  const n = Math.max(slots.length, ...list.filter(y => y.in).map(y => y.in.slot + 1), S.printerFilaments ? 4 : 1);
+  const other = x?.in && x.in.printer !== here();
+  $('#sp-in').innerHTML = `<option value="">Nein, liegt im Regal</option>`
+    + (other ? `<option value="keep" selected>${esc(place(x))}</option>` : '')
+    + (here() ? Array.from({ length: n }, (_, i) => {
+      const cur = list.find(y => y.id !== id && y.in && y.in.printer === here() && y.in.slot === i);
+      return `<option value="${i}">${n > 1 ? `Ja, als Filament ${i + 1}` : 'Ja'}${cur ? ` (statt ${esc(cur.name)})` : ''}</option>`;
+    }).join('') : '');
+  if (!other) $('#sp-in').value = x ? (x.in ? String(x.in.slot) : '') : (here() && !loadedSpools()[0] ? '0' : '');
+  $('#modal-spool').classList.remove('hidden');
+}
+
+async function save() {
+  const where = $('#sp-in').value, left = parseFloat($('#sp-left').value);
+  if (!$('#sp-name').value.trim() && !$('#sp-type').value.trim()) return toast('Bitte einen Namen eintragen, z. B. „PLA schwarz“', true);
+  if (!(left >= 0)) return toast('Bitte eintragen, wie viel Gramm noch drauf sind', true);
+  const body = { name: $('#sp-name').value, type: $('#sp-type').value, color: $('#sp-color').value, left };
+  if (where !== 'keep') body.in = where === '' ? null : { printer: here(), slot: +where };
+  await api(editId ? `spools/${editId}` : 'spools', { method: editId ? 'PUT' : 'POST', json: body });
+  $('#modal-spool').classList.add('hidden');
+  toast('Gespeichert');
+  $('#spool-box').open = true;
+  await loadSpools();
+}
+
+export async function spoolAction(act, btn) {
+  try {
+    if (act === 'sp-new') await open(null);
+    else if (act === 'sp-edit') await open(btn.dataset.id);
+    else if (act === 'sp-close') $('#modal-spool').classList.add('hidden');
+    else if (act === 'sp-save') await save();
+    else if (act === 'sp-full') $('#sp-left').value = 1000;
+    else if (act === 'sp-del') {
+      if (!(await dialog(`Spule „${$('#sp-name').value}“ aus der Liste entfernen?`, { okText: 'Entfernen', danger: true }))) return;
+      await api(`spools/${editId}`, { method: 'DELETE' });
+      $('#modal-spool').classList.add('hidden');
+      await loadSpools();
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
+/** Reicht das Filament? Für den Prüfdialog vor dem Druck. known = Fächer, deren Rest der Drucker selbst meldet. */
+export function spoolHints(grams, known = []) {
+  const on = loadedSpools(), out = [];
+  grams.forEach((need, i) => {
+    const x = on[i];
+    if (!x || !(need > 0) || known.includes(i)) return;
+    if (need > x.left) out.push(`Filament reicht nicht: Auf „${x.name}“ sind noch ${g(x.left)}, der Druck braucht ${Math.ceil(need)} g. Volle Spule einlegen oder unter „Gerät → Spulen“ den Rest berichtigen.`);
+  });
+  return out;
+}

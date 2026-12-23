@@ -35,6 +35,8 @@ class PrintQueue:
         self.media = Path(os.environ.get("MEDIA_DIR", "/media"))
         self.snap = self.snapshot           # main.py setzt hier die Fassung, die das Live-Bild mitnutzt
         self.first_layer_on = lambda: True
+        self.spools = None                  # main.py setzt hier die Spulenverwaltung
+        self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
         self._load()
 
     # ------------------------------------------------------------ je Drucker
@@ -81,7 +83,7 @@ class PrintQueue:
         p = self.ps(pid)
         return {"items": [i for i in self.items if self._mine(i, pid)], "awaiting_clear": p["awaiting_clear"],
                 "current": p["current"], "note": p["note"], "has_reference": self.ref_file(pid).exists(),
-                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None,
+                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None, "last": self.again(pid),
                 "printer": self.pid(pid),
                 "others": {k: len([i for i in self.items if i.get("printer") == k and i["status"] == "wartet"])
                            for k in self.printer.devices if k != self.pid(pid)}}
@@ -156,7 +158,9 @@ class PrintQueue:
                              "printer": self.pid(pid),
                              "grams": r.get("grams") or [], "cost": r.get("cost"), "filaments": r.get("filaments") or [],
                              "time": (r.get("stats") or {}).get("estimated printing time (normal mode)"),
-                             "result": "druckt", "source": source})
+                             "result": "druckt", "source": source,
+                             "spools": self.spools.ids(self.pid(pid)) if self.spools else {}})
+        self._done.pop(self.pid(pid), None)
         self.ps(pid)["awaiting_clear"] = False
         self._save()
 
@@ -224,6 +228,15 @@ class PrintQueue:
     def first_layer_seen(self, pid: str | None = None):
         self.ps(pid).pop("first_layer", None)
 
+    @staticmethod
+    def part_done(s: dict) -> float | None:
+        """Gedruckter Anteil laut Drucker: nach Schichten, sonst nach Prozent. None = unbekannt."""
+        if s.get("layers") and s.get("layer") is not None:
+            return max(0.0, min(1.0, s["layer"] / s["layers"]))
+        if s.get("progress") is not None:
+            return max(0.0, min(1.0, float(s["progress"]) / 100))
+        return None
+
     async def run(self):
         last: dict[str, int | None] = {}
         while True:
@@ -235,6 +248,8 @@ class PrintQueue:
                     if not s["connected"]:
                         continue
                     code, prev = s["state_code"], last.get(pid)
+                    if code == PRINTING and (d := self.part_done(s)) is not None:
+                        self._done[pid] = d
                     if prev is not None and code != prev:
                         if code == 9 and prev in BUSY_CODES:
                             await self._finished(True, s, pid)
@@ -257,6 +272,10 @@ class PrintQueue:
         for h in reversed(self.history):
             if h.get("result") == "druckt" and (h.get("printer") or pid) == pid:
                 h["result"], h["finished"] = ("fertig" if ok else "abgebrochen"), time.time()
+                part = 1.0 if ok else self._done.get(pid, 0.0)   # vor der ersten Schicht gestoppt: fast nichts verbraucht
+                h["part"] = round(part, 3)
+                if self.spools:
+                    self.spools.use(h.get("spools") or {}, h.get("grams") or [], part)
                 break
         p = self.ps(pid)
         if p["current"]:
