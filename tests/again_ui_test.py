@@ -111,6 +111,7 @@ with sync_playwright() as p:
     pg.click("#bottomnav [data-view=device]")
     pg.wait_for_timeout(500)
     check(pg.locator("#first-layer").is_visible(), "Rückfrage nach der ersten Schicht unter „Gerät“")
+    check("Kamera an" not in pg.inner_text("#cam-btn"), "Kamera geht dazu von selbst an")
     pg.locator("#first-layer").screenshot(path=str(SHOTS / "schicht.png"))
     extra.update(first_layer=None)
     pg.click("[data-act=q-fl-ok]")

@@ -105,6 +105,7 @@ export async function refreshQueue() {
     if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
   }
   for (const id of ['#first-layer', '#dev-badge']) $(id).classList.toggle('hidden', !q.first_layer);
+  if (q.first_layer && $('#view-device').classList.contains('active')) emit('first-layer', q.first_layer.at);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
   for (const i of q.items) {
