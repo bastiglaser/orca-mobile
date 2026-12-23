@@ -25,7 +25,8 @@ with sync_playwright() as p:
     pg.goto(BASE)
     pg.wait_for_function("window.__om && window.__om.plate", timeout=20000); time.sleep(2)
     pg.set_input_files("#file-input", stl)
-    pg.wait_for_selector("#object-panel:not(.hidden)", timeout=20000)
+    pg.wait_for_function("window.__om.plate.objects.length > 0", timeout=20000)
+    pg.evaluate("window.__om.plate.select(window.__om.plate.objects[0])")  # am Handy öffnet erst ein Tipp das Teil-Fenster
     time.sleep(1)
     objs = lambda: pg.evaluate("window.__om.plate.objects.map(o=>({rz:o.rz,x:o.x,plate:o.plate}))")
     check(len(objs()) == 1, "Teil geladen")

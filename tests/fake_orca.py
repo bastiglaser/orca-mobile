@@ -22,6 +22,8 @@ for i in range(20):
               "G1 X110 Y105", "G3 X110 Y115 I0 J5 E0.4 F6000"]
 lines += ["; estimated printing time (normal mode) = 12m 3s", "; total filament used [g] = 3.21",
           "; filament used [mm] = 1077.2", "; total layers count = 20"]
+end = json.loads(Path(settings[0]).read_text()).get("machine_end_gcode") or ""
+lines += [end[0] if isinstance(end, list) and end else end or ""]
 (out / "plate_1.gcode").write_text("\n".join(lines) + "\n")
 
 # Wie die echte CLI: Fortschritt über --pipe, Warnungen in result.json

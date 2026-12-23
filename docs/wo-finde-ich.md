@@ -12,7 +12,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Alle Platten slicen** | Vorbereiten → Alle Platten | ab 2 Platten |
 | **Anordnen** (automatisch verteilen) | Vorbereiten → ▦ (rechts) | immer |
 | **Anleitung** (dieses Handbuch) | Gerät → ganz unten „Anleitung“ | immer |
-| **Auf Fläche legen** | Objektfenster → Auf Fläche legen | Teil gewählt |
+| **Auf flache Seite legen** | Objektfenster → Auf flache Seite legen | Teil gewählt |
 | **Auf andere Platte verschieben** | Objektfenster → ▸ Objekt-Einstellungen → Auf Platte | Teil gewählt |
 | **Auto-Ausrichten** (alle Teile drehen und anordnen) | Vorbereiten → 🧭 Auto-Ausrichten (unter den Profilen) | immer |
 | **Beste Lage** (ein Teil) | Objektfenster → 🧭 Beste Lage | Teil gewählt |
@@ -100,6 +100,17 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Entwickler** | wirklich jede Option |
 
 Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
+
+## Neu in der Beta 0.9.2
+
+| Funktion | Weg in der App | Sichtbar |
+|---|---|---|
+| Was gilt für diesen Slice? | *Vorbereiten* → **Das gilt für diesen Slice** | immer |
+| Vorab-Check mit „Beheben“ | *Vorbereiten* → **Vorab-Check** | Teil auf der Platte |
+| Empfehlung für Wände, Füllung, Rand | *Vorab-Check* → **🎯 Empfehlung passend zum Bauteil** | Teil auf der Platte |
+| Materialtipps (Vorheizen, Umgebung, Trocknen) | *Vorab-Check* → **📦 … Das ist zu beachten** | Teil auf der Platte |
+| Bett nach dem Druck langsam abkühlen | *Vorab-Check* → **📦** → Auswahl unten | ABS, ASA, PA, PC |
+| Womit wurde gesliced? | *Vorschau* → **Womit gesliced wurde** | Slices ab 0.9.2-beta.2 |
 
 ## Neu seit 0.8.8 (Stand 0.9.0)
 

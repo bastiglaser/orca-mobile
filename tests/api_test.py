@@ -297,6 +297,24 @@ def keepout():
         assert jb["status"] == "fehler" and "Sperrzone wird nicht eingehalten" in jb["error"], jb
     print("Sperrzone: Teil darin abgelehnt" + (", Umleitung ok, geteilte Platte abgelehnt" if REAL else ""))
 
+    # Bett langsam abkühlen: steht nach dem Endcode des Druckers, zuletzt geht das Bett aus
+    jb = ok(c.post("/api/slice", json={"objects": [{"id": m["id"], "matrix": mat(128, 128)}], "machine": st["machine"], "process": proc,
+                                       "filament": fil, "cooldown": 15, "bed_type": "Textured PEI Plate", "used": {"text": "Test", "rows": ["a"], "checks": []}}))
+    for _ in range(900):
+        jb = ok(c.get(f"/api/jobs/{jb['id']}"))
+        if jb["status"] in ("fertig", "fehler"):
+            break
+        time.sleep(0.3)
+    assert jb["status"] == "fertig" and jb["result"]["used"]["rows"] == ["a"], jb
+    if REAL:
+        import re
+        gc = c.get(f"/api/jobs/{jb['id']}/gcode").text
+        tail = gc[gc.index("Orca Mobile: Bett kühlt langsam ab"):gc.index("Orca Mobile: Abkühlen fertig")]
+        steps = [int(x) for x in re.findall(r"^M140 S(\d+)", tail, re.M)]
+        secs = sum(int(x) for x in re.findall(r"^G4 P(\d+)", tail, re.M)) / 1000
+        assert steps[-2:] == [40, 0] and steps == sorted(steps, reverse=True) and 780 <= secs <= 1020, (steps, secs)
+        print("Langsam abkühlen:", steps, f"in {secs / 60:.0f} min")
+
 
 if REAL:
     assert j["result"].get("used_tools") and len(j["result"]["used_tools"]) == 2, f"Erwartet 2 Filamente, G-Code nutzt {j['result'].get('used_tools')}"

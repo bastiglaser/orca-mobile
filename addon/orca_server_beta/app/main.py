@@ -62,6 +62,8 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
+                 "cooldown": 0,  # Bett nach dem Druck langsam abkühlen (Minuten), nur bei ABS/ASA/PC/PA
+                 "check_off": [],  # im Vorab-Check ausgeblendete Hinweise
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
                  "humidity": {},  # Feuchtesensoren der Filamentboxen: {"boxes": [{name, humidity, temp}], "warn": %, "bad": %}
                  "energy": {}}  # Energie & Steckdose: {"price": €/kWh, "printers": {Drucker-ID: {switch, power, energy, auto_off, …}}}

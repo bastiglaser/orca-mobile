@@ -473,6 +473,7 @@ async function poll() {
   jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
+  S.printerFilaments = !!(caps.filaments && s.connected);  // Vorab-Check vergleicht dann das eingelegte Filament
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');

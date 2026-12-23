@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup } from './core.js';
+import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
@@ -510,23 +510,42 @@ function noteClear(n) {
   }
 }
 
-function findFreeSpot(o) {
-  // erstes freies Rasterfeld neben vorhandenen Objekten
-  const size = o.bbox.getSize(new THREE.Vector3());
-  const step = Math.max(size.x, size.y) + 6;
-  const minx = (bed.minx || 0) + size.x / 2 + 3, miny = (bed.miny || 0) + size.y / 2 + 3;
-  const cands = [[(bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2]];
-  for (let y = miny; y <= (bed.miny || 0) + bed.d - size.y / 2; y += step)
-    for (let x = minx; x <= (bed.minx || 0) + bed.w - size.x / 2; x += step) cands.push([x, y]);
-  for (const [x, y] of cands) {
-    o.x = x; o.y = y;
-    updateObject(o);
-    if (!objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox))) return;
-  }
+const overlaps = o => !o.inside || o.inZone || objects.some(p => p !== o && p.plate === o.plate && p.bbox.intersectsBox(o.bbox));
+
+function findFreeSpot(o, near = null) {
+  // freier Platz möglichst nah an der Plattenmitte (Rand braucht Platz, in den Ecken haftet es am schlechtesten)
+  // oder nah an der bisherigen Stelle. Gerechnet mit dem Umriss, nicht mit o.x/o.y: Bei gekippten Teilen liegt der Ursprung nicht in der Mitte.
+  const bx = bed.minx || 0, by = bed.miny || 0, c = o.bbox.getCenter(new THREE.Vector3()), s = o.bbox.getSize(new THREE.Vector3());
+  const hx = s.x / 2, hy = s.y / 2, mid = [bx + bed.w / 2, by + bed.d / 2], [nx, ny] = near || mid;
+  const others = objects.filter(p => p !== o && p.plate === o.plate && p.bbox).map(p => p.bbox);
+  const zones = zonesFor(o.plate);
+  const free = (x, y, gap) => !others.some(b => b.min.x < x + hx + gap && b.max.x > x - hx - gap && b.min.y < y + hy + gap && b.max.y > y - hy - gap)
+    && !zones.some(z => x - hx < z.x1 + ZONE_MARGIN && x + hx > z.x0 - ZONE_MARGIN && y - hy < z.y1 + ZONE_MARGIN && y + hy > z.y0 - ZONE_MARGIN);
+  const cands = [[nx, ny], mid], step = 6;
+  for (let y = by + hy + 3; y <= by + bed.d - hy - 3; y += step) for (let x = bx + hx + 3; x <= bx + bed.w - hx - 3; x += step) cands.push([x, y]);
+  const fits = ([x, y]) => x - hx >= bx && x + hx <= bx + bed.w && y - hy >= by && y + hy <= by + bed.d;
+  const list = cands.filter(fits).sort((a, b) => Math.hypot(a[0] - nx, a[1] - ny) - Math.hypot(b[0] - nx, b[1] - ny));
+  const [x, y] = list.find(p => free(...p, 6)) || list.find(p => free(...p, 1)) || mid;
+  o.x += x - c.x; o.y += y - c.y;
+  updateObject(o);
 }
+const centerOf = o => { const c = o.bbox.getCenter(new THREE.Vector3()); return [c.x, c.y]; };
 
 // Um die senkrechte Achse der Platte drehen (Welt-Z). Nicht einfach rz ändern: Bei Euler 'XYZ' dreht rz um die
 // eigene Achse des Teils – ist es gekippt (rx/ry ≠ 0, z. B. nach „Auf Fläche legen“/„Beste Lage“), kippt es sonst auf eine andere Seite.
+// Drehen/Kippen soll das Teil an seinem Platz lassen: Mitte der Grundfläche bleibt, notfalls zurück auf die Platte
+function keepPlace(o, turn) {
+  const was = o.bbox.getCenter(new THREE.Vector3());
+  const r = turn();
+  updateObject(o);
+  const c = o.bbox.getCenter(new THREE.Vector3()), s = o.bbox.getSize(new THREE.Vector3());
+  const fit = (v, lo, len, half) => (2 * half > len ? lo + len / 2 : Math.min(Math.max(v, lo + half), lo + len - half));
+  o.x += fit(was.x, bed.minx || 0, bed.w, s.x / 2) - c.x;
+  o.y += fit(was.y, bed.miny || 0, bed.d, s.y / 2) - c.y;
+  updateObject(o);
+  return r;
+}
+
 function rotateWorldZ(o, deg) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
   q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * DEG));
@@ -624,6 +643,13 @@ export function arrange() {
     // tatsächliche Grundfläche freigeben (nicht die geplante), damit sich nie etwas überlappt
     cut(best.f[0], best.f[1], Math.max(best.w, best.lx + s2.x + gap + ex), Math.max(best.h, best.ly + s2.y + gap + ex));
   }
+  // Gruppe in die Plattenmitte schieben (dort haftet es am besten) – nur ohne Sperrflächen, sonst bliebe das Ergebnis nicht gültig
+  const done = items.filter(it => !rest.includes(it)).map(it => it.o);
+  if (done.length && bed.exclude.length < 3 && !zonesFor(plates.active).length) {
+    const all = done.reduce((b, o) => b.union(o.bbox), new THREE.Box3()), c = all.getCenter(new THREE.Vector3());
+    const dx = (bed.minx || 0) + bed.w / 2 - c.x, dy = (bed.miny || 0) + bed.d / 2 - c.y;
+    for (const o of done) { o.x += dx; o.y += dy; updateObject(o); }
+  }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
   const placed = items.length - rest.length;
   if (rest.length && placed === 0) {
@@ -715,7 +741,7 @@ function fillPanel() {
   const bs = $('#obj-bool-b');
   if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
-  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${mi.volume_cm3.toLocaleString('de-DE')} cm³`;
+  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {
     $('#obj-mesh').textContent = '';
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
@@ -783,7 +809,7 @@ function bindPanel() {
       if (!selected) return;
       const v = parseFloat(e.target.value);
       if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
-      selected[k] = v;
+      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else selected[k] = v;
       updateObject(selected);
       persist();
     });
@@ -793,9 +819,9 @@ function bindPanel() {
 export async function objectAction(act) {
   const o = selected;
   if (!o) return;
-  if (act === 'rot-z') rotateWorldZ(o, 90);
-  if (act === 'lay-flat') layFlat(o);
-  if (act === 'orient') { if (!autoOrient(o)) toast('Keine passende Lage gefunden', true); else { findFreeSpot(o); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
+  if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
+  if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
+  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
     modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }
@@ -1049,9 +1075,12 @@ function setupPointer(canvas) {
       if (!ray.ray.intersectPlane(dragPlane, p)) p.copy(hit.point);
       drag = { o, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: o.x - p.x, dy: o.y - p.y, moved: false, armed: false };
       controls.enabled = false;
+      // Beim Auswählen klappt am PC die Spalte auf und die Ansicht wird schmaler: Loslassen trotzdem mitbekommen
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* Zeiger schon weg */ }
     }
   }, { capture: true });
   canvas.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && !e.buttons && active.has(e.pointerId)) up(e);  // Loslassen verpasst: Ziehen beenden
     if (zone.on) {
       if (!zone.draft || e.pointerId !== zone.draft.id) return;
       ray.setFromCamera(ndc(e), camera);
@@ -1170,6 +1199,7 @@ document.addEventListener('keydown', e => {
 
 export function persist() {
   histRecord();
+  emit('plate-changed');
   clearTimeout(persistT);
   persistT = setTimeout(() => {
     persistT = null;
@@ -1218,7 +1248,9 @@ export async function uploadFiles(files) {
       const res = await api('models', { method: 'POST', body: fd });
       let last;
       for (const info of res) last = await addObject(info);
-      if (last) select(last);
+      // Am Handy bleibt der Blick auf Platte, Filament und „Slicen“ frei; ein Tipp aufs Teil öffnet sein Fenster
+      if (last && innerWidth >= 900) select(last);
+      else if (last) { select(null); toast(`${last.name} liegt auf der Platte. Antippen zum Drehen oder Ändern.`); }
     } catch (e) { toast(`${f.name}: ${e.message}`, true); }
   }
 }
@@ -1331,6 +1363,109 @@ export function setObjectSetting(uid, key, value) {
   if (o === selected) fillPanel();
   persist();
   return true;
+}
+// Kennwerte der Teile für den Vorab-Check: Auflagefläche und flache Unterseiten (mm²), je Lage zwischengespeichert.
+export function partInfo(idx = plates.active) {
+  return objects.filter(o => o.plate === idx && o.bbox).map(o => {
+    const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+    if (!o._pi || o._pi.key !== key) o._pi = { key, ...scanFaces(o) };
+    const s = o.settings || {};
+    const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
+    return { uid: o.uid, name: o.name, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+      height: o.bbox.max.z - o.bbox.min.z,
+      edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
+      length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };
+  });
+}
+function scanFaces(o) {
+  const pos = o.mesh.geometry.attributes.position, idx = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements;
+  const n = idx ? idx.count : pos.count, z0 = o.bbox.min.z, p = new Float64Array(9);
+  let contact = 0, ceiling = 0, volume = 0, surface = 0;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const g = idx ? idx.getX(i + k) : i + k, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
+      p[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      p[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      p[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    const lo = Math.min(p[2], p[5], p[8]), hi = Math.max(p[2], p[5], p[8]);
+    const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    surface += len / 2;
+    volume += (p[0] * nx + p[1] * ny + (p[2] - z0) * nz) / 6;
+    if (hi - z0 <= 0.05) { contact += Math.abs(nz) / 2; continue; }
+    if (lo - z0 >= 1 && nz < -0.9 * len) ceiling -= nz / 2;
+  }
+  return { contact, ceiling, volume, surface };
+}
+/** Paare von Teilen, die wirklich ineinander stehen: Säulenproben im gemeinsamen Bereich, damit Teile in Ringen oder unter Brücken nicht stören. */
+export function collisions(idx = plates.active) {
+  const l = objects.filter(o => o.plate === idx && o.bbox), out = [];
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const a = l[i], b = l[j];
+    if (!a.bbox.intersectsBox(b.bbox)) continue;
+    const key = a.mesh.matrixWorld.elements.join() + '|' + b.id + b.mesh.matrixWorld.elements.join();
+    a._hit ||= {};
+    if (a._hit[b.uid]?.key !== key) a._hit[b.uid] = { key, hit: intersects(a, b) };
+    if (a._hit[b.uid].hit) out.push([a.name, b.name]);
+  }
+  return out;
+}
+const GRID = 24;
+function intersects(a, b) {
+  const x0 = Math.max(a.bbox.min.x, b.bbox.min.x), y0 = Math.max(a.bbox.min.y, b.bbox.min.y);
+  const dx = (Math.min(a.bbox.max.x, b.bbox.max.x) - x0) / GRID, dy = (Math.min(a.bbox.max.y, b.bbox.max.y) - y0) / GRID;
+  if (Math.min(dx, dy) * GRID < 0.2) return false;           // berühren sich höchstens
+  const ca = columns(a, x0, y0, dx, dy), cb = columns(b, x0, y0, dx, dy);
+  for (let c = 0; c < ca.length; c++) {
+    const p = ca[c], q = cb[c];
+    if (!p || !q || p.length % 2 || q.length % 2) continue;  // offenes Netz an dieser Stelle: keine Aussage
+    p.sort((m, n) => m - n); q.sort((m, n) => m - n);
+    for (let i = 0; i < p.length; i += 2) for (let j = 0; j < q.length; j += 2) if (Math.min(p[i + 1], q[j + 1]) - Math.max(p[i], q[j]) > 0.2) return true;
+  }
+  return false;
+}
+/** Höhen, in denen senkrechte Linien durch das Raster die Oberfläche schneiden (leicht versetzt, damit keine Kante getroffen wird). */
+function columns(o, x0, y0, dx, dy) {
+  const pos = o.mesh.geometry.attributes.position, ix = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements, n = ix ? ix.count : pos.count;
+  const out = new Array(GRID * GRID), px = [0, 0, 0], py = [0, 0, 0], pz = [0, 0, 0], ox = x0 + dx * 0.4871, oy = y0 + dy * 0.5237;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const g = ix ? ix.getX(i + k) : i + k, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
+      px[k] = (e[0] * x + e[4] * y + e[8] * z + e[12] - ox) / dx; py[k] = (e[1] * x + e[5] * y + e[9] * z + e[13] - oy) / dy;
+      pz[k] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    const c0 = Math.max(0, Math.ceil(Math.min(px[0], px[1], px[2]))), c1 = Math.min(GRID - 1, Math.floor(Math.max(px[0], px[1], px[2])));
+    if (c0 > c1) continue;
+    const r0 = Math.max(0, Math.ceil(Math.min(py[0], py[1], py[2]))), r1 = Math.min(GRID - 1, Math.floor(Math.max(py[0], py[1], py[2])));
+    if (r0 > r1) continue;
+    const d = (py[1] - py[2]) * (px[0] - px[2]) + (px[2] - px[1]) * (py[0] - py[2]);
+    if (Math.abs(d) < 1e-12) continue;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const u = ((py[1] - py[2]) * (c - px[2]) + (px[2] - px[1]) * (r - py[2])) / d, v = ((py[2] - py[0]) * (c - px[2]) + (px[0] - px[2]) * (r - py[2])) / d;
+      if (u >= 0 && v >= 0 && u + v < 1) (out[r * GRID + c] ||= []).push(u * pz[0] + v * pz[1] + (1 - u - v) * pz[2]);
+    }
+  }
+  return out;
+}
+/** „Beste Lage“ für mehrere Teile (Vorab-Check). Liefert die uids, für die es keine Lage mit richtiger Auflage gibt, z. B. Kugeln. */
+export function orientParts(uids) {
+  const left = [];
+  for (const o of objects.filter(x => uids.includes(x.uid))) {
+    keepPlace(o, () => autoOrient(o));
+    if (overlaps(o)) findFreeSpot(o, centerOf(o));
+    if (scanFaces(o).contact < 5) left.push(o.uid);
+  }
+  persist(); redraw();
+  return left;
+}
+/** Zu großes Teil auf Plattengröße verkleinern (mit etwas Luft) und in die Mitte legen. Liefert die neue Größe in %. */
+export function shrinkToFit(uid) {
+  const o = objects.find(x => x.uid === uid), sz = o.bbox.getSize(new THREE.Vector3());
+  const f = Math.min((bed.w - 12) / sz.x, (bed.d - 12) / sz.y, bed.h / sz.z, 1);
+  o.s = Math.floor(o.s * f * 10) / 10;
+  updateObject(o); findFreeSpot(o); persist(); redraw();
+  return o.s;
 }
 export const bedSize = () => [Math.round(bed.w), Math.round(bed.d)];
 export const colors = () => slotColors.slice();

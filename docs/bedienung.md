@@ -67,7 +67,7 @@ Mit **☰** klappst du die Leiste ein und aus. Auf schmalen Bildschirmen bricht 
 | Knopf | Funktion |
 |---|---|
 | **＋** | Hinzufügen (siehe oben) |
-| **▦** | **Anordnen**: verteilt die Teile platzsparend, auch um 90° gedreht. Was nicht passt, kommt auf die nächste Platte. |
+| **▦** | **Ordnen**: verteilt die Teile platzsparend in der Mitte der Platte, auch um 90° gedreht. Was nicht passt, kommt auf die nächste Platte. |
 | **↶ / ↷** | Rückgängig / Wiederholen (Verschieben, Drehen, Löschen usw.) |
 | **⬒ / ◈** | Draufsicht / 3D-Ansicht |
 | **🧪** | [Kalibrierung](kalibrierung.md) |
@@ -103,7 +103,7 @@ Ein Teil antippen öffnet das **Objektfenster**. Oben steht immer:
 - **X / Y** (Position in mm), **Skalierung %**, **Drehen X/Y/Z** in Grad
 - Größe und Warnungen („außerhalb der Platte“, „Kollision“)
 - **Filament**: mit welchem Slot das Teil gedruckt wird (ab zwei Filamenten interessant)
-- Knöpfe: **⟳ 90°** · **Auf Fläche legen** · **🧭 Beste Lage** · **Duplizieren** · **🎨 Malen** · **Löschen**
+- Knöpfe: **⟳ 90°** · **Auf flache Seite legen** · **🧭 Beste Lage** · **Duplizieren** · **🎨 Malen** · **Löschen**
 
 > **🧭 Beste Lage** sucht die Lage mit wenig Überhang und viel Auflage. Achtung: Das kann ein stehendes Teil hinlegen.
 
@@ -166,10 +166,25 @@ Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte),
 
 ---
 
+### Das gilt für diesen Slice
+Die Karte über **Platte slicen** fasst zusammen, womit gerade gesliced wird: Profil, Schnellwahl, eigene Änderungen und Werte einzelner Teile. Antippen zeigt jede Abweichung mit altem und neuem Wert und woher sie kommt, **↺** nimmt sie zurück. Ein oranger Punkt am Reiter *Einstellungen* heißt: Dort gibt es ungespeicherte Änderungen, sie gelten schon.
+
+**Was gewinnt?** Werte eines Teils vor eigenen Änderungen, eigene Änderungen vor der Schnellwahl, Schnellwahl vor dem Profil. Tippst du eine neue Schnellwahl an, ersetzt sie eigene Änderungen an denselben Werten. **Zurückholen** in der Karte oder die Rückkehr zu „Profil“ stellt sie wieder her.
+
+### Vorab-Check
+Prüft laufend Lage, Haftung, Stützen, Temperaturen, Druckplatte, Schichthöhe und Besonderheiten des Materials. 🔴 Fehler, 🟡 Hinweis, 🔵 Tipp. **Beheben-Knöpfe** stellen die passende Einstellung um, **Nicht mehr zeigen** blendet einen Hinweis aus. Der Check ändert nie etwas von selbst und sperrt nichts. Offene Hinweise stehen vor dem Druckstart noch einmal da, zusammen mit dem Vergleich, ob das eingelegte Filament passt und reicht (wenn der Drucker das meldet).
+
+- **🎯 Empfehlung passend zum Bauteil**: *Deko*, *Alltag* oder *Belastet* wählen. Orca Mobile berechnet aus Größe, Auflage und Material passende Wände, Füllung, Deckschichten und Rand. **Übernehmen** setzt die Werte. Das sind Richtwerte, kein Ersatz für einen Testdruck bei sicherheitswichtigen Teilen.
+- **📦 Material: Das ist zu beachten**: Bett, Umgebung im Drucker, Vorheizen, Trocknen und typische Fallen für PLA, PETG, ABS, ASA, TPU, PA, PC und PVA.
+- **Bett langsam abkühlen** (dort bei ABS, ASA, PA, PC): Nach dem Druck sinkt das Bett in 5-°C-Schritten über 15 bis 60 Minuten auf 40 °C und geht dann aus. Das mindert Verzug. Die Schritte stehen im G-Code und laufen im Drucker, auch wenn der Server ausfällt. So lange meldet der Drucker „druckt“, die Druckzeit verlängert sich entsprechend. ⚠ **Noch nicht am echten Drucker bestätigt:** beim ersten Mal dabeibleiben.
+
+---
+
 ## 5. Slicen
 
 - **Name am Drucker**: so heißt die Datei später am Drucker, je Platte. Leer lassen ergibt einen Namen wie `Halter_PLA_1h23m` (bei mehreren Platten mit `P2`, `P3` …). Umlaute werden umgeschrieben (ü → ue).
 - **Platte slicen**: slict die aktive Platte, nur Teile, die ganz auf der Platte liegen. Danach geht es automatisch in die Vorschau.
+- Änderst du danach etwas, steht dort und in der Vorschau **„neu slicen“**.
 - **Alle Platten** (erst ab zwei Platten): slict alle nacheinander und bietet an, alle in die Warteschlange zu legen.
 - **Warnungen** (z. B. „schwebende Bereiche – Stützen einschalten“) erscheinen auf Deutsch unter dem Knopf. Fehler mit Lösung: [Fehlerbehebung](fehlerbehebung.md).
 
@@ -180,6 +195,7 @@ Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte),
 <img src="bilder/vorschau-schichten.jpg" width="240" align="right" alt="Vorschau">
 
 - **Slice wählen**: Liste oben. Alle Slices bleiben gespeichert. **✏️** benennt um, **🗑** löscht. Darunter steht der Dateiname am Drucker.
+- **Womit gesliced wurde**: Profil, Änderungen und offene Hinweise dieses Slice.
 - **Kennzahlen**: Druckzeit, Filament (g), Länge, Schichten, Höhe, Dateigröße, Verbrauch je Filament, Kosten (aus „Filamentkosten“ im Filamentprofil).
 - **Schieberegler links**: oberste Schicht. **Unterste Schicht**: Untergrenze.
 - **Bewegung**: geht die oberste Schicht Linie für Linie durch. Ein weißer Punkt zeigt die Düse, darunter stehen Linientyp, Geschwindigkeit, Breite, Volumenstrom, Lüfter und Temperatur.

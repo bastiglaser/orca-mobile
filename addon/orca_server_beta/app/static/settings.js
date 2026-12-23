@@ -1,12 +1,14 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
-import { $, $$, api, enc, S, toast, dialog, emit, label } from './core.js';
-import { QUICK, quickBaseName, quickCustom, quickSet, saveQuickCustom } from './quick.js';
+import { $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
+import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, quickState, saveQuickCustom } from './quick.js';
+import { baseValues } from './slicecard.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
 const MODE_RANK = { simple: 0, advanced: 1, expert: 2, develop: 3 };
 let type = 'process';
 let page = 0;
 let detail = null;   // {name, system, inherits, values, own}
+let live = null;     // aktive Schnellwahl: Werte, die beim Slicen wirklich gelten (Basisprofil der Vorlage + Vorlage)
 let parent = null;   // aufgelöste Werte des Elternprofils (für „geändert“-Markierung)
 const openGroups = new Set();
 let focus = null;    // {keys: Set, title} – aus den Hilfe-Tipps: nur diese Einstellungen zeigen
@@ -109,6 +111,7 @@ async function loadQuickDetail() {
   try { bv = (await api(`presets/process/${enc(base)}`)).values; } catch (_) { bv = {}; }
   if (seq !== loadSeq || qmode !== mode) return;
   detail = { name: base, system: true, values: { ...bv, ...quickSet(qmode) }, quick: true };
+  live = null;
   parent = bv; // Markierung „geändert“: was die Vorlage gegenüber dem Basisprofil ändert
   render();
 }
@@ -121,14 +124,21 @@ async function loadDetail(name) {
   if (!d.system && d.inherits) {
     try { par = (await api(`presets/${type}/${enc(d.inherits)}`)).values; } catch (_) { par = null; }
   }
+  const lv = type === 'process' && quickState().mode !== 'profile' ? { ...await baseValues('process', quickBase()), ...quickOverrides() }
+    : type === 'process' ? quickOverrides() : null;
   if (seq !== loadSeq || qmode) return;
-  detail = d; parent = par;
+  detail = d; parent = par; live = lv;
   render();
 }
 
 const layout = () => S.meta.layouts[type === 'machine' ? 'printer' : type];
 const curVal = key => {
   if (key in ed()) return ed()[key];
+  return refVal(key);
+};
+// Wert ohne eigene Änderung: Schnellwahl (falls aktiv) vor Profil
+const refVal = key => {
+  if (live && live[key] !== undefined) return live[key];
   if (detail.values[key] !== undefined) return detail.values[key];
   const m = S.meta.options[key] || {};
   if (m.nullable) return 'nil';
@@ -150,7 +160,12 @@ function renderQuickNote() {
   const m = (S.state.quick || {}).mode;
   const on = type === 'process' && QUICK_NAMES[m];
   el.classList.toggle('hidden', !on);
-  if (on) el.textContent = `⚡ In „Vorbereiten“ ist die Schnellwahl „${QUICK_NAMES[m]}“ aktiv. Beim Slicen gilt deren Profil; Änderungen hier wirken erst, wenn du dort wieder „Profil“ wählst. Die Vorlage selbst passt du oben unter „⚡ ${QUICK_NAMES[m]}“ an.`;
+  if (on) {
+    el.textContent = `⚡ „${QUICK_NAMES[m]}“ ist aktiv und hier schon eingerechnet (Basis: ${quickBase()}). Deine Änderungen haben Vorrang. `;
+    const b = Object.assign(document.createElement('button'), { className: 'linkish', textContent: `${QUICK_NAMES[m]} selbst anpassen` });
+    b.onclick = () => { const sel = $('#set-preset'); sel.value = 'quick:' + m; sel.dispatchEvent(new Event('change')); };
+    el.append(b);
+  }
 }
 
 function render() {
@@ -272,7 +287,7 @@ function setVal(key, m, raw, old) {
     arr[0] = raw;
     nv = arr;
   } else nv = raw;
-  const base = detail.values[key] !== undefined ? detail.values[key] : undefined;
+  const base = live && live[key] !== undefined ? live[key] : detail.values[key];
   if (base !== undefined && JSON.stringify(nv) === JSON.stringify(base)) delete ed()[key];
   else ed()[key] = nv;
   if (!qmode) emit('edits-changed');
@@ -338,7 +353,9 @@ function editor(key, m, v) {
     if (m.min != null) el.min = m.min;
     if (m.max != null) el.max = m.max;
   } else if (m.type.includes('percent')) el.inputMode = 'decimal';
-  el.value = one ?? '';
+  const pct = m.type === 'percent' || m.type === 'percents';
+  el.value = pct ? String(one ?? '').replace(/%$/, '') : one ?? '';  // „%“ steht schon als Einheit daneben
+  const shown = el.value;
   if (m.nullable) {
     if (one === 'nil' || one == null) el.value = '';
     el.placeholder = 'Drucker-Wert';
@@ -346,10 +363,25 @@ function editor(key, m, v) {
   el.addEventListener('change', () => {
     let x = el.value.trim().replace(',', '.');
     if (m.nullable && x === '') return commit('nil');
-    if (m.type === 'percent' || m.type === 'percents') { if (x && !x.endsWith('%')) x += '%'; }
+    const bad = badNumber(m, x);
+    if (bad) { toast(`${label(m, key)}: ${bad}`, true); el.value = one === 'nil' ? '' : shown; return; }
+    if (pct && !x.endsWith('%')) x += '%';
     commit(x);
   });
   return el;
+}
+
+/** Tippfehler abfangen („abc“, „15%55%“, außerhalb der Orca-Grenzen): Text zum Anzeigen oder ''. */
+export function badNumber(m, x) {
+  if (!/^(int|ints|float|floats|floatsornil|percent|percents|floatorpercent|floatsorpercents)$/.test(m.type)) return '';
+  if (!/^-?(\d+\.?\d*|\.\d+)%?$/.test(x)) return 'Bitte eine Zahl eingeben. Der alte Wert bleibt.';
+  const isPct = x.endsWith('%');
+  if (isPct && !/percent/.test(m.type)) return 'Bitte ohne % eingeben. Der alte Wert bleibt.';
+  if (isPct && /orpercent/.test(m.type)) return '';
+  const n = parseFloat(x);
+  if (m.min != null && n < m.min) return `Mindestens ${m.min}. Der alte Wert bleibt.`;
+  if (m.max != null && n > m.max) return `Höchstens ${m.max}. Der alte Wert bleibt.`;
+  return '';
 }
 
 function showTip(text) {
@@ -362,6 +394,7 @@ function showTip(text) {
 
 function updateSavebar() {
   const del = $('[data-act=set-delete]');
+  $('[data-act=set-discard]').disabled = false;
   if (qmode) {
     const n = Object.keys(qEdits).length;
     $('#set-dirty').textContent = (qDirty() ? 'Ungespeichert · ' : '') + (n ? `${n === 1 ? '1 eigener Wert' : n + ' eigene Werte'}` : 'Standard der Vorlage');
@@ -374,6 +407,7 @@ function updateSavebar() {
   const n = Object.keys(S.edits[type]).length;
   $('#set-dirty').textContent = n ? `${n} ungespeicherte Änderung${n > 1 ? 'en' : ''} (gilt schon fürs Slicen)` : (detail?.system ? 'Systemprofil' : 'Eigenes Profil');
   $('[data-act=set-delete]').classList.toggle('hidden', !detail || detail.system);
+  $('[data-act=set-discard]').disabled = !n;
 }
 
 async function quickAction(act) {
@@ -389,6 +423,21 @@ async function quickAction(act) {
   await loadPresetList();
 }
 
+async function saveWithQuick(over, qm) {
+  const base = quickBase();
+  const name = await dialog(`${qm ? `„${qm.label}“` : 'Die Auswahl aus „Vorbereiten“'} mit deinen Änderungen als eigenes Profil speichern unter:`, { input: `${qm ? qm.label : base} - Eigene`, okText: 'Speichern' });
+  if (!name) return;
+  try {
+    const b = await api(`presets/process/${enc(base)}`);
+    await api(`presets/process/${enc(name)}`, { method: 'PUT', json: { inherits: b.system ? base : (b.inherits || ''), values: { ...b.values, ...over, ...S.edits.process }, machine: S.state.machine } });
+    S.edits.process = {}; S.dropped = null;
+    await saveState({ quick: { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false } });
+    toast(`Gespeichert. „${name}“ gilt jetzt.`);
+    emit('select-preset', { type: 'process', name, reload: true });
+    emit('quick-changed');
+  } catch (e) { toast(e.message, true); }
+}
+
 export async function settingsAction(act) {
   if (qmode) return quickAction(act);
   if (act === 'set-discard') {
@@ -396,6 +445,9 @@ export async function settingsAction(act) {
     emit('edits-changed');
     render();
   } else if (act === 'set-save') {
+    // Gilt gerade eine Schnellwahl, gehört sie mit ins Profil: sonst wäre nach dem Speichern wieder die Schnellwahl stärker als der eigene Wert
+    const over = type === 'process' ? quickOverrides() : {}, qm = QUICK[quickState().mode];
+    if (type === 'process' && (qm || Object.keys(S.edits.process).some(k => k in over))) return saveWithQuick(over, qm);
     const suggested = detail.system ? `${detail.name} - Eigene` : detail.name;
     const name = await dialog(detail.system ? 'Systemprofile sind schreibgeschützt. Als eigenes Profil speichern unter:' : 'Profil speichern als:', { input: suggested, okText: 'Speichern' });
     if (!name) return;
@@ -404,7 +456,7 @@ export async function settingsAction(act) {
     try {
       await api(`presets/${type}/${enc(name)}`, { method: 'PUT', json: { inherits, values, machine: type === 'machine' ? null : S.state.machine } });
       S.edits[type] = {};
-      toast('Gespeichert');
+      toast(`Gespeichert. „${name}“ gilt jetzt.`);
       emit('select-preset', { type, name, reload: true });
     } catch (e) { toast(e.message, true); }
   } else if (act === 'set-delete') {

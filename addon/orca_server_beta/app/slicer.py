@@ -640,6 +640,38 @@ def save_settings_snapshot(folder: Path, req: dict, prep: dict, name: str):
         logging.getLogger("orca").warning("Einstellungen des Slice nicht gespeichert: %s", ex)
 
 
+PLATE_KEYS = {"Cool Plate": "cool_plate_temp", "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
+              "Textured PEI Plate": "textured_plate_temp", "Textured Cool Plate": "textured_cool_plate_temp", "Supertack Plate": "supertack_plate_temp"}
+COOL_END = 40   # °C: darunter löst sich das Teil ohnehin, dann Bett aus
+COOL_WAIT = 10  # s je Wartebefehl: kurz, damit „Stopp“ am Drucker sofort greift
+
+
+def cooldown_gcode(minutes, bed: float, bambu: bool = False) -> str:
+    """Bett nach dem Druck in 5-°C-Schritten über „minutes“ absenken und dann ausschalten. Läuft als Teil des
+    Druckprogramms im Drucker selbst: Fällt Server oder WLAN aus, geht das Bett trotzdem aus. Düse und Lüfter bleiben aus."""
+    try:
+        minutes = int(minutes or 0)
+    except (TypeError, ValueError):
+        return ""
+    if not 5 <= minutes <= 120 or not COOL_END + 10 <= bed <= 130:
+        return ""
+    temps = list(range(int(bed) - 5, COOL_END - 1, -5))
+    waits = max(1, round(minutes * 60 / len(temps) / COOL_WAIT))
+    wait = f"M400 S{COOL_WAIT}" if bambu else f"G4 P{COOL_WAIT * 1000}"
+    out = [f"; Orca Mobile: Bett kühlt langsam ab ({minutes} min)", "M104 S0"]
+    for t in temps:
+        out += [f"M140 S{t}", *[wait] * waits]
+    return "\n".join([*out, "M140 S0", "; Orca Mobile: Abkühlen fertig"])
+
+
+def clean_used(u) -> dict | None:
+    """„Das gilt für diesen Slice“ aus der App: nur kurze Texte übernehmen (reine Anzeige in der Vorschau)."""
+    if not isinstance(u, dict):
+        return None
+    texts = lambda k: [str(x)[:200] for x in u[k][:40]] if isinstance(u.get(k), list) else []  # noqa: E731
+    return {"text": str(u.get("text") or "")[:300], "rows": texts("rows"), "checks": texts("checks")}
+
+
 class Job:
     def __init__(self, jid: str, folder: Path, name: str):
         self.id, self.folder, self.name = jid, folder, name
@@ -857,6 +889,20 @@ class Slicer:
             process["flush_multiplier"] = "1"
         if req.get("bed_type"):
             process["curr_bed_type"] = req["bed_type"]
+        if req.get("cooldown") and not for_export:
+            key = PLATE_KEYS.get(str(process.get("curr_bed_type") or ""), "hot_plate_temp")
+            used = {p_["extruder"] - 1 for p_ in parts}
+            temps = []
+            for k_ in used:
+                try:
+                    temps.append(float(first(fil_dicts[k_].get(key)) or 0))
+                except (TypeError, ValueError):
+                    pass
+            cool = cooldown_gcode(req["cooldown"], max(temps, default=0), "bambu" in str(req.get("machine")).lower())
+            if cool:
+                end = machine.get("machine_end_gcode") or ""
+                one = str(end[0] if isinstance(end, list) and end else end or "")
+                machine["machine_end_gcode"] = [f"{one}\n{cool}"] if isinstance(end, list) else f"{one}\n{cool}"
         # Werte außerhalb des erlaubten Bereichs (fehlerhafte Herstellerprofile) korrigieren, sonst bricht die CLI mit -18 ab
         noz = machine.get("nozzle_diameter")
         noz = noz if isinstance(noz, list) else str(noz or "").split(",")
@@ -1019,6 +1065,7 @@ class Slicer:
         info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
         info["plate"] = req.get("plate")
         info["quick"] = req.get("quick") or ""
+        info["used"] = clean_used(req.get("used"))
         info["warnings"] = job.warnings[:20]
         info["pipe_events"] = job.pipe_events
         info["calib"] = req.get("calib")

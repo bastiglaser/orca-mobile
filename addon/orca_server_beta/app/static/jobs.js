@@ -1,8 +1,10 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
 import { $, $$, api, enc, S, toast, emit, dialog, saveState } from './core.js';
+import { printHints } from './check.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
+let nextJob = null;  // Auftrag, den „nächsten Druck starten“ startet
 
 export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}) {
   return new Promise(res => {
@@ -18,6 +20,13 @@ export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}
     $('#mc-soak').classList.toggle('hidden', !opts.soak);
     $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
+    const box = $('#mc-checks');
+    box.classList.add('hidden');
+    if (opts.job) printHints(opts.job).then(l => {
+      if (checkResolve !== res || !l.length) return;
+      box.textContent = `Vor dem Start ansehen:\n${l.map(t => '• ' + t).join('\n')}`;
+      box.classList.remove('hidden');
+    });
     loadSnapshot();
   });
 }
@@ -71,6 +80,7 @@ export async function refreshQueue() {
   let q;
   try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
   const waiting = q.items.filter(i => i.status === 'wartet').length;
+  nextJob = q.items.find(i => i.status === 'wartet')?.job;
   const badge = $('#nav-badge');
   badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
   badge.textContent = q.awaiting_clear ? '!' : waiting;
@@ -106,7 +116,7 @@ export async function addToQueue(jobIds) {
 }
 
 export async function startNext() {
-  if (!(await confirmPlateEmpty('Platte leer? Dann startet der nächste Auftrag.'))) return;
+  if (!(await confirmPlateEmpty('Platte leer? Dann startet der nächste Auftrag.', { job: nextJob }))) return;
   try {
     const r = await api('queue/confirm', { method: 'POST', json: { plate_checked: true } });
     toast(r.started ? `Gestartet: ${r.started.name}` : 'Keine wartenden Aufträge');

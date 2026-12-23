@@ -51,7 +51,8 @@ with sync_playwright() as p:
     time.sleep(1.5)
     pg.screenshot(path=str(SHOTS / "1_prepare_leer.png"))
     pg.set_input_files("#file-input", str(stl))
-    pg.wait_for_selector("#object-panel:not(.hidden)", timeout=20000)
+    pg.wait_for_function("window.__om.plate.objects.length > 0", timeout=20000)
+    pg.evaluate("window.__om.plate.select(window.__om.plate.objects[0])")  # am Handy öffnet erst ein Tipp das Teil-Fenster
     time.sleep(1)
     pg.fill("#obj-rz", "45"); pg.press("#obj-rz", "Enter")
     pg.click("[data-act=dup]")

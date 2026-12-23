@@ -123,6 +123,7 @@ details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
 
 /* ---------- Einstellungen ---------- */
 #view-settings { padding-bottom: 70px; }
+@media (max-width: 599px) { #view-settings { padding-bottom: 100px; } }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; }
 .seg button.on { background: var(--accent); color: #fff; }
@@ -152,6 +153,7 @@ details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
 .switch input:checked + span::before { transform: translateX(22px); }
 .savebar { position: fixed; left: 0; right: 0; bottom: var(--nav-h); background: #1e2124; border-top: 1px solid var(--line); display: flex; gap: 6px; align-items: center; padding: 8px; z-index: 20; }
 .savebar span { flex: 1; font-size: 13px; color: var(--muted); }
+@media (max-width: 599px) { .savebar { flex-wrap: wrap; } .savebar span { flex: 1 0 100%; } .savebar button { flex: 1; } }
 #view-settings:not(.active) ~ .savebar { display: none; }
 
 #toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 16px); transform: translateX(-50%); background: #333a40; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 100; max-width: 90vw; text-align: center; }
@@ -266,7 +268,7 @@ body.zoning #zone-bar { right: 8px; }
 .slice-name b { font-size: 14px; color: var(--text, #fff); }
 .slice-name .small { font-size: 11px; color: var(--muted); }
 .slice-name input { margin-top: 4px; font-size: 15px; font-weight: 600; }
-.slice-name.empty { border-color: var(--warn); background: rgba(240,160,32,.08); }
+.slice-name.empty { border-color: var(--line); background: none; }
 .plate-tabs button:has(small.pname:not(.hidden)) { height: auto; min-height: 38px; }
 .plate-tabs button small.pname { line-height: 1.15; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--warn); font-weight: 600; }
 .plate-tabs button.on small.pname { color: #fff; }
@@ -348,3 +350,60 @@ body.zoning #zone-bar { right: 8px; }
 
 .floating-tools.collapsed button:not(#tools-toggle) { display: none; }
 #hum-body b.ok { color: var(--accent2); } #hum-body b.warn { color: var(--warn); } #hum-body b.err { color: var(--danger); }
+
+.slice-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 8px 0; }
+.slice-card summary { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.sc-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.chip { font-style: normal; font-size: 11px; background: rgba(240,160,32,.15); color: var(--warn); border-radius: 8px; padding: 1px 6px; }
+#bottomnav button.dot span { position: relative; }
+#bottomnav button.dot span::after { content: ''; position: absolute; top: -2px; right: -6px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+/* Handy: „Diese Platte ist leer“ links halten, damit die Werkzeugspalte (🧪 …) rechts frei bleibt */
+@media (max-width: 700px) { .plate-empty { left: 10px; transform: translateY(-50%); width: calc(100% - 150px); max-width: 300px; min-width: 0; } }
+#pre-check.check-warn { border-color: rgba(240,160,32,.6); }
+#pre-check.check-bad { border-color: var(--danger); }
+.slice-card summary b { color: var(--text); font-size: 14px; }
+.slice-card summary { list-style: none; position: relative; padding-right: 22px; margin-top: 0; }
+.slice-card summary::-webkit-details-marker { display: none; }
+.slice-card summary::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--muted); transition: transform .15s; }
+.slice-card[open] > summary::after, .slice-card details[open] > summary::after { transform: translateY(-50%) rotate(180deg); }
+/* Slicen und Drucken bleiben beim Scrollen unten sichtbar */
+.go-bar { position: sticky; bottom: -12px; z-index: 2; background: var(--panel); margin: 8px -12px -12px; padding: 2px 12px 12px; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+.go-bar .grow { flex: 1; }
+.go-bar .note { max-height: 30vh; overflow-y: auto; }
+.go-bar .note:empty { display: none; }
+.go-bar .linkish { display: inline; padding: 0; text-decoration: underline; }
+/* Handy: ist ein Teil gewählt, gehört der Platz seinem Fenster – vom Slice-Bereich bleibt der Knopf */
+@media (max-width: 899px) { #view-prepare #object-panel { max-height: 38vh; } #object-panel:not(.hidden) ~ #slice-panel > :not(.go-bar) { display: none; } #object-panel:not(.hidden) ~ #slice-panel .go-bar { margin-top: -12px; border-top: 0; } }
+.floating-tools button[data-l] { flex-direction: column; gap: 0; font-size: 18px; line-height: 1.1; }
+.floating-tools button[data-l]::after { content: attr(data-l); font-size: 9px; color: var(--muted); line-height: 1.2; }
+/* Platte schon geändert: „neu slicen“ genügt, die Hinweise zum alten Slice sind überholt */
+#pv-stale:not(.hidden) + #pv-checks { display: none; }
+#go-line { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+#go-line.hidden { display: none; }
+.go-bar #go-check { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; text-decoration: none; color: var(--text); }
+#go-check span { max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#go-fix { flex: none; }
+#toast { bottom: calc(var(--nav-h) + 132px); }
+#pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Werkzeuge am Handy: zwei feste Spalten, damit kein Knopf den Platz wechselt, wenn sich die Höhe ändert */
+@media (max-width: 899px) {
+  #tools-prep { display: grid; grid-template-columns: 46px 46px; grid-auto-rows: 46px; direction: rtl; align-content: start; gap: 6px; }
+}
+/* Einstellungen am PC: rechts neben dem Modell statt über die ganze Breite */
+@media (min-width: 1100px) {
+  body.side-settings #view-prepare { display: flex; right: 580px; }
+  body.side-settings #view-prepare > .sheet { display: none; }
+  body.side-settings #view-settings { left: auto; width: 580px; }
+  body.side-settings .savebar { left: auto; width: 580px; }
+}
+.tipbox { border-top: 1px solid var(--line); margin-top: 8px; }
+.tipbox > summary { padding: 8px 22px 8px 0; }
+.tipbox ul { margin: 0 0 6px; padding-left: 18px; }
+.tipbox li { margin: 3px 0; }
+#adv-purpose button { min-height: 36px; font-size: 13px; }
+.sc-row > button { flex: none; }
+#view-preview .row:has(> #pv-name) button { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+/* Name, darunter Auswahl, darunter Knöpfe: Auch lange Namen bleiben lesbar */
+#view-preview .row:has(> #pv-name) { flex-wrap: wrap; justify-content: flex-start; }
+#view-preview #pv-name, #view-preview #pv-job { flex: 1 1 100%; min-width: 0; }
+#pre-check[open] > summary > .muted { display: none; }
