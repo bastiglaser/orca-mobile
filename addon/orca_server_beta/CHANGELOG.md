@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.9.2-beta.3
+- **Neu: Meldung nach der ersten Schicht** mit Kamerabild (Bild in der Home-Assistant-App bei `notify.mobile_app_…`). Unter „Gerät“ stehen dann „Passt“ und „Stoppen“. Einmal je Druck, abschaltbar unter Aufträge → Kamera-Prüfung. Am echten Drucker noch nicht bestätigt
+- **Neu: ↻ Nochmal drucken** nach dem Druck und im Verlauf. Gestartet wird wie immer erst nach „Platte ist leer“
+- **Fehler beim Slicen im Klartext** mit einem Knopf zur Lösung, z. B. „Anordnen und neu slicen“. Orca-Einzelheiten sind zugeklappt
+
 ## 0.9.2-beta.2
 - **Neu: Das gilt für diesen Slice.** Eine Karte beim Vorbereiten zeigt Profil, Schnellwahl, eigene Änderungen und Werte einzelner Teile mit altem und neuem Wert und ↺. Oranger Punkt am Reiter Einstellungen bei ungespeicherten Änderungen. Die Vorschau zeigt, womit gesliced wurde
 - **Neu: Vorab-Check** vor dem Slicen (Haftung und Rand, Lage, Stützen, Temperaturen, Druckplatte, Schichthöhe, Material) mit „Beheben“. Vor dem Druckstart zusätzlich: Passt und reicht das eingelegte Filament? Es wird nie etwas ungefragt geändert

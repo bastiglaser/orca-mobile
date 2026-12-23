@@ -15,6 +15,7 @@ import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initSettingsText, settingsTextAction, openSettingsText } from './settingstext.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
+import { showError } from './sliceerror.js';
 import { initChecks, checkTexts, cooldownFor } from './check.js';
 import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
 
@@ -57,6 +58,7 @@ async function boot() {
   plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
+  $('#opt-first-layer').checked = S.state.first_layer !== false;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
   initCad();
@@ -201,6 +203,12 @@ function bindUi() {
     if (!stay) settings.openSettings(type);
   });
   on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
+  // „Nochmal drucken“: Slice öffnen, dann derselbe Weg wie „Drucken“ (Prüfung „Platte leer?“ inklusive)
+  on('print-again', async id => {
+    await preview.refreshJobs(id);
+    showView('preview');
+    if (S.currentJob === id) preview.sendToPrinter(true); else toast('Dieser Slice ist nicht mehr da', true);
+  });
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   initSliceCard({ cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
@@ -577,7 +585,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
         `<div class="small muted">${Math.round((Date.now() - t0) / 1000)} s</div>`;
       btn.innerHTML = `<span class="bar" style="width:${pr.percent}%"></span>Slicen … ${pr.percent} %`;
     }
-    if (j.status === 'fehler') throw new Error(j.error);
+    if (j.status === 'fehler') throw Object.assign(new Error(j.error), { code: j.code });
     const warns = (j.result && j.result.warnings) || [];
     if (warns.length) {
       st.className = 'note warn';
@@ -594,10 +602,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     showView('preview');
     return job.id;
   } catch (e) {
-    st.className = 'note err';
-    st.textContent = 'Fehler beim Slicen: ' + (e instanceof TypeError || /failed to fetch/i.test(e.message)
-      ? 'Server nicht erreichbar. Läuft das Add-on „Orca Server“? Ist das Handy im selben Netz? (Details im Add-on-Protokoll)'
-      : e.message);
+    showError(st, e, { arrange: () => plate.arrange(), slice: () => slice(plateIdx) });
     if (quiet) throw e;
   } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
 }

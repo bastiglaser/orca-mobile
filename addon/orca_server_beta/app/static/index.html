@@ -266,6 +266,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
   <section id="view-jobs" class="view">
     <div class="sheet" id="q-banner-wrap">
       <div id="q-banner" class="banner hidden"></div>
+      <button id="q-again" class="hidden">↻ Nochmal drucken</button>
       <div class="row space"><b>Warteschlange</b><button class="ghost" data-act="q-refresh">↻</button></div>
       <div class="note">Gedruckt wird nie automatisch: Vor jedem Druck prüfst du auf der Kamera, dass die Platte leer ist, und tippst auf „Weiter“.</div>
       <div id="q-list" class="list"></div>
@@ -287,6 +288,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <div class="sheet">
       <b>Kamera-Prüfung</b>
       <div class="note">Speichere einmal ein Bild der <b>leeren</b> Platte. Danach zeigt dir die App vor jedem Start, ob das aktuelle Bild ähnlich aussieht – nur als Hinweis, die Entscheidung triffst du.</div>
+      <label class="check"><input type="checkbox" id="opt-first-layer"> Nach der ersten Schicht melden (mit Kamerabild)</label>
       <button data-act="q-reference">📷 Aktuelles Bild als „leere Platte“ speichern</button>
     </div>
     <div class="sheet">
@@ -358,6 +360,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         </details>
       </div>
       <div id="dry-banner" class="note hidden"></div>
+      <div id="first-layer" class="note ok hidden"><b>Erste Schicht fertig.</b> Haftet alles? Auf dem Kamerabild prüfen.<div class="row"><button class="primary small-btn" data-act="q-fl-ok">✓ Passt</button><button id="fl-stop" class="danger small-btn" data-act="dev-stop">■ Stoppen</button></div></div>
       <div class="row space"><b id="dev-state">–</b><span id="dev-file" class="muted"></span></div>
       <div class="progress"><div id="dev-progress"></div></div>
       <div class="row space muted"><span id="dev-layers"></span><span id="dev-time"></span></div>

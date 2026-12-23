@@ -16,6 +16,8 @@ from pathlib import Path
 import httpx
 
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
+FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
+PRINTING = 13
 BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}
 
 
@@ -29,6 +31,10 @@ class PrintQueue:
         # je Drucker: awaiting_clear (Druck fertig -> Platte abräumen + bestätigen), current (Eintrag, der druckt), note
         self.pst: dict[str, dict] = {}
         self.history: list[dict] = []
+        self._armed: set[str] = set()       # Drucker, deren erste Schicht gerade läuft
+        self.media = Path(os.environ.get("MEDIA_DIR", "/media"))
+        self.snap = self.snapshot           # main.py setzt hier die Fassung, die das Live-Bild mitnutzt
+        self.first_layer_on = lambda: True
         self._load()
 
     # ------------------------------------------------------------ je Drucker
@@ -75,9 +81,16 @@ class PrintQueue:
         p = self.ps(pid)
         return {"items": [i for i in self.items if self._mine(i, pid)], "awaiting_clear": p["awaiting_clear"],
                 "current": p["current"], "note": p["note"], "has_reference": self.ref_file(pid).exists(),
+                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None,
                 "printer": self.pid(pid),
                 "others": {k: len([i for i in self.items if i.get("printer") == k and i["status"] == "wartet"])
                            for k in self.printer.devices if k != self.pid(pid)}}
+
+    def again(self, pid: str | None = None) -> dict | None:
+        """Letzter Druck dieses Druckers, wenn sein Slice noch da ist (für „Nochmal drucken“)."""
+        h = next((h for h in reversed(self.history) if (h.get("printer") or self.pid(pid)) == self.pid(pid)), None)
+        j = h and self.slicer.jobs.get(h.get("job"))
+        return {"job": j.id, "name": j.name} if j and j.status == "fertig" else None
 
     # ------------------------------------------------------------ Bedienung
     def add(self, job_ids: list[str], pid: str | None = None):
@@ -164,9 +177,52 @@ class PrintQueue:
                 "prints": len(done), "failed": len([h for h in self.history if h.get("result") == "abgebrochen"]),
                 "grams": round(total_g, 1), "cost": round(total_c, 2),
                 "per_filament": [{"name": n, "grams": round(g, 1)} for n, g in sorted(per.items(), key=lambda x: -x[1])],
-                "history": list(reversed(self.history[-50:]))}
+                "history": [h | {"again": getattr(self.slicer.jobs.get(h.get("job")), "status", "") == "fertig"} for h in reversed(self.history[-50:])]}
 
     # ------------------------------------------------------------ Überwachung
+    def _first_layer(self, pid: str, s: dict) -> bool:
+        """True genau einmal je Druck, wenn die erste Schicht fertig ist. Scharf erst, wenn Schicht 0/1 wirklich gesehen wurde:
+        So meldet sich nach einem Neustart mitten im Druck nichts, und die alte Schichtzahl des letzten Drucks zählt nicht."""
+        if s["state_code"] not in BUSY_CODES:
+            self._armed.discard(pid)
+            self.ps(pid).pop("first_layer", None)
+            return False
+        lay = s.get("layer")
+        if not isinstance(lay, (int, float)):
+            return False
+        if lay <= 1:
+            self._armed.add(pid)
+        elif pid in self._armed and s["state_code"] == PRINTING:
+            self._armed.discard(pid)
+            return lay in FIRST_LAYER and (s.get("layers") or 99) > 5
+        return False
+
+    async def _first_layer_done(self, pid: str, s: dict):
+        self.ps(pid)["first_layer"] = {"at": time.time(), "file": s.get("filename") or ""}
+        if not self.first_layer_on():
+            return
+        img = ""
+        try:
+            img = self._share_image(pid, await asyncio.wait_for(self.snap(pid), 20))
+        except Exception:  # noqa: BLE001 – ohne Kamera kommt die Meldung ohne Bild
+            pass
+        await self.notify("Erste Schicht fertig", f"{self.label(pid)}: {s.get('filename') or 'Druck'} – haftet alles? "
+                          "Wenn nicht, in Orca Mobile unter „Gerät“ stoppen.", img)
+
+    def _share_image(self, pid: str, jpg: bytes) -> str:
+        """Bild für die Handy-Meldung ablegen. HA liefert /media nur an angemeldete Geräte aus. Alte eigene Bilder fallen weg."""
+        folder = self.media / "orca_mobile"
+        folder.mkdir(parents=True, exist_ok=True)
+        key = "".join(ch if ch.isalnum() else "-" for ch in pid)
+        for old in folder.glob(f"erste-schicht-{key}-*.jpg"):
+            old.unlink(missing_ok=True)
+        name = f"erste-schicht-{key}-{int(time.time())}.jpg"
+        (folder / name).write_bytes(jpg)
+        return f"/media/local/orca_mobile/{name}"
+
+    def first_layer_seen(self, pid: str | None = None):
+        self.ps(pid).pop("first_layer", None)
+
     async def run(self):
         last: dict[str, int | None] = {}
         while True:
@@ -188,6 +244,8 @@ class PrintQueue:
                             await self.notify("Druck pausiert", f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist pausiert"
                                               + (f" – Grund: {why}" if why else "") + " – bitte am Drucker prüfen.")
                     last[pid] = code
+                    if self._first_layer(pid, s):
+                        await self._first_layer_done(pid, s)
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -233,7 +291,7 @@ class PrintQueue:
         except (OSError, ValueError):
             return {}
 
-    async def notify(self, title: str, message: str):
+    async def notify(self, title: str, message: str, image: str = ""):
         token = os.environ.get("SUPERVISOR_TOKEN")
         if not token:
             return
@@ -242,6 +300,8 @@ class PrintQueue:
         data = {"title": title, "message": message}
         if domain == "persistent_notification":
             data["notification_id"] = "orca_mobile"
+        elif image and name.startswith("mobile_app_"):
+            data["data"] = {"image": image}
         try:
             async with httpx.AsyncClient(timeout=10) as c:
                 await c.post(f"http://supervisor/core/api/services/{domain}/{name}", json=data,

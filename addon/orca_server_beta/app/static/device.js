@@ -506,7 +506,7 @@ async function poll() {
   // oder der Drucker selbst noch „Druckt“ meldet (dann kann man den Stopp erneut senden)
   $('[data-act=dev-pause]').classList.toggle('hidden', !run);
   $('[data-act=dev-resume]').classList.toggle('hidden', !paused);
-  $('[data-act=dev-stop]').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
+  $('[data-act=dev-stop]:not(#fl-stop)').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
   $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
