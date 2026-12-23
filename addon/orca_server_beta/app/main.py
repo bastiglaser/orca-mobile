@@ -1335,8 +1335,15 @@ def job_gcode3mf(jid: str):
 
 
 @app.get("/api/jobs/{jid}/preview")
-def job_preview(jid: str):
-    return FileResponse(_job(jid).folder / "preview.bin", media_type="application/octet-stream")
+def job_preview(jid: str, v: int = 1):
+    """Vorschau-Linien. v=2: klein gepackt (gcode.compact) – ein Bruchteil der Datenmenge, wichtig für Handy und VPN."""
+    f = _job(jid).folder
+    if v == 2:
+        p = f / "preview.omp.gz"
+        if not p.exists():  # Slices aus älteren Versionen
+            gcode.compact(f / "preview.bin", p)
+        return FileResponse(p, media_type="application/octet-stream", headers={"Content-Encoding": "gzip"})
+    return FileResponse(f / "preview.bin", media_type="application/octet-stream")
 
 
 def _gcode_name(j) -> str:

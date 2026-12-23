@@ -895,7 +895,7 @@ class Slicer:
             project["post_process"] = []
             process["post_process"] = []
             (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
-        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf")
+        meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf", level=None if for_export else 1)
         return {"machine": machine, "process": process, "fil_files": fil_files, "fil_dicts": fil_dicts, "slots": slots, "zones": zones,
                 "parts": parts}
 
@@ -1004,6 +1004,10 @@ class Slicer:
             job.progress = {"percent": max(job.progress["percent"], 96 + int(frac * 3)),
                             "text": f"Vorschau wird erstellt ({int(frac * 100)} %)"}
         info = await asyncio.to_thread(gcode.parse, gpath, f / "preview.bin", False, _pp)
+        try:  # klein gepackt für schnelles Öffnen am Handy; fehlt sie, packt der Server beim ersten Öffnen
+            await asyncio.to_thread(gcode.compact, f / "preview.bin", f / "preview.omp.gz")
+        except Exception as e:  # noqa: BLE001
+            job.log += f"\n[Vorschau packen: {e}]"
         job.progress = {"percent": 99, "text": "Vorschaubild wird eingefügt"}
         try:  # Orca-CLI liefert oft kein Vorschaubild → selbst einfügen (Drucker-Display, z. B. Centauri Carbon)
             await asyncio.to_thread(gcode.embed_thumbnails, gpath, f / "preview.bin", [x.get("color", "") for x in slots] or None)

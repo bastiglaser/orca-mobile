@@ -4,7 +4,10 @@
 - **Oberfläche am PC deutlich flüssiger.** Ursachen: Die 3D-Ansicht zeichnete ununterbrochen dasselbe Bild (60-mal pro Sekunde, auch ohne Änderung), beim Verschieben eines Teils wurde bei jeder Mausbewegung das ganze Modell neu durchgerechnet, und beim Öffnen der Seite wurde immer schon die letzte Vorschau geladen. Jetzt: gezeichnet wird nur bei Änderungen, Verschieben und Auswählen rechnen den Umriss nicht mehr neu, die Vorschau lädt erst beim Öffnen des Reiters und mehrere Teile laden gleichzeitig. 3D-Daten werden auf dem Server schneller gepackt (gleiche Größe)
 - **Speicher der Grafikkarte wird wieder freigegeben.** Bisher blieb bei jedem Wechsel des Slices die alte Vorschau im Grafikspeicher
 - **Fix: Vorschau „Farbe nach Filament“ brach bei großen Slices ab** (Fehler „Maximum call stack size exceeded“)
-- Gemessen im Test-Browser ohne Grafikkarte; an einem echten PC noch ungetestet
+- **Schneller vor und nach dem Slicen.** Vorbereiten der Teile rund 3-mal so schnell (Zwischendatei wird nur noch leicht gepackt), G-Code-Auswertung für die Vorschau rund 2,5-mal so schnell. Das eigentliche Slicen in OrcaSlicer dauert gleich lang, am G-Code ändert sich nichts
+- **Vorschau öffnet in App und Browser schneller.** Die Linien werden jetzt klein gepackt übertragen, im Test ein Bruchteil der Datenmenge (wichtig unterwegs, über VPN und Nabu Casa). Ältere Slices werden beim ersten Öffnen umgepackt
+- Die Android-App zeigt dieselbe Oberfläche und bekommt alles mit dem Add-on-Update, ein App-Update ist nicht nötig
+- Gemessen im Test-Browser ohne Grafikkarte; an einem echten PC und Handy noch ungetestet
 
 ## 0.8.4-beta.93
 - **Teile auf der Platte zuverlässiger antippen und verschieben (Touch).** Ursachen: Der Finger-Zähler blieb nach abgebrochenen Berührungen hängen (dann wurde nichts mehr ausgewählt), jeder Finger konnte das Teil bewegen (Sprünge beim Zoomen), und die Berührungsebene lag auf der Platte statt auf der Oberfläche des Teils. Jetzt: nur der Finger, der das Teil angefasst hat, bewegt es; erst ab ca. 8 px Fingerweg (Tippen verschiebt nichts); das Teil bleibt mit dem Mittelpunkt auf der Platte. Ungetestet am echten Handy

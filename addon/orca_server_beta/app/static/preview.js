@@ -193,28 +193,44 @@ async function loadWanted() {
   try { await loadPreview(w.id, w.result); } catch (e) { if (!wanted) wanted = w; throw e; }
 }
 
+// Gegenstück zu gcode.compact() am Server: Spalten mit Änderungen → Linienstücke
+function unpack(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0) !== 0x4f4d5032) throw new Error('Vorschau unlesbar'); // „OMP2“
+  const nseg = dv.getUint32(4, true), nl = dv.getUint32(8, true), nc = dv.getUint32(12, true);
+  let o = 16;
+  const take = (T, n) => { const a = new T(buf.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; };
+  const starts = take(Uint32Array, nl), layerZ = take(Float32Array, nl), types = take(Uint8Array, nseg), tools = take(Uint8Array, nseg);
+  const b = new Uint8Array(buf);
+  const word = (p, i) => b[p + i] | b[p + nseg + i] << 8 | b[p + 2 * nseg + i] << 16 | b[p + 3 * nseg + i] << 24;
+  const zz = v => (v >>> 1) ^ -(v & 1);
+  const segs = new Float32Array(nseg * 5), w = nseg * 4;
+  for (let i = 0, x = 0, y = 0, z = 0, s = 0; i < nseg; i++, s += 5) {
+    x += zz(word(o, i)); y += zz(word(o + w, i));
+    segs[s] = x / 1000; segs[s + 1] = y / 1000;
+    x += zz(word(o + 2 * w, i)); y += zz(word(o + 3 * w, i)); z += zz(word(o + 4 * w, i));
+    segs[s + 2] = x / 1000; segs[s + 3] = y / 1000; segs[s + 4] = z / 1000;
+  }
+  o += 5 * w;
+  let ext = null;
+  if (nc >= 10) {
+    const col = () => {
+      const u = new Uint32Array(nseg);
+      for (let i = 0, v = 0; i < nseg; i++) u[i] = v = (v + word(o, i)) >>> 0;
+      o += w;
+      return new Float32Array(u.buffer);
+    };
+    ext = { speed: col(), width: col(), height: col(), fan: col(), temp: col() };
+  }
+  return { nseg, nl, starts, layerZ, segs, types, tools, ext };
+}
+
 async function loadPreview(id, result) {
-  const r = await fetch(`api/jobs/${id}/preview`);
+  const r = await fetch(`api/jobs/${id}/preview?v=2`);
   if (!r.ok) throw new Error('Vorschau fehlt auf dem Server');
   const buf = await r.arrayBuffer();
   if (S.currentJob !== id) return;  // inzwischen anderer Slice gewählt
-  const dv = new DataView(buf);
-  const nseg = dv.getUint32(0, true), nl = dv.getUint32(4, true);
-  const off = 8 + nl * 8 + nseg * 20;
-  raw = {
-    id, nseg, nl, result,
-    starts: new Uint32Array(buf.slice(8, 8 + nl * 4)),
-    layerZ: new Float32Array(buf.slice(8 + nl * 4, 8 + nl * 8)),
-    segs: new Float32Array(buf.slice(8 + nl * 8, off)),
-    types: new Uint8Array(buf.slice(off, off + nseg)),
-    tools: buf.byteLength >= off + 2 * nseg ? new Uint8Array(buf.slice(off + nseg, off + 2 * nseg)) : new Uint8Array(nseg),
-    ext: null,
-  };
-  const eo = off + 2 * nseg;
-  if (buf.byteLength >= eo + 4 + nseg * 20 && new TextDecoder().decode(new Uint8Array(buf, eo, 4)) === 'EXT1') {
-    const f = k => new Float32Array(buf.slice(eo + 4 + k * nseg * 4, eo + 4 + (k + 1) * nseg * 4));
-    raw.ext = { speed: f(0), width: f(1), height: f(2), fan: f(3), temp: f(4) };
-  }
+  raw = { id, result, ...unpack(buf) };
   $('#pv-mode').querySelectorAll('option').forEach(o => { o.disabled = !raw.ext && !!NUMERIC[o.value]; });
   if (!raw.ext && NUMERIC[mode]) { mode = 'type'; $('#pv-mode').value = 'type'; }
   build();
