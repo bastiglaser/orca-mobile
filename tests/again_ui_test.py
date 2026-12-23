@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Klartext-Fehler mit Lösungsknopf, Nochmal drucken, Rückfrage nach der ersten Schicht (Browser).
-Server: python3 tests/slicecard_ui_test.py --keep PORT, dann: python3 tests/again_ui_test.py http://127.0.0.1:PORT"""
+Frischer Server (ohne Drucker): python3 tests/slicecard_ui_test.py --keep PORT, dann: python3 tests/again_ui_test.py http://127.0.0.1:PORT"""
 import json
 import os
 import sys
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 400, "height": 850})
     pg.set_default_timeout(8000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1, "printers": [], "active_printer": ""})
+    pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1})
     extra = {}   # Zusätze zur Warteschlange, wie sie der Server bei echtem Drucker liefert
 
     def queue(route):
