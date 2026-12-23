@@ -60,7 +60,7 @@ N = {
     "v4.09": "Die App erzeugt ein Testmodell, zum Beispiel einen Temperatur-Turm. Du druckst es und wählst den besten Wert aus.",
     "v4.10": "Mit einem Tipp übernimmst du den Wert ins Filamentprofil. Beim nächsten Druck gilt er automatisch.",
     "v4.11": "Eine ausführliche Anleitung, Antworten auf häufige Fragen und die Seite Wo finde ich, findest du im Ordner docs auf GitHub.",
-    "v4.12": "Kommst du nicht weiter, schreibe uns dort ein Issue. Es geht gleich weiter: mit mehreren Platten und Farben, dem Drucker von Hand steuern und Filament trocknen, und mit Steckdose und Feuchte.",
+    "v4.12": "Kommst du nicht weiter, schreibe uns dort ein Issue. Es geht gleich weiter: mit mehreren Platten und Farben, dem Drucker von Hand steuern und Filament trocknen, Steckdose und Feuchte, und der Kalibrierung.",
     # ---------------------------------------------------------------- 5 Platten und Farben
     "v5.01": "Willkommen zu Folge fünf! Heute geht es um mehrere Platten und um Farben.",
     "v5.02": "Passt nicht alles auf eine Platte, legst du oben links mit dem Plus eine neue Platte an.",
@@ -93,7 +93,18 @@ N = {
     "v7.06": "Orca schaltet den Drucker nie aus, solange er druckt oder pausiert.",
     "v7.07": "Auch die Luftfeuchte deiner Filamentboxen zeigt die App an. Dafür wählst du Feuchtesensoren aus Home Assistant.",
     "v7.08": "Grün heißt trocken. Gelb und Rot warnen dich, bevor feuchtes Filament dein Druckbild verdirbt.",
-    "v7.09": "Das waren die Einsteiger-Folgen. Für die Vertiefung gibt es zwei weitere Videos: alle Einstellungen erklärt und Orca CAD erklärt.",
+    "v7.09": "Weiter geht es mit der Kalibrierung, damit dein Filament sauber druckt.",
+    # ---------------------------------------------------------------- 8 Kalibrieren
+    "v8.01": "Folge acht: Du kalibrierst ein neues Filament, damit es sauber druckt.",
+    "v8.02": "Die Kalibrierung findest du unter Vorbereiten beim Reagenzglas. Getestet wird immer das Filament, das du gerade gewählt hast.",
+    "v8.03": "Es gibt fünf Tests: Temperatur, Fluss, Pressure Advance, Rückzug, und maximaler Fluss.",
+    "v8.04": "Fang mit der Temperatur an. Die App erklärt den Test kurz und zeigt die Werte. Lässt du sie leer, gelten die Standardwerte.",
+    "v8.05": "Mit Testmodell erzeugen baut die App das Teil und slict es. Die Testwerte stehen schon im G-Code.",
+    "v8.06": "Dann druckst du das Teil, wie immer mit Kamera-Prüfung, oder legst es in die Warteschlange.",
+    "v8.07": "Sieh dir das Teil an und wähle das sauberste Segment aus. Eine automatische Auswertung gibt es nicht, du entscheidest.",
+    "v8.08": "Mit Wert übernehmen speichert die App das Ergebnis. Bei einem Systemprofil entsteht eine Kopie mit dem Zusatz kalibriert, und vorher fragt die App mit Alt und Neu nach.",
+    "v8.09": "Die beste Reihenfolge: Temperatur, Fluss, Pressure Advance, aber nur bei Klipper, dann Rückzug bei Fäden und zuletzt der maximale Fluss.",
+    "v8.10": "Das waren die Einsteiger-Folgen. Zur Vertiefung gibt es zwei weitere Videos: alle Einstellungen erklärt und Orca CAD erklärt.",
 }
 
 

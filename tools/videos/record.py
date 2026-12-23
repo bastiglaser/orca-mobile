@@ -31,6 +31,7 @@ TITLES = {
     "4": ("04-Hilfe-und-Tipps", "Folge 4", "Hilfe & Tipps", ["Tipps", "Schnellwahl", "Einstellungen", "Kalibrieren", "Mehr Hilfe"]),
     "5": ("05-Platten-und-Farben", "Folge 5", "Platten & Farben", ["Mehrere Platten", "Filament-Plätze", "Farbe je Teil", "Bemalen"]),
     "6": ("06-Kopf-bewegen-und-Trocknen", "Folge 6", "Kopf bewegen & Trocknen", ["Kopf bewegen", "Temperatur", "Filament trocknen"]),
+    "8": ("08-Kalibrieren", "Folge 8", "Filament kalibrieren", ["Test wählen", "Testmodell", "Auswerten", "Übernehmen"]),
     "7": ("07-Steckdose-und-Feuchte", "Folge 7", "Steckdose & Feuchte", ["Steckdose einrichten", "Verbrauch", "Auto-Aus", "Filament-Feuchte"]),
 }
 
@@ -258,7 +259,7 @@ def v4(st):
     st.mark(4)
     st.card(card("📖", "Mehr Hilfe", ["Anleitung, FAQ, „Wo finde ich …?“", "im Ordner <b>docs</b> auf GitHub"], "github.com/bastiglaser/orca-mobile"))
     say("v4.11")
-    st.card(card("▶", "Es geht weiter", ["5 · Platten & Farben", "6 · Kopf bewegen & Trocknen", "7 · Steckdose & Feuchte", "<small>danach: Einstellungen, Orca CAD</small>"]))
+    st.card(card("▶", "Es geht weiter", ["5 · Platten & Farben", "6 · Kopf bewegen & Trocknen", "7 · Steckdose & Feuchte", "8 · Kalibrieren", "<small>danach: Einstellungen, Orca CAD</small>"]))
     say("v4.12", lambda: st.wait(1.0))
 
 
@@ -392,11 +393,45 @@ def v7(st):
         st.tap("[data-act=hum-save]", after=2.0)
         st.point("#hum-body", hold=2.0)
     say("v7.08", hum2)
-    st.card(card("🎓", "Das war es!", ["Weiter mit der Vertiefung:", "Alle Einstellungen erklärt", "Orca CAD erklärt"]))
+    st.card(card("🧪", "Weiter mit Folge 8", ["Filament kalibrieren"]))
     say("v7.09")
 
 
-VIDEOS = {"1": v1, "2": v2, "3": v3, "4": v4, "5": v5, "6": v6, "7": v7}
+# ------------------------------------------------------------------ Folge 8
+def v8(st):
+    say = st.say
+    st.head(*TITLES["8"][1:])
+    st.open_app()
+    st.mark(0)
+    def first():
+        load_model(st)
+        st.tap("[data-act=deselect]", after=0.5)
+        st.top()
+    say("v8.01", first)
+    say("v8.02", lambda: (st.top(), st.tap("[data-act=calib]", after=1.5)))
+    say("v8.03", lambda: st.point("#cal-kind", hold=2.5))
+    say("v8.04", lambda: (st.tap("#cal-kind button", after=1.0), st.point("#cal-params", hold=1.5)))
+    st.mark(1)
+    def gen():
+        st.tap("#cal-go", after=0.5)
+        st.app.wait_for_selector("#cal-result:not(.hidden)", timeout=300000)
+        st.wait(1.0)
+    say("v8.05", gen)
+    st.mark(2)
+    say("v8.06", lambda: st.point("[data-act=cal-print]", hold=1.5))
+    say("v8.07", lambda: (st.point("#cal-ask", hold=0.8), st.app.locator("#cal-choice").select_option(index=3), st.wait(1.0)))
+    st.mark(3)
+    def apply():
+        st.tap("[data-act=cal-apply]", after=1.5)
+        if st.app.locator("#dlg[open]").count():
+            st.tap("#dlg button[value=cancel]", after=0.8)
+    say("v8.08", apply)
+    say("v8.09", lambda: st.wait(1.0))
+    st.card(card("🎓", "Das war die Reihe!", ["Zur Vertiefung:", "Alle Einstellungen erklärt", "Orca CAD erklärt"]))
+    say("v8.10")
+
+
+VIDEOS = {"1": v1, "2": v2, "3": v3, "4": v4, "5": v5, "6": v6, "7": v7, "8": v8}
 
 
 # ------------------------------------------------------------------ Ausgabe
@@ -431,7 +466,7 @@ def main():
     ap.add_argument("--base", default="http://127.0.0.1:8766")
     ap.add_argument("--out", default="/tmp/videos")
     ap.add_argument("--wavs", default="")
-    ap.add_argument("--only", default="1,2,3,4,5,6,7")
+    ap.add_argument("--only", default="1,2,3,4,5,6,7,8")
     ap.add_argument("--chrome", default="")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -454,7 +489,7 @@ def main():
                 seed(a.base)
             if n == "3":
                 prep_print(b, a.base)
-            if n in ("5", "6", "7"):
+            if n in ("5", "6", "7", "8"):
                 make_idle(a.base)
             st = Stage(b, a.base, out / "raw" / name, durs)
             t = time.time()
