@@ -516,7 +516,7 @@ async function poll() {
   $('[data-act=dev-resume]').classList.toggle('hidden', !paused);
   $('[data-act=dev-stop]:not(#fl-stop)').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
-  $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
+  $('#dev-time').textContent = left != null && s.state_code === 13 && !pend ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
   // Mehrere Köpfe (z. B. Snapmaker U1): eine Zeile je Kopf
   if (s.nozzles) $('#t-noz').innerHTML = s.nozzles.map((n, i) => `<small class="muted">${i + 1}:</small> ${t(n.temp, n.target)}`).join('<br>');

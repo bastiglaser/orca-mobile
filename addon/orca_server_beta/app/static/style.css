@@ -17,7 +17,7 @@ button, .button {
 }
 button:active, .button:active { filter: brightness(1.25); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.primary:disabled { opacity: .5; }
+button:disabled { opacity: .5; }
 button.big { width: 100%; min-height: 50px; font-size: 17px; }
 button.danger { color: #fff; background: #5a2523; border-color: #7a3431; }
 button.ghost { background: transparent; }

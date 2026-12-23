@@ -97,10 +97,12 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / "nochmal.png"))
     sent = []
     pg.on("request", lambda r: sent.append(r.url) if "/printer/send/" in r.url else None)
+    pg.evaluate("document.querySelector('#send-status').textContent = 'Druck gestartet ✔'")
     pg.click("#q-again")
     pg.wait_for_timeout(1200)
     check(pg.locator("#view-preview.active").count() == 1 and "kein Drucker" in pg.inner_text("#dlg-text"), "Nochmal: öffnet den Slice und prüft den Drucker", pg.inner_text("#dlg-text"))
     pg.click("#dlg button[value=cancel]")
+    check(pg.text_content("#send-status") == "", "Alte Startmeldung ist weg")
     check(not sent, "Nichts wurde ohne Bestätigung gesendet", json.dumps(sent))
 
     # Erste Schicht

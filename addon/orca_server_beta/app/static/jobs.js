@@ -75,7 +75,7 @@ export function initJobs() {
   }));
 }
 
-let qBusy = false;
+let qBusy = false, lastSig = null;
 export async function refreshQueue() {
   if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   qBusy = true;
@@ -83,6 +83,10 @@ export async function refreshQueue() {
   try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
   const waiting = q.items.filter(i => i.status === 'wartet').length;
   nextJob = q.items.find(i => i.status === 'wartet')?.job;
+  // Druck gestartet, fertig oder gestoppt: offene Liste „Frühere Drucke“ gleich mitziehen
+  const sig = `${q.current}|${q.awaiting_clear}|${q.note}|${q.again?.job}`;
+  if (lastSig !== null && sig !== lastSig && $('#view-jobs').classList.contains('active')) loadStats();
+  lastSig = sig;
   const badge = $('#nav-badge');
   badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
   badge.textContent = q.awaiting_clear ? '!' : waiting;

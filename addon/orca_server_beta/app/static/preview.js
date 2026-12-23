@@ -369,7 +369,6 @@ function applyRange() {
 
 export function queueCurrent() {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
-  $('#send-status').textContent = '';  // Meldung vom vorigen Druck gilt nicht mehr
   addToQueue([S.currentJob]);
 }
 
@@ -384,6 +383,7 @@ async function hasPrinter() {
 
 export async function sendToPrinter(start) {
   if (!S.currentJob) return toast('Kein Slice-Ergebnis gewählt', true);
+  $('#send-status').textContent = '';  // Meldung vom vorigen Druck gilt nicht mehr
   if (!(await hasPrinter())) return;
   const ko = !!curKeepout;
   if (start && !(await confirmPlateEmpty(ko ? 'Platte frei bis auf die Sperrzone?' : undefined, { keepout: ko, soak: curSoak, job: S.currentJob }))) return;
