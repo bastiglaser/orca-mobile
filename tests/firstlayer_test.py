@@ -82,5 +82,13 @@ async def main():
     print("6) Nochmal drucken nur, solange der Slice noch da ist: OK")
 
 
+import time as _t  # noqa: E402
+now = _t.time()
+for s, age, stays in (({"layer": 20, "layers": 100}, 60, True), ({"layer": 3, "layers": 100}, 900, True),
+                      ({"layer": 8, "layers": 100}, 900, False), ({"layer": 10, "layers": 20}, 60, False)):
+    q.ps("cc")["first_layer"] = {"at": now - age, "file": "x"}
+    q._first_layer_old("cc", s, now)
+    assert bool(q.ps("cc").get("first_layer")) is stays, (s, age)
+print("Unbeantwortete Frage verschwindet später von selbst: OK")
 asyncio.run(main())
 print("ALLES OK")

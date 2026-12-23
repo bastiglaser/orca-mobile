@@ -1,5 +1,6 @@
 // Vorab-Check: vergleicht vor dem Slicen Material, Einstellungen und Teile und bietet „Beheben“ an.
 // Reine Hinweise – es wird nie etwas ungefragt geändert und nichts blockiert.
+import { spoolHints } from './spools.js';
 import { $, api, S, on, saveState, emit, toast } from './core.js';
 import { baseValues, plainName, choice, unit } from './slicecard.js';
 import { material, recommend, PURPOSES } from './materials.js';
@@ -267,10 +268,10 @@ export async function printHints(jobId) {
   (j.result?.used?.checks || []).forEach(t => out.push(t));
   const fl = j.result?.filaments || [], st = j.result?.stats || {};
   const grams = j.result?.grams?.some(g => g > 0) ? j.result.grams : [parseFloat(st['total filament used [g]']) || 0];
-  if (!fl.length || !S.printerFilaments) return out;
-  let r;
-  try { r = await api('printer/filaments'); } catch (_) { return out; }
+  let r = {};
+  if (fl.length && S.printerFilaments) try { r = await api('printer/filaments'); } catch (_) { /* dann nur die eigenen Spulen */ }
   const got = r.slots || [];
+  out.push(...spoolHints(grams, got.filter(x => x.remaining_g != null).map(x => x.index)));
   if (!got.some(x => x.type)) return out;
   const unit = /canvas|ams/i.test(r.source || '') ? 'Fach' : 'Kopf';
   for (let i = 0; i < fl.length; i++) {

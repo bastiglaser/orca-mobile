@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.9.2-beta.4
+- **Neu: 🧵 Spulen** (Reiter Gerät). Einmal anlegen, danach zieht Orca nach jedem Druck den Verbrauch ab, bei Abbruch anteilig. Vor dem Druckstart kommt ein Hinweis, wenn das Filament nicht reicht
+- **Neu: 💧 Wochenverlauf der Filament-Feuchte.** Box antippen, dann erscheint die Kurve der letzten 7 Tage aus Home Assistant mit deinen Grenzwerten
+- **Startkarte auf der leeren Platte**: laufender Druck mit Endzeit, fast leere Spule, zu feuchte Box oder „nochmal drucken“. Höchstens zwei Zeilen, jede führt per Tipp zur Stelle
+- „Bitte Platte abräumen“ lässt sich abhaken. Vor jedem Druck wird weiter gefragt
+- Frühere Drucke zeigen bei Abbruch den ungefähren Verbrauch statt der vollen Menge
+
 ## 0.9.2-beta.3
 - **Neu: Meldung nach der ersten Schicht** mit Kamerabild (Bild in der Home-Assistant-App bei `notify.mobile_app_…`). Unter „Gerät“ geht dazu die Kamera an, mit „Passt“ ist die Frage erledigt. Einmal je Druck, abschaltbar unter Aufträge → Meldung & Kamera-Prüfung. Am echten Drucker noch nicht bestätigt
 - **Neu: ↻ Nochmal drucken** nach dem Druck und im Verlauf. Gestartet wird wie immer erst nach „Platte ist leer“

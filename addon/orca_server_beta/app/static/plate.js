@@ -692,6 +692,7 @@ export function showPlate(idx = plates.active) {
     '<button data-plate="new" title="Neue Platte">＋</button>' +
     (plates.count > 1 || counts[plates.active] > 0 ? `<button data-plate="del" title="Platte ${plates.active + 1} löschen">🗑</button>` : '');
   $('#plate-empty')?.classList.toggle('hidden', counts[plates.active] > 0);
+  $('#tools-prep')?.classList.toggle('no-parts', !counts[plates.active]);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => {
     const v = b.dataset.plate;
     if (v === 'new') { plates.count++; showPlate(plates.count - 1); persist(); }
@@ -703,7 +704,7 @@ export function showPlate(idx = plates.active) {
 async function deletePlate(idx, n) {
   // Nur eine Platte: die Teile entfernen, die Platte selbst bleibt
   const only = plates.count === 1;
-  if (n > 0 && !await dialog(only ? `Alle ${n} Teile von der Platte entfernen?` : `Platte ${idx + 1} mit ${n} ${n === 1 ? 'Teil' : 'Teilen'} löschen?`, { okText: '🗑 Löschen' })) return;
+  if (n > 0 && !await dialog(only ? n === 1 ? 'Das Teil von der Platte entfernen?' : `Alle ${n} Teile von der Platte entfernen?` : `Platte ${idx + 1} mit ${n} ${n === 1 ? 'Teil' : 'Teilen'} löschen?`, { okText: '🗑 Löschen' })) return;
   for (const o of objects.filter(x => x.plate === idx)) { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); }
   if (selected && !objects.includes(selected)) select(null);
   if (!only) {

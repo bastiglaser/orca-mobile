@@ -290,7 +290,7 @@ body.zoning #zone-bar { right: 8px; }
 .cam-wrap.full #cam-zoom { top: calc(60px + env(safe-area-inset-top)); left: auto; right: 10px; }
 
 /* Energie & Steckdose */
-#en-box > summary.en-sum { margin-top: 0; color: var(--text); }
+#view-device summary.en-sum { margin-top: 0; color: var(--text); }
 #en-body { display: flex; min-width: 0; flex-direction: column; gap: 8px; margin-top: 8px; }
 .en-plot { position: relative; }
 .en-chart svg { width: 100%; height: auto; display: block; touch-action: none; }
@@ -409,3 +409,33 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* ‚
 #view-preview #pv-name, #view-preview #pv-job { flex: 1 1 100%; min-width: 0; }
 #pre-check[open] > summary > .muted { display: none; }
 .wrap-name { overflow-wrap: anywhere; white-space: normal; }
+/* Filament-Feuchte: Wochenverlauf */
+#hum-body .item.tap { cursor: pointer; }
+.hum-arrow { margin-left: 6px; }
+.hum-hist { padding: 4px 2px 10px; }
+.hum-hist svg { display: block; width: 100%; max-width: 640px; touch-action: pan-y; }
+.hum-hist text { fill: var(--muted); font-size: 10px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.hum-hist .grid { stroke: var(--line); stroke-width: 1; }
+.hum-hist .lim { stroke-width: 1; stroke-dasharray: 4 3; }
+.hum-hist .lim.warn { stroke: var(--warn); }
+.hum-hist .lim.bad { stroke: var(--danger); }
+.hum-hist .curve { fill: none; stroke: var(--accent2); stroke-width: 2; stroke-linejoin: round; }
+#hum-mark circle { fill: var(--accent2); stroke: var(--panel); stroke-width: 2; }
+#hum-mark line { stroke: var(--muted); stroke-width: 1; }
+/* Spulen */
+.sp-dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); margin-right: 8px; }
+.sp-bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.sp-bar i { display: block; height: 100%; background: var(--accent2); }
+.sp-low { color: var(--warn); }
+#sp-color { width: 100%; min-height: 40px; padding: 2px; }
+#spool-body .item.tap { cursor: pointer; }
+/* Startkarte auf der leeren Platte */
+#today:empty { display: none; }
+#today { display: grid; gap: 6px; margin-bottom: 4px; }
+.plate-empty .today-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; white-space: normal; font-size: 14px; }
+.hum-hist .peak { fill: var(--text); font-weight: 600; }
+#modal-spool { z-index: 210; }  /* auch aus dem Pr√ºffenster heraus */
+#dev-mgr summary { font-size: 13px; cursor: pointer; padding: 4px 0; }
+.banner .row { margin-top: 6px; }
+/* Leere Platte: nur Werkzeuge, die jetzt etwas bewirken */
+#tools-prep.no-parts :is([data-act=arrange], [data-act=view-top], [data-act=view-iso], [data-act=undo]:disabled, [data-act=redo]:disabled) { display: none; }

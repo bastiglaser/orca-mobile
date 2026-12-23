@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Klartext-Fehler mit Lösungsknopf, Nochmal drucken, Rückfrage nach der ersten Schicht (Browser).
-Server: python3 tests/slicecard_ui_test.py --keep PORT, dann: python3 tests/again_ui_test.py http://127.0.0.1:PORT"""
+Frischer Server (ohne Drucker): python3 tests/slicecard_ui_test.py --keep PORT, dann: python3 tests/again_ui_test.py http://127.0.0.1:PORT"""
 import json
 import os
 import sys
@@ -78,6 +78,12 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('#view-preview').classList.contains('active')", timeout=20000)
     check(True, "Lösungsknopf ordnet an und slict neu")
     pg.click("#bottomnav [data-view=prepare]")
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === 'Gesliced ✔'")
+    pg.click("#plate-tabs [data-plate=new]")   # ＋ neue, leere Platte
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === ''")
+    pg.locator("#plate-tabs button").first.click()
+    pg.wait_for_function("document.querySelector('#slice-status').textContent === 'Gesliced ✔'")
+    check(True, "„Gesliced“ steht nur bei der Platte, die gesliced ist")
     fail["on"] = {"code": -61, "error": "Das Filament passt nicht zur gewählten Druckplatte."}
     slice_()
     st.locator("button").click()

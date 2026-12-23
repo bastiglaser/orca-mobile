@@ -5,6 +5,8 @@ import * as preview from './preview.js';
 import * as device from './device.js';
 import * as energy from './energy.js';
 import * as humidity from './humidity.js';
+import { initSpools, spoolAction } from './spools.js';
+import { initToday, todayAction } from './today.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
@@ -35,6 +37,8 @@ async function boot() {
   settings.initSettings();
   device.initDevice();
   energy.initEnergy();
+  initToday();
+  initSpools();
   humidity.initHumidity();
   jobs.initJobs();
   bindUi();
@@ -66,12 +70,17 @@ async function boot() {
 }
 
 // ---------------------------------------------------------------- Navigation
+// „Gerät“ merkt sich die Rollposition. Wartet dort eine Frage (erste Schicht, Platte abräumen), geht es zu ihr.
+function toNotice() {
+  const el = ['#first-layer', '#dev-clear'].map(x => $(x)).find(e => !e.classList.contains('hidden'));
+  if (el) $('#view-device').scrollTop = 0;
+}
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); }
+  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); toNotice(); }
   if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); if ($('#nav-badge').textContent === '!') $('#view-jobs').scrollTop = 0; }  // „!“ gilt der Meldung ganz oben
   window.dispatchEvent(new Event('resize'));
 }
@@ -118,7 +127,7 @@ function bindUi() {
     else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
     else if (a === 'go-prepare') showView('prepare');
-    else if (a === 'go-device') showView('device');
+    else if (a === 'go-device') { showView('device'); $('#view-device').scrollTop = 0; }
     else if (a === 'go-notes') { showView('jobs'); $('#opt-first-layer').scrollIntoView({ block: 'center' }); }
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
@@ -183,6 +192,8 @@ function bindUi() {
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
     else if (a.startsWith('en-')) energy.energyAction(a);
     else if (a.startsWith('hum-')) humidity.humidityAction(a, b);
+    else if (a.startsWith('sp-')) spoolAction(a, b);
+    else if (a.startsWith('today-')) todayAction(a);
     else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
@@ -203,6 +214,19 @@ function bindUi() {
     if (reload) await loadPresets(false);
     await selectPreset(type, name);
     if (!stay) settings.openSettings(type);
+  });
+  on('spool-color', async ({ slot, color }) => {
+    const sl = slots();
+    if (!sl[slot] || sl[slot].color === color) return;
+    sl[slot].color = color;
+    await saveState({ slots: sl });
+    renderSlots();
+  });
+  // Zeile der Startkarte angetippt: zur passenden Stelle
+  on('goto', to => {
+    showView(to === 'jobs' ? 'jobs' : 'device');
+    const box = { spools: '#spool-box', hum: '#hum-box' }[to];
+    if (box) { $(box).open = true; $(box).scrollIntoView({ block: 'start' }); } else $(`#view-${to}`).scrollTop = 0;
   });
   on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
   // „Nochmal drucken“: Slice öffnen, dann derselbe Weg wie „Drucken“ (Prüfung „Platte leer?“ inklusive)
@@ -514,10 +538,12 @@ function remember(idx, job, sig) {
   try { localStorage.setItem('om_sliced', JSON.stringify({ ...slicedList(), [idx]: { job, sig } })); } catch (_) { /* ignore */ }
   updateStale();
 }
+const SLICED = 'Gesliced ✔', CHANGED = 'Seit dem letzten Slicen geändert – bitte neu slicen.';
 function updateStale() {
   const x = slicedList()[plate.plates.active], stale = !!x && plateSig(plate.plates.active) !== x.sig;
   const st = $('#slice-status');
-  if (stale && /^Fertig/.test(st.textContent)) { st.className = 'note'; st.textContent = 'Seit dem letzten Slicen geändert – bitte neu slicen.'; }
+  // Die Zeile gilt immer für die gerade gewählte Platte (Fehler und laufendes Slicen bleiben stehen)
+  if ([SLICED, CHANGED].includes(st.textContent) || (!st.textContent && x && !stale)) { st.className = x && !stale ? 'note ok' : 'note'; st.textContent = !x ? '' : stale ? CHANGED : SLICED; }
   $('#pv-stale').classList.toggle('hidden', !(stale && S.currentJob === x.job));
 }
 
@@ -596,7 +622,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       toast(`⚠ ${warns.length === 1 ? '1 Warnung' : warns.length + ' Warnungen'} beim Slicen – siehe Vorschau`, true);
     } else {
       st.className = 'note ok';
-      st.textContent = 'Fertig ✔';
+      st.textContent = SLICED;
     }
     remember(plateIdx, job.id, sig);
     if (quiet) return job.id;

@@ -1,5 +1,5 @@
 // Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
-import { $, api, S, on, toast, dialog, fmtTime } from './core.js';
+import { $, api, S, on, emit, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
@@ -467,7 +467,7 @@ on('first-layer', at => {
 });
 on('print-started', () => setPend('Startet …', s => ![0, 8, 9].includes(s.state_code), 30000));
 
-let pollBusy = false;
+let pollBusy = false, mgrSeen = false;
 async function poll() {
   if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   pollBusy = true;
@@ -485,12 +485,15 @@ async function poll() {
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
   lastS = s;
+  emit('printer-status', s);
   jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
   S.printerFilaments = !!(caps.filaments && s.connected);  // Vorab-Check vergleicht dann das eingelegte Filament
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
+  if (!s.connected && !mgrSeen) $('#dev-mgr').open = true;   // ohne Verbindung sind das die Knöpfe, die man braucht
+  mgrSeen = true;
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
   conn.title = s.error || '';
@@ -581,8 +584,9 @@ function printInfo(s, left) {
   const pause = active ? pauseText(s) : '';
   const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
   const f = s.fans || {};
-  const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
-  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`, pause].filter(Boolean);
+  const fans = [['Bauteil', f.ModelFan], ['Zusatz', f.AuxiliaryFan], ['Gehäuse', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
+  // Tempo und Lüfter stehen im Kamerabild (Vollbild) und unter „Drucker-Details“; hier nur, wenn das Tempo verstellt ist
+  const extra = [end && `Fertig gegen ${end} Uhr`, active && s.speed_pct != null && Math.round(s.speed_pct) !== 100 && `Tempo ${s.speed_pct} %`, pause].filter(Boolean);
   $('#dev-extra').textContent = extra.join(' · ');
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
   const box = $('#cam-info');
