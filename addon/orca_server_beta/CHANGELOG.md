@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.9.2-beta.5
+- **Zeitraffer direkt nach dem Druck** (Elegoo): Unter „Gerät“ erscheint „🎬 Zeitraffer speichern“, sobald der Drucker das Video fertig hat. Vom Handy aus lässt es sich dann teilen
+- „Stabil“ in Alltagssprache beschrieben, Felder rutschen am Handy nicht mehr unter die Knopfleiste
+
 ## 0.9.2-beta.4
 - **Neu: 🧵 Spulen** (Reiter Gerät). Einmal anlegen, danach zieht Orca nach jedem Druck den Verbrauch ab, bei Abbruch anteilig. Vor dem Druckstart kommt ein Hinweis, wenn das Filament nicht reicht
 - **Neu: 💧 Wochenverlauf der Filament-Feuchte.** Box antippen, dann erscheint die Kurve der letzten 7 Tage aus Home Assistant mit deinen Grenzwerten

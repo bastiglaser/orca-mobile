@@ -465,6 +465,22 @@ on('first-layer', at => {
   camFor = at;
   if (!camOn && !camPaused && $('#cam-btn').offsetParent) camSet(true);
 });
+// Nach dem Druck: Zeitraffer des letzten Auftrags anbieten, sobald der Drucker ihn fertig hat (dauert einige Minuten)
+let tlAt = 0, tlTry = 0;
+on('queue-state', async q => {
+  const a = $('#dev-tl');
+  if (!q.awaiting_clear) { a.classList.add('hidden'); tlTry = 0; return; }
+  if (!a.classList.contains('hidden') || tlTry >= 20 || Date.now() - tlAt < 15000 || !(lastS?.caps || {}).discover) return;   // discover: nur Elegoo, nur der liefert Zeitraffer
+  if (!$('#view-device').classList.contains('active')) return;
+  tlAt = Date.now(); tlTry++;
+  try {
+    const last = (await api('printer/history'))[0];
+    if (!last || last.timelapse === '') tlTry = 20;   // ohne Zeitraffer gedruckt: nicht weiter fragen
+    if (!last?.has_video) return;
+    a.href = `api/printer/history/${encodeURIComponent(last.id)}/video`;
+    a.classList.remove('hidden');
+  } catch (_) { /* Drucker gerade nicht da */ }
+});
 on('print-started', () => setPend('Startet …', s => ![0, 8, 9].includes(s.state_code), 30000));
 
 let pollBusy = false, mgrSeen = false;

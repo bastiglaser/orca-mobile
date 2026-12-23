@@ -131,6 +131,15 @@ with sync_playwright() as p:
     pg.click("#bottomnav [data-view=device]")
     pg.wait_for_selector("#first-layer:not(.hidden)")
     check(pg.locator("#dev-again").is_visible(), "Nochmal auch unter „Gerät“")
+    # Zeitraffer: erst anbieten, wenn das Video fertig ist
+    vid = {"has_video": False, "timelapse": "wird erstellt"}
+    pg.route("**/api/printer/history", lambda r: r.fulfill(json=[{"id": "t1", "name": "teil", **vid}]))
+    pg.route("**/api/printer/status", lambda r: r.fulfill(json={**(d := r.fetch().json()), "caps": {**(d.get("caps") or {}), "discover": True}}))
+    pg.wait_for_timeout(7000)
+    check(pg.locator("#dev-tl").is_hidden(), "Zeitraffer noch in Arbeit: kein Knopf")
+    vid.update(has_video=True)
+    pg.wait_for_selector("#dev-tl:not(.hidden)", timeout=25000)
+    check(pg.get_attribute("#dev-tl", "href").endswith("/t1/video"), "Zeitraffer fertig: Knopf zum Speichern")
     extra.update(first_layer=None)
     pg.click("[data-act=q-fl-off]")
     pg.wait_for_timeout(700)
