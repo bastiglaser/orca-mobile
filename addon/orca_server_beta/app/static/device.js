@@ -202,7 +202,7 @@ async function camPull() {
     while (on()) {
       // zweite Anfrage überbrückt die Laufzeit; bei langsamer Übertragung würde sie nur Bandbreite wegnehmen
       if (second && (!shown || ms > 120 || fails)) { await new Promise(r => setTimeout(r, 300)); continue; }
-      const ac = new AbortController(), end = () => ac.abort(), tm = setTimeout(end, 20000);
+      const ac = new AbortController(), end = () => ac.abort(), tm = setTimeout(end, 30000);
       stop.addEventListener('abort', end);
       try {
         const r = await fetch(`api/printer/camera/frame?v=${viewer}&q=${q}`, { cache: 'no-store', signal: ac.signal });

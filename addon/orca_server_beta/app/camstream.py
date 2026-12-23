@@ -146,7 +146,7 @@ class Hub:
             t.cancel()
             await asyncio.gather(t, return_exceptions=True)
 
-    async def frame(self, after: int = 0, timeout: float = 12, viewer: str = "") -> tuple[int, bytes]:
+    async def frame(self, after: int = 0, timeout: float = 25, viewer: str = "") -> tuple[int, bytes]:
         """Neuestes Bild mit Nummer > after; wartet darauf, startet den Strom bei Bedarf."""
         end = time.time() + timeout
         if after > self.n + 5:  # Zähler begann neu (Add-on-Neustart)
