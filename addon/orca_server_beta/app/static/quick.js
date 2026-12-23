@@ -27,7 +27,7 @@ export const QUICK = {
       top_surface_speed: '80', gap_infill_speed: '80', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
       default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
       top_surface_acceleration: '1500', travel_acceleration: '5000' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
+    info: '0,20 mm Schicht, 5 Wände, zu 40 % gefüllt' },
 };
 
 /** Basisprofil (Systemprofil der passenden Schichthöhe) einer Vorlage für den gewählten Drucker. */

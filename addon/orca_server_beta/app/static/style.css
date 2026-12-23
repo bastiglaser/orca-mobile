@@ -439,3 +439,4 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* â
 .banner .row { margin-top: 6px; }
 /* Leere Platte: nur Werkzeuge, die jetzt etwas bewirken */
 #tools-prep.no-parts :is([data-act=arrange], [data-act=view-top], [data-act=view-iso], [data-act=undo]:disabled, [data-act=redo]:disabled) { display: none; }
+#view-prepare { scroll-padding-bottom: 130px; }  /* angesprungene Felder nicht unter der Knopfleiste */
