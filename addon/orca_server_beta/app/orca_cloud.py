@@ -1,6 +1,6 @@
 """Orca Cloud (cloud.orcaslicer.com): eigene Profile abgleichen – BETA, inoffiziell.
 
-Nachgebaut nach OrcaSlicer 2.5.3 (src/slic3r/Utils/OrcaCloudServiceAgent.cpp):
+Nachgebaut nach OrcaSlicer 2.5.4 (src/slic3r/Utils/OrcaCloudServiceAgent.cpp):
 - Anmeldung: Supabase/GoTrue unter auth.orcaslicer.com (E-Mail+Passwort oder Google/Apple/GitHub per PKCE)
 - Abgleich:  GET  api.orcaslicer.com/api/v1/sync/pull   → {upserts: [{id, name, content, updated_time}], deletes, next_cursor}
              POST api.orcaslicer.com/api/v1/sync/push   ← {id, name, content, original_updated_time?}
