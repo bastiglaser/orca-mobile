@@ -101,6 +101,7 @@ class Stage:
         from narration import N
         text = N[key]
         d = self.durs.get(key) or (len(text.split()) / 2.4 + 0.6)
+        self.reset_scroll()
         t = time.time()
         self.caption(text)
         self.cues.append((t - self.t0, key, d))
@@ -143,10 +144,33 @@ class Stage:
                 (box["x"] - self._ox()) / SCALE + box["width"] / SCALE / 2, (box["y"] - self._oy()) / SCALE + box["height"] / SCALE / 2])
         self.wait(0.45)
         loc.click(timeout=15000)
+        self.reset_scroll()
         self.wait(after)
 
     def reset_scroll(self):
         self.page.evaluate("document.scrollingElement.scrollTo(0, 0); document.body.scrollTo(0, 0)")
+
+    def _canvas_xy(self, fx, fy):
+        """Punkt in der 3D-Ansicht (Bruchteile von Breite/Höhe der Plattenfläche) in Seitenkoordinaten."""
+        box = self.app.locator("#plate-wrap").bounding_box()
+        return box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
+
+    def tap_canvas(self, fx, fy, after=1.0):
+        x, y = self._canvas_xy(fx, fy)
+        self.app.evaluate("([x,y]) => window.__ring && window.__ring(x,y)", [(x - self._ox()) / SCALE, (y - self._oy()) / SCALE])
+        self.wait(0.45)
+        self.page.mouse.click(x, y)
+        self.wait(after)
+
+    def drag_canvas(self, pts):
+        x, y = self._canvas_xy(*pts[0])
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        for fx, fy in pts[1:]:
+            x, y = self._canvas_xy(fx, fy)
+            self.page.mouse.move(x, y, steps=12)
+        self.page.mouse.up()
+        self.wait(0.8)
 
     def top(self):
         """Scrollt die App-Ansicht nach oben (Werkzeugleiste sichtbar)."""
