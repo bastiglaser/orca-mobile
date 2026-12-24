@@ -537,13 +537,13 @@ class Printer:
         """Kopf/Bett relativ bewegen. Nie wiederholen (retry=False) – eine Bewegung darf nicht doppelt laufen.
         Lehnt der Drucker ein Format ab (Ack ≠ 0), hat er sich nicht bewegt → das zweite Format ist gefahrlos."""
         before = self.xyz()
-        why = ""
-        for data in ({"Axis": axis, "Step": dist}, {"Axis": axis, "Distance": dist}):
+        tries = []
+        for name, data in (("Step", {"Axis": axis, "Step": dist}), ("Distance", {"Axis": axis, "Distance": dist})):
             r = await self.command(CMD_MOVE, data, retry=False)
             ack = (r or {}).get("Ack", 0)
             log.info("SDCP Bewegen %s → Antwort %s, Position vorher %s", data, r, before)
             if ack:
-                why = f"Code {ack}"
+                tries.append(f"{name}: Code {ack}")
                 continue
             moved = await self._settle(before)
             log.info("SDCP Bewegen: Position nachher %s (%s)", self.xyz(), "bewegt" if moved else "keine Änderung")
@@ -551,7 +551,9 @@ class Printer:
                 raise RuntimeError("Drucker hat den Befehl bestätigt, meldet aber keine neue Position. "
                                    "Evtl. erst „🏠 X/Y“ (Referenzfahrt) tippen")
             return r
-        raise RuntimeError(f"Drucker lehnt Bewegen ab ({why}) – diese Firmware kennt den Befehl evtl. nicht")
+        pos = "Position unbekannt" if not before else "Position X %.1f Y %.1f Z %.1f" % tuple(before)
+        raise RuntimeError(f"Drucker lehnt Bewegen {axis}{dist:+g} mm ab ({'; '.join(tries)}; {pos}) – "
+                           "evtl. außerhalb des Fahrbereichs, nicht referenziert oder Befehl dieser Firmware unbekannt")
 
     async def home(self, axes: str):
         """Referenzfahrt. X und Y nacheinander (der CC kennt nur X, Y, Z oder XYZ); vor der nächsten Achse warten,

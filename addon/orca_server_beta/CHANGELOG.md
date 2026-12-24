@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.9.2-beta.6
+- **Kopf bewegen am Centauri Carbon: Ablehnung jetzt mit allen Angaben.** Lehnt der Drucker das Bewegen ab (Basti, CC1, Z-Achse, „Code 2“), nennt die Meldung jetzt Achse und Weg, den Antwortcode beider Befehlsformate (Step/Distance) und die gemeldete Kopfposition, dazu die möglichen Gründe (außerhalb des Fahrbereichs, nicht referenziert, Befehl dieser Firmware unbekannt). Ein Foto der Meldung reicht dann zur Eingrenzung. Das Verhalten selbst ist unverändert: Der Drucker bewegt sich bei Ablehnung nicht
+
 ## 0.9.2-beta.5
 - **Zeitraffer direkt nach dem Druck** (Elegoo): Unter „Gerät“ erscheint „🎬 Zeitraffer speichern“, sobald der Drucker das Video fertig hat. Vom Handy aus lässt es sich dann teilen
 - „Stabil“ in Alltagssprache beschrieben, Felder rutschen am Handy nicht mehr unter die Knopfleiste

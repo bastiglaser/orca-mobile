@@ -127,6 +127,12 @@ async def main():
         raise AssertionError("keine Meldung, obwohl sich nichts bewegt hat")
     except RuntimeError as ex:
         assert "keine neue Position" in str(ex), ex
+    httpx.get("http://127.0.0.1:3030/mock/mode?move=reject")
+    try:
+        await e.move("Z", 10.0)
+        raise AssertionError("Ablehnung nicht gemeldet")
+    except RuntimeError as ex:
+        assert "Step: Code 2; Distance: Code 2" in str(ex) and "Z+10" in str(ex) and "Position X" in str(ex), ex
     httpx.get("http://127.0.0.1:3030/mock/mode?move=step")
     await e.home("XY")
     assert e.xyz()[:2] == [0.0, 0.0] and e.xyz()[2] != 0, e.xyz()
