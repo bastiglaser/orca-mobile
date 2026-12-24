@@ -62,6 +62,58 @@ async def main():
     print("6) Nie unter 0: OK")
 asyncio.run(main())
 assert Spools(T).get(a["id"])["left"] == 175
+
+import time  # noqa: E402
+x = sp.put({"name": "Neu", "in": {"printer": "p2", "slot": 0}})
+assert x["since"] == time.strftime("%Y-%m-%d")
+sp.put({"since": "2026-12-01"}, x["id"])
+sp.put({"left": 700, "since": "quatsch"}, x["id"])
+assert x["since"] == "2026-12-01"
+y = sp.put({"name": "Andere", "in": {"printer": "p2", "slot": 0}, "since": "2026-12-20"})
+assert x["in"] is None and x["since"] is None and y["since"] == "2026-12-20"
+print("7) Eingelegt seit: OK")
+
+
+async def display():
+    """Am Drucker gestartet: Verbrauch aus der Datei, richtige Spule, Anteil bei Abbruch; Orca-Aufträge nie doppelt."""
+    seen = []
+
+    async def grams(fn):
+        seen.append(fn)
+        return [40.0] if "Fremd" in fn else None
+    dev.file_grams = grams
+    real = q._from_display
+    q._from_display = lambda *z: real(*z, waits=(0,))
+
+    async def end(ok, fn):
+        await q._finished(ok, {"filename": fn}, "cc")
+        await asyncio.gather(*q._bg)
+    n = len(q.history)
+    sp.put({"left": 500, "in": {"printer": "cc", "slot": 0}}, a["id"])
+    q._on["cc"] = {"at": 5e9, "spools": sp.ids("cc")}
+    sp.put({"in": None}, a["id"])            # während des Drucks gewechselt: zählt trotzdem auf die alte
+    await end(True, "/local/Fremd.gcode")
+    assert sp.get(a["id"])["left"] == 460 and len(q.history) == n + 1 and q.history[-1]["name"] == "Fremd"
+    assert q.again("cc") is None and q.again("cc", True)["job"] == "j1"
+    q._done["cc"] = .5
+    await end(False, "Fremd.gcode")
+    assert sp.get(a["id"])["left"] == 440
+    await end(True, "Unlesbar.gcode")
+    assert len(q.history) == n + 2 and len(seen) == 3
+    q.log_start(job, "direkt", "cc", "Teil.gcode")
+    await end(True, "/local/Teil.gcode")
+    assert len(seen) == 3 and q.history[-1]["result"] == "fertig" or any(h["file"] == "Teil.gcode" and h["result"] == "fertig" for h in q.history if h.get("file"))
+    # Ende des Orca-Drucks verpasst, danach Start am Display: nur der Display-Druck zählt
+    q.log_start(job, "direkt", "cc", "Teil.gcode")
+    q._on["cc"] = {"at": 6e9, "spools": {"0": a["id"]}}
+    await end(True, "Fremd.gcode")
+    assert sp.get(a["id"])["left"] == 400 and [h for h in q.history if h.get("file") == "Teil.gcode"][-1]["result"] == "Ende nicht gesehen"
+    del dev.file_grams
+    q.log_start(job, "direkt", "cc", "Teil.gcode")
+    await end(True, "anderer Name")          # andere Drucker: wie bisher ohne Namensvergleich
+    assert not [h for h in q.history if h["result"] == "druckt"]
+    print("8) Start am Display: OK")
+asyncio.run(display())
 (T / "spools.json").write_text("kaputt")
 assert Spools(T).items == []
-print("7) Gespeichert, kaputte Datei bricht den Start nicht: OK\nALLES OK")
+print("9) Gespeichert, kaputte Datei bricht den Start nicht: OK\nALLES OK")

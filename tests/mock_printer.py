@@ -175,6 +175,18 @@ async def freeze(request):
     return web.json_response({"frozen": len(STATE["frozen"])})
 
 
+async def local_file(request):
+    """Wie CC V1.4.49: gibt Dateien nur im Ruhezustand her, Bereich nur als „von-bis“ (sonst ganze Datei)."""
+    data = STATE["files"].get(request.match_info["name"])
+    if data is None or STATE["status"] not in (0, 8, 9):
+        return web.Response(status=404)
+    a, _, b = request.headers.get("Range", "").removeprefix("bytes=").partition("-")
+    if not a or not b:
+        return web.Response(body=data)
+    a, b = int(a), min(int(b), len(data) - 1)
+    return web.Response(status=206, body=data[a:b + 1], headers={"Content-Range": f"bytes {a}-{b}/{len(data)}"})
+
+
 async def upload(request):
     form = await request.post()
     f = form["File"]
@@ -258,6 +270,7 @@ async def main():
     app.router.add_get("/websocket", ws_handler)
     app.router.add_post("/uploadFile/upload", upload)
     app.router.add_get("/mock/freeze", freeze)
+    app.router.add_get("/local/{name}", local_file)
     app.router.add_get("/mock/mode", mode)
     app.router.add_get("/mock/start", display_start)
     app.router.add_get("/mock/status", status)

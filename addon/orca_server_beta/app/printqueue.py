@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import os
 import time
 import uuid
@@ -18,7 +19,15 @@ import httpx
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
 FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
 PRINTING = 13
+DISPLAY = "am Drucker gestartet"
 BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}
+
+
+log = logging.getLogger("orca")
+
+
+def base_name(f: str | None) -> str:
+    return str(f or "").rsplit("/", 1)[-1]
 
 
 class PrintQueue:
@@ -37,6 +46,8 @@ class PrintQueue:
         self.first_layer_on = lambda: True
         self.spools = None                  # main.py setzt hier die Spulenverwaltung
         self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
+        self._on: dict[str, dict] = {}      # Drucker → {at, spools} beim Beginn des laufenden Drucks
+        self._bg: set = set()               # laufende Nebenaufgaben (sonst räumt Python sie weg)
         self._load()
 
     # ------------------------------------------------------------ je Drucker
@@ -83,14 +94,14 @@ class PrintQueue:
         p = self.ps(pid)
         return {"items": [i for i in self.items if self._mine(i, pid)], "awaiting_clear": p["awaiting_clear"],
                 "current": p["current"], "note": p["note"], "has_reference": self.ref_file(pid).exists(),
-                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None, "last": self.again(pid),
+                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None, "last": self.again(pid, True),
                 "printer": self.pid(pid),
                 "others": {k: len([i for i in self.items if i.get("printer") == k and i["status"] == "wartet"])
                            for k in self.printer.devices if k != self.pid(pid)}}
 
-    def again(self, pid: str | None = None) -> dict | None:
+    def again(self, pid: str | None = None, only_orca: bool = False) -> dict | None:
         """Letzter Druck dieses Druckers, wenn sein Slice noch da ist (für „Nochmal drucken“)."""
-        h = next((h for h in reversed(self.history) if (h.get("printer") or self.pid(pid)) == self.pid(pid)), None)
+        h = next((h for h in reversed(self.history) if (h.get("printer") or self.pid(pid)) == self.pid(pid) and not (only_orca and h.get("source") == DISPLAY)), None)
         j = h and self.slicer.jobs.get(h.get("job"))
         return {"job": j.id, "name": j.name} if j and j.status == "fertig" else None
 
@@ -152,13 +163,13 @@ class PrintQueue:
         self._save()
         return {"started": nxt}
 
-    def log_start(self, job, source: str, pid: str | None = None):
+    def log_start(self, job, source: str, pid: str | None = None, file: str = ""):
         r = job.result or {}
         self.history.append({"id": uuid.uuid4().hex[:8], "job": job.id, "name": job.name, "started": time.time(),
                              "printer": self.pid(pid),
                              "grams": r.get("grams") or [], "cost": r.get("cost"), "filaments": r.get("filaments") or [],
                              "time": (r.get("stats") or {}).get("estimated printing time (normal mode)"),
-                             "result": "druckt", "source": source,
+                             "result": "druckt", "source": source, "file": file,
                              "spools": self.spools.ids(self.pid(pid)) if self.spools else {}})
         self._done.pop(self.pid(pid), None)
         self.ps(pid)["awaiting_clear"] = False
@@ -259,6 +270,8 @@ class PrintQueue:
                     if not s["connected"]:
                         continue
                     code, prev = s["state_code"], last.get(pid)
+                    if code in BUSY_CODES:
+                        self._on.setdefault(pid, {"at": time.time(), "spools": self.spools.ids(pid) if self.spools else {}})
                     if code == PRINTING and (d := self.part_done(s)) is not None:
                         self._done[pid] = d
                     if prev is not None and code != prev:
@@ -270,6 +283,8 @@ class PrintQueue:
                             why = await self._reason(dev)
                             await self.notify("Druck pausiert", f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist pausiert"
                                               + (f" – Grund: {why}" if why else "") + " – bitte am Drucker prüfen.")
+                    if code in IDLE_CODES:
+                        self._on.pop(pid, None)
                     last[pid] = code
                     if self._first_layer(pid, s):
                         await self._first_layer_done(pid, s)
@@ -281,14 +296,25 @@ class PrintQueue:
         return (getattr(self.printer, "names", {}) or {}).get(pid, pid)
 
     async def _finished(self, ok: bool, s: dict, pid: str):
+        file = base_name(s.get("filename"))
+        reads = hasattr(self.printer.get(pid), "file_grams")   # nur Elegoo: auch Starts am Display zuordnen
+        mine = False
         for h in reversed(self.history):
             if h.get("result") == "druckt" and (h.get("printer") or pid) == pid:
+                if reads and file and h.get("file") and base_name(h["file"]) != file:
+                    h["result"] = "Ende nicht gesehen"   # älterer Auftrag; fertig geworden ist gerade ein anderer
+                    continue
+                mine = True
                 h["result"], h["finished"] = ("fertig" if ok else "abgebrochen"), time.time()
                 part = 1.0 if ok else self._done.get(pid, 0.0)   # vor der ersten Schicht gestoppt: fast nichts verbraucht
                 h["part"] = round(part, 3)
                 if self.spools:
                     self.spools.use(h.get("spools") or {}, h.get("grams") or [], part)
                 break
+        if reads and file and not mine:
+            t = asyncio.create_task(self._from_display(ok, s["filename"], pid, 1.0 if ok else self._done.get(pid, 0.0), self._on.get(pid) or {}))
+            self._bg.add(t)
+            t.add_done_callback(self._bg.discard)
         p = self.ps(pid)
         if p["current"]:
             for i in self.items:
@@ -305,6 +331,28 @@ class PrintQueue:
         if waiting:
             msg += f" Noch {waiting} Auftrag/Aufträge in der Warteschlange."
         await self.notify("3D-Druck fertig" if ok else "3D-Druck abgebrochen", msg)
+
+    async def _from_display(self, ok: bool, filename: str, pid: str, part: float, on: dict, waits=(5, 15, 40)):
+        """Druck wurde am Drucker gestartet: Verbrauch aus der Datei auf dem Drucker lesen und von der Spule abziehen."""
+        ended, grams = time.time(), None
+        for w in waits:
+            await asyncio.sleep(w)   # der Drucker gibt Dateien erst frei, wenn er nicht mehr druckt
+            try:
+                grams = await self.printer.get(pid).file_grams(filename)
+            except Exception as ex:  # noqa: BLE001
+                log.info("Verbrauch von „%s“ nicht lesbar: %s", base_name(filename), ex)
+            if grams:
+                break
+        if not grams:
+            return
+        name = base_name(filename)
+        self.history.append({"id": uuid.uuid4().hex[:8], "job": "", "name": name.removesuffix(".gcode"), "file": name, "started": on.get("at") or ended,
+                             "finished": ended, "printer": pid, "grams": grams, "filaments": [{"name": "Am Drucker gestartet"}], "part": round(part, 3),
+                             "result": "fertig" if ok else "abgebrochen", "source": DISPLAY, "spools": on.get("spools") or {}})
+        self.history.sort(key=lambda h: h.get("started") or 0)
+        if self.spools:
+            self.spools.use(on.get("spools") or {}, grams, part)
+        self._save()
 
     @staticmethod
     async def _reason(dev) -> str:

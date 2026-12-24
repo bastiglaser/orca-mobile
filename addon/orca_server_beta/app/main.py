@@ -1467,7 +1467,7 @@ async def printer_send(jid: str, body: dict = Body(default={})):
                 raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
             await printer.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
-            queue.log_start(j, "direkt", printer.active)
+            queue.log_start(j, "direkt", printer.active, name)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
@@ -1543,6 +1543,7 @@ async def printer_home(body: dict = Body(default={})):
 _preheat: dict[str, dict] = {}
 PREHEAT_FILE = DATA / "preheat.json"
 KEEPALIVE_S = 1800
+OFF_RETRY_S, OFF_WARN_S, OFF_GIVE_UP_S = 5, 120, 12 * 3600   # Abschalten: Abstand der Versuche, Warnung nach, aufgeben nach (s)
 
 
 def _save_preheat():
@@ -1564,7 +1565,7 @@ def _restore_preheat():
             continue
         left = max(e["until"] - time.time(), 5)
         e["task"] = asyncio.create_task(_preheat_timer(pid, None, left, e.get("msg"),
-                                                          e.get("bed") if e.get("kind") == "dry" else None))
+                                                          e.get("bed") if e.get("kind") == "dry" else None, True))
         _preheat[pid] = e
         log.info("Trocknen/Vorheizen nach Neustart fortgesetzt: %s, noch %d min", e.get("name"), left // 60)
 
@@ -1590,39 +1591,79 @@ def _cancel_preheat(pid):
     _save_preheat()
 
 
-async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None, keep_bed: int | None = None):
+def _heat_free(s: dict) -> bool:
+    """Verbunden und kein Druck: dann gehört die Heizung uns."""
+    cur = s.get("current_status")
+    cur = cur[0] if isinstance(cur, list) and cur else cur
+    return bool(s.get("connected")) and s.get("state_code") not in BUSY_CODES and cur in (0, None)
+
+
+async def _keep_bed(pid: str, dev, bed: int, restored: bool) -> bool | None:
+    """Bett-Ziel erneuern. False = Drucker gerade nicht erreichbar, None = Bett war nach einem Neustart schon aus."""
+    try:
+        d = dev or printer.get(pid)
+        s = d.summary()
+        if not s.get("connected"):
+            return False
+        if _heat_free(s):
+            if restored and s.get("bed_target") is not None and s["bed_target"] <= 0:
+                return None   # z. B. nach Stromausfall: ein kaltes Bett nie unbeaufsichtigt wieder aufheizen
+            await d.set_temps({"bed": bed})
+            log.info("Trocknen: Bett-Ziel %d °C erneuert", bed)
+        return True
+    except Exception as ex:  # noqa: BLE001
+        log.warning("Trocknen: Bett-Ziel erneuern fehlgeschlagen: %s", ex)
+        return False
+
+
+async def _heat_off(pid: str, dev, dry: bool) -> bool:
+    """Ausschalten und dranbleiben, bis es geklappt hat (Drucker kurz weg, WLAN gestört). False = ein Druck läuft."""
+    start, warned = time.time(), False
+    while time.time() - start < OFF_GIVE_UP_S:
+        try:
+            d = dev or printer.get(pid)
+            s = d.summary()
+            if s.get("connected"):
+                if not _heat_free(s):
+                    log.info("Vorheizen abgelaufen – Druck läuft, Heizung bleibt unberührt")
+                    return False
+                await d.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
+                log.info("Vorheizen abgelaufen – Heizung aus")
+                if warned and not dry:
+                    await queue.notify("Heizung ist aus", f"{queue.label(pid)} ist wieder erreichbar, die Heizung ist jetzt aus.")
+                return True
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Vorheizen: Abschalten fehlgeschlagen, neuer Versuch folgt: %s", ex)
+        if not warned and time.time() - start >= OFF_WARN_S:
+            warned = True
+            await queue.notify("Bitte Heizung prüfen", f"{queue.label(pid)}: Die Zeit ist um, aber der Drucker ist nicht erreichbar. "
+                               "Das Bett kann noch heiß sein. Orca schaltet es aus, sobald der Drucker wieder antwortet.")
+        await asyncio.sleep(OFF_RETRY_S)
+    raise RuntimeError("Drucker blieb unerreichbar")
+
+
+async def _preheat_timer(pid: str, dev, seconds: float, done_msg: str | None = None, keep_bed: int | None = None, restored: bool = False):
     """Nach Ablauf alles ausschalten – aber nur, wenn inzwischen kein Druck läuft (sonst gehört die Heizung dem Druck)."""
     try:
         end = time.time() + seconds
-        # Trocknen: Manche Drucker (CC) schalten die Heizung nach ca. 1 h ohne Druck von selbst ab → Ziel alle 30 min erneuern
-        while keep_bed and end - time.time() > KEEPALIVE_S:
-            await asyncio.sleep(KEEPALIVE_S)
-            try:
-                d = dev or printer.get(pid)
-                s = d.summary()
-                cur = s.get("current_status")
-                cur = cur[0] if isinstance(cur, list) and cur else cur
-                if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
-                    await d.set_temps({"bed": keep_bed})
-                    log.info("Trocknen: Bett-Ziel %d °C erneuert", keep_bed)
-            except Exception as ex:  # noqa: BLE001
-                log.warning("Trocknen: Bett-Ziel erneuern fehlgeschlagen: %s", ex)
-        await asyncio.sleep(max(end - time.time(), 0))
-        dev = dev or printer.get(pid)
-        for _ in range(24):   # nach einem Neustart erst auf die Verbindung warten (bis 2 min)
-            if dev.summary().get("connected"):
-                break
-            await asyncio.sleep(5)
-        s = dev.summary()
-        cur = s.get("current_status")
-        cur = cur[0] if isinstance(cur, list) and cur else cur
-        if s.get("connected") and s.get("state_code") not in BUSY_CODES and cur in (0, None):
-            await dev.set_temps({"nozzle": 0, "bed": 0, "chamber": 0})
-            log.info("Vorheizen abgelaufen – Heizung aus")
-        else:
-            log.info("Vorheizen abgelaufen – Druck läuft oder Drucker getrennt, Heizung bleibt unberührt")
+        # Trocknen: Manche Drucker (CC) schalten die Heizung nach ca. 1 h ohne Druck von selbst ab → Ziel alle 30 min erneuern,
+        # nach einem Neustart sofort (der letzte Zeitpunkt ist unbekannt)
+        renew = time.time() + (0 if restored else KEEPALIVE_S)
+        while (rest := end - time.time()) > 0:
+            await asyncio.sleep(min(rest, max(renew - time.time(), 0.1)) if keep_bed else rest)
+            if keep_bed and time.time() >= renew and end - time.time() > 1:
+                ok = await _keep_bed(pid, dev, keep_bed, restored)
+                if ok is None:
+                    log.info("Trocknen beendet: Bett war nach dem Neustart aus")
+                    await queue.notify("Trocknen unterbrochen", f"{queue.label(pid)}: Das Bett war nach einem Neustart aus und bleibt aus. "
+                                       "Bei Bedarf das Trocknen neu starten.")
+                    return
+                restored = restored and not ok
+                renew = time.time() + (KEEPALIVE_S if ok else OFF_RETRY_S)
+        off = await _heat_off(pid, dev, bool(done_msg))
         if done_msg:
-            await queue.notify("Filament trocken", done_msg)
+            done_msg = done_msg.removesuffix(" Bett ist aus.")
+            await queue.notify("Filament trocken", done_msg + (" Bett ist aus." if off else " Es läuft ein Druck, das Bett bleibt an."))
     except asyncio.CancelledError:
         raise
     except Exception as ex:  # noqa: BLE001
@@ -2186,7 +2227,7 @@ async def _upload_and_start(jid: str, pid: str | None = None):
     st = load_state()
     await dev.start_print(name, _leveling(j, st["leveling"]), st["timelapse"])
     upload_progress["state"] = "Druck gestartet"
-    queue.log_start(j, "warteschlange", pid)
+    queue.log_start(j, "warteschlange", pid, name)
 
 
 @app.get("/api/queue")

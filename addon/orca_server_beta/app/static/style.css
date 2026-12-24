@@ -427,6 +427,9 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* â
 .sp-bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .sp-bar i { display: block; height: 100%; background: var(--accent2); }
 .sp-low { color: var(--warn); }
+.sp-act { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+#slot-list { display: grid; gap: 8px; margin: 12px 0; }
+#slot-list button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 #sp-color { width: 100%; min-height: 40px; padding: 2px; }
 #spool-body .item.tap { cursor: pointer; }
 /* Startkarte auf der leeren Platte */
