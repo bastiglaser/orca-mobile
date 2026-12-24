@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.9.2-beta.6
+- **Spulenwechsel mit einem Tipp** (Gerät → 🧵 Spulen): „Neue Rolle (1 kg) eingelegt“ oder „In den Drucker einlegen“, 10 Sekunden lang rückgängig zu machen. Bei jeder Spule steht „eingelegt seit …“, das Datum lässt sich ändern
+- **Am Drucker gestartete Drucke zählen mit** (Elegoo): Nach dem Druck liest Orca den Verbrauch aus der Datei auf dem Drucker, zieht ihn von der Spule ab und zeigt den Druck im Verlauf. Am echten Drucker noch nicht bestätigt
+- **Hohe, schmale Teile**: Der Vorab-Check schlägt „Hinlegen“ vor, wenn das Teil liegend sicherer steht
+- „Beste Lage“ behält deine Drehung und rechnet einzeln gestreckte oder gespiegelte Teile richtig
+- X und Y zeigen immer die Mitte des Teils, und „Drehen Z“ dreht immer auf dem Bett, auch wenn das Teil gekippt ist. „Auto-Ausrichten“ heißt jetzt „Platzsparend drehen“, weil es genau das tut
+- **Trocknen und Vorheizen schalten zuverlässiger ab**: Ist der Drucker beim Ablauf der Zeit nicht erreichbar, warnt Orca und schaltet das Bett aus, sobald er wieder antwortet. Nach einem Neustart des Add-ons läuft die Zeit weiter, ein kaltes Bett heizt nicht von selbst wieder auf
+
 ## 0.9.2-beta.5
 - **Zeitraffer direkt nach dem Druck** (Elegoo): Unter „Gerät“ erscheint „🎬 Zeitraffer speichern“, sobald der Drucker das Video fertig hat. Vom Handy aus lässt es sich dann teilen
 - „Stabil“ in Alltagssprache beschrieben, Felder rutschen am Handy nicht mehr unter die Knopfleiste

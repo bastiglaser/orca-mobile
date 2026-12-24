@@ -86,7 +86,7 @@ function heatLive(s) {
     bn.classList.toggle('hidden', !dry);
     if (dry) {
       const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
-      bn.textContent = `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
+      bn.textContent = !left ? `🧺 Trockenzeit ist um. ${s.connected ? 'Bett wird ausgeschaltet …' : 'Drucker nicht erreichbar, bitte Bett prüfen. Es geht aus, sobald er wieder antwortet.'}` : `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
     }
   }
   const soak = $('#mc-soak-live');

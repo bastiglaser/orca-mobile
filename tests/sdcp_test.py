@@ -204,6 +204,30 @@ async def paused_upload_test():
     print("10) Upload bei Pausiert: klare Meldung statt 500: OK")
 
 
+async def grams_test():
+    """12) Verbrauch aus der Datei am Drucker (Start am Display): nur im Ruhezustand, auch mit Leerzeichen im Namen."""
+    p = sdcp.Printer()
+    p.set_ip("127.0.0.1")
+    assert await p.wait_connected(10)
+    httpx.get("http://127.0.0.1:3030/mock/status?code=0")
+    f = Path(tempfile.mkdtemp()) / "t.gcode"
+    end = b"; filament used [mm] = 1.0, 2.0\n; filament used [g] = 12.50, 3.25\n; total filament used [g] = 15.75\n" + b"; x = 1\n" * 3000
+    for name, body, want in (("Mein Teil (2).gcode", b"G1 X1\n" * 200000 + end, [12.5, 3.25]), ("kurz.gcode", end[:140], [12.5, 3.25]), ("ohne.gcode", b"G28\n", None)):
+        f.write_bytes(body)
+        await p.upload(f, name)
+        assert await p.file_grams(f"/local/{name}") == want, name
+    assert await p.file_grams("/usb/x.gcode") is None
+    httpx.get("http://127.0.0.1:3030/mock/status?code=13")
+    try:
+        await p.file_grams("kurz.gcode")
+        raise AssertionError("Datei während des Drucks erhalten")
+    except httpx.HTTPStatusError:
+        pass
+    httpx.get("http://127.0.0.1:3030/mock/status?code=0")
+    p.set_ip(None)
+    print("12) Verbrauch aus der Datei am Drucker: OK")
+
+
 def stuck_test():
     q = sdcp.Printer()
     old = {"CurrentLayer": 125, "TotalLayer": 253, "Filename": "x.gcode"}
@@ -223,3 +247,4 @@ def stuck_test():
 
 
 asyncio.run(main())
+asyncio.run(grams_test())

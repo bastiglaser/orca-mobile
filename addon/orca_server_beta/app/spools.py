@@ -4,6 +4,7 @@ Eine Spule kann in einem Drucker eingelegt sein ({"printer": ID, "slot": 0 …})
 Welche Spulen ein Druck benutzt, wird beim Start festgehalten – wechselt man danach, stimmt der Abzug trotzdem."""
 import json
 import math
+import re
 import time
 import uuid
 from pathlib import Path
@@ -55,12 +56,20 @@ class Spools:
         x["color"] = color if len(color) == 7 and color[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in color[1:]) else "#808080"
         x["left"] = _g(body.get("left"), x["left"])
         x["full"] = max(_g(body.get("full"), x["full"]), x["left"], 1.0)
+        was = x["in"]
         if "in" in body:
             w = body["in"]
             x["in"] = {"printer": str(w["printer"]), "slot": max(0, min(15, int(w.get("slot") or 0)))} if isinstance(w, dict) and w.get("printer") else None
             for o in self.items:
                 if o is not x and x["in"] and o.get("in") == x["in"]:
-                    o["in"] = None
+                    o["in"], o["since"] = None, None
+        # „eingelegt seit“: vom Nutzer gesetzt, sonst der Tag, an dem die Spule in dieses Fach kam
+        if not x["in"]:
+            x["since"] = None
+        elif re.fullmatch(r"\d{4}-\d\d-\d\d", str(body.get("since") or "")):
+            x["since"] = body["since"]
+        elif x["in"] != was:
+            x["since"] = time.strftime("%Y-%m-%d")
         self._save()
         return x
 
