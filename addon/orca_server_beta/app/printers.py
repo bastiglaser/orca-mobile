@@ -1704,7 +1704,11 @@ class PrinterHub:
         for pid, conn in new.items():
             if pid not in self.devices:
                 cls = CLASSES.get(conn["type"], NoPrinter)
-                self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                try:
+                    self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                except Exception as ex:  # noqa: BLE001 – ein falsch eingetragener Drucker darf nicht den ganzen Server verhindern
+                    log.error("Drucker „%s“ konnte nicht eingerichtet werden: %s", pid, ex)
+                    self.devices[pid] = NoPrinter()
                 self.cfgs[pid] = conn
         self.active = active if active in self.devices else next(iter(self.devices), None)
 

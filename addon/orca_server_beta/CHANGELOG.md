@@ -1,5 +1,23 @@
 # Änderungen
 
+## 0.9.2-beta.14
+Sicherheits- und Stabilitätsprüfung des ganzen Systems. Bitte aktualisieren.
+
+**Sicherheit**
+- **Zugangs-Token**: ließ sich im Heimnetz umgehen, behoben. Mit gesetztem Token geht jetzt auch die HA-Seitenleiste zuverlässig ohne Token
+- **Modelle und Profile aus dem Internet**: Ein präparierter Name konnte in der Oberfläche Programmcode ausführen, behoben. Zusätzlich führt der Browser nur noch Orcas eigene Skripte aus
+- **Fremde Webseiten** können im Browser keine Befehle mehr an Orca schicken
+- Präparierte oder kaputte 3MF/OBJ-Dateien werden mit klarer Meldung abgelehnt, statt den Server zu blockieren
+- Der Token steht nicht mehr im Add-on-Protokoll
+
+**Stabilität**
+- **Stromausfall**: Eine beschädigte Datei verhinderte den Start des Add-ons. Jetzt startet es immer, wichtige Daten kommen aus einer automatischen Sicherung zurück
+- **Doppelt getippt** oder zwei Geräte gleichzeitig: Es startet nur noch ein Druck. Wer beim Hochladen den Drucker wechselt, startet nicht mehr den falschen
+- **Hängt OrcaSlicer**, wird es nach 30 Minuten wirklich beendet und belegt keinen Speicher mehr
+- **Speicher voll**: verständliche Meldung statt hängender Aufträge, Reste abgebrochener Slices werden gelöscht
+- **Neustart während eines Drucks**: Der Auftrag bleibt nicht mehr für immer auf „druckt“ stehen
+- **Behoben**: Filamentprofile mit eigenen Nachbearbeitungs-Skripten brachten OrcaSlicer zum Absturz (Code 139)
+
 ## 0.9.2-beta.13
 Der Vorab-Check schaut sich jetzt das Teil selbst an, damit Fehldrucke und mehrfaches Slicen gar nicht erst entstehen.
 - **Teil wird vor dem Slicen vermessen**: schwebende Bereiche, Überstände, zu lange Brücken (Grenze je Material), Wände schmaler als die Düse, Schwerpunkt neben der Standfläche, kleine Füße. Jeder Hinweis hat eine Lösung per Tipp

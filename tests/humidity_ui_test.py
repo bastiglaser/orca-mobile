@@ -90,7 +90,7 @@ def main():
                 time.sleep(0.3)
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or None)
-            pg = b.new_page(viewport={"width": 393, "height": 851}, device_scale_factor=1)
+            pg = b.new_page(bypass_csp=True, viewport={"width": 393, "height": 851}, device_scale_factor=1)
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)) if "Profil nicht gefunden" not in str(e) else None)
             pg.goto(f"http://127.0.0.1:{APP_PORT}/")

@@ -41,7 +41,7 @@ stl.write_bytes(data)
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-    ctx = b.new_context(viewport={"width": 412, "height": 915}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    ctx = b.new_context(bypass_csp=True, viewport={"width": 412, "height": 915}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pg = ctx.new_page()
     pg.on("console", lambda m: m.type in ("error",) and errors.append(m.text))
     pg.on("pageerror", lambda e: errors.append(str(e)))

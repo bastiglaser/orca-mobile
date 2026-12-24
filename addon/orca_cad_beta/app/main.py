@@ -3,6 +3,8 @@ Fertige Teile gehen direkt an den Orca Server (Orca Mobile) und landen dort auf 
 from __future__ import annotations
 
 import asyncio
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -10,6 +12,7 @@ import re
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
@@ -63,13 +66,41 @@ async def errors(request, call_next):
         return JSONResponse({"detail": f"Interner Fehler: {ex}"}, status_code=500)
 
 
+def foreign_origin(headers) -> bool:
+    """Schreibende Anfrage einer fremden Webseite (gleiche Regel wie im Orca Server)."""
+    site = headers.get("sec-fetch-site")
+    if site in ("same-origin", "none"):
+        return False
+    origin = headers.get("origin")
+    if not origin:
+        return site == "cross-site"
+    try:
+        u = urlsplit(origin)
+        name = (u.hostname or "").lower()
+    except ValueError:
+        return True
+    if not name:
+        return True
+    if u.netloc.lower() in (headers.get("host", "").lower(), headers.get("x-forwarded-host", "").lower()):
+        return False
+    try:
+        return not ipaddress.ip_address(name).is_private
+    except ValueError:
+        return "." in name and not name.endswith((".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box"))
+
+
 @app.middleware("http")
 async def auth(request, call_next):
     """Wie Orca Server: optionaler Token; HA-Seitenleiste und der Orca Server auf demselben Gerät brauchen keinen."""
     tok = _token()
-    if tok and (request.client and request.client.host) not in LOCAL:
+    host = request.client and request.client.host   # echte Gegenstelle – uvicorn läuft mit --no-proxy-headers
+    if request.method not in ("GET", "HEAD", "OPTIONS") and host != INGRESS_IP and foreign_origin(request.headers):
+        return JSONResponse({"detail": "Anfrage von einer fremden Webseite abgelehnt"}, status_code=403)
+    # gleiches Gerät ohne Token nur direkt, nicht über einen Proxy, der auf dem Gerät läuft
+    local = host == INGRESS_IP or host in LOCAL and "x-forwarded-for" not in request.headers
+    if tok and not local:
         given = request.headers.get("x-orca-token") or request.cookies.get("orca_cad_token") or request.query_params.get("token")
-        if given != tok:
+        if not hmac.compare_digest(str(given or "").encode(), str(tok).encode()):
             return JSONResponse({"detail": "Zugangs-Token fehlt oder ist falsch"}, status_code=401)
         resp = await call_next(request)
         if request.query_params.get("token"):
@@ -185,7 +216,14 @@ def _design_path(did: str) -> Path:
 
 def _save_design(d: dict) -> dict:
     d["updated"] = time.time()
-    _design_path(d["id"]).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    p = _design_path(d["id"])
+    tmp = p.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")   # erst fertig schreiben, dann tauschen: nie ein halber Entwurf
+    try:
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return d
 
 
@@ -269,6 +307,8 @@ def _mesh_shape(m: dict) -> dict:
 @app.post("/api/meshes")
 async def mesh_upload(file: UploadFile = File(...)):
     """STL im Editor hinzufügen (z. B. um ein Loch hineinzumachen)."""
+    if (file.size or 0) > MAX_UPLOAD:
+        raise geo.ShapeError("Datei zu groß (max. 60 MB)")
     if not (file.filename or "").lower().endswith(".stl"):
         raise geo.ShapeError("Bitte eine STL-Datei wählen.")
     m = await asyncio.to_thread(_store_mesh, await file.read())
@@ -341,7 +381,7 @@ async def export(body: dict = Body(...)):
 @app.get("/api/exports/{fn}")
 def export_get(fn: str):
     p = EXPORTS / re.sub(r"[^\w\-. ]", "", fn)
-    if not p.exists():
+    if not p.is_file():
         raise HTTPException(404, "Export nicht mehr vorhanden")
     return FileResponse(p, media_type="model/stl", filename=p.name)
 

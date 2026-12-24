@@ -1,5 +1,5 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
-import { $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
+import { esc, $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
 import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, quickState, saveQuickCustom } from './quick.js';
 import { baseValues } from './slicecard.js';
 
@@ -83,8 +83,8 @@ export async function loadPresetList() {
   const cur = S.state[type];
   const sys = list.filter(p => p.system), usr = list.filter(p => !p.system);
   $('#set-preset').innerHTML =
-    (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` +
+    (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` +
     (type === 'process' && list.length ? `<optgroup label="⚡ Schnellvorlagen anpassen">${Object.entries(QUICK).map(([k, q]) =>
       `<option value="quick:${k}">⚡ ${q.label}${Object.keys(quickCustom(k)).length ? ' ✎' : ''}</option>`).join('')}</optgroup>` : '');
   if (qmode && type === 'process' && list.length) {

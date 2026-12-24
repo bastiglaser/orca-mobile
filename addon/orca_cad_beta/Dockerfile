@@ -10,4 +10,4 @@ COPY app /srv/app
 ENV DATA_DIR=/data PYTHONUNBUFFERED=1
 WORKDIR /srv
 EXPOSE 8768
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8768", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8768", "--no-proxy-headers"]

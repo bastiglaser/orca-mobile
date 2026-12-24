@@ -52,7 +52,9 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `GET /api/printer/types`, `POST /api/printer/test` | Verbindungsarten, Verbindung testen |
 | `GET /api/storage`, `POST /api/storage/cleanup` | Speicherbelegung, Aufräumen |
 
-Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`, Cookie oder `?token=` erwartet. Zugriffe über HA-Ingress sind davon ausgenommen.
+Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`, Cookie oder `?token=` erwartet. Zugriffe über HA-Ingress sind davon ausgenommen (erkannt an der echten Gegenstelle, nicht an `X-Forwarded-For`).
+
+Schreibende Anfragen fremder Webseiten lehnt der Server ab (`Origin`/`Sec-Fetch-Site`, 403). Eigene Programme ohne diese Angaben sind nicht betroffen. Hinter einem Reverse-Proxy sollte der `Host`-Header erhalten bleiben. Tests dazu: `tests/security_test.py` und `tests/security_ui_test.py`.
 
 ## SDCP (Elegoo)
 

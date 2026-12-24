@@ -734,7 +734,7 @@ export async function loadFiles() {
       const name = String(f.name).split('/').pop();
       const el = document.createElement('div');
       el.className = 'item';
-      el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
+      el.innerHTML = `<span class="grow">${esc(name)}</span><button>▶</button><button class="ghost danger">🗑</button>`;
       const [bp, bd] = el.querySelectorAll('button');
       bp.onclick = async () => {
         if (!(await confirmPlateEmpty(`„${name}“ drucken – ist die Platte leer?`))) return;
@@ -746,7 +746,7 @@ export async function loadFiles() {
       };
       box.append(el);
     }
-  } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+  } catch (e) { box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; }
 }
 
 // ---------------------------------------------------------------- Drucker-Details (Fenster)

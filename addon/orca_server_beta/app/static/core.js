@@ -1,4 +1,6 @@
 // Gemeinsame Hilfen: API-Aufrufe, Zustand, Toast, Dialoge
+/** Text für HTML: Namen aus Dateien, Profilen und vom Drucker nie ungeprüft einsetzen. */
+export const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -12,7 +14,7 @@ export async function api(path, opts = {}) {
   // Zeitlimit: Bei hängender Verbindung (VPN, schlechtes Netz) blieb fetch sonst ewig offen → Slice-Abfrage/Oberfläche hing.
   // Uploads (FormData) und Druckerübertragung ohne Limit; sonst GET 20 s, Schreibzugriffe 60 s. opts.timeout (ms) überschreibt, 0 = aus.
   const tmo = o.timeout !== undefined ? o.timeout
-    : (o.body instanceof FormData || path.startsWith('printer/send')) ? 0
+    : (o.body instanceof FormData || path.startsWith('printer/send') || path === 'queue/confirm') ? 0
     : (!o.method || o.method === 'GET') ? 20000 : 60000;
   delete o.timeout;
   if (tmo && !o.signal) o.signal = AbortSignal.timeout(tmo);

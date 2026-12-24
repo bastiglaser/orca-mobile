@@ -33,7 +33,7 @@ def live(page):
 
 
 def start(browser):
-    ctx = browser.new_context(viewport={"width": 400, "height": 800})
+    ctx = browser.new_context(bypass_csp=True, viewport={"width": 400, "height": 800})
     page = ctx.new_page()
     page.goto(BASE)
     page.wait_for_function("window.__om && document.querySelector('#sel-process').options.length > 0")

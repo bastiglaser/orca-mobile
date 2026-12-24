@@ -126,7 +126,7 @@ export async function refreshQueue() {
   for (const i of q.items) {
     const el = document.createElement('div');
     el.className = 'item';
-    el.innerHTML = `<span class="grow">${i.name}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${i.quick}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+    el.innerHTML = `<span class="grow">${escH(i.name)}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${escH(i.quick)}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
       (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
         (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
     const btns = el.querySelectorAll('button');
@@ -269,7 +269,7 @@ export async function loadStats() {
     $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${Math.round(s.grams)} g` : `${(s.grams / 1000).toFixed(2)} kg`}</b></div>` +
       `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
-    $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
+    $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${escH(f.name)}</span><b>${f.grams} g</b></div>`).join('');
     $('#st-hist').innerHTML = s.history.map(h => {
       const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, h.source === 'am Drucker gestartet' ? h.source : '', `${h.result === 'abgebrochen' && h.part != null ? 'etwa ' : ''}${((h.grams || []).reduce((a, b) => a + b, 0) * (h.part ?? 1)).toFixed(1)} g`,
         h.cost ? `${h.cost.toFixed(2)} €` : '', h.kwh != null ? `⚡ ${h.kwh.toFixed(2)} kWh` : ''].filter(Boolean).join(' · ');
@@ -328,13 +328,13 @@ async function startCalib(kind) {
     if (j.status === 'fehler') throw new Error(j.error);
     cal.jobDone = j;
     $('#cal-body').textContent = `Fertig gesliced – ${(j.result.stats || {})['estimated printing time (normal mode)'] || ''}`;
-    $('#cal-legend').innerHTML = cal.legend.map(l => `<div class="item"><span class="grow">${l}</span></div>`).join('');
+    $('#cal-legend').innerHTML = cal.legend.map(l => `<div class="item"><span class="grow">${escH(l)}</span></div>`).join('');
     $('#cal-ask').textContent = cal.ask;
     const sel = $('#cal-choice'), h = $('#cal-height');
     if (cal.apply.formula) { sel.classList.add('hidden'); h.classList.remove('hidden'); }
     else {
       h.classList.add('hidden'); sel.classList.remove('hidden');
-      sel.innerHTML = cal.apply.values.map((v, i) => `<option value="${v}">${cal.legend[i] || v} → ${v}</option>`).join('');
+      sel.innerHTML = cal.apply.values.map((v, i) => `<option value="${escH(v)}">${escH(cal.legend[i] || v)} → ${escH(v)}</option>`).join('');
     }
     $('#cal-result').classList.remove('hidden');
   } catch (e) { $('#cal-body').textContent = 'Fehler: ' + e.message; }

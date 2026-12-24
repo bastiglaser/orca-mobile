@@ -38,14 +38,15 @@ class ModelStore:
             m = meshes.load_stl((self.dir / f"{mid}.stl").read_bytes(), meta["name"])[0]
         except (OSError, ValueError, KeyError, IndexError):
             return None
-        pf = self.dir / f"{mid}.paint"
-        if pf.exists():
-            # STL-Laden fasst Punkte zusammen, die Dreiecks-Reihenfolge bleibt -> Bemalung passt
-            m.paint = json.loads(pf.read_text())
-        for layer in ("supports", "seam"):
+        # STL-Laden fasst Punkte zusammen, die Dreiecks-Reihenfolge bleibt -> Bemalung passt
+        for layer in ("paint", "supports", "seam"):
             lf = self.dir / f"{mid}.{layer}"
-            if lf.exists():
-                setattr(m, layer, json.loads(lf.read_text()))
+            try:
+                lst = json.loads(lf.read_text()) if lf.exists() else None
+            except (OSError, ValueError):   # beschädigt: Modell ohne diese Bemalung laden
+                lst = None
+            if isinstance(lst, list) and len(lst) == len(m.faces):
+                setattr(m, layer, lst)
         m.extruder = int(meta.get("extruder", 1))
         return m
 

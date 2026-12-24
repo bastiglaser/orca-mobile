@@ -28,7 +28,7 @@ async function boot() {
   try {
     [S.meta, S.state] = await Promise.all([api('meta'), api('state')]);
   } catch (e) {
-    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${e.message}</p></div>`;
+    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${esc(e.message)}</p></div>`;
     return;
   }
   plate.initPlate();
@@ -270,8 +270,8 @@ function fillBedTypes() {
 // ---------------------------------------------------------------- Profile
 function fillSelect(sel, list, value) {
   const usr = list.filter(p => !p.system), sys = list.filter(p => p.system);
-  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
   sel.value = value;
 }
 
@@ -322,12 +322,12 @@ function renderSlots() {
   sl.forEach((x, i) => {
     const el = document.createElement('div');
     el.className = 'slot';
-    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${x.color || DEFAULT_COLORS[i % 4]}"><select></select>` +
+    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${esc(x.color || DEFAULT_COLORS[i % 4])}"><select></select>` +
       (i > 0 ? '<button class="ghost danger">✕</button>' : '');
     const sel = el.querySelector('select');
     const usr = S.presets.filament.filter(p => !p.system), sys = S.presets.filament.filter(p => p.system);
-    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-      `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+      `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
     sel.value = x.name;
     sel.addEventListener('change', async () => {
       if (i === 0) return selectPreset('filament', sel.value);

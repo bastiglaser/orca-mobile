@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.0-beta.7
+- **Sicherheit**: Der Zugangs-Token ließ sich im Heimnetz umgehen. Behoben. Wer einen Token nutzt, sollte aktualisieren
+- **Sicherheit**: Fremde Webseiten können im Browser keine Änderungen mehr auslösen
+- **Stabiler**: Ein Stromausfall beim Speichern kann einen Entwurf nicht mehr beschädigen
+
 ## 0.3.0-beta.6
 - **Behoben: Text, Logos und CAD-Formen schlugen bei Neuinstallation fehl** („module 'manifold3d' has no attribute 'FillRule'“). Die Geometrie-Bibliothek manifold3d ist am 09.12. in Version 4 mit geänderter Schnittstelle erschienen. Orca nutzt jetzt fest Version 3.x
 

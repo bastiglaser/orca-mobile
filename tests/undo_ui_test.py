@@ -19,7 +19,7 @@ stl = os.path.join(tempfile.mkdtemp(), "box.stl"); open(stl, "wb").write(data)
 with sync_playwright() as p:
     exe = os.environ.get("CHROMIUM") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
     b = p.chromium.launch(executable_path=exe, args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]) if exe else p.chromium.launch()
-    pg = b.new_context(viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True).new_page()
+    pg = b.new_context(bypass_csp=True, viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True).new_page()
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1})
     pg.goto(BASE)

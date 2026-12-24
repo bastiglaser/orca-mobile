@@ -6,15 +6,19 @@ Warteschlange) braucht die Bestätigung „Platte ist leer“ in der App – nac
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
 
 import httpx
+
+from . import safefile
 
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
 FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
@@ -47,6 +51,8 @@ class PrintQueue:
         self.spools = None                  # main.py setzt hier die Spulenverwaltung
         self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
         self._on: dict[str, dict] = {}      # Drucker → {at, spools} beim Beginn des laufenden Drucks
+        self._starting: set[str] = set()    # Drucker, bei denen gerade ein Start läuft (Upload dauert) → kein zweiter
+        self._boot = time.time()
         self._bg: set = set()               # laufende Nebenaufgaben (sonst räumt Python sie weg)
         self._load()
 
@@ -69,17 +75,40 @@ class PrintQueue:
 
     # ------------------------------------------------------------ Speicher
     def _load(self):
-        if self.file.exists():
-            d = json.loads(self.file.read_text(encoding="utf-8"))
-            self.items, self.pst = d.get("items", []), d.get("printers", {})
+        d = safefile.read_json(self.file)
+        if d:
+            self.items = [i for i in d.get("items") or [] if isinstance(i, dict) and i.get("id") and i.get("job") and i.get("status")]
+            self.pst = {k: {"awaiting_clear": False, "current": None, "note": ""} | v for k, v in (d.get("printers") or {}).items() if isinstance(v, dict)}
+            for i in self.items:
+                if i["status"] == "startet":   # Neustart mitten im Hochladen: gedruckt wird nichts, wieder einreihen
+                    i["status"] = "wartet"
             if "awaiting_clear" in d:  # ältere Version: ein Drucker
                 self._legacy = {"awaiting_clear": d.get("awaiting_clear", False), "current": d.get("current"), "note": ""}
-        if self.hist_file.exists():
-            self.history = json.loads(self.hist_file.read_text(encoding="utf-8"))
+        self.history = [h for h in safefile.read_json(self.hist_file, list) if isinstance(h, dict)]
 
     def _save(self):
-        self.file.write_text(json.dumps({"items": self.items, "printers": self.pst}, ensure_ascii=False), encoding="utf-8")
-        self.hist_file.write_text(json.dumps(self.history[-500:], ensure_ascii=False), encoding="utf-8")
+        try:
+            safefile.write_json(self.file, {"items": self.items, "printers": self.pst})
+            safefile.write_json(self.hist_file, self.history[-500:])
+        except OSError as ex:   # Platte voll: weiterarbeiten (Meldungen, Heizung aus, Druckende), nur nicht gespeichert
+            log.error("Warteschlange/Verlauf nicht gespeichert: %s", ex)
+
+    def is_starting(self, pid: str | None = None) -> bool:
+        return self.pid(pid) in self._starting
+
+    @contextlib.contextmanager
+    def starting(self, pid: str | None = None, on: bool = True):
+        """Solange ein Start läuft (Hochladen dauert), keinen zweiten annehmen – z. B. bei Doppeltipp oder zwei Geräten."""
+        pid = self.pid(pid)
+        if on and pid in self._starting:
+            raise ValueError("Es wird gerade schon ein Druck gestartet – bitte kurz warten.")
+        if on:
+            self._starting.add(pid)
+        try:
+            yield
+        finally:
+            if on:
+                self._starting.discard(pid)
 
     def adopt_legacy(self):
         """Einträge ohne Drucker (ältere Version) dem aktiven Drucker zuordnen."""
@@ -145,6 +174,10 @@ class PrintQueue:
             raise ValueError("Drucker ist nicht verbunden.")
         if not self.printer_idle(pid):
             raise ValueError("Der Drucker ist noch beschäftigt.")
+        with self.starting(pid):
+            return await self._start_next(start_fn, pid)
+
+    async def _start_next(self, start_fn, pid: str) -> dict:
         self.ps(pid)["awaiting_clear"] = False
         nxt = next((i for i in self.items if i["status"] == "wartet" and self._mine(i, pid)), None)
         if not nxt:
@@ -261,9 +294,13 @@ class PrintQueue:
 
     async def run(self):
         last: dict[str, int | None] = {}
+        errs: dict[str, str] = {}
         while True:
             await asyncio.sleep(4)
-            self.adopt_legacy()
+            try:
+                self.adopt_legacy()
+            except Exception as ex:  # noqa: BLE001
+                log.warning("Warteschlange: alte Einträge nicht übernommen: %s", ex)
             for pid, dev in list(self.printer.devices.items()):
                 try:
                     s = dev.summary()
@@ -274,6 +311,8 @@ class PrintQueue:
                         self._on.setdefault(pid, {"at": time.time(), "spools": self.spools.ids(pid) if self.spools else {}})
                     if code == PRINTING and (d := self.part_done(s)) is not None:
                         self._done[pid] = d
+                    if prev is None and code in IDLE_CODES:
+                        await self._missed_end(pid, code, s)
                     if prev is not None and code != prev:
                         if code == 9 and prev in BUSY_CODES:
                             await self._finished(True, s, pid)
@@ -289,8 +328,30 @@ class PrintQueue:
                     if self._first_layer(pid, s):
                         await self._first_layer_done(pid, s)
                     self._first_layer_old(pid, s)
-                except Exception:  # noqa: BLE001
-                    pass
+                    errs.pop(pid, None)
+                except Exception as ex:  # noqa: BLE001
+                    if errs.get(pid) != repr(ex):   # denselben Fehler nicht alle 4 s melden
+                        errs[pid] = repr(ex)
+                        log.warning("Überwachung von %s: %r", pid, ex)
+
+    async def _missed_end(self, pid: str, code: int, s: dict):
+        """Nach einem Neustart des Add-ons: Ein Druck lief noch, der Drucker ist aber schon fertig. Sonst bliebe der Eintrag
+        für immer auf „druckt“ und ließe sich nicht löschen."""
+        cur = self.ps(pid).get("current")
+        h = next((h for h in reversed(self.history) if h.get("result") == "druckt" and (h.get("printer") or pid) == pid), None)
+        item = next((i for i in self.items if i["id"] == cur), None) if cur else None
+        if not (h or item) or max((x or {}).get("started") or 0 for x in (h, item)) >= self._boot:
+            return
+        plain = lambda f: re.sub(r"[\s_]+", "_", re.sub(r"(\.gcode)?(\.3mf)?$", "", base_name(f), flags=re.I))  # noqa: E731
+        if h and code in (8, 9) and h.get("file") and plain(h["file"]) == plain(s.get("filename")):
+            await self._finished(code == 9, s, pid)
+            return
+        if h:
+            h["result"] = "Ende nicht gesehen"
+        if item:
+            item["status"], item["finished"] = "Ende nicht gesehen", time.time()
+        self.ps(pid)["current"] = None
+        self._save()
 
     def label(self, pid: str) -> str:
         return (getattr(self.printer, "names", {}) or {}).get(pid, pid)
