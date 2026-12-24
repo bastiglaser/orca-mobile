@@ -21,9 +21,10 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Boolesch** (Vereinigen, Abziehen, Schnittmenge) | Objektfenster → ▸ Werkzeuge | Teil gewählt, zweites Teil auf der Platte |
 | **Druckplatte** (Plattentyp) | Vorbereiten → Druckplatte | immer |
 | **Drucken** | Vorschau → ▶ Drucken | Slice vorhanden |
-| **Drucker hinzufügen** | Druckerstatus oben rechts → ＋ Drucker hinzufügen · oder Gerät → ＋ Drucker | immer |
-| **Drucker wechseln** | Druckerstatus oben rechts → Wählen · oder Gerät → ⇄ Drucker wechseln | immer |
-| **Drucker-Verbindung ändern** (IP, Schlüssel) | Gerät → ✎ Verbindung | immer (Drucker aus HA-Konfiguration nur dort) |
+| **Drucker hinzufügen** | Druckerstatus oben rechts → ＋ Drucker hinzufügen · oder Gerät → ▸ Drucker wechseln, Verbindung … → ＋ Drucker | immer |
+| **Drucker wechseln** | Druckerstatus oben rechts → Wählen · oder Gerät → ▸ Drucker wechseln, Verbindung … → ⇄ Drucker wechseln | immer |
+| **Was kann mein Drucker?** | Tabelle: [Welcher Drucker kann was?](drucker.md) | – |
+| **Drucker-Verbindung ändern** (IP, Schlüssel) | Gerät → ▸ Drucker wechseln, Verbindung … → ✎ Verbindung | immer (Drucker aus HA-Konfiguration nur dort) |
 | **Druckerprofil** | Vorbereiten → Drucker · Einstellungen → Drucker | immer |
 | **Dateien auf dem Drucker** | Gerät → Dateien auf dem Drucker (▶ / 🗑 / ↻) | Drucker verbunden |
 | **Druckername / Dateiname am Drucker** | Vorbereiten → Name am Drucker (vor dem Slicen) · Vorschau → ✏️ · Aufträge → Geslicte Dateien → ✏️ | immer |
@@ -48,7 +49,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Kollisionsanzeige** (Objekt für Objekt) | erscheint in Vorbereiten automatisch | Druckreihenfolge „Nach Objekt“ |
 | **Kosten und Verbrauch** | Vorschau → Kennzahlen · Aufträge → Verbrauch | immer |
 | **Licht** am Drucker | Gerät → 💡 Licht | Drucker mit Licht |
-| **Lüfter, Geschwindigkeitsstufe, Temperaturen** während des Drucks | Gerät → ▸ Steuerung (experimentell) | je nach Drucker |
+| **Lüfter, Geschwindigkeitsstufe, Temperaturen** während des Drucks | Gerät → ⚙ Drucker-Details → Steuerung · Temperatur auch: auf Düse oder Bett tippen | je nach [Drucker](drucker.md) |
 | **Löschen** (Teil) | Objektfenster → Löschen | Teil gewählt |
 | **Mehrere Platten** | Vorbereiten → Kacheln oben links → ＋ | immer |
 | **Modifier** (Bereich mit anderen Einstellungen) | Objektfenster → ▸ Modifier → ＋ Modifier | Teil gewählt |
@@ -72,7 +73,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Schneiden** | Objektfenster → ▸ Schneiden | Teil gewählt |
 | **Schnellwahl** (Max. Qualität / Speed / Stabil) | Vorbereiten → vier Knöpfe unten | immer |
 | **Server-Adresse ändern** | Android-App → Logo oben links | nur Android-App |
-| **Slice löschen / umbenennen** | Vorschau → 🗑 / ✏️ · Aufträge → Geslicte Dateien | immer |
+| **Slice löschen / umbenennen** | Vorschau → 🗑 Löschen / ✏️ Name · Aufträge → Geslicte Dateien | immer |
 | **Slicen** | Vorbereiten → Platte slicen | immer |
 | **Speicher aufräumen** | Aufträge → Speicher → 🧹 | immer |
 | **Spiegeln** | Objektfenster → ▸ Größe & Spiegeln → ⇋ | Teil gewählt |
@@ -113,6 +114,12 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 | Empfehlung für Wände, Füllung, Rand | *Vorab-Check* → **🎯 Empfehlung passend zum Bauteil** | Teil auf der Platte |
 | Materialtipps (Vorheizen, Umgebung, Trocknen) | *Vorab-Check* → **📦 … Das ist zu beachten** | Teil auf der Platte |
 | Bett nach dem Druck langsam abkühlen | *Vorab-Check* → **📦** → Auswahl unten | ABS, ASA, PA, PC |
+| Startkarte: laufender Druck, fast leere Spule, zu feuchte Box | *Vorbereiten*, bei leerer Platte unter „Was möchtest du drucken?“ | wenn es etwas zu melden gibt |
+| Hohes, schmales Teil hinlegen | *Vorab-Check* → **Hinlegen** | wenn es liegend sicherer steht |
+| Spulen mit Restmenge, neue Rolle eingelegt | *Gerät* → **🧵 Spulen** | immer |
+| Nochmal drucken | *Gerät* oder *Aufträge* → **↻ Nochmal drucken** | nach dem Druck |
+| Erste Schicht prüfen | Meldung am Handy, dann *Gerät* → **✓ Passt** | Drucker meldet Schichten |
+| Zeitraffer speichern | *Gerät* → **🎬 Zeitraffer speichern** | Elegoo, nach dem Druck |
 | Womit wurde gesliced? | *Vorschau* → **Womit gesliced wurde** | Slices ab 0.9.2-beta.2 |
 
 ## Neu seit 0.8.8 (Stand 0.9.0)

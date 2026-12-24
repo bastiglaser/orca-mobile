@@ -71,13 +71,37 @@ def auto_name(base: str, slots: list, stats: dict, store) -> str:
     return "_".join(p for p in parts if p)[:80]
 
 
+def bed_points(v, least: int = 3) -> list[tuple[float, float]]:
+    """Eckpunkte aus „0x0“-Listen; manche Hersteller (Creality) schreiben sie als einen Text „0x0,260x0,…“."""
+    if isinstance(v, str):
+        v = v.split(",")
+    pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in v or [] if "x" in str(p_)]
+    return pts if len(pts) >= least else []
+
+
+def in_area(poly: list, mn, mx, tol: float = 0.3) -> bool:
+    """Ragt das Rechteck mn…mx in die Sperrfläche? Die Fläche darf ein Rahmen sein (Anycubic Kobra 3: gesperrt ist nur der
+    Rand) oder aus mehreren Streifen bestehen (Kobra 3 Max, Qidi X-Plus 4). Ihr Umriss-Rechteck wäre dann die ganze Platte."""
+    a, b = np.array(mn[:2], float) + tol, np.array(mx[:2], float) - tol
+    if (b <= a).any():
+        a = b = (a + b) / 2
+    n = 60
+    gx, gy = (np.concatenate([np.linspace(a[i], b[i], n), np.arange(a[i], b[i], 1.0)]) for i in (0, 1))
+    x, y = (m.ravel() for m in np.meshgrid(gx, gy))
+    inside = np.zeros(len(x), bool)
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if y1 != y2:
+            inside ^= ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
+    return bool(inside.any())
+
+
 def bed_check(parts: list, machine: dict, zones: list | None = None):
     """Vor dem Slicen: Liegt jedes Teil auf der Platte und passt in die Höhe? Nennt das betroffene Teil beim Namen."""
     try:
-        pts = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("printable_area", [])]
+        pts = bed_points(machine.get("printable_area"))
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
         y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
-        ex = [tuple(float(c) for c in str(p_).split("x")) for p_ in machine.get("bed_exclude_area") or [] if "x" in str(p_)]
+        ex = bed_points(machine.get("bed_exclude_area"))
         hv = machine.get("printable_height")
         zmax = float(hv[0] if isinstance(hv, list) else hv or 0) or None
     except (ValueError, TypeError):
@@ -96,12 +120,9 @@ def bed_check(parts: list, machine: dict, zones: list | None = None):
             raise ValueError(f"„{m.name}“ ist {size[2]:.0f} mm hoch, der Drucker schafft {zmax:.0f} mm. Bitte verkleinern oder hinlegen.")
         if mn[0] < x0 - 0.5 or mx[0] > x1 + 0.5 or mn[1] < y0 - 0.5 or mx[1] > y1 + 0.5:
             raise ValueError(f"„{m.name}“ ragt über den Rand der Druckplatte. Bitte verschieben oder „Anordnen“ tippen.")
-        if len(ex) >= 3:
-            ex0, ex1 = min(p[0] for p in ex), max(p[0] for p in ex)
-            ey0, ey1 = min(p[1] for p in ex), max(p[1] for p in ex)
-            if ex1 - ex0 > 0.1 and ey1 - ey0 > 0.1 and mn[0] < ex1 - 0.3 and mx[0] > ex0 + 0.3 and mn[1] < ey1 - 0.3 and mx[1] > ey0 + 0.3:
-                raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht grau markiert). "
-                                 "Bitte verschieben oder „Anordnen“ tippen.")
+        if ex and in_area(ex, mn, mx):
+            raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht rot markiert). "
+                             "Bitte verschieben oder „Anordnen“ tippen.")
         for k, z in enumerate(zones or [], 1):
             g = KEEPOUT_MARGIN
             if mn[0] < z["x1"] + g and mx[0] > z["x0"] - g and mn[1] < z["y1"] + g and mx[1] > z["y0"] - g:
@@ -572,10 +593,47 @@ def cli_safe(cfg: dict, warnings: list, nozzles: list | None = None, collect: li
         return cfg
     if changed:
         names = ", ".join(dict.fromkeys(opts.get(k, {}).get("label_de") or k for k in changed))
-        note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+        note = f"Ungültige oder fehlende Profilwerte für Orca korrigiert: {names}."
         if note not in warnings:
             warnings.append(note)
     return cfg
+
+
+def repair_profiles(machine: dict, process: dict, filaments: list[dict]) -> list[str]:
+    """Lücken in Herstellerprofilen schließen, an denen die Orca-CLI scheitert (geprüft mit allen 1201 Druckern).
+    Ändert nur, was sonst sicher abbricht. Gibt die Namen der Einstellungen zurück, die der Nutzer kennen sollte."""
+    one = lambda v: str(v[0] if isinstance(v, list) and v else v or "")  # noqa: E731
+    on = lambda v: one(v).lower() in ("1", "true")  # noqa: E731
+    told = []
+    if not machine.get("bed_exclude_area"):   # fehlt sie, verwirft Orca bei Delta-Druckern (Mitte = 0/0) alle Teile
+        machine["bed_exclude_area"] = ["0x0"]
+    for fd in filaments:                      # leerer Wert statt Liste → Absturz „Assigning from an empty vector“ (Cubicon)
+        if "default_filament_colour" in fd and fd["default_filament_colour"] in ([], "", None):
+            fd["default_filament_colour"] = [""]
+    reset = re.compile(r"^[ \t]*G92[ \t]+E0(\.0*)?[ \t]*(;.*)?$\n?", re.I | re.M)
+    keys = ("before_layer_change_gcode", "layer_change_gcode")
+    has = any(reset.search(one(machine.get(k))) for k in keys)
+    rel = on(machine.get("use_relative_e_distances", "1"))
+    if rel and not has and one(machine.get("gcode_flavor")).startswith("marlin") and not one(machine.get("printer_model")).startswith("Bambu"):
+        old = machine.get("layer_change_gcode")   # relative Extrusion: Orca verlangt das Nullsetzen je Schicht
+        new = (one(old).rstrip() + "\nG92 E0").lstrip()
+        machine["layer_change_gcode"] = [new] if isinstance(old, list) else new
+        told.append("layer_change_gcode")
+    elif not rel and has:                         # absolute Extrusion: dort darf es gerade nicht stehen (Dremel)
+        for k in keys:
+            old = machine.get(k)
+            if reset.search(one(old)):
+                new = reset.sub("", one(old))
+                machine[k] = [new] if isinstance(old, list) else new
+                told.append(k)
+    if on(machine.get("use_firmware_retraction")):   # Rückzug durch die Firmware verträgt sich nicht mit „Wischen“ (E3NG, VIRTU)
+        for d in (machine, *filaments):
+            for k in ("wipe", "filament_wipe"):
+                v = d.get(k)
+                if v and any(str(x).lower() in ("1", "true") for x in (v if isinstance(v, list) else [v])):
+                    d[k] = ["0"] * len(v) if isinstance(v, list) else "0"
+                    told.append(k)
+    return told
 
 
 def project_config(machine: dict, process: dict, filaments: list[dict], req: dict) -> dict:
@@ -909,19 +967,19 @@ class Slicer:
         # Werte außerhalb des erlaubten Bereichs (fehlerhafte Herstellerprofile) korrigieren, sonst bricht die CLI mit -18 ab
         noz = machine.get("nozzle_diameter")
         noz = noz if isinstance(noz, list) else str(noz or "").split(",")
-        fixed: list = []
+        before = [json.dumps(fd, sort_keys=True) for fd in fil_dicts]
+        fixed: list = repair_profiles(machine, process, fil_dicts)
         for d in (machine, process):
             cli_safe(d, warnings, noz, fixed)
-        for fd, p in zip(fil_dicts, fil_files):
-            n0 = len(fixed)
+        for fd, p, was in zip(fil_dicts, fil_files, before):
             cli_safe(fd, warnings, None, fixed)
-            if len(fixed) > n0:
+            if json.dumps(fd, sort_keys=True) != was:
                 Path(p).write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
         # Hinweis nur für Einstellungen, die man in Orca auch sieht (nicht für versteckte Entwickler-Optionen)
         fixed = [k for k in fixed if _options().get(k, {}).get("mode") != "develop"]
         if fixed:
             names = ", ".join(dict.fromkeys(_options().get(k, {}).get("label_de") or k for k in fixed))
-            note = f"Ungültige Profilwerte für Orca korrigiert (in den erlaubten Bereich gesetzt): {names}."
+            note = f"Ungültige oder fehlende Profilwerte für Orca korrigiert: {names}."
             if note not in warnings:
                 warnings.append(note)
         for n, d in (("machine", machine), ("process", process)):

@@ -79,11 +79,16 @@ jobs:
           pip install fastapi uvicorn python-multipart
           python3 tests/filament_test.py
       - name: Eigene Profile nur beim passenden Drucker (wie OrcaSlicer)
-        run: python3 tests/profile_compat_test.py && pip install numpy pillow && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
+        run: python3 tests/profile_compat_test.py && pip install numpy pillow && python3 tests/vendor_profiles_test.py && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
       - name: Energie & Steckdose (Auto-Aus, kWh pro Auftrag) gegen simuliertes Home Assistant
         run: timeout 120 python3 tests/energy_test.py
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)
         run: python3 tests/stress_test.py http://127.0.0.1:8765 --cloud-mock=http://127.0.0.1:8799
+      - name: Alle Druckertypen simuliert (Centauri, Klipper, U1, OctoPrint, PrusaLink, Bambu LAN und Cloud)
+        run: |
+          pip install httpx websockets aiohttp fastapi uvicorn python-multipart numpy pillow cryptography "manifold3d>=3.1,<4"
+          pkill -f tests/mock_printer.py || true   # der Test startet seinen eigenen (gleicher Port 3030)
+          timeout 420 python3 tests/all_printers_test.py
       - name: Orca CAD Beta bauen und starten (eigenes Add-on)
         run: |
           docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-cad addon/orca_cad_beta

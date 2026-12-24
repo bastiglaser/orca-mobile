@@ -24,22 +24,27 @@ Die App übersetzt die Fehlercodes der Orca-CLI. Häufige Meldungen:
 | **Einige Slice-Einstellungen sind ungültig** (−51) | Zuletzt geänderte Werte prüfen und mit ↺ zurücksetzen. |
 | **Zu wenig Arbeitsspeicher** (−14) | Modell vereinfachen oder weniger Teile pro Platte. |
 
+> Bei vielen dieser Fehler steht gleich ein Knopf mit der Lösung dabei, z. B. **Anordnen und neu slicen**.
+
 ## Einstellungen
 
 | Problem | Lösung |
 |---|---|
 | **Prozessliste leer** | Seit 0.1.4 behoben (eigene Druckerprofile). Add-on aktualisieren. |
 | Felder **leer** | Seit 0.1.3 zeigen nicht gesetzte Optionen den Orca-Standardwert. Aktualisieren. |
-| Änderung **wirkt nicht** | Ist ein Schnellwahl-Modus aktiv? Dann gilt dessen Basisprofil, und Profiländerungen werden ignoriert. Auf **Profil** stellen. |
+| Änderung **wirkt nicht** | In *Vorbereiten* **Das gilt für diesen Slice** öffnen: Dort steht, welcher Wert gilt und woher er kommt. Eine später angetippte Schnellwahl ersetzt dieselben Werte, **Zurückholen** stellt sie wieder her. Danach neu slicen. |
 
 ## Drucker
 
 | Problem | Lösung |
 |---|---|
-| **„getrennt“** | IP prüfen, Drucker eingeschaltet und im Netz? Die Kommunikation läuft über Port **3030** (WebSocket + Upload) und **3000** (Suche, UDP). Firewalls und VLANs müssen das erlauben. |
+| **„getrennt“** | IP prüfen, Drucker eingeschaltet und im Netz? Beim Centauri Carbon läuft die Kommunikation über Port **3030** (WebSocket + Upload) und **3000** (Suche, UDP). Andere Drucker: Moonraker 7125, OctoPrint und PrusaLink 80, Bambu 8883 und 990. Firewalls und VLANs müssen das erlauben. |
 | **Suche findet nichts** | Die Suche nutzt einen Broadcast und funktioniert nur im selben Netzsegment. IP manuell eintragen. |
-| **Kein Kamerabild** | Die Kamera läuft über Port 3031 des Druckers. Kurz warten und **↻ Neues Bild** antippen. Wenn sie nicht geht, direkt am Drucker prüfen. Gestartet wird trotzdem nur nach deiner Bestätigung. |
+| **Kein Kamerabild** | Beim Centauri Carbon läuft die Kamera über Port 3031. PrusaLink und Bambu zeigen in der App kein Bild. Kurz warten und **↻ Neues Bild** antippen. Wenn sie nicht geht, direkt am Drucker prüfen. Gestartet wird trotzdem nur nach deiner Bestätigung. |
 | **Start abgelehnt: Datei passt nicht zum Druckermodell** | Druckerprofil „Elegoo Centauri Carbon …“ verwenden. |
+| **Start abgelehnt: Es läuft schon ein Druck** | Ein zweiter Start wird nie geschickt. Erst den laufenden Druck beenden oder abwarten. |
+| **OctoPrint: „nicht mit dem Drucker verbunden“** | In OctoPrint links unter *Verbindung* auf **Verbinden** klicken. OctoPrint läuft, hat aber keine USB-Verbindung zum Drucker. |
+| **Zugang abgelehnt** | API-Schlüssel (OctoPrint, Moonraker), Benutzer/Passwort (PrusaLink) oder Zugangscode (Bambu) neu eintragen: *Gerät → Drucker wechseln, Verbindung … → ✎ Verbindung*. |
 | **Upload-Fehler** | Speicher am Drucker voll? Unter *Gerät → Dateien* alte Dateien löschen. |
 
 ## Benachrichtigungen kommen nicht
@@ -54,7 +59,7 @@ Die App übersetzt die Fehlercodes der Orca-CLI. Häufige Meldungen:
 
 ## „liegt im gesperrten Bereich der Platte“
 
-Manche Drucker haben eine Sperrfläche (beim Centauri Carbon vorne rechts, in der Ansicht grau). Teil verschieben oder „Anordnen“ tippen.
+Manche Drucker haben eine Sperrfläche (beim Centauri Carbon vorne rechts, bei anderen ein Streifen oder der Rand, in der Ansicht rot). Teil verschieben oder „Anordnen“ tippen.
 
 ## „Sperrzone wird nicht eingehalten – nicht gedruckt“
 

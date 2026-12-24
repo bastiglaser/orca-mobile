@@ -74,7 +74,9 @@ ORCA_BIN=/pfad/zur/orca-cli ORCA_PROFILES=/pfad/zu/OrcaSlicer/resources/profiles
 Tests:
 - `python tests/api_test.py` mit Mock-Druckern (`tests/mock_printer.py` = Elegoo, `tests/mock_moonraker.py` = Klipper) und Fake-Orca
 - `python tests/api_test.py --real` mit echter Orca-CLI (läuft in GitHub Actions im Docker-Image)
-- `python tests/ui_test.py` als Playwright-Test der Oberfläche
+- `python tests/all_printers_test.py` alle Druckertypen gegen Simulatoren, jede Funktion über die App-Schnittstelle, startet alles selbst (einzeln: `… cc klipper u1 octo prusa prusapi bambu cloud`)
+- `python tests/vendor_profiles_test.py` Lücken in Herstellerprofilen (Bedingungen, Sperrflächen, `G92 E0`)
+- `python tests/ui_test.py` als Playwright-Test der Oberfläche; `tests/slicecard_ui_test.py --keep PORT` startet dafür einen Server mit Mini-Profilen, `tests/bed_exclude_ui_test.py` prüft die Sperrflächen
 
 ## Einstellungen neu erzeugen (neue Orca-Version)
 

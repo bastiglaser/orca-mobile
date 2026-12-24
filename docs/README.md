@@ -11,6 +11,7 @@ Hier findest du alles, was Orca Mobile kann, und wo es in der App steckt.
 | wissen, wie ein Druck Schritt für Schritt abläuft | **[Bedienungsanleitung](bedienung.md)** – nach Arbeitsschritten geordnet |
 | eine schnelle Antwort auf eine typische Frage | **[Häufige Fragen](faq.md)** |
 | wissen, was Orca Mobile **nicht** kann (z. B. Input Shaping, VFA) | **[README → Was es nicht kann](../README.md#-was-es-nicht-kann)** · [Kalibrierung → Nicht enthalten](kalibrierung.md#nicht-enthalten) |
+| wissen, was mit meinem Drucker geht (Kamera, Bewegen, Filament auslesen …) | **[Welcher Drucker kann was?](drucker.md)** |
 | eine Fehlermeldung verstehen | **[Fehlerbehebung](fehlerbehebung.md)** |
 | STL/3MF vom NAS laden oder dort speichern | **[NAS](nas.md)** |
 | eigene Teile am Handy bauen (Text, Logo, Vorlagen) | **[Orca CAD](cad.md)** – optionales Add-on |
@@ -58,6 +59,7 @@ Vor **jedem** Druckstart zeigt die App das Kamerabild und fragt: **„Ist die Dr
 | [Fernzugriff](fernzugriff.md) | Von unterwegs: Tailscale, Nabu Casa, Android-App |
 | [Bedienungsanleitung](bedienung.md) | Alle Arbeitsschritte vom Modell bis zum fertigen Druck |
 | [Wo finde ich …?](wo-finde-ich.md) | Funktionsindex A–Z mit Weg in der App |
+| [Welcher Drucker kann was?](drucker.md) | Tabelle je Verbindung, was geprüft ist, Besonderheiten einzelner Druckerprofile |
 | [Einstellungen & Profile](einstellungen.md) | Profile, Modi, eigene Profile, empfohlene Werte |
 | [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md) | Filamente, Bemalen, Spülmengen |
 | [Warteschlange & Sicherheit](warteschlange.md) | „Platte ist leer“, Kamera-Prüfung, Benachrichtigungen |

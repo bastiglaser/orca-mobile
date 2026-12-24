@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.9.2-beta.8
+Alle Druckertypen simuliert und jede Funktion durchgespielt, alle 1201 Druckerprofile mit der echten Orca gesliced. Vorher liefen 1093 durch, jetzt 1196. Ein Simulator ersetzt keinen echten Drucker.
+- **Slicen**: Lücken in Herstellerprofilen werden ausgeglichen (u. a. Anycubic, Wanhao, Raise3D, Dremel, Cubicon, Delta-Drucker)
+- **Prusa MK4S, CORE One, CORE One L**: Prozessprofile erscheinen jetzt, vorher war die Liste leer
+- **Sperrflächen der Platte** werden genau beachtet, auch als Rahmen oder Streifen (Anycubic Kobra 3 und Kobra 3 Max, Qidi X-Plus 4). Vorher galt dort fast die ganze Platte als gesperrt
+- **OctoPrint**: Start, Fortsetzen und Fertig werden richtig erkannt (vorher teils „Abgebrochen“), Dateinamen mit Leerzeichen starten
+- **PrusaLink**: Der Speicher wird selbst erkannt (USB-Stick oder Raspberry Pi), die Datei wird nur einmal übertragen
+- **Bambu Lab im LAN**: Bricht die Übertragung ab, versucht Orca es einmal neu
+- **Sicherer**: Ein Start während eines laufenden Drucks wird abgelehnt, „Platte ist leer“ wird schon vor dem Hochladen geprüft
+- Verbindungsfehler im Klartext (nicht erreichbar, Zugang abgelehnt, Datei fehlt)
+- **Handbuch** überarbeitet, neu: „Welcher Drucker kann was?“
+
 ## 0.9.2-beta.7
 - **Kopf bewegen am Centauri Carbon: Ablehnung jetzt mit allen Angaben.** Lehnt der Drucker das Bewegen ab (Basti, CC1, Z-Achse, „Code 2“), nennt die Meldung jetzt Achse und Weg, den Antwortcode beider Befehlsformate (Step/Distance) und die gemeldete Kopfposition, dazu die möglichen Gründe (außerhalb des Fahrbereichs, nicht referenziert, Befehl dieser Firmware unbekannt). Ein Foto der Meldung reicht dann zur Eingrenzung. Das Verhalten selbst ist unverändert: Der Drucker bewegt sich bei Ablehnung nicht
 

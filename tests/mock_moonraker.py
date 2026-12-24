@@ -9,7 +9,8 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 
 app = FastAPI()
 S = {"state": "standby", "file": "", "t0": 0.0, "files": {}, "pos": [120.5, 98.2, 3.4], "homed": "xyz", "gcode": [], "tnoz": 215, "tbed": 60}
-DUR = 6.0
+CAM = os.environ.get("MOCK_CAM", "http://127.0.0.1:3031/video")
+DUR = float(os.environ.get("MOCK_DUR", "6"))
 
 
 def cur():
@@ -112,6 +113,12 @@ def gcode_script(script: str):
     return {"result": "ok"}
 
 
+@app.post("/mock/finish")
+def finish():
+    S.update(t0=time.time() - DUR - 1, state="printing")
+    return {"ok": True}
+
+
 @app.post("/mock/unhome")
 def unhome():
     S["homed"] = ""
@@ -160,8 +167,10 @@ async def upload(file: UploadFile = File(...), root: str = Form("gcodes")):
 
 @app.post("/printer/print/start")
 def start(filename: str):
-    if filename not in S["files"]:
-        return {"error": "file not found"}
+    from fastapi.responses import JSONResponse
+    if filename not in S["files"] or cur() in ("printing", "paused"):   # wie Klipper: 400 mit Grund
+        msg = "SD busy" if filename in S["files"] else "Unable to open file"
+        return JSONResponse({"error": {"code": 400, "message": msg}}, 400)
     S.update(state="printing", file=filename, t0=time.time())
     return {"result": "ok"}
 
@@ -197,7 +206,7 @@ def delete(name: str):
 
 @app.get("/server/webcams/list")
 def cams():
-    return {"result": {"webcams": [{"name": "cam", "snapshot_url": "http://127.0.0.1:3031/video", "stream_url": "http://127.0.0.1:3031/video"}]}}
+    return {"result": {"webcams": [{"name": "cam", "snapshot_url": CAM, "stream_url": CAM}]}}
 
 
 if __name__ == "__main__":

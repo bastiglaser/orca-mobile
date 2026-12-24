@@ -20,7 +20,7 @@ Beim ersten Start öffnet sich der Assistent:
 
 1. **Hersteller** wählen.
 2. **Modell und Düse** wählen.
-3. **Verbindung** wählen (Elegoo mit 🔍 Netzwerksuche, Klipper, OctoPrint, PrusaLink, Bambu Lab (LAN) oder „nur slicen“) → **Verbindung testen** → **Fertig**.
+3. **Verbindung** wählen (Elegoo mit 🔍 Netzwerksuche, Klipper, OctoPrint, PrusaLink, Bambu Lab (LAN oder Cloud) oder „nur slicen“) → **Verbindung testen** → **Fertig**.
 
 Danach einmal die Platte leer räumen und unter **Aufträge → 📷 Aktuelles Bild als „leere Platte“ speichern** tippen. Dann warnt die App später, wenn noch etwas auf der Platte liegt.
 
@@ -32,12 +32,13 @@ Danach einmal die Platte leer räumen und unter **Aufträge → 📷 Aktuelles B
 | Anordnen | Vorbereiten | **▦** (rechts) |
 | Qualität wählen | Vorbereiten, unten | **Profil / Max. Qualität / Max. Speed / Stabil**, darunter Stützen und Rand |
 | Filament wählen | Vorbereiten → Filamente | Profil in Slot 1 wählen |
+| Hinweis beachten | über „Platte slicen“ | Steht dort ein Hinweis (z. B. zu Haftung oder Stützen), löst ihn der Knopf daneben |
 | Slicen | Vorbereiten, ganz unten | **Platte slicen** |
 | Prüfen | Vorschau | Schieberegler links, Druckzeit und Gewicht ansehen |
 | Drucken | Vorschau | **▶ Drucken** → Kamerabild ansehen → Haken „Platte ist leer“ → **▶ Druck starten** |
 | Überwachen | Gerät | Kamera, Fortschritt, ⏸ Pause, ■ Stopp |
 
-Ist der Druck fertig, meldet sich Home Assistant („Platte abräumen“). Den nächsten Druck startest du unter **Aufträge → ▶ Platte prüfen & nächsten Druck starten**.
+Ist der Druck fertig, meldet sich Home Assistant („Platte abräumen“). Dasselbe noch einmal: **↻ Nochmal drucken**. Den nächsten Druck startest du unter **Aufträge → ▶ Platte prüfen & nächsten Druck starten**.
 
 ## Weiter geht's
 
