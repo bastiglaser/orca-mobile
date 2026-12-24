@@ -53,6 +53,9 @@ hs, _, _ = prepare(AUTO, {"layer_height": "0.08"}); assert not hs, "feiner geht 
 tree = {"enable_support": "1", "support_type": "tree(auto)"}
 assert "tree_hybrid" in prepare(AUTO, tree)[1] and "tree_hybrid" in prepare(AUTO, settings=tree)[1], "organische Baumstützen vertragen keine wechselnde Schichthöhe"
 assert "tree_hybrid" not in prepare(None, tree)[1] and "tree_hybrid" not in prepare(AUTO, {**tree, "support_style": "tree_slim"})[1]
+big = {"machine": {"nozzle_diameter": ["0.8"]}}
+assert prepare(None, tree, overrides=big)[2]["process"]["support_style"] == "tree_hybrid" and "tree_hybrid" in prepare(None, settings=tree, overrides=big)[1], "große Düse: Hybrid statt organisch"
+assert "support_style" not in prepare(None, tree)[2]["process"]
 fl = lambda **k: prepare(None, **k)[2]["fil_dicts"][0]["filament_max_volumetric_speed"]
 assert fl(flow=.8) == ["16.8"] and fl() == ["21"] and fl(flow=.8, overrides={"filament": {"filament_max_volumetric_speed": ["25"]}}) == ["25"], "eigener Wert gewinnt"
 print("precheck ok")

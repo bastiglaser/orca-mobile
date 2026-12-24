@@ -10,7 +10,8 @@ Der Vorab-Check schaut sich jetzt das Teil selbst an, damit Fehldrucke und mehrf
 - **Max. Qualität**: automatisch feinere Schichten an Rundungen und flachen Schrägen, am Teil abschaltbar
 - **Max. Speed**: höchstens 80 % des Materialflusses aus dem Filamentprofil, als Reserve gegen Unterextrusion
 - **Behoben**: Variable Schichthöhe zusammen mit Baumstützen brach mit „Einstellungen passen nicht zusammen“ ab
-- **Behoben**: Die Vorlagen nehmen das Profil der eigenen Düse, wenn der Hersteller auch Profile anderer Düsen freigibt (z. B. Flashforge Creator 5 mit 0,25 mm)
+- **Behoben**: Die Vorlagen nehmen bei anderen Düsen als 0,4 mm das Profil der eigenen Düse mit passender Schichthöhe. Vorher brach z. B. „Max. Speed“ mit 0,2-mm-Düse ab
+- **Behoben**: Baumstützen mit Düsen ab 0,8 mm brachen ab
 
 ## 0.9.2-beta.12
 - **Kopf bewegen beim Centauri Carbon: Z-Pfeile folgen dem Bett.** Z↑ fährt das Bett hoch, Z↓ runter (vorher umgekehrt, weil der Drucker den Z-Wert zählt). Mindestabstand 0,2 mm bleibt als Schutz

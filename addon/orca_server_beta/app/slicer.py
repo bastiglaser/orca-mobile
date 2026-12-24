@@ -962,6 +962,18 @@ class Slicer:
                 note = f"„{m.name}“: Stützen nur an den gemalten Stellen (Stützentyp manuell)."
                 if note not in warnings:
                     warnings.append(note)
+        # Organische Baumstützen sind an der Spitze 0,8 mm dünn. Mit großer Düse (ab etwa 0,8 mm) lehnt Orca das ab (Code -51) → Hybrid
+        try:
+            big = max(float(x) for x in str(machine.get("nozzle_diameter")).strip("[]").replace("'", "").replace(";", ",").split(",")) >= 0.7
+        except ValueError:
+            big = False
+        if big:
+            organic = lambda d: str(first(d.get("support_type")) or "").startswith("tree") and str(first(d.get("support_style")) or "default") in ("default", "organic")
+            if organic(process):
+                process["support_style"] = "tree_hybrid"
+            for prt in parts:
+                if organic({**{k: process.get(k) for k in ("support_type", "support_style")}, **(prt.get("settings") or {})}):
+                    prt["settings"] = {**(prt.get("settings") or {}), "support_style": "tree_hybrid"}
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]
         slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
