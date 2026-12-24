@@ -111,8 +111,30 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
                         height = float(c[7:])
                     except ValueError:
                         pass
-                elif c == "LAYER_CHANGE":
+                elif c == "LAYER_CHANGE" or c == "CHANGE_LAYER":
                     pass
+                elif c.startswith("Z_HEIGHT:"):  # Bambu-Stil (Orca für BBL-Drucker): statt „;Z:“
+                    try:
+                        new_layer(float(c[9:]))
+                    except ValueError:
+                        pass
+                elif c.startswith("FEATURE:"):
+                    cur_type = TYPE_IDX.get(c[8:].strip().lower(), CUSTOM)
+                elif c.startswith("LINE_WIDTH:"):
+                    try:
+                        width = float(c[11:])
+                    except ValueError:
+                        pass
+                elif c.startswith("LAYER_HEIGHT:"):
+                    try:
+                        height = float(c[13:])
+                    except ValueError:
+                        pass
+                elif c.startswith("model printing time:"):  # „model printing time: 10m 49s; total estimated time: 11m 9s“
+                    for part in c.split(";"):
+                        k2, _, v2 = part.partition(":")
+                        if k2.strip() in ("model printing time", "total estimated time"):
+                            stats[k2.strip()] = v2.strip()
                 elif c.startswith("Z:"):
                     try:
                         new_layer(float(c[2:]))
@@ -216,6 +238,8 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
             fh.write(np.ascontiguousarray(ea[:, k]).tobytes())
     del segs, ext
     used = sorted(set(typ))
+    if "estimated printing time (normal mode)" not in stats and stats.get("total estimated time"):
+        stats["estimated printing time (normal mode)"] = stats["total estimated time"]  # Bambu-Kopf
     return {"segments": n_seg, "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),
             "max_z": max(layer_z) if layer_z else 0, "stats": stats}

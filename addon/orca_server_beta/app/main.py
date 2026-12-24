@@ -1328,7 +1328,10 @@ def job_restore(jid: str):
 @app.get("/api/jobs/{jid}/gcode")
 def job_gcode(jid: str):
     j = _job(jid)
-    return FileResponse(j.folder / "result.gcode", filename=_gcode_name(j), media_type="text/plain")
+    p = j.folder / "result.gcode"
+    if not p.is_file():
+        raise HTTPException(404, "Zu diesem Auftrag gibt es keinen G-Code (Slice nicht fertig oder fehlgeschlagen)")
+    return FileResponse(p, filename=_gcode_name(j), media_type="text/plain")
 
 
 @app.get("/api/jobs/{jid}/gcode3mf")
@@ -1894,6 +1897,8 @@ async def printer_test(body: dict = Body(...)):
         from .printers import STATE_TEXT
         return {"ok": True, "text": f"Verbunden ✔ – {dev.data.get('name') or 'Drucker'}: {STATE_TEXT.get(dev.code, dev.code)}"}
     except Exception as ex:  # noqa: BLE001
+        if isinstance(ex, ValueError) and "IPv4" in str(ex):
+            return {"ok": False, "text": "Keine Verbindung: Die IP-Adresse ist ungültig. Bitte prüfen (z. B. 192.168.1.50)."}
         return {"ok": False, "text": f"Keine Verbindung: {ex}"}
 
 
