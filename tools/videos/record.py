@@ -55,7 +55,7 @@ def load_model(st):
     with st.page.expect_file_chooser() as fc:
         st.tap("#modal-add [data-act=add-file]", after=0.2)
     fc.value.set_files(MODEL)
-    st.app.wait_for_selector("#object-panel:not(.hidden)", timeout=30000)
+    st.app.wait_for_selector("#plate-empty", state="hidden", timeout=30000)
     st.wait(1.0)
 
 
@@ -138,6 +138,12 @@ def v2(st):
     say("v2.06", quality)
     say("v2.07", lambda: (st.app.locator("#quick-supports").scroll_into_view_if_needed(), st.point("#quick-supports", hold=1.5)))
     say("v2.08", lambda: st.point("#slots", hold=2.0))
+    def checks():
+        st.app.locator("#slice-card").scroll_into_view_if_needed()
+        st.tap("#slice-card-sum", after=1.5)
+        if st.app.locator("#pre-check:not(.hidden)").count():
+            st.tap("#pre-check-sum", after=1.5)
+    say("v2.08b", checks)
     st.mark(3)
     st.say("v2.09", lambda: slice_and_wait(st))
     st.mark(4)
@@ -166,8 +172,7 @@ def prep_print(browser, base):
     pg.goto(base)
     pg.wait_for_selector("#sel-process option", state="attached", timeout=30000)
     pg.set_input_files("#file-input", MODEL)
-    pg.wait_for_selector("#object-panel:not(.hidden)", timeout=30000)
-    pg.click("[data-act=deselect]")
+    pg.wait_for_selector("#plate-empty", state="hidden", timeout=30000)
     pg.click("#btn-slice")
     pg.wait_for_selector("#view-preview.active", timeout=300000)
     pg.click("[data-act=print]")
@@ -206,8 +211,9 @@ def v3(st):
         st.tap("[data-act=dev-more]", after=2.5)
         st.tap("[data-act=dm-close]", after=0.6)
     say("v3.08", more)
-    st.mark(3)
     say("v3.09", lambda: st.wait(1.0))
+    say("v3.09b", lambda: (st.app.locator("#spool-box").scroll_into_view_if_needed(), st.tap("#spool-box summary", after=1.0), st.app.evaluate("document.querySelector('#spool-box').scrollIntoView({block: 'start', behavior: 'smooth'})"), st.wait(1.0)))
+    st.mark(3)
     say("v3.10", lambda: nav(st, "jobs"))
     say("v3.11", lambda: st.point("#q-list", hold=1.5))
     say("v3.12", lambda: st.point("[data-act=q-next]", hold=2.0))
@@ -222,7 +228,6 @@ def v4(st):
     st.mark(0)
     def with_model():
         load_model(st)
-        st.tap("[data-act=deselect]", after=0.5)
     say("v4.01", with_model)
     say("v4.02", lambda: st.tap("#slice-panel [data-act=help]", after=1.2))
     def scroll_help():
@@ -282,7 +287,6 @@ def v5(st):
     st.mark(0)
     def first():
         load_model(st)
-        st.tap("[data-act=deselect]", after=0.5)
     say("v5.01", first)
     say("v5.02", lambda: st.tap("#plate-tabs [data-plate=new]", after=1.2))
     say("v5.03", lambda: (st.tap("#plate-tabs [data-plate='0']", after=1.2), st.tap("#plate-tabs [data-plate='1']", after=1.0), st.tap("#plate-tabs [data-plate='0']", after=0.8)))
@@ -292,10 +296,15 @@ def v5(st):
         st.point("#obj-plate", hold=1.5)
     say("v5.04", objplate)
     st.mark(1)
+    st.tap("[data-act=deselect]", after=0.6)
     say("v5.05", lambda: st.tap("[data-act=slot-add]", after=1.0))
     say("v5.06", lambda: st.point("#slots", hold=2.0))
     st.mark(2)
-    say("v5.07", lambda: (st.app.locator("#object-panel").scroll_into_view_if_needed(), st.point("#obj-ext", hold=2.0)))
+    def part_color():
+        st.tap_canvas(0.5, 0.45)
+        st.app.wait_for_selector("#object-panel:not(.hidden)")
+        st.point("#obj-ext", hold=2.0)
+    say("v5.07", part_color)
     st.mark(3)
     say("v5.08", lambda: st.tap("[data-act=paint]", after=1.5))
     def brush():
@@ -405,7 +414,6 @@ def v8(st):
     st.mark(0)
     def first():
         load_model(st)
-        st.tap("[data-act=deselect]", after=0.5)
         st.top()
     say("v8.01", first)
     say("v8.02", lambda: (st.top(), st.tap("[data-act=calib]", after=1.5)))
