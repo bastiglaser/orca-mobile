@@ -1542,8 +1542,8 @@ async def printer_move(body: dict = Body(...)):
 @app.post("/api/printer/home")
 async def printer_home(body: dict = Body(default={})):
     axes = str(body.get("axes") or "XY").upper()
-    if axes not in ("XY", "XYZ"):
-        raise HTTPException(400, "Referenzfahrt nur für X/Y oder alle Achsen")
+    if axes not in ("XY", "XYZ", "Z"):
+        raise HTTPException(400, "Referenzfahrt nur für X/Y, Z oder alle Achsen")
     dev, _ = _move_guard()
     async with _move_lock:
         try:

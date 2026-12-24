@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.9.2-beta.11
+- **Kopf bewegen: neue Taste „🏠Z“ für die Z-Referenzfahrt.** Der Centauri Carbon verfährt die Z-Achse (und lehnt es sonst mit Code 3 ab) erst nach der Z-Referenzfahrt; „🏠“ fährt bewusst nur X/Y. Die neue Taste fährt die Höhe an, mit Sicherheitsabfrage, weil dabei die Düse auf ein Teil auf der Platte aufsetzen könnte (wohin der CC dafür fährt, ist nicht dokumentiert – Platte vorher frei räumen)
+- Meldung bei Code 3 sagt jetzt: „erst 🏠 (X/Y), dann 🏠 Z tippen“
+- **Am echten CC noch zu bestätigen:** ob nach „🏠Z“ auch Z↑/Z↓ gehen
+
 ## 0.9.2-beta.10
 - **Bambu-Drucker: Vorschau zeigt jetzt Schichten, Druckzeit und Gramm.** Der G-Code von Bambu-Druckern hat einen anderen Kopf (`; CHANGE_LAYER`, `; FEATURE`, `total estimated time`), den die Vorschau bisher nicht las: sie zeigte 1 Schicht, keine Zeit und keine Gramm, obwohl der G-Code in Ordnung war. Schichtregler, Druckbahn-Typen und Zeit stimmen jetzt auch bei Bambu
 - Kleinigkeiten aus den Testläufen: ungültige IP beim Verbindungstest meldet jetzt deutsch „IP-Adresse ungültig“, und der G-Code-Abruf eines fehlgeschlagenen Slices gibt „Zu diesem Auftrag gibt es keinen G-Code“ (404) statt eines Serverfehlers
