@@ -393,7 +393,7 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
         model_fh.write(text.encode("utf-8"))
 
     put(f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{NS3MF}">\n'
-        '<metadata name="Application">OrcaSlicer-2.5.3</metadata>\n<resources>')
+        '<metadata name="Application">OrcaSlicer-2.5.4</metadata>\n<resources>')
     try:
         build, cfg = [], ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
         for i, part in enumerate(parts, start=1):

@@ -650,7 +650,7 @@ def project_config(machine: dict, process: dict, filaments: list[dict], req: dic
             v = fd.get(k, "")
             vals += v if isinstance(v, list) else [v]
         cfg[k] = vals
-    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.3.0",
+    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.4.0",
                 "printer_settings_id": req.get("machine"), "print_settings_id": req.get("process"),
                 "filament_settings_id": [s_.get("name") if isinstance(s_, dict) else s_ for s_ in (req.get("filaments") or [{"name": req.get("filament")}])]})
     return cfg

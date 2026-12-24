@@ -1,7 +1,7 @@
 # Fest Ubuntu 24.04: OrcaSlicer braucht glibc/GTK (das HA-Standard-Image ist Alpine)
 FROM ubuntu:24.04
 
-ARG ORCA_VERSION=v2.5.3
+ARG ORCA_VERSION=v2.5.4
 # vom HA-Supervisor gesetzt: amd64 (Intel/AMD, z. B. NUC) oder aarch64 (Raspberry Pi 4/5, 64 Bit)
 ARG BUILD_ARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
