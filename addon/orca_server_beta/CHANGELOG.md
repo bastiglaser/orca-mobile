@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.9.2-beta.7
+- **Kopf bewegen am Centauri Carbon: Ablehnung jetzt mit allen Angaben.** Lehnt der Drucker das Bewegen ab (Basti, CC1, Z-Achse, „Code 2“), nennt die Meldung jetzt Achse und Weg, den Antwortcode beider Befehlsformate (Step/Distance) und die gemeldete Kopfposition, dazu die möglichen Gründe (außerhalb des Fahrbereichs, nicht referenziert, Befehl dieser Firmware unbekannt). Ein Foto der Meldung reicht dann zur Eingrenzung. Das Verhalten selbst ist unverändert: Der Drucker bewegt sich bei Ablehnung nicht
+
 ## 0.9.2-beta.6
 - **Spulenwechsel mit einem Tipp** (Gerät → 🧵 Spulen): „Neue Rolle (1 kg) eingelegt“ oder „In den Drucker einlegen“, 10 Sekunden lang rückgängig zu machen. Bei jeder Spule steht „eingelegt seit …“, das Datum lässt sich ändern
 - **Am Drucker gestartete Drucke zählen mit** (Elegoo): Nach dem Druck liest Orca den Verbrauch aus der Datei auf dem Drucker, zieht ihn von der Spule ab und zeigt den Druck im Verlauf. Am echten Drucker noch nicht bestätigt
