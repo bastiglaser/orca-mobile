@@ -161,7 +161,12 @@ Wenn dir Orca Mobile gefällt, freue ich mich über einen ⭐ oben rechts – so
 
 ## ℹ️ Hinweise
 
-- **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
+> ⚠️ **Sicherheit & Haftung**
+> - **Erste Komplettdrucke immer beaufsichtigen:** Wer Orca Mobile zum ersten Mal mit einem Drucker nutzt, bleibt beim ganzen Druck anwesend und kann bei Fehlbedienung oder Fehlverhalten den Drucker **sofort von Hand abschalten** (Netzschalter, Stecker oder Steckdose in Reichweite).
+> - **Keine Haftung:** Orca Mobile wird ohne Gewähr bereitgestellt. Für Schäden an Drucker, Material, Gegenständen oder Personen, Folgeschäden und Brände übernehmen wir keinerlei Haftung.
+> - **Nicht jeder Hersteller gleich:** Orca Mobile unterstützt viele Hersteller und Druckertypen. Wir können nicht garantieren, dass die Bedienung bei jedem Hersteller wie geplant funktioniert. Neue oder ungetestete Druckertypen zuerst mit kurzen Tests und unter Aufsicht ausprobieren. Siehe [Welcher Drucker kann was?](docs/drucker.md)
+
+- **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung (siehe Kasten oben).
 - **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
 - **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist für jede Verbindung mit Simulatoren getestet (Elegoo SDCP, Moonraker, Snapmaker U1, OctoPrint, PrusaLink, Bambu Lab LAN und Cloud), alle 1201 Druckerprofile wurden mit der echten Orca-CLI gesliced. Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, Bambu Lab nach der öffentlich beschriebenen LAN-Schnittstelle, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).

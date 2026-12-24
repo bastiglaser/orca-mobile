@@ -2,6 +2,11 @@
 
 Vom ersten Einrichten bis zum ersten Druck. Ausführlich steht alles in [Installation](installation.md) und in der [Bedienungsanleitung](bedienung.md).
 
+> ⚠️ **Sicherheit & Haftung**
+> - **Erste Komplettdrucke immer beaufsichtigen:** Wer Orca Mobile zum ersten Mal mit einem Drucker nutzt, bleibt beim ganzen Druck anwesend und kann bei Fehlbedienung oder Fehlverhalten den Drucker **sofort von Hand abschalten** (Netzschalter, Stecker oder Steckdose in Reichweite).
+> - **Keine Haftung:** Orca Mobile wird ohne Gewähr bereitgestellt. Für Schäden an Drucker, Material, Gegenständen oder Personen, Folgeschäden und Brände übernehmen wir keinerlei Haftung.
+> - **Nicht jeder Hersteller gleich:** Orca Mobile unterstützt viele Hersteller und Druckertypen. Wir können nicht garantieren, dass die Bedienung bei jedem Hersteller wie geplant funktioniert. Neue oder ungetestete Druckertypen zuerst mit kurzen Tests und unter Aufsicht ausprobieren. Siehe [Welcher Drucker kann was?](drucker.md)
+
 ## 1. Add-on installieren (einmalig)
 
 1. Home Assistant: *Einstellungen → Apps (Add-ons) → App-Store → ⋮ → Repositorys* → `https://github.com/bastiglaser/orca-mobile` hinzufügen.
