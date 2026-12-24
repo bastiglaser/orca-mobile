@@ -748,7 +748,8 @@ function fillPanel() {
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
   }
   $('#obj-name').textContent = o.name;
-  $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
+  const [cx, cy] = centerOf(o);   // Mitte des Teils, auch wenn es gekippt ist (o.x/o.y ist der Drehpunkt)
+  $('#obj-x').value = cx.toFixed(1); $('#obj-y').value = cy.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
   $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
   const s = o.bbox.getSize(new THREE.Vector3());
   const fs = $('#obj-ext');
@@ -810,7 +811,7 @@ function bindPanel() {
       if (!selected) return;
       const v = parseFloat(e.target.value);
       if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
-      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else selected[k] = v;
+      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else if (k === 's') selected.s = v; else selected[k] += v - centerOf(selected)[k === 'x' ? 0 : 1];
       updateObject(selected);
       persist();
     });
@@ -822,7 +823,7 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
   if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
-  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
+  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt, deine Drehung bleibt erhalten'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
     modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }

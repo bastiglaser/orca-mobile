@@ -69,7 +69,7 @@ const slotCount = () => Math.max(S.state.slots?.length || 1, ...list.filter(y =>
 function pickSlot(x, n) {
   const on = loadedSpools(), box = $('#modal-slot');
   $('#slot-title').textContent = `„${x.name}“ einlegen als`;
-  $('#slot-list').innerHTML = Array.from({ length: n }, (_, i) => `<button data-slot="${i}"><b>Filament ${i + 1}</b><small class="muted">${on[i] ? `statt ${esc(on[i].name)}` : 'frei'}</small></button>`).join('');
+  $('#slot-list').innerHTML = Array.from({ length: n }, (_, i) => `<button data-slot="${i}"><b>Filament ${i + 1}</b><small class="muted">${on[i] ? `ersetzt ${esc(on[i].name)}` : 'frei'}</small></button>`).join('');
   box.classList.remove('hidden');
   return new Promise(res => {
     box.onclick = e => {

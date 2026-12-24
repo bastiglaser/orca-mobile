@@ -75,8 +75,8 @@ Mit **☰** klappst du die Leiste ein und aus. Auf schmalen Bildschirmen bricht 
 ### Mehrere Platten
 Oben links über der 3D-Ansicht stehen kleine Kacheln: „Platte 1 · 7 Teile“. Tippen wechselt die Platte, **＋** legt eine neue an, **🗑** entfernt eine leere Platte (nur sichtbar, wenn die aktive Platte leer ist und es mehrere gibt). Ein Teil verschiebst du im Objektfenster unter *Objekt-Einstellungen → Auf Platte* auf eine andere Platte.
 
-### Auto-Ausrichten
-*Vorbereiten →* **🧭 Auto-Ausrichten** (unter den Profilen) dreht alle Teile der Platte **nur um die Hochachse**, bis sie wenig Grundfläche brauchen, und ordnet sie dann an. Ob ein Teil steht oder liegt, bleibt gleich. Die Oberflächen sehen also aus wie gewählt.
+### Platzsparend drehen
+*Vorbereiten →* **⟳ Platzsparend drehen** (unter den Profilen) dreht alle Teile der Platte **nur um die Hochachse**, bis sie wenig Grundfläche brauchen, und ordnet sie dann an. Ob ein Teil steht oder liegt, bleibt gleich. Die Oberflächen sehen also aus wie gewählt.
 
 ### Grau markierte Fläche
 Manche Drucker haben eine Sperrfläche (Centauri Carbon: vorne rechts). Dort darf kein Teil liegen. **▦ Anordnen** beachtet sie automatisch.

@@ -68,14 +68,14 @@ export async function runChecks() {
 
   // --- Hoch und schmal: liegend steht es sicherer. Wer es stehen lassen will, blendet den Hinweis aus und bekommt dafür den Rand angeboten.
   const slim = (p, x = 5) => p.height > x * Math.sqrt(Math.max(p.contact, 0.01));   // mit Rand erst ab dem 8-Fachen
-  const tall = (S.state.check_off || []).includes('tall') ? [] : use.filter(p => !edge.includes(p) && slim(p, val(p, 'brim_type') === 'no_brim' ? 5 : 8) && !held(p) && (p.lying = hooks.lying(p.uid)));
+  const keepUp = (S.state.check_off || []).includes('tall'), tall = use.filter(p => !edge.includes(p) && slim(p, val(p, 'brim_type') === 'no_brim' ? 5 : 8) && !held(p) && (p.lying = hooks.lying(p.uid)));
   if (tall.length) out.push({ id: 'tall', level: 'warn', title: `${names(tall)} ${tall.length > 1 ? 'sind' : 'ist'} hoch und schmal`,
     why: `${tall.length > 1 ? 'Sie können' : 'Es kann'} beim Druck wackeln oder umkippen. Liegend ${tall.length > 1 ? 'stehen sie sicher' : `ist es nur ${tall[0].lying} statt ${Math.round(tall[0].height)} mm hoch`}.`,
     fixText: 'Hinlegen', short: 'Hinlegen', done: tall.length > 1 ? 'Teile hingelegt' : 'Teil hingelegt', fix: () => { hooks.orient(tall.map(p => p.uid)); } });
 
   // --- Haftung: kein Rand bei heiklem Material oder kleiner Auflage
   const risky = use.filter(p => {
-    if (edge.includes(p) || tall.includes(p)) return false;
+    if (edge.includes(p) || !keepUp && tall.includes(p)) return false;
     if (val(p, 'brim_type') !== 'no_brim' || num(val(p, 'raft_layers')) > 0) return false;
     const t = typ(fil(p));
     p.why = WARP.test(t) ? `${t} zieht sich beim Abkühlen zusammen und hebt an den Ecken ab.`
@@ -171,7 +171,7 @@ export async function renderChecks() {
   // Das Wichtigste zu heiklem Material steht immer in der Kopfzeile, ohne eigene Meldung
   const care = [...new Set((info?.mats || []).filter(x => x.m.brief).map(x => `${x.t}: ${x.m.brief}`))].join(' · ');
   $('#pre-check-sum').innerHTML = (top === 'ok'
-    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}`
+    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
     : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
     + (care ? `<span class="small">📦 ${esc(care)}</span>` : '');
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
