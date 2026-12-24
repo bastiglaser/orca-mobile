@@ -33,7 +33,10 @@ export const QUICK = {
 /** Basisprofil (Systemprofil der passenden Schichthöhe) einer Vorlage für den gewählten Drucker. */
 export function quickBaseName(mode) {
   if (!QUICK[mode]) return S.state.process;
-  const hit = S.presets.process.find(p => p.system && QUICK[mode].base.test(p.name));
+  const hits = S.presets.process.filter(p => p.system && QUICK[mode].base.test(p.name));
+  // Manche Hersteller geben auch Profile anderer Düsen frei: das Profil der eigenen Düse geht vor
+  const nozzle = n => /(\d+(?:\.\d+)?)\s*(?:mm\s*)?nozzle/i.exec(n || '')?.[1], own = nozzle(S.state.machine);
+  const hit = hits.find(p => own && nozzle(p.name) === own) || hits[0];
   return hit ? hit.name : S.state.process;
 }
 
