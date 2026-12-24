@@ -4,7 +4,7 @@
 
 ```
 Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (FastAPI, Port 8765 / Ingress)
-                                          ├─ OrcaSlicer 2.5.3 CLI (AppImage, xvfb-run)
+                                          ├─ OrcaSlicer 2.5.4 CLI (AppImage, xvfb-run)
                                           ├─ Elegoo-/Orca-Profile (JSON aus dem Orca-Quellcode)
                                           ├─ /data: eigene Profile, Modelle, Aufträge, Warteschlange
                                           └─ SDCP ──▶ Elegoo Centauri Carbon (ws://IP:3030, Upload, Kamera)
@@ -83,7 +83,7 @@ Tests:
 ## Einstellungen neu erzeugen (neue Orca-Version)
 
 ```bash
-git clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer src/orca
+git clone --depth 1 --branch v2.5.4 https://github.com/OrcaSlicer/OrcaSlicer src/orca
 python tools/extract_settings.py src/orca addon/orca_server_beta/app/data/settings_meta.json
 ```
 
