@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Sicherheit und Ausfallsicherheit, ohne Docker und Drucker:  python3 tests/security_test.py
+Startet den Server mit genau den Startwerten aus dem Dockerfile. Geprüft: Zugangs-Token, fremde Webseiten, bösartige Modelle,
+beschädigte Dateien nach Stromausfall, hängende Orca-Prozesse, doppelter Druckstart, verpasstes Druckende."""
+import asyncio
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRV = ROOT / "addon/orca_server_beta"
+sys.path[:0] = [str(ROOT / "tests"), str(SRV)]
+import testprofiles as tp  # noqa: E402
+
+T = tp.T
+tp.profiles()
+orca = T / "orca"
+orca.write_text(f'#!/bin/sh\nexec {sys.executable} {ROOT}/tests/fake_orca.py "$@"\n')
+orca.chmod(0o755)
+(T / "data").mkdir()
+os.environ.update(DATA_DIR=str(T / "data"), ORCA_PROFILES=str(T / "prof"), ORCA_BIN=str(orca))
+import httpx  # noqa: E402
+
+fails = []
+
+
+def check(name, ok, info=""):
+    print(("OK    " if ok else "FEHLER"), name, "" if ok else info, flush=True)
+    if not ok:
+        fails.append(name)
+
+
+def cmd(addon, port, data):
+    """Start wie im Container: CMD aus dem Dockerfile, nur Port und Python getauscht."""
+    a = json.loads(re.search(r"^CMD (\[.*\])", (ROOT / f"addon/{addon}/Dockerfile").read_text(), re.M)[1])[1:]
+    a[a.index("--port") + 1] = str(port)
+    a[a.index("--host") + 1] = "127.0.0.1"
+    p = subprocess.Popen([sys.executable, "-m", "uvicorn", *a], cwd=ROOT / "addon" / addon, env={**os.environ, "DATA_DIR": str(data)},
+                         stdout=open(Path(data) / "log", "ab"), stderr=subprocess.STDOUT)
+    for _ in range(150):
+        if p.poll() is not None:
+            return None
+        try:
+            httpx.get(f"http://127.0.0.1:{port}/api/info", timeout=2)
+            return p
+        except httpx.HTTPError:
+            time.sleep(.1)
+    p.kill()
+    return None
+
+
+NS = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+MESH = ('<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="9" y="0" z="0"/><vertex x="0" y="9" z="0"/><vertex x="0" y="0" z="9"/></vertices>'
+        '<triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles></mesh>')
+
+
+def mf(model):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("3D/3dmodel.model", model)
+    return b.getvalue()
+
+
+def access(addon, port, private):
+    """Token und fremde Webseiten – gleich für Orca Server und Orca CAD."""
+    d = Path(tempfile.mkdtemp())
+    (d / "options.json").write_text(json.dumps({"access_token": "geheim"}))
+    p = cmd(addon, port, d)
+    check(f"{addon} startet", p)
+    if not p:
+        print((d / "log").read_text()[-1500:])
+        return
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60) as c:
+            tok = {"X-Orca-Token": "geheim"}
+            for ip in ("172.30.32.2", "127.0.0.1", "192.168.1.5, 172.30.32.2", "::1"):
+                r = c.get(private, headers={"X-Forwarded-For": ip})
+                check(f"{addon}: Token lässt sich nicht mit vorgetäuschter Adresse {ip} umgehen", r.status_code == 401, r.status_code)
+            check(f"{addon}: falscher Token abgelehnt", c.get(private, headers={"X-Forwarded-For": "1.1.1.1", "X-Orca-Token": "geheiM"}).status_code == 401)
+            check(f"{addon}: richtiger Token geht", c.get(private, headers=tok).status_code == 200)
+            path = "/api/projects" if addon == "orca_server_beta" else "/api/designs"
+            for name, h, want in (("fremde Seite", {"Origin": "http://boese.example"}, 403), ("fremde Seite ohne Origin", {"Sec-Fetch-Site": "cross-site"}, 403),
+                                  ("abgeschottete Seite", {"Origin": "null"}, 403), ("eigene Seite", {"Origin": f"http://127.0.0.1:{port}"}, 200),
+                                  ("App ohne Angabe", {}, 200), ("Proxy mit eigenem Namen", {"Origin": "https://orca.example", "Sec-Fetch-Site": "same-origin"}, 200),
+                                  ("Proxy im Heimnetz", {"Origin": "http://orca.fritz.box"}, 200), ("Proxy per IP", {"Origin": "http://192.168.1.2"}, 200)):
+                r = c.post(path, json={"name": "x"}, headers={**tok, **h})
+                check(f"{addon}: schreiben, {name} → {want}", r.status_code == want, f"{r.status_code} {r.text[:100]}")
+            if addon != "orca_server_beta":
+                return
+            c.get("/api/state?token=geheim")
+            time.sleep(.3)
+            check("Token steht nicht im Protokoll", "geheim" not in (d / "log").read_text() and "token=***" in (d / "log").read_text())
+            r = c.put("/api/state", headers=tok, json={"connection": {"type": "none", "api_key": "SCHLUESSEL"}, "printers": [{"name": "A", "type": "none", "password": "PASSWORT"}]})
+            check("Zugangsdaten verlassen den Server nicht", r.status_code == 200 and "SCHLUESSEL" not in r.text and "PASSWORT" not in r.text, r.text[:200])
+            csp = c.get("/", headers=tok).headers.get("content-security-policy", "")
+            check("Oberfläche erlaubt nur eigene Skripte", "script-src 'self' 'sha256-" in csp and "unsafe" not in csp, csp)
+
+            def up(data, fn="a.3mf"):
+                t = time.time()
+                r = c.post("/api/models", headers=tok, files={"file": (fn, data)}, timeout=40)
+                return r.status_code, r.text[:200], time.time() - t
+            obj = f'<object id="0">{MESH}</object>' + "".join(f'<object id="{i}"><components>{f"<component objectid=%s/>" % json.dumps(str(i - 1)) * 2}</components></object>' for i in range(1, 30))
+            for name, data, fn in (("ZIP-Bombe", mf(" " * 150_000_000), "a.3mf"), ("endlos verschachtelte Baugruppe", mf(f'<model xmlns="{NS}"><resources>{obj}</resources><build><item objectid="29"/></build></model>'), "a.3mf"),
+                                   ("Dreieck ohne Punkt", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n", "a.obj"), ("ungültige Zahl", b"v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "a.obj")):
+                s, txt, dt = up(data, fn)
+                check(f"{name}: klare Absage statt Hänger", s == 400 and dt < 20, f"{s} {txt} {dt:.0f}s")
+            check("normales 3MF geht weiter", up(mf(f'<model xmlns="{NS}"><resources><object id="1">{MESH}</object></resources><build><item objectid="1"/></build></model>'))[0] == 200)
+            check("Export „..“ → 404", c.get("/api/exports/%2e%2e", headers=tok).status_code == 404)
+    finally:
+        p.kill()
+
+
+def broken(job):
+    """Datei beschädigt (Stromausfall): Der Server muss trotzdem starten und die Datei zur Seite legen."""
+    k, (name, bad) = job
+    d = Path(tempfile.mkdtemp())
+    (d / name).write_text(bad)
+    p = cmd("orca_server_beta", 8860 + k, d)
+    try:
+        ok = p and all(httpx.get(f"http://127.0.0.1:{8860 + k}{u}", timeout=20).status_code == 200 for u in ("/api/state", "/api/queue", "/api/stats", "/api/cloud/status", "/api/spools"))
+        return name, bad, ok and (bad == "{}" or any(".kaputt-" in f.name for f in d.iterdir()))
+    finally:
+        if p:
+            p.kill()
+
+
+async def inside():
+    from app import main as m, printqueue, safefile, slicer
+    # HA-Seitenleiste ohne Token, auch wenn der Supervisor die Browser-Adresse mitschickt
+    m.OPTIONS_FILE.write_text(json.dumps({"access_token": "geheim"}))
+    for ip, h, want in (("172.30.32.2", {"X-Forwarded-For": "192.168.1.5"}, 200), ("192.168.1.5", {}, 401)):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(m.app, client=(ip, 1)), base_url="http://x") as c:
+            check(f"Zugriff von {ip} mit gesetztem Token → {want}", (await c.get("/api/meta", headers=h)).status_code == want)
+            if want == 200:
+                r = await c.post("/api/projects", json={"name": "x"}, headers={"Origin": "https://abc.ui.nabu.casa"})
+                check("Seitenleiste über Nabu Casa darf schreiben", r.status_code == 200, r.text)
+    m.OPTIONS_FILE.write_text('{"access')
+    check("Einstellungen kurz nicht lesbar: Token gilt weiter", m._token() == "geheim")
+    m.OPTIONS_FILE.unlink()
+
+    # Sicherung
+    f = T / "x.json"
+    safefile.write_json(f, {"a": 1})
+    safefile.backup(f)
+    f.write_text("")
+    check("beschädigte Datei kommt aus der Sicherung zurück", safefile.read_json(f) == {"a": 1} and json.loads(f.read_text()) == {"a": 1})
+
+    # Orca hängt → beenden, samt Unterprozessen
+    pidf = T / "pid"
+    slow = T / "slow"
+    slow.write_text(f"#!/bin/sh\nsleep 300 & echo $! > {pidf}; wait\n")
+    slow.chmod(0o755)
+    stl = m.meshes.Mesh("W", [[0, 0, 0], [9, 0, 0], [0, 9, 0], [0, 0, 9]], [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+    mid = m.store_model(stl)["id"]
+    req = lambda: {"objects": [{"id": mid, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 99, 99, 0, 1]}], "machine": tp.M,  # noqa: E731
+                   "process": "0.20mm Standard @Elegoo CC 0.4 nozzle", "filament": "Elegoo PLA @ECC"}
+
+    async def wait(j):
+        for _ in range(300):
+            if j.status in ("fertig", "fehler"):
+                return
+            await asyncio.sleep(.1)
+    good, slicer.ORCA_BIN, slicer.TIMEOUT = slicer.ORCA_BIN, str(slow), 2
+    j = m.slicer.start(req(), m.models)
+    await wait(j)
+    child = int(pidf.read_text())
+
+    def alive(pid):
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] not in ("Z", "X")
+        except OSError:
+            return False
+    await asyncio.sleep(.2)
+    check("hängende Orca wird mit Klartext-Meldung beendet", j.status == "fehler" and "beendet" in j.error and not alive(child), (j.status, j.error, alive(child)))
+    slicer.ORCA_BIN, slicer.TIMEOUT = good, 60
+    free, slicer.MIN_FREE = slicer.MIN_FREE, 1 << 62
+    j = m.slicer.start(req(), m.models)
+    await wait(j)
+    check("Platte voll: verständliche Meldung", j.status == "fehler" and "Speicher" in j.error, j.error)
+    slicer.MIN_FREE = free
+    j = m.slicer.start(req(), m.models)
+    await wait(j)
+    check("danach slict es normal weiter", j.status == "fertig", j.error)
+
+    # Doppelter Start
+    class Dev:
+        kind, ip, connected, caps = "test", "1", True, {}
+        ups, starts, s = 0, 0, {"connected": True, "state_code": 0, "current_status": [0], "filename": ""}
+
+        def summary(self):
+            return self.s
+
+        async def upload(self, *a):
+            self.ups += 1
+            await asyncio.sleep(.3)
+
+        async def start_print(self, *a):
+            self.starts += 1
+
+        def close(self):
+            pass
+    d, other = Dev(), Dev()
+    m.printer.devices, m.printer.active = {"p": d, "q": other}, "p"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(m.app), base_url="http://x") as c:
+        await c.post("/api/queue", json={"jobs": [j.id, j.id]})
+        r = await asyncio.gather(*(c.post("/api/queue/confirm", json={"plate_checked": True}) for _ in range(3)))
+        check("Doppeltipp startet nur EINEN Druck", sorted(x.status_code for x in r) == [200, 400, 400] and d.starts == 1, [x.text[:80] for x in r])
+        await asyncio.sleep(.1)
+
+        async def swap():
+            await asyncio.sleep(.1)
+            m.printer.active = "q"
+        d.starts = 0
+        r = await asyncio.gather(c.post(f"/api/printer/send/{j.id}", json={"plate_checked": True}), swap())
+        check("Druckerwechsel beim Hochladen startet nicht den falschen", r[0].status_code == 200 and (d.starts, other.starts) == (1, 0), (r[0].text, d.starts, other.starts))
+    m.printer.active = "p"
+
+    # Neustart: Druck war beim Beenden noch unterwegs
+    async def quiet(*a, **k):
+        pass
+    for code, file, want in ((9, "Teil_1.gcode", "fertig"), (8, "Teil 1.gcode", "abgebrochen"), (0, "", "Ende nicht gesehen"), (9, "anderes.gcode", "Ende nicht gesehen")):
+        dd = Path(tempfile.mkdtemp())
+        (dd / "queue.json").write_text(json.dumps({"items": [{"id": "a", "job": "j", "name": "T", "printer": "p", "status": "druckt", "started": 5},
+                                                             {"id": "b", "job": "j", "name": "T", "printer": "p", "status": "startet"}], "printers": {"p": {"current": "a"}}}))
+        (dd / "history.json").write_text(json.dumps([{"job": "j", "name": "T", "printer": "p", "started": 5, "result": "druckt", "file": "Teil 1.gcode"}]))
+        q = printqueue.PrintQueue(dd, m.printer, m.slicer, m.OPTIONS_FILE)
+        q.notify = quiet
+        await q._missed_end("p", code, {**Dev.s, "state_code": code, "filename": file})
+        check(f"Druckende während des Neustarts ({code}, „{file}“) → {want}", q.history[0]["result"] == want and q.items[0]["status"] == want
+              and q.items[1]["status"] == "wartet" and q.pst["p"]["current"] is None, (q.history, q.items))
+
+
+if __name__ == "__main__":
+    bad = [(n, b) for n in ("state.json", "queue.json", "history.json", "preheat.json", "orca_cloud.json", "energy.json", "spools.json") for b in ("", '{"a":', "null")]
+    with ThreadPoolExecutor(6) as ex:
+        a = [ex.submit(access, "orca_server_beta", 8851, "/api/state"), ex.submit(access, "orca_cad_beta", 8852, "/api/designs")]
+        for n, b, ok in ex.map(broken, enumerate(bad)):
+            check(f"startet trotz beschädigter {n} ({b or 'leer'})", ok)
+        [x.result() for x in a]
+    asyncio.run(inside())
+    print(f"\n{len(fails)} Fehler" if fails else "\nAlles OK")
+    sys.exit(1 if fails else 0)

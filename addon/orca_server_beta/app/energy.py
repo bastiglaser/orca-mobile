@@ -22,6 +22,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+from . import safefile
 from .printqueue import BUSY_CODES
 
 BLUEPRINT_FILE = "orca_mobile_notabschaltung.yaml"
@@ -137,10 +138,7 @@ class Energy:
         self.heating = heating or (lambda pid: False)   # Trocknen/Vorheizen aktiv → nie stromlos schalten
         self.rt: dict[str, dict] = {}        # je Drucker: armed, idle_since, skip, off_at
         self._bp: dict = {"t": 0, "items": []}
-        try:
-            self.rt = json.loads(self.file.read_text())
-        except (OSError, ValueError):
-            self.rt = {}
+        self.rt = {k: v for k, v in safefile.read_json(self.file).items() if isinstance(v, dict)}
 
     # ------------------------------------------------------------ Konfiguration
     def all_cfg(self) -> dict:
@@ -156,7 +154,7 @@ class Energy:
 
     def _save(self):
         try:
-            self.file.write_text(json.dumps(self.rt))
+            safefile.write_json(self.file, self.rt)
         except OSError:
             pass
 
@@ -229,6 +227,7 @@ class Energy:
 
     # ------------------------------------------------------------ Überwachung
     async def run(self):
+        errs: dict[str, str] = {}
         while True:
             await asyncio.sleep(15)
             for pid in list(self.hub.devices):
@@ -236,8 +235,11 @@ class Energy:
                     if not self.configured(pid) or not self.ha.available:
                         continue
                     await self.tick(pid)
-                except Exception:  # noqa: BLE001
-                    pass
+                    errs.pop(pid, None)
+                except Exception as ex:  # noqa: BLE001
+                    if errs.get(pid) != repr(ex):   # denselben Fehler nicht alle 15 s melden
+                        errs[pid] = repr(ex)
+                        log.warning("Energie-Überwachung von %s: %r", pid, ex)
 
     async def tick(self, pid: str):
         """Ein Durchlauf für einen Drucker (für Tests)."""

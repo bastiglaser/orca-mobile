@@ -3,17 +3,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 import os
 import shutil
+import signal
 import time
 import uuid
 from pathlib import Path
 
 import numpy as np
 
-from . import gcode, meshes
+from . import gcode, meshes, safefile
+
+log = logging.getLogger("orca")
+TIMEOUT = int(os.environ.get("SLICE_TIMEOUT", "1800"))   # s, danach wird Orca beendet
+MIN_FREE = 200 * 1024 * 1024   # Byte: so viel muss zum Slicen auf der Platte frei sein
 
 ORCA_BIN = os.environ.get("ORCA_BIN", "/opt/orca/AppRun")
 
@@ -777,7 +783,10 @@ class Job:
                 "reopenable": (self.folder / "restore.json").exists()}
 
     def save(self):
-        (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
+        try:
+            safefile.write_json(self.folder / "job.json", self.to_dict())
+        except OSError as ex:   # Platte voll: der Auftrag darf deshalb nicht hängen bleiben
+            log.error("Auftrag %s nicht gespeichert: %s", self.id, ex)
 
 
 class Slicer:
@@ -787,6 +796,7 @@ class Slicer:
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, Job] = {}
         self._lock = asyncio.Lock()
+        self._tasks: set = set()   # laufende Aufträge festhalten (sonst räumt Python sie evtl. mittendrin weg)
         for f in sorted(self.jobs_dir.glob("*/job.json")):
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -837,7 +847,9 @@ class Slicer:
         job = Job(jid, folder, name)
         self.jobs[jid] = job
         job.save()
-        asyncio.create_task(self._run(job, req, models))
+        t = asyncio.create_task(self._run(job, req, models))
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
         return job
 
     def import_gcode(self, src: Path, name: str) -> Job:
@@ -878,6 +890,8 @@ class Slicer:
             job.status = "slicen"
             job.save()
             try:
+                if shutil.disk_usage(self.jobs_dir).free < MIN_FREE:
+                    raise RuntimeError("Der Speicher auf dem Home-Assistant-Gerät ist fast voll. Bitte erst aufräumen (Aufträge → Speicher), dann neu slicen.")
                 try:
                     await self._slice(job, req, models)
                 except OrcaKilled as ex:
@@ -890,12 +904,13 @@ class Slicer:
                     job.code = 0
                     await self._slice(job, _without_gyroid(req), models)
                 job.status = "fertig"
-                from .housekeeping import slim_job
-                slim_job(job.folder)
+            except MemoryError:
+                job.status, job.error = "fehler", "Zu wenig Arbeitsspeicher für diese Platte. Bitte weniger oder einfachere Teile auf einmal slicen."
             except Exception as ex:  # noqa: BLE001
-                job.status, job.error = "fehler", str(ex)
+                job.status, job.error = "fehler", str(ex) or type(ex).__name__
+            from .housekeeping import release_memory, slim_job
+            slim_job(job.folder)   # auch nach Fehlern: Zwischendateien sind groß
             job.save()
-            from .housekeeping import release_memory
             release_memory()
 
     def prepare(self, req: dict, models: dict, f: Path, warnings: list, for_export: bool = False) -> dict:
@@ -1049,6 +1064,8 @@ class Slicer:
             # (Fix von paeppi88, PR #1)
             pp = project.get("post_process")
             pp = pp if isinstance(pp, list) else [pp] if pp else []
+            for d in (machine, *fil_dicts):   # aus dem Filamentprofil brachte der Eintrag Orca zum Absturz (Code 139)
+                pp += [x for x in (d.get("post_process") if isinstance(d.get("post_process"), list) else [d.get("post_process")]) if x]
             if any(str(s_).strip() for s_ in pp):
                 note = "Post-Processing-Skripte aus dem Profil werden auf dem Server nicht ausgeführt."
                 if note not in warnings:
@@ -1056,6 +1073,9 @@ class Slicer:
             project["post_process"] = []
             process["post_process"] = []
             (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
+            for d, p in ((machine, f / "machine.json"), *zip(fil_dicts, map(Path, fil_files))):
+                if d.pop("post_process", None) is not None:
+                    p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf", level=None if for_export else 1)
         return {"machine": machine, "process": process, "fil_files": fil_files, "fil_dicts": fil_dicts, "slots": slots, "zones": zones,
                 "parts": parts}
@@ -1093,11 +1113,22 @@ class Slicer:
         cmd.append(str(f / "plate.3mf"))
         job.progress = {"percent": 1, "text": "Orca startet"}
         env = dict(os.environ)
+        proc = None
         try:
-            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env,
+            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env, start_new_session=True,
                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=1800)
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=TIMEOUT)
+        except asyncio.TimeoutError:
+            raise RuntimeError(f"Orca hat nach {TIMEOUT // 60} Minuten noch kein Ergebnis und wurde beendet. Das Teil ist für dieses Gerät "
+                               "wohl zu fein oder zu groß. Tipp: gröbere Schichten, weniger Teile oder das Modell vereinfachen.") from None
         finally:
+            if proc is not None and proc.returncode is None:
+                # samt Unterprozessen (xvfb, Orca) beenden – sonst rechnet er neben dem nächsten Auftrag weiter und füllt den Speicher
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                await proc.wait()
             stop.set()
             if watcher:
                 try:

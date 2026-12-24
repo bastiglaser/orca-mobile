@@ -2,14 +2,22 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import functools
+import hashlib
+import hmac
+import inspect
+import ipaddress
 import json
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -22,7 +30,7 @@ import numpy as np
 from .housekeeping import ModelStore, cleanup, storage_info
 import logging
 
-from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, sdcp, settings_text
+from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, safefile, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
 from .energy import Energy, humidity_entities, humidity_history, humidity_overview
@@ -40,11 +48,49 @@ STATE_FILE = DATA / "state.json"
 MODELS = DATA / "models"
 MODELS.mkdir(parents=True, exist_ok=True)
 
+STATE_LOCK = threading.RLock()  # Lesen–Ändern–Speichern des Zustands nie gleichzeitig (sonst geht eine Änderung verloren)
+
+
+def state_locked(fn):
+    if inspect.iscoroutinefunction(fn):   # nur für Funktionen ohne await innerhalb der Sperre
+        @functools.wraps(fn)
+        async def run(*a, **kw):
+            with STATE_LOCK:
+                return await fn(*a, **kw)
+    else:
+        @functools.wraps(fn)
+        def run(*a, **kw):
+            with STATE_LOCK:
+                return fn(*a, **kw)
+    return run
+
+
 def _initial_vendors() -> list[str]:
+    v = safefile.read_json(STATE_FILE).get("vendors")
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) and v else ["Elegoo"]
+
+
+_opts: dict = {"key": None, "v": None}
+
+
+def options() -> dict | None:
+    """Add-on-Einstellungen vom HA-Supervisor. {} = keine Datei; None = Datei da, aber (noch nie) lesbar.
+    Ist sie gerade beschädigt, gilt der zuletzt gelesene Stand weiter."""
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8")).get("vendors") or ["Elegoo"]
-    except (OSError, ValueError):
-        return ["Elegoo"]
+        st = OPTIONS_FILE.stat()
+    except OSError:
+        return {}
+    key = (st.st_mtime_ns, st.st_size)
+    if key != _opts["key"]:
+        try:
+            d = json.loads(OPTIONS_FILE.read_text(encoding="utf-8"))
+            if not isinstance(d, dict):
+                raise ValueError("kein Objekt")
+            _opts["v"] = d
+        except (OSError, ValueError) as ex:
+            log.error("options.json nicht lesbar: %s", ex)
+        _opts["key"] = key
+    return _opts["v"]
 
 
 store = ProfileStore(PROFILES, DATA / "profiles", _initial_vendors())
@@ -77,13 +123,13 @@ SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flu
 
 def load_state() -> dict:
     st = dict(DEFAULT_STATE)
-    if STATE_FILE.exists():
-        saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        st.update(saved)
+    saved = safefile.read_json(STATE_FILE)
+    if saved:
+        st.update({k: v for k, v in saved.items() if v is not None or DEFAULT_STATE.get(k) is None})
         if "setup_done" not in saved:  # bestehende Installationen (vor dem Assistenten): schon eingerichtet
             st["setup_done"] = True
-    if not st.get("printer_ip") and OPTIONS_FILE.exists():
-        st["printer_ip"] = json.loads(OPTIONS_FILE.read_text()).get("printer_ip", "")
+    if not st.get("printer_ip"):
+        st["printer_ip"] = (options() or {}).get("printer_ip") or ""
     return st
 
 
@@ -97,10 +143,7 @@ def connection_of(st: dict) -> dict:
 
 def ha_printers() -> list[dict]:
     """Drucker aus der Add-on-Konfiguration (Einstellungen → Apps → Orca Server → Konfiguration)."""
-    try:
-        opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    except ValueError:
-        opts = {}
+    opts = options() or {}
     out = []
     for p in opts.get("printers") or []:
         if not isinstance(p, dict) or not p.get("name"):
@@ -142,19 +185,27 @@ def public_state(st: dict) -> dict:
     out = dict(st)
     out["printer_list"] = plist
     out["active_printer"] = printer.active
+    if isinstance(st.get("connection"), dict):   # alte Installationen
+        out["connection"] = {k: v for k, v in st["connection"].items() if k not in ("api_key", "password")}
     out["printers"] = [{k: v for k, v in p.items() if k not in ("api_key", "password")} for p in st.get("printers") or []]
     return out
 
 
 def save_state(st: dict):
-    STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    safefile.write_json(STATE_FILE, st, 0o600, indent=1)
 
 
 def keep_days() -> float:
     try:
-        return float(json.loads(OPTIONS_FILE.read_text()).get("keep_days", 14)) if OPTIONS_FILE.exists() else 14.0
+        return float((options() or {}).get("keep_days", 14))
     except (ValueError, TypeError):
         return 14.0
+
+
+def backup_files():
+    """Sicherung der wichtigsten Dateien (Einstellungen, Warteschlange, Verlauf, Spulen) – falls eine beschädigt wird."""
+    for f in (STATE_FILE, queue.file, queue.hist_file, spools.file):
+        safefile.backup(f)
 
 
 async def housekeeping_loop():
@@ -162,6 +213,7 @@ async def housekeeping_loop():
     await asyncio.sleep(60)
     while True:
         try:
+            backup_files()
             r = cleanup(slicer, queue, models, _state_for_cleanup(), keep_days())
             if r["jobs"] or r["models"]:
                 print(f"Aufgeräumt: {r['jobs']} Aufträge, {r['models']} Modelle (älter als {keep_days():g} Tage)", flush=True)
@@ -205,8 +257,8 @@ def ensure_sign_dir():
 @asynccontextmanager
 async def lifespan(_app):
     ensure_sign_dir()
-    st = load_state()
-    apply_printers(st)
+    apply_printers(load_state())
+    backup_files()
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
     en = asyncio.create_task(energy.run())
@@ -219,8 +271,10 @@ async def lifespan(_app):
 
 
 class _NoFrames(logging.Filter):
-    """Kamerabilder (viele je Sekunde) nicht einzeln ins Add-on-Protokoll schreiben."""
+    """Kamerabilder (viele je Sekunde) nicht einzeln ins Add-on-Protokoll schreiben, Zugangs-Token nie."""
     def filter(self, rec):
+        if isinstance(rec.args, tuple) and len(rec.args) > 2 and "token=" in str(rec.args[2]):
+            rec.args = (*rec.args[:2], re.sub(r"(token=)[^&\s]*", r"\1***", str(rec.args[2])), *rec.args[3:])
         return "/api/printer/camera/frame" not in rec.getMessage()
 
 
@@ -234,13 +288,18 @@ META = json.loads((APP_DIR / "data/settings_meta.json").read_text(encoding="utf-
 INGRESS_IP = "172.30.32.2"  # HA-Supervisor (Seitenleiste) – immer erlaubt
 
 
+_LOCKED = uuid.uuid4().hex
+
+
 def _token() -> str:
-    if OPTIONS_FILE.exists():
-        try:
-            return json.loads(OPTIONS_FILE.read_text()).get("access_token") or ""
-        except ValueError:
-            return ""
-    return os.environ.get("ACCESS_TOKEN", "")
+    o = options()
+    if o is None:   # Einstellungen nicht lesbar: lieber zu als offen (Seitenleiste geht weiter)
+        return _LOCKED
+    return str(o.get("access_token") or "") if OPTIONS_FILE.exists() else os.environ.get("ACCESS_TOKEN", "")
+
+
+def disk_reason(ex: OSError) -> str:
+    return "Der Speicher ist voll. Bitte unter Aufträge → Speicher aufräumen" if ex.errno in (28, 122) else str(ex)
 
 
 def _error_response(ex: Exception) -> JSONResponse:
@@ -250,6 +309,8 @@ def _error_response(ex: Exception) -> JSONResponse:
         return JSONResponse({"detail": f"Nicht gefunden: {str(ex).strip(chr(39))}"}, status_code=404)
     if isinstance(ex, (ValueError, TypeError)):
         return JSONResponse({"detail": f"Ungültige Eingabe: {ex}"}, status_code=400)
+    if isinstance(ex, OSError) and ex.errno in (28, 122):
+        return JSONResponse({"detail": disk_reason(ex)}, status_code=500)
     return JSONResponse({"detail": f"Interner Fehler: {ex}"}, status_code=500)
 
 
@@ -274,18 +335,49 @@ async def errors(request, call_next):
 
 
 LOOPBACK = {"127.0.0.1", "::1"}
+MAX_BODY = 600 * 1024 * 1024  # größere Uploads gar nicht erst annehmen (RAM/Platte)
+
+
+def foreign_origin(headers) -> bool:
+    """Kommt die Anfrage von einer fremden Webseite? Der Browser schickt bei schreibenden Anfragen mit, welche Seite sie auslöst.
+    Programme und Apps ohne diese Angabe sind nicht betroffen, ebenso Adressen im Heimnetz (z. B. Reverse-Proxy)."""
+    site = headers.get("sec-fetch-site")
+    if site in ("same-origin", "none"):
+        return False
+    origin = headers.get("origin")
+    if not origin:
+        return site == "cross-site"
+    try:
+        u = urlsplit(origin)
+        name = (u.hostname or "").lower()
+    except ValueError:
+        return True
+    if not name:   # „null“: abgeschottete Seite
+        return True
+    if u.netloc.lower() in (headers.get("host", "").lower(), headers.get("x-forwarded-host", "").lower()):
+        return False
+    try:
+        return not ipaddress.ip_address(name).is_private
+    except ValueError:
+        return "." in name and not name.endswith((".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box"))
 
 
 @app.middleware("http")
 async def auth(request, call_next):
     tok = _token()
-    host = request.client and request.client.host
-    # Orca CAD auf demselben Gerät darf fertige Teile ohne Token abliefern (nur /api/cad/…)
-    local_cad = host in LOOPBACK and request.url.path.startswith("/api/cad/")
+    host = request.client and request.client.host   # echte Gegenstelle – uvicorn läuft mit --no-proxy-headers
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        if host != INGRESS_IP and foreign_origin(request.headers):
+            log.warning("Anfrage von fremder Webseite abgelehnt: %s %s", request.method, request.url.path)
+            return JSONResponse({"detail": "Anfrage von einer fremden Webseite abgelehnt"}, status_code=403)
+        if (request.headers.get("content-length") or "0").isdigit() and int(request.headers.get("content-length") or 0) > MAX_BODY:
+            return JSONResponse({"detail": "Datei ist zu groß (über 600 MB)"}, status_code=413)
+    # Orca CAD auf demselben Gerät darf fertige Teile ohne Token abliefern (nur /api/cad/…, nicht über einen Proxy)
+    local_cad = host in LOOPBACK and request.url.path.startswith("/api/cad/") and "x-forwarded-for" not in request.headers
     if tok and host != INGRESS_IP and not local_cad:
         given = (request.headers.get("x-orca-token") or request.cookies.get("orca_token")
                  or request.query_params.get("token"))
-        if given != tok:
+        if not hmac.compare_digest(str(given or "").encode(), tok.encode()):
             return JSONResponse({"detail": "Zugangs-Token fehlt oder ist falsch"}, status_code=401)
         resp = await call_next(request)
         if request.query_params.get("token"):
@@ -312,6 +404,7 @@ def get_state():
 
 
 @app.put("/api/state")
+@state_locked
 async def put_state(patch: dict = Body(...)):
     st = load_state()
     old_active = printer.active
@@ -460,8 +553,10 @@ async def cloud_pull():
     st = load_state()
     res = profile_io.import_profiles(store, items, list(st.get("vendors") or []), overwrite=True)
     if res["vendors_added"]:
-        st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
-        save_state(st)
+        with STATE_LOCK:
+            st = load_state()
+            st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
+            save_state(st)
     for x in res["imported"]:
         p = store._user_path(x["type"], x["name"])
         if p.exists():
@@ -506,8 +601,10 @@ async def profiles_import(file: UploadFile = File(...)):
     st = load_state()
     res = profile_io.import_profiles(store, items, list(st.get("vendors") or []))
     if res["vendors_added"]:
-        st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
-        save_state(st)
+        with STATE_LOCK:
+            st = load_state()
+            st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
+            save_state(st)
     return res
 
 
@@ -523,12 +620,22 @@ def profiles_export():
 
 @app.post("/api/models")
 async def upload_model(file: UploadFile = File(...)):
+    if (file.size or 0) > NAS_MAX:
+        raise HTTPException(400, "Datei ist zu groß (über 500 MB)")
     data = await file.read()
+    return await _read_models(data, file.filename or "modell.stl")
+
+
+async def _read_models(data: bytes, name: str) -> list[dict]:
     try:
-        loaded = await asyncio.to_thread(meshes.load_any, data, file.filename or "modell.stl")
+        loaded = await asyncio.to_thread(meshes.load_any, data, name)
+        return [store_model(m) for m in loaded]
+    except MemoryError as ex:
+        raise HTTPException(400, "Das Modell ist zu groß für den Arbeitsspeicher") from ex
+    except OSError as ex:
+        raise HTTPException(500, f"Speichern fehlgeschlagen: {disk_reason(ex)}") from ex
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
-    return [store_model(m) for m in loaded]
 
 
 def store_model(m: meshes.Mesh) -> dict:
@@ -536,16 +643,16 @@ def store_model(m: meshes.Mesh) -> dict:
     mid = uuid.uuid4().hex[:10]
     (MODELS / f"{mid}.stl").write_bytes(m.to_stl())
     if m.painted:
-        (MODELS / f"{mid}.paint").write_text(json.dumps(m.paint))
+        safefile.write_json(MODELS / f"{mid}.paint", m.paint)
     for layer in ("supports", "seam"):
         if m.layer_painted(layer):
-            (MODELS / f"{mid}.{layer}").write_text(json.dumps(m.layer(layer)))
+            safefile.write_json(MODELS / f"{mid}.{layer}", m.layer(layer))
     mn, mx = m.bbox
     meta_d = {"id": mid, "name": m.name, "size": (mx - mn).round(3).tolist(), "triangles": int(len(m.faces)),
               "extruder": m.extruder, "painted": m.painted,
               "painted_supports": m.layer_painted("supports"), "painted_seam": m.layer_painted("seam"),
               "colors_used": sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []}
-    (MODELS / f"{mid}.json").write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+    safefile.write_json(MODELS / f"{mid}.json", meta_d)
     models[mid] = m
     return meta_d
 
@@ -630,11 +737,7 @@ async def nas_load(body: dict = Body(...)):
             raise HTTPException(400, f"G-Code konnte nicht gelesen werden: {ex}") from ex
         return {"job": j.to_dict(), "machine_mismatch": _machine_mismatch(j.result.get("machine", ""))}
     data = await asyncio.to_thread(real.read_bytes)
-    try:
-        loaded = await asyncio.to_thread(meshes.load_any, data, real.name)
-    except Exception as ex:  # noqa: BLE001
-        raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
-    return [store_model(m) for m in loaded]
+    return await _read_models(data, real.name)
 
 
 def _nas_dir(rel: str) -> Path:
@@ -726,7 +829,7 @@ async def model_paint(mid: str, request: Request, layer: str = "color"):
             m.paint = new
         else:
             setattr(m, layer, new)
-        (MODELS / f"{mid}.{ext}").write_text(json.dumps(new))
+        safefile.write_json(MODELS / f"{mid}.{ext}", new)
     else:
         if layer == "color":
             m.paint = None
@@ -738,7 +841,7 @@ async def model_paint(mid: str, request: Request, layer: str = "color"):
     meta_d["painted"] = m.painted
     meta_d["painted_supports"], meta_d["painted_seam"] = m.layer_painted("supports"), m.layer_painted("seam")
     meta_d["colors_used"] = sorted({int(x) for x in m.face_extruders()} - {0}) if m.painted else []
-    meta_p.write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+    safefile.write_json(meta_p, meta_d)
     return meta_d
 
 
@@ -926,8 +1029,7 @@ _cad_cache: dict = {"t": 0.0, "v": None}
 def _cad_urls() -> list[str]:
     """Wo Orca CAD laufen kann: Einstellung/Umgebung, sonst auf demselben Gerät.
     Die Beta nimmt zuerst „Orca CAD Beta“ (8768), dann das normale Orca CAD (8767); die stabile Version nur 8767."""
-    opts = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    url = opts.get("cad_url") or os.environ.get("CAD_URL")
+    url = (options() or {}).get("cad_url") or os.environ.get("CAD_URL")
     if url:
         return [url.rstrip("/")]
     return (["http://127.0.0.1:8768"] if SELF_PORT == 8766 else []) + ["http://127.0.0.1:8767"]
@@ -970,10 +1072,7 @@ async def cad_status():
 
 
 def _inbox() -> list:
-    try:
-        return json.loads(CAD_INBOX.read_text(encoding="utf-8")) if CAD_INBOX.exists() else []
-    except ValueError:
-        return []
+    return safefile.read_json(CAD_INBOX, list)
 
 
 @app.post("/api/cad/inbox")
@@ -1000,10 +1099,10 @@ async def cad_inbox_put(file: UploadFile = File(...), colors: UploadFile | None 
         meta_p = MODELS / f"{info['id']}.json"
         meta_d = json.loads(meta_p.read_text(encoding="utf-8"))
         meta_d["cad_design"] = info["cad_design"] = design
-        meta_p.write_text(json.dumps(meta_d, ensure_ascii=False), encoding="utf-8")
+        safefile.write_json(meta_p, meta_d)
     items = _inbox()[-19:]
     items.append({"info": info, "replace": replace[:64]})
-    CAD_INBOX.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+    safefile.write_json(CAD_INBOX, items)
     return {"ok": True, "id": info["id"]}
 
 
@@ -1108,7 +1207,7 @@ def _save_export(data: bytes, name: str, ext: str) -> dict:
 @app.get("/api/exports/{fn}")
 def export_download(fn: str):
     p = EXPORTS / re.sub(r"[^\w\-. ]", "", fn)
-    if not p.exists():
+    if not p.is_file():
         raise HTTPException(404, "Export nicht mehr vorhanden – bitte neu exportieren")
     nice = re.sub(r"-[0-9a-f]{6}(\.\w+)$", r"\1", p.name)
     return FileResponse(p, filename=nice, media_type={".3mf": "model/3mf", ".zip": "application/zip", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8"}.get(p.suffix, "model/stl"))
@@ -1183,12 +1282,12 @@ def projects_save(body: dict = Body(...)):
     name = (body.get("name") or "").strip()[:80] or "Projekt"
     st = load_state()
     pid = re.sub(r"[^a-z0-9-]", "", str(body.get("id") or "")) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
-    (PROJECTS / f"{pid}.json").write_text(json.dumps({"name": name, "saved": _time.time(),
-                                                       "state": {k: st.get(k) for k in PROJECT_KEYS}}, ensure_ascii=False), encoding="utf-8")
+    safefile.write_json(PROJECTS / f"{pid}.json", {"name": name, "saved": _time.time(), "state": {k: st.get(k) for k in PROJECT_KEYS}})
     return {"id": pid, "name": name}
 
 
 @app.post("/api/projects/{pid}/open")
+@state_locked
 def projects_open(pid: str):
     f = PROJECTS / f"{re.sub(r'[^a-z0-9-]', '', pid)}.json"
     if not f.exists():
@@ -1344,15 +1443,6 @@ def job_gcode3mf(jid: str):
     return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
 
 
-@app.get("/api/jobs/{jid}/gcode3mf")
-def job_gcode3mf(jid: str):
-    j = _job(jid)
-    p = j.folder / "result.gcode.3mf"
-    if not p.is_file():
-        raise HTTPException(404, "Für diesen Slice gibt es keine .gcode.3mf (nur Bambu-Drucker)")
-    return FileResponse(p, filename=_gcode_name(j) + ".3mf", media_type="model/3mf")
-
-
 @app.get("/api/jobs/{jid}/preview")
 def job_preview(jid: str, v: int = 1):
     """Vorschau-Linien. v=2: klein gepackt (gcode.compact) – ein Bruchteil der Datenmenge, wichtig für Handy und VPN."""
@@ -1430,13 +1520,19 @@ async def printer_job():
     return {"job": j.id if j else None, "name": j.name if j else None, "printer_thumb": thumb}
 
 
+def _image_type(t: str | None) -> str:
+    """Was der Drucker als Bild liefert, darf nie als Webseite laufen."""
+    t = (t or "image/png").split(";")[0].strip().lower()
+    return t if t in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp") else "application/octet-stream"
+
+
 @app.get("/api/printer/thumb")
 async def printer_thumb():
     """Vorschaubild des laufenden Auftrags vom Drucker selbst (über das Add-on, damit es auch per Fernzugriff geht)."""
     t = await printer.dev.current_thumb() if hasattr(printer.dev, "current_thumb") else None
     if not t:
         raise HTTPException(404, "Der Drucker liefert für diesen Auftrag kein Vorschaubild")
-    return Response(t[1], media_type=t[2], headers={"Cache-Control": "max-age=86400"})
+    return Response(t[1], media_type=_image_type(t[2]), headers={"Cache-Control": "max-age=86400"})
 
 
 # ---------------------------------------------------------------- Drucker
@@ -1461,6 +1557,8 @@ def _leveling(j, wanted) -> bool:
 
 def _not_busy():
     """Nie in einen laufenden oder pausierten Druck hinein starten (nicht jeder Drucker lehnt das selbst ab)."""
+    if queue.is_starting():
+        raise HTTPException(400, "Es wird gerade schon ein Druck gestartet – bitte kurz warten.")
     if printer.get().summary().get("connected") and not _heat_free(printer.get().summary()):
         raise HTTPException(400, "Der Drucker druckt gerade – bitte warten oder den Auftrag in die Warteschlange legen.")
 
@@ -1477,15 +1575,21 @@ async def printer_send(jid: str, body: dict = Body(default={})):
         if not body.get("plate_checked"):
             raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
         _not_busy()
+    with queue.starting(printer.active, bool(body.get("start", True))):
+        return await _send(j, jid, name, body)
+
+
+async def _send(j, jid: str, name: str, body: dict) -> dict:
+    pid, dev = printer.active, printer.get()   # festhalten: Wechselt jemand beim Hochladen den Drucker, startet sonst der falsche
     upload_progress.clear()
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
     try:
-        await printer.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
+        await dev.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
         upload_progress["state"] = "hochgeladen"
         if body.get("start", True):
             st = load_state()
-            await printer.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
-            queue.log_start(j, "direkt", printer.active, name)
+            await dev.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
+            queue.log_start(j, "direkt", pid, name)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
         upload_progress["state"] = f"Fehler: {ex}"
@@ -1567,18 +1671,14 @@ OFF_RETRY_S, OFF_WARN_S, OFF_GIVE_UP_S = 5, 120, 12 * 3600   # Abschalten: Absta
 def _save_preheat():
     """Laufendes Trocknen/Vorheizen merken, damit es einen Neustart des Add-ons (z. B. Update) überlebt."""
     try:
-        PREHEAT_FILE.write_text(json.dumps({p: {k: v for k, v in e.items() if k != "task"} for p, e in _preheat.items()}))
+        safefile.write_json(PREHEAT_FILE, {p: {k: v for k, v in e.items() if k != "task"} for p, e in _preheat.items()})
     except OSError as ex:
         log.warning("Vorheizen/Trocknen konnte nicht gespeichert werden: %s", ex)
 
 
 def _restore_preheat():
     """Nach einem Neustart die Zeitschaltung wieder aufnehmen (abgelaufene sofort beenden)."""
-    try:
-        saved = json.loads(PREHEAT_FILE.read_text())
-    except (OSError, ValueError):
-        return
-    for pid, e in saved.items():
+    for pid, e in safefile.read_json(PREHEAT_FILE).items():
         if not isinstance(e, dict) or not isinstance(e.get("until"), (int, float)):
             continue
         left = max(e["until"] - time.time(), 5)
@@ -1975,7 +2075,7 @@ async def printer_history_thumb(task: str):
         r = await c.get(url)
     if r.status_code != 200:
         raise HTTPException(502, "Bild nicht erreichbar")
-    return Response(r.content, media_type=r.headers.get("content-type", "image/png"), headers={"Cache-Control": "max-age=86400"})
+    return Response(r.content, media_type=_image_type(r.headers.get("content-type")), headers={"Cache-Control": "max-age=86400"})
 
 
 @app.get("/api/printer/history/{task}/video")
@@ -2021,7 +2121,8 @@ async def printer_file_print(body: dict = Body(...)):
         raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
     _not_busy()
     try:
-        await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
+        with queue.starting(printer.active):
+            await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, str(ex)) from ex  # 400 statt 502: Ingress reicht den Klartext-Grund durch
     return {"ok": True}
@@ -2405,6 +2506,7 @@ async def humidity_ents():
 
 
 @app.put("/api/humidity/config")
+@state_locked
 def humidity_config(body: dict = Body(...)):
     boxes = []
     for b in (body.get("boxes") or [])[:20]:
@@ -2446,6 +2548,7 @@ async def energy_history(pid: str | None = None, hours: float = 24):
 
 
 @app.put("/api/energy/config")
+@state_locked
 def energy_config(body: dict = Body(...)):
     pid = _epid(body.get("pid"))
     st = load_state()
@@ -2643,12 +2746,26 @@ async def static_no_cache(request, call_next):
     resp = await call_next(request)
     if request.method == "GET" and not request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
         resp.headers["Cache-Control"] = "no-cache"
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
     return resp
 
 
+def _csp() -> str:
+    """Nur eigene Skripte erlauben: Selbst wenn fremder Text (Dateiname, Teilname) als HTML durchrutscht, läuft darin nichts."""
+    html = (APP_DIR / "static/index.html").read_text(encoding="utf-8")
+    inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S)
+    ok = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(x.encode()).digest()).decode()}'" for x in inline)
+    return f"script-src 'self' {ok}; object-src 'none'; base-uri 'self'"
+
+
+INDEX_HEADERS = {"Cache-Control": "no-cache", "Content-Security-Policy": _csp()}
+
+
+@app.get("/index.html")
 @app.get("/")
 def index():
-    return FileResponse(APP_DIR / "static/index.html", headers={"Cache-Control": "no-cache"})
+    return FileResponse(APP_DIR / "static/index.html", headers=INDEX_HEADERS)
 
 
 app.mount("/", StaticFiles(directory=APP_DIR / "static"), name="static")

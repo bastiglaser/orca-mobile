@@ -23,6 +23,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
 
+from . import safefile
+
 API = os.environ.get("ORCA_CLOUD_API", "https://api.orcaslicer.com")
 AUTH = os.environ.get("ORCA_CLOUD_AUTH", "https://auth.orcaslicer.com")
 PUB_KEY = "sb_publishable_lvVe_whOi80SU9BPSxM1kA_tbt9AbR_"   # öffentlicher Client-Schlüssel aus OrcaSlicer (kein Geheimnis)
@@ -134,17 +136,10 @@ class OrcaCloud:
         self.s = self._load()
 
     def _load(self) -> dict:
-        try:
-            return json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        return safefile.read_json(self.file)
 
     def _save(self):
-        self.file.write_text(json.dumps(self.s, ensure_ascii=False), encoding="utf-8")
-        try:
-            os.chmod(self.file, 0o600)
-        except OSError:
-            pass
+        safefile.write_json(self.file, self.s, 0o600)
 
     # Zustand für die App (ohne Token)
     def status(self) -> dict:

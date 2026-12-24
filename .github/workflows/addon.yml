@@ -89,6 +89,10 @@ jobs:
           pip install httpx websockets aiohttp fastapi uvicorn python-multipart numpy pillow cryptography "manifold3d>=3.1,<4"
           pkill -f tests/mock_printer.py || true   # der Test startet seinen eigenen (gleicher Port 3030)
           timeout 420 python3 tests/all_printers_test.py
+      - name: Sicherheit und Ausfallsicherheit (Token, fremde Webseiten, kaputte Dateien, doppelter Start)
+        run: |
+          pip install fonttools
+          timeout 240 python3 tests/security_test.py
       - name: Orca CAD Beta bauen und starten (eigenes Add-on)
         run: |
           docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-cad addon/orca_cad_beta

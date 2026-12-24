@@ -6,8 +6,13 @@ dazu nur die geänderten Werte. Zum Slicen wird die Kette vollständig aufgelös
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
+
+from . import safefile
+
+log = logging.getLogger("orca")
 
 TYPES = ("machine", "process", "filament")
 LIBRARY = "OrcaFilamentLibrary"  # allgemeine Filamente (Generic …), immer geladen
@@ -187,7 +192,13 @@ class ProfileStore:
                 continue
             res.append({"name": name, "system": True})
         for f in sorted((self.user_dir / t).glob("*.json")):
-            d = json.loads(f.read_text(encoding="utf-8"))
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(d, dict):
+                    raise ValueError("kein Profil")
+            except (OSError, ValueError) as ex:   # eine beschädigte Datei darf nicht die ganze Liste verhindern
+                log.warning("Eigenes Profil %s ist beschädigt und wird übersprungen: %s", f.name, ex)
+                continue
             if t != "machine" and machine:
                 base_machine = d.get("_machine")
                 cp = d.get("compatible_printers")
@@ -257,7 +268,7 @@ class ProfileStore:
         data = {"type": t, "name": name, "inherits": inherits, "from": "User", "instantiation": "true", **diff}
         if machine and t != "machine":
             data["_machine"] = machine
-        self._user_path(t, name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        safefile.write_json(self._user_path(t, name), data, indent=2)
         return data
 
     def delete_user(self, t: str, name: str):

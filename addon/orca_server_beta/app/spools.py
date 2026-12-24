@@ -2,12 +2,13 @@
 
 Eine Spule kann in einem Drucker eingelegt sein ({"printer": ID, "slot": 0 …}); slot = Filament-Nummer im Slice.
 Welche Spulen ein Druck benutzt, wird beim Start festgehalten – wechselt man danach, stimmt der Abzug trotzdem."""
-import json
 import math
 import re
 import time
 import uuid
 from pathlib import Path
+
+from . import safefile
 
 
 def _g(v, default: float) -> float:
@@ -21,18 +22,10 @@ def _g(v, default: float) -> float:
 class Spools:
     def __init__(self, data_dir: Path):
         self.file = Path(data_dir) / "spools.json"
-        self.items: list[dict] = []
-        if self.file.exists():
-            try:
-                d = json.loads(self.file.read_text(encoding="utf-8"))
-                self.items = [x for x in d if isinstance(x, dict) and x.get("id")] if isinstance(d, list) else []
-            except ValueError:
-                pass
+        self.items: list[dict] = [x for x in safefile.read_json(self.file, list) if isinstance(x, dict) and x.get("id")]
 
     def _save(self):
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.file)
+        safefile.write_json(self.file, self.items)
 
     def get(self, sid: str) -> dict | None:
         return next((x for x in self.items if x["id"] == sid), None)

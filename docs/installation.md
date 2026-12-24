@@ -29,7 +29,7 @@ Die Oberfläche ist danach erreichbar:
 | **Drucker** | Liste deiner Drucker (beliebig viele, siehe unten). Drucker lassen sich auch in der App anlegen. |
 | **Drucker-IP** | Veraltet (Version 0.2). Nur für einen einzelnen Centauri Carbon – bitte „Drucker“ verwenden. |
 | **Aufträge aufbewahren (Tage)** | Ältere Slice-Ergebnisse werden automatisch gelöscht (Standard 14 Tage). |
-| **Zugangs-Token** | Optional. Wenn gesetzt, braucht jeder Zugriff über Port 8765 diesen Token (in der App beim Einrichten eintragen). Der Zugriff über die HA-Seitenleiste funktioniert immer. **Empfohlen**, wenn andere Personen in deinem Netzwerk sind. |
+| **Zugangs-Token** | Optional. Wenn gesetzt, braucht jeder Zugriff über Port 8765 diesen Token (in der App beim Einrichten eintragen). Der Zugriff über die HA-Seitenleiste funktioniert immer. **Empfohlen**, wenn andere Personen in deinem Netzwerk sind: Ohne Token kann jedes Gerät im Netz Orca bedienen. Port 8765 nie im Router ins Internet freigeben, für unterwegs gibt es [Fernzugriff](fernzugriff.md). |
 | **Benachrichtigung** | HA-Dienst für Meldungen wie „Druck fertig – Platte abräumen“, z. B. `notify.mobile_app_pixel_9_pro`. Standard: `persistent_notification.create` (Meldung erscheint in HA unter Benachrichtigungen). |
 
 > **Tipp:** Den Namen deines Handy-Dienstes findest du unter *Entwicklerwerkzeuge → Aktionen*. Suche dort nach „notify.mobile_app“.

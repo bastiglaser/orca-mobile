@@ -3,7 +3,7 @@ import { analyze } from './analyze.js';
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
+import { esc, $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
@@ -716,7 +716,6 @@ export function showPlate(idx = plates.active) {
   if (!tabs) return;
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
   const names = S.state.plate_names || {};
-  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   tabs.innerHTML = counts.map((n, i) => {
     const nm = (names[i] || '').trim();
     const zn = zonesFor(i).length;
@@ -773,7 +772,7 @@ function fillPanel() {
   ['mx', 'my', 'mz'].forEach((k, i) => { $('#obj-' + k).value = ls[i].toFixed(1); });
   renderExtras(o);
   const bs = $('#obj-bool-b');
-  if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
+  if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${esc(x.name)}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
   if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {

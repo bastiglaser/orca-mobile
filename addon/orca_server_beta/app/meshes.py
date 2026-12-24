@@ -9,6 +9,9 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
+MAX_UNPACKED = 1_500_000_000   # Byte: mehr entpackt kein echtes 3MF (Schutz vor „ZIP-Bomben“)
+MAX_COMPONENTS = 20_000        # Teile-Verweise in einem 3MF (Schutz vor endlos verschachtelten Baugruppen)
+
 NS3MF = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 
 
@@ -194,6 +197,10 @@ def _parse_transform(s: str | None) -> np.ndarray:
 
 def load_3mf(data: bytes, name: str) -> list[Mesh]:
     z = zipfile.ZipFile(io.BytesIO(data))
+    big = [i for i in z.infolist() if i.filename.lower().endswith((".model", ".config"))]
+    size = sum(i.file_size for i in big)
+    if size > MAX_UNPACKED or size > 100_000_000 and size > 200 * max(1, sum(i.compress_size for i in big)):
+        raise ValueError("Das 3MF ist entpackt zu groß oder beschädigt")
     models: dict[str, ET.Element] = {}
     for n in z.namelist():
         if n.lower().endswith(".model"):
@@ -215,6 +222,9 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
         obj = objects(path).get(oid)
         if obj is None:
             return
+        steps[0] += 1
+        if steps[0] > MAX_COMPONENTS:
+            raise ValueError("Das 3MF enthält zu viele verschachtelte Teile")
         mesh = obj.find(f"{{{NS3MF}}}mesh")
         if mesh is not None:
             v = np.array([[float(x.get("x")), float(x.get("y")), float(x.get("z"))]
@@ -241,6 +251,7 @@ def load_3mf(data: bytes, name: str) -> list[Mesh]:
                 p = "/" + p.lstrip("/")
                 collect(p if p in models else path, c.get("objectid"), mat @ _parse_transform(c.get("transform")), out_v, out_f, out_p, ext)
 
+    steps = [0]
     cur_layers = {"supports": [], "seam": []}
     names, obj_ext = {}, {}
     if "Metadata/model_settings.config" in z.namelist():
@@ -289,6 +300,9 @@ def load_any(data: bytes, filename: str) -> list[Mesh]:
     out = [m for m in _load_any(data, filename) if len(m.faces) and len(m.vertices)]
     if not out:
         raise ValueError("Die Datei enthält kein Modell (keine Dreiecke)")
+    for m in out:
+        if m.faces.min() < 0 or m.faces.max() >= len(m.vertices) or not np.isfinite(m.vertices).all():
+            raise ValueError("Das Modell ist beschädigt (ungültige Punkte)")
     return out
 
 
@@ -373,7 +387,7 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
     dest (Pfad/Datei): das Modell wird blockweise direkt ins ZIP geschrieben statt erst als riesiger Text im RAM
     (volle, bunte Platten: über 1 GB gespart). Ohne dest kommen die Bytes zurück.
     level: Packstufe (1 = schnell, für die Zwischendatei beim Slicen; None = normal, für den Export)."""
-    from xml.sax.saxutils import quoteattr
+    from xml.sax.saxutils import escape, quoteattr
     import json as _json
     lh_profiles, ranges_xml = [], []
     buf = io.BytesIO() if dest is None else None
@@ -467,7 +481,7 @@ def write_3mf(parts: list, bed_shift=(0.0, 0.0), project_config: dict | None = N
                 for rg in part["ranges"]:
                     r.append(f'  <range min_z="{float(rg["min_z"]):.4f}" max_z="{float(rg["max_z"]):.4f}">')
                     for key, val in (rg.get("settings") or {}).items():
-                        r.append(f'   <option opt_key={quoteattr(str(key))}>{str(val)}</option>')
+                        r.append(f'   <option opt_key={quoteattr(str(key))}>{escape(str(val))}</option>')
                     r.append('  </range>')
                 r.append(' </object>')
                 ranges_xml += r

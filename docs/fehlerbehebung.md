@@ -8,6 +8,7 @@
 | Build bricht ab mit **`apt-get: not found`** | Das betraf eine alte Version (0.1.1). Aktualisieren, das Basis-Image ist jetzt fest Ubuntu 24.04. |
 | **Kein „Aktualisieren“** sichtbar | Repository unter *⋮ → Repositorys* entfernen und neu hinzufügen. Die Daten bleiben erhalten. |
 | App: **„Server nicht erreichbar“** | Adresse prüfen (`http://<HA-IP>:8765`, mit `http://` und Port). Läuft das Add-on? Ist das Handy im selben Netz bzw. per VPN verbunden? Ist ein Token gesetzt, muss er in der App eingetragen sein. Von unterwegs: [Fernzugriff](fernzugriff.md). |
+| Meldung **„Anfrage von einer fremden Webseite abgelehnt“** | Ein eigener Reverse-Proxy ändert den `Host`-Header. Im Proxy den ursprünglichen Host weitergeben (nginx: `proxy_set_header Host $host;`). |
 
 ## Slicen – Fehlermeldungen von OrcaSlicer
 

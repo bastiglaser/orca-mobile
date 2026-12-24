@@ -51,4 +51,4 @@ ENV ORCA_BIN=/usr/local/bin/orca-cli ORCA_PROFILES=/opt/orca-profiles DATA_DIR=/
 
 WORKDIR /srv
 EXPOSE 8766
-CMD ["/opt/venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8766", "--proxy-headers", "--forwarded-allow-ips", "*", "--log-config", "app/log_config.json"]
+CMD ["/opt/venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8766", "--no-proxy-headers", "--log-config", "app/log_config.json"]
