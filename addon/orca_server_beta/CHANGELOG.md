@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.9.2-beta.15
+Zweite Runde der Sicherheits- und Stabilitätsprüfung.
+
+- **Stabiler**: Eine einzelne unsinnige Einstellung konnte den Start des Add-ons dauerhaft verhindern. Sie wird jetzt abgelehnt, oder es gilt der Standardwert
+- **Weniger Speicher beim Senden**: Große G-Codes gehen bei Elegoo, Klipper und OctoPrint stückweise zum Drucker, statt ganz in den Arbeitsspeicher geladen zu werden (hilft auf dem Raspberry Pi)
+- **Temperatur und Tempo**: Werte weit außerhalb des Üblichen werden nicht mehr an den Drucker geschickt
+- **Fremdsoftware geprüft**: OrcaSlicer wird beim Bauen per Prüfsumme kontrolliert, alle Pakete haben feste, geprüfte Versionen
+- **Android-App**: Andere Apps können Orca nicht mehr dazu bringen, eigene App-Dateien zu verschicken. Die HA-Anmeldung landet nicht mehr in der Google-Sicherung (nach einem Handy-Wechsel einmal neu anmelden)
+
 ## 0.9.2-beta.14
 Sicherheits- und Stabilitätsprüfung des ganzen Systems. Bitte aktualisieren.
 

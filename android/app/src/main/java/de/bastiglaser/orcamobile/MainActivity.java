@@ -437,6 +437,8 @@ public class MainActivity extends Activity {
         } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             uris.add(intent.getData());
         }
+        // Nur Dateien, die eine andere App freigibt – nie Pfade (file:), damit niemand eigene App-Daten hochladen lässt
+        uris.removeIf(u -> !"content".equals(u.getScheme()));
         if (uris.isEmpty()) return;
         intent.setAction(null);
         if (serverUrl().isEmpty()) {

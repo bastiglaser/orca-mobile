@@ -22,7 +22,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import geo, images, templates
 
-VERSION = "0.3.0-beta.4"
+VERSION = "0.3.1-beta.1"
 APP_DIR = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DESIGNS = DATA / "designs"
@@ -39,14 +39,28 @@ app = FastAPI(title="Orca CAD")
 app.add_middleware(GZipMiddleware, minimum_size=2000)
 
 
-def options() -> dict:
+_LOCKED = uuid.uuid4().hex
+_last_options: dict | None = None
+
+
+def options() -> dict | None:
+    """Add-on-Einstellungen. Gerade nicht lesbar → letzter guter Stand, nie lesbar gewesen → None."""
+    global _last_options
     try:
-        return json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    except ValueError:
+        o = json.loads(OPTIONS_FILE.read_text(encoding="utf-8"))
+        if isinstance(o, dict):
+            _last_options = o
+            return o
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError):
+        pass
+    return _last_options
 
 
 def _token() -> str:
+    if options() is None:   # Einstellungen nicht lesbar: lieber zu als offen (die HA-Seitenleiste geht weiter)
+        return _LOCKED
     return options().get("access_token") or os.environ.get("ACCESS_TOKEN", "")
 
 
@@ -58,7 +72,7 @@ async def errors(request, call_next):
         return JSONResponse({"detail": str(ex)}, status_code=400)
     except KeyError as ex:
         return JSONResponse({"detail": f"Nicht gefunden: {str(ex).strip(chr(39))}"}, status_code=404)
-    except (ValueError, TypeError) as ex:
+    except (ValueError, TypeError, OverflowError) as ex:
         log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
         return JSONResponse({"detail": f"Ungültige Eingabe: {ex}"}, status_code=400)
     except Exception as ex:  # noqa: BLE001
@@ -132,13 +146,13 @@ async def ingress_url() -> str | None:
 
 def orca_candidates() -> list[str]:
     """Wo Orca Server laufen kann: Einstellung/Umgebung, sonst Beta (8766) und stabil (8765) auf demselben Gerät."""
-    raw = options().get("orca_url") or os.environ.get("ORCA_URLS", "")
+    raw = (options() or {}).get("orca_url") or os.environ.get("ORCA_URLS", "")
     urls = [u.strip().rstrip("/") for u in re.split(r"[,\s]+", raw) if u.strip()]
     return urls or ["http://127.0.0.1:8766", "http://127.0.0.1:8765"]
 
 
 def _orca_headers() -> dict:
-    tok = options().get("orca_token") or os.environ.get("ORCA_TOKEN", "")
+    tok = (options() or {}).get("orca_token") or os.environ.get("ORCA_TOKEN", "")
     return {"x-orca-token": tok} if tok else {}
 
 
@@ -170,6 +184,8 @@ def _shapes(body: dict) -> list:
     shapes = body.get("shapes")
     if not isinstance(shapes, list):
         raise geo.ShapeError("Keine Formen übergeben")
+    if any(not isinstance(x, dict) for x in shapes):
+        raise geo.ShapeError("Ungültige Formen")
     return shapes
 
 
@@ -219,7 +235,7 @@ def _save_design(d: dict) -> dict:
     p = _design_path(d["id"])
     tmp = p.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")   # erst fertig schreiben, dann tauschen: nie ein halber Entwurf
     try:
-        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, allow_nan=False), encoding="utf-8")
         os.replace(tmp, p)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -234,7 +250,7 @@ def designs():
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
             out.append({"id": d["id"], "name": d.get("name", ""), "updated": d.get("updated", 0), "shapes": geo._count(d.get("shapes") or [])})
-        except (ValueError, KeyError, geo.ShapeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):   # ein kaputter Entwurf darf nicht alle verstecken
             continue
     return out
 
@@ -242,7 +258,7 @@ def designs():
 @app.post("/api/designs")
 def design_new(body: dict = Body(default={})):
     d = {"id": uuid.uuid4().hex[:12], "name": str(body.get("name") or "Neues Teil")[:60], "shapes": body.get("shapes") or []}
-    if not isinstance(d["shapes"], list):
+    if not isinstance(d["shapes"], list) or any(not isinstance(x, dict) for x in d["shapes"]):
         raise geo.ShapeError("Ungültige Formen")
     return _save_design(d)
 

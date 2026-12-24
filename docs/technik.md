@@ -68,7 +68,7 @@ Schreibende Anfragen fremder Webseiten lehnt der Server ab (`Origin`/`Sec-Fetch-
 
 ```bash
 cd addon/orca_server_beta/app
-pip install fastapi uvicorn python-multipart httpx websockets numpy manifold3d pillow
+pip install -r addon/orca_server_beta/requirements.txt
 ORCA_BIN=/pfad/zur/orca-cli ORCA_PROFILES=/pfad/zu/OrcaSlicer/resources/profiles \
   DATA_DIR=/tmp/om uvicorn main:app --port 8765
 ```
@@ -87,7 +87,7 @@ git clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer src
 python tools/extract_settings.py src/orca addon/orca_server_beta/app/data/settings_meta.json
 ```
 
-Danach Version im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen.
+Danach Version und Prüfsummen (`ORCA_SHA256_…`) im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen.
 
 ## GitHub Actions
 

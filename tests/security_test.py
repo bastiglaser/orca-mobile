@@ -94,12 +94,30 @@ def access(addon, port, private):
                 r = c.post(path, json={"name": "x"}, headers={**tok, **h})
                 check(f"{addon}: schreiben, {name} → {want}", r.status_code == want, f"{r.status_code} {r.text[:100]}")
             if addon != "orca_server_beta":
+                r = c.post(path, json={"shapes": ["x"]}, headers=tok)
+                check("CAD: unsinniger Entwurf abgelehnt", r.status_code == 400, r.status_code)
+                n = len(c.get(path, headers=tok).json())
+                (d / "designs/abcdef123456.json").write_text('{"id": "abcdef123456", "shapes": [5]}')
+                (d / "designs/abcdef123457.json").write_text("[1]")
+                r = c.get(path, headers=tok)
+                check("CAD: kaputter Entwurf versteckt die anderen nicht", r.status_code == 200 and len(r.json()) >= n, r.text[:100])
+                (d / "options.json").write_text('{"access_tok')
+                check("CAD: Einstellungen kurz nicht lesbar, Token gilt weiter", c.get(private, headers={"X-Forwarded-For": "1.1.1.1"}).status_code == 401 and c.get(private, headers=tok).status_code == 200)
                 return
             c.get("/api/state?token=geheim")
             time.sleep(.3)
             check("Token steht nicht im Protokoll", "geheim" not in (d / "log").read_text() and "token=***" in (d / "log").read_text())
             r = c.put("/api/state", headers=tok, json={"connection": {"type": "none", "api_key": "SCHLUESSEL"}, "printers": [{"name": "A", "type": "none", "password": "PASSWORT"}]})
             check("Zugangsdaten verlassen den Server nicht", r.status_code == 200 and "SCHLUESSEL" not in r.text and "PASSWORT" not in r.text, r.text[:200])
+            before = c.get("/api/state", headers=tok).json()
+            for k, v in (("vendors", [{"a": 1}]), ("connection", [1]), ("printers", [{"id": [1], "name": "x"}]), ("plate", [1]), ("plate", [{"id": {}}]),
+                         ("printer_sel", {"x": 1}), ("humidity", {"boxes": [3]}), ("energy", {"printers": {"a": 5}}), ("flush_factor", float("nan"))):
+                r = c.put("/api/state", headers={**tok, "Content-Type": "application/json"}, content=json.dumps({k: v}))
+                check(f"unsinnige Einstellung {k} abgelehnt", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+            check("Einstellungen danach unverändert", c.get("/api/state", headers=tok).json() == before)
+            for b in ({"TargetTempNozzle": 900}, {"TargetTempHotbed": 200}, {"PrintSpeedPct": "x"}):
+                check(f"Steuerung lehnt {b} ab", c.post("/api/printer/action/control", headers=tok, json=b).status_code == 400)
+            check("zu langer Name: klare Meldung", c.put("/api/presets/process/" + "a" * 400, headers=tok, json={"values": {}}).status_code in (400, 404))
             csp = c.get("/", headers=tok).headers.get("content-security-policy", "")
             check("Oberfläche erlaubt nur eigene Skripte", "script-src 'self' 'sha256-" in csp and "unsafe" not in csp, csp)
 
@@ -118,6 +136,10 @@ def access(addon, port, private):
         p.kill()
 
 
+# lesbar, aber unsinniger Inhalt: gilt als Standardwert, die Datei bleibt
+ODD = ['{"vendors": [{"a": 1}]}', '{"active_printer": {}, "connection": [1], "plate": [NaN], "machine": 5}', '{"printers": [{"id": {"a": 1}, "name": "x"}]}']
+
+
 def broken(job):
     """Datei beschädigt (Stromausfall): Der Server muss trotzdem starten und die Datei zur Seite legen."""
     k, (name, bad) = job
@@ -126,7 +148,7 @@ def broken(job):
     p = cmd("orca_server_beta", 8860 + k, d)
     try:
         ok = p and all(httpx.get(f"http://127.0.0.1:{8860 + k}{u}", timeout=20).status_code == 200 for u in ("/api/state", "/api/queue", "/api/stats", "/api/cloud/status", "/api/spools"))
-        return name, bad, ok and (bad == "{}" or any(".kaputt-" in f.name for f in d.iterdir()))
+        return name, bad, ok and (bad in ODD or any(".kaputt-" in f.name for f in d.iterdir()))
     finally:
         if p:
             p.kill()
@@ -240,6 +262,7 @@ async def inside():
 
 if __name__ == "__main__":
     bad = [(n, b) for n in ("state.json", "queue.json", "history.json", "preheat.json", "orca_cloud.json", "energy.json", "spools.json") for b in ("", '{"a":', "null")]
+    bad += [("state.json", b) for b in ODD]
     with ThreadPoolExecutor(6) as ex:
         a = [ex.submit(access, "orca_server_beta", 8851, "/api/state"), ex.submit(access, "orca_cad_beta", 8852, "/api/designs")]
         for n, b, ok in ex.map(broken, enumerate(bad)):

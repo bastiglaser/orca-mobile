@@ -99,6 +99,21 @@ def check_temps(body: dict) -> dict:
     return out
 
 
+def check_control(body: dict):
+    """Direkte Steuerung (Temperaturen, Tempo): nur Werte im üblichen Bereich an den Drucker geben."""
+    for k, lo, hi, name in (("TargetTempNozzle", 0, 350, "Düse"), ("TempTargetNozzle", 0, 350, "Düse"),
+                            ("TargetTempHotbed", 0, 130, "Bett"), ("TempTargetHotbed", 0, 130, "Bett"),
+                            ("PrintSpeedPct", 10, 300, "Tempo")):
+        if body.get(k) is None:
+            continue
+        try:
+            ok = lo <= float(body[k]) <= hi
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError(f"{name}: erlaubt sind {lo} … {hi}")
+
+
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
 TYPES = {
@@ -623,8 +638,9 @@ class Moonraker(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
+            with open(path, "rb") as f:   # stückweise senden, nicht die ganze Datei in den Speicher laden
+                r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
+                                 files={"file": (filename, f, "application/octet-stream")})
             _ok(r)
         if progress:
             progress(1.0)
@@ -774,8 +790,9 @@ class OctoPrint(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
+            with open(path, "rb") as f:
+                r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
+                                 files={"file": (filename, f, "application/octet-stream")})
             _ok(r)
             try:
                 self._names[r.json()["files"]["local"]["path"]] = filename

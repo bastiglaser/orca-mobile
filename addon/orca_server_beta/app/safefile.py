@@ -38,7 +38,7 @@ def read_json(path: Path, kind: type = dict):
     path = Path(path)
     for p in (path, bak(path)):
         try:
-            d = json.loads(p.read_text(encoding="utf-8"))
+            d = json.loads(p.read_text(encoding="utf-8"), parse_constant=lambda _: None)   # NaN/unendlich → leer
             if isinstance(d, kind):
                 if p != path:
                     log.warning("%s aus der Sicherung wiederhergestellt", path.name)
