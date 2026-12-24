@@ -1,0 +1,43 @@
+1
+00:00:02,774 --> 00:00:07,091
+Willkommen zu Folge fünf! Heute geht es um mehrere Platten und um Farben.
+
+2
+00:00:07,325 --> 00:00:12,188
+Passt nicht alles auf eine Platte, legst du oben links mit dem Plus eine neue Platte an.
+
+3
+00:00:12,291 --> 00:00:17,873
+Mit einem Tipp auf eine Kachel wechselst du zwischen den Platten. Jede Platte wird einzeln gesliced und gedruckt.
+
+4
+00:00:18,690 --> 00:00:26,861
+Ein Teil verschiebst du im Objektfenster unter Auf Platte auf eine andere Platte. Das Anordnen schiebt zu viele Teile von allein auf die nächste Platte.
+
+5
+00:00:28,112 --> 00:00:35,099
+Hast du den Elegoo Canvas, druckst du bis zu vier Farben. Unter Filamente tippst du auf Filament und legst einen zweiten Platz an.
+
+6
+00:00:35,201 --> 00:00:43,186
+Jeder Platz hat eine Farbe und ein Filamentprofil. Die Nummern entsprechen den Kanälen am Canvas, lege die Spulen in dieser Reihenfolge ein.
+
+7
+00:00:43,288 --> 00:00:48,011
+Tippe ein Teil an, dann wählst du im Objektfenster, mit welchem Platz es gedruckt wird.
+
+8
+00:00:48,356 --> 00:00:52,151
+Noch mehr Farbe: Mit Malen färbst du einzelne Bereiche des Modells.
+
+9
+00:00:52,253 --> 00:00:57,545
+Oben wählst du den Platz, dann Pinsel oder Füllen. Mit dem Radierer machst du Fehler rückgängig.
+
+10
+00:01:01,250 --> 00:01:06,739
+Mit Fertig speicherst du die Bemalung. Beim Slicen berechnet Orca die Farbwechsel und die Spülmenge für dich.
+
+11
+00:01:06,843 --> 00:01:11,509
+Das war es zu Platten und Farben. In der nächsten Folge steuerst du den Drucker von Hand.

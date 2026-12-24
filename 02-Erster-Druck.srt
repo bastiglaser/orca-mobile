@@ -1,0 +1,63 @@
+1
+00:00:02,781 --> 00:00:07,145
+Willkommen zurück! Heute machst du deinen ersten Druck, vom Modell bis zum Start.
+
+2
+00:00:07,247 --> 00:00:13,050
+Du brauchst eine Modelldatei, zum Beispiel eine STL-Datei von Printables oder Thingiverse.
+
+3
+00:00:13,152 --> 00:00:19,559
+Auf der leeren Platte tippst du auf Datei laden. Später geht das auch mit dem Plus oben rechts. Dann suchst du dein Modell aus.
+
+4
+00:00:19,662 --> 00:00:26,928
+Das Modell erscheint auf der Platte. Ein Finger auf dem Teil verschiebt es, daneben drehst du die Ansicht, und mit zwei Fingern zoomst du.
+
+5
+00:00:27,032 --> 00:00:32,939
+Mit Ordnen ordnet die App alles automatisch an. Bei mehreren Teilen ist das besonders praktisch.
+
+6
+00:00:33,050 --> 00:00:41,315
+Unten wählst du die Qualität. Profil nimmt deine Einstellungen. Max Qualität druckt fein, Max Speed schnell, Stabil macht feste Teile.
+
+7
+00:00:41,417 --> 00:00:47,313
+Bei Überhängen kannst du Stützen einschalten. Baum, überall ist für die meisten Teile eine gute Wahl.
+
+8
+00:00:47,415 --> 00:00:53,567
+Unter Filamente wählst du dein Material. Beim Elegoo mit Canvas holst du die Farben mit einem Tipp direkt vom Drucker.
+
+9
+00:00:53,670 --> 00:01:03,409
+Vor dem Slicen schaut die App mit. Die Karte Das gilt für diesen Slice zeigt deine Einstellungen. Der Vorab Check prüft dein Teil. Findet er etwas, hilft der Knopf Alle beheben.
+
+10
+00:01:03,514 --> 00:01:09,340
+Jetzt tippst du ganz unten auf Platte slicen. Orca Slicer berechnet den Druck, das dauert meist nur Sekunden.
+
+11
+00:01:09,872 --> 00:01:14,572
+Danach öffnet sich die Vorschau. Oben siehst du Druckzeit und Filamentverbrauch.
+
+12
+00:01:14,675 --> 00:01:20,559
+Mit dem Schieberegler schaust du dir jede Schicht an. So erkennst du Probleme, bevor sie Material kosten.
+
+13
+00:01:21,212 --> 00:01:23,578
+Passt alles? Dann tippst du auf Drucken.
+
+14
+00:01:24,953 --> 00:01:30,269
+Jetzt kommt die Sicherheitsprüfung: Du siehst das Kamerabild vom Drucker. Ist die Platte leer?
+
+15
+00:01:30,372 --> 00:01:36,326
+Dann setzt du den Haken, dass die Platte leer ist, und tippst auf Druck starten. Ohne den Haken startet nichts.
+
+16
+00:01:37,948 --> 00:01:41,940
+Der Druck startet. Wie du ihn überwachst, zeigt dir die nächste Folge.

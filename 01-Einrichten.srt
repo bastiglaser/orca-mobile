@@ -1,0 +1,59 @@
+1
+00:00:00,154 --> 00:00:05,353
+Willkommen bei Orca Mobile! In dieser ersten Folge richtest du alles ein, in wenigen Minuten.
+
+2
+00:00:05,455 --> 00:00:12,280
+Orca Mobile besteht aus zwei Teilen: einem Add-on in Home Assistant, das die Arbeit macht, und der Oberfläche auf deinem Handy.
+
+3
+00:00:12,388 --> 00:00:17,483
+Los geht es in Home Assistant. Öffne Einstellungen, dann Apps, dann den App-Store.
+
+4
+00:00:17,591 --> 00:00:21,177
+Tippe oben rechts auf die drei Punkte und wähle Repositorys.
+
+5
+00:00:21,288 --> 00:00:26,638
+Dort fügst du die Adresse von Orca Mobile hinzu. Du findest sie in der Beschreibung auf GitHub.
+
+6
+00:00:26,743 --> 00:00:34,427
+Danach suchst du Orca Server im Store, tippst auf Installieren und anschließend auf Starten. Der erste Start dauert ein paar Minuten.
+
+7
+00:00:34,547 --> 00:00:44,391
+Geöffnet wird Orca Mobile in der Seitenleiste von Home Assistant, oder du nimmst die Android App. Dort gibst du die Adresse deines Servers ein, mit Port acht sieben sechs fünf.
+
+8
+00:00:47,709 --> 00:00:52,629
+Beim ersten Start begrüßt dich der Assistent. Er richtet deinen Drucker in drei Schritten ein.
+
+9
+00:00:52,733 --> 00:00:56,341
+Schritt eins: Wähle den Hersteller. Hier nehmen wir Elegoo.
+
+10
+00:00:56,448 --> 00:01:02,367
+Schritt zwei: Wähle dein Modell und die Düsengröße. Alle Profile kommen direkt aus Orca Slicer.
+
+11
+00:01:02,472 --> 00:01:07,323
+Schritt drei: die Verbindung. Gib dem Drucker einen Namen und trage seine Adresse ein.
+
+12
+00:01:07,540 --> 00:01:12,914
+Bei Elegoo kannst du auch im Netzwerk suchen lassen. Mit Verbindung testen prüfst du, ob alles passt.
+
+13
+00:01:13,018 --> 00:01:20,099
+Ein Tipp noch zur Sicherheit: Orca Mobile druckt niemals von allein. Vor jedem Start bestätigst du, dass die Platte leer ist.
+
+14
+00:01:20,460 --> 00:01:26,820
+Dafür räumst du einmal die Platte leer und tippst bei den Aufträgen auf: Aktuelles Bild als leere Platte speichern.
+
+15
+00:01:26,924 --> 00:01:30,382
+Das war es schon! In der nächsten Folge machst du deinen ersten Druck.

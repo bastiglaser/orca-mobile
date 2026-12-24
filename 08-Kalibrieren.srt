@@ -1,0 +1,39 @@
+1
+00:00:02,771 --> 00:00:07,006
+Folge acht: Du kalibrierst ein neues Filament, damit es sauber druckt.
+
+2
+00:00:07,687 --> 00:00:14,686
+Die Kalibrierung findest du unter Vorbereiten beim Reagenzglas. Getestet wird immer das Filament, das du gerade gewählt hast.
+
+3
+00:00:14,787 --> 00:00:21,125
+Es gibt fünf Tests: Temperatur, Fluss, Pressure Advance, Rückzug, und maximaler Fluss.
+
+4
+00:00:21,226 --> 00:00:28,782
+Fang mit der Temperatur an. Die App erklärt den Test kurz und zeigt die Werte. Lässt du sie leer, gelten die Standardwerte.
+
+5
+00:00:28,885 --> 00:00:34,596
+Mit Testmodell erzeugen baut die App das Teil und slict es. Die Testwerte stehen schon im G-Code.
+
+6
+00:00:34,699 --> 00:00:39,503
+Dann druckst du das Teil, wie immer mit Kamera-Prüfung, oder legst es in die Warteschlange.
+
+7
+00:00:39,606 --> 00:00:46,396
+Sieh dir das Teil an und wähle das sauberste Segment aus. Eine automatische Auswertung gibt es nicht, du entscheidest.
+
+8
+00:00:46,499 --> 00:00:55,831
+Mit Wert übernehmen speichert die App das Ergebnis. Bei einem Systemprofil entsteht eine Kopie mit dem Zusatz kalibriert, und vorher fragt die App mit Alt und Neu nach.
+
+9
+00:00:55,933 --> 00:01:04,337
+Die beste Reihenfolge: Temperatur, Fluss, Pressure Advance, aber nur bei Klipper, dann Rückzug bei Fäden und zuletzt der maximale Fluss.
+
+10
+00:01:04,441 --> 00:01:12,078
+Das waren die Einsteiger-Folgen. Zur Vertiefung gibt es zwei weitere Videos: alle Einstellungen erklärt und Orca CAD erklärt.

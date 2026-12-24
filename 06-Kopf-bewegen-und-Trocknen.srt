@@ -1,0 +1,39 @@
+1
+00:00:04,300 --> 00:00:08,965
+Folge sechs: Du schiebst den Kopf von Hand und trocknest Filament auf dem Druckbett.
+
+2
+00:00:09,066 --> 00:00:12,164
+Beides findest du unter Gerät, wenn gerade kein Druck läuft.
+
+3
+00:00:12,266 --> 00:00:17,861
+Mit Kamera an siehst du den Drucker. Unten rechts im Kamerabild öffnet das Steuerkreuz die Kopfsteuerung.
+
+4
+00:00:19,895 --> 00:00:24,108
+Wähle die Schrittweite: null Komma eins, eins oder zehn Millimeter.
+
+5
+00:00:25,228 --> 00:00:33,934
+Mit den Pfeilen bewegst du den Kopf, zum Beispiel um ein fertiges Teil von der Platte zu schieben. Aus Sicherheitsgründen geht das nur ohne Druck und langsam.
+
+6
+00:00:34,345 --> 00:00:39,069
+Darunter klappst du Temperatur und Vorheizen auf. Dort setzt du Düse und Bett von Hand.
+
+7
+00:00:39,172 --> 00:00:46,461
+Neu ist das Trocknen. Wähle Material, Temperatur und Zeit, zum Beispiel PETG mit fünfundsechzig Grad für sechs Stunden.
+
+8
+00:00:46,563 --> 00:00:53,968
+Lege die Spule aufs Bett, deck sie mit einer Box ab und tippe auf Trocknen. Nur das Bett heizt, die Düse bleibt kalt.
+
+9
+00:00:54,069 --> 00:01:04,411
+Am Ende schaltet sich das Bett ab, und Home Assistant meldet: Filament trocken. Die Zeit läuft auch nach einem Neustart des Add ons weiter. Mit Alles aus brichst du jederzeit ab.
+
+10
+00:01:04,513 --> 00:01:08,691
+Weiter geht es mit Steckdose, Stromverbrauch und Filament-Feuchte.

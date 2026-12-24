@@ -1,0 +1,55 @@
+1
+00:00:04,309 --> 00:00:10,437
+Dein Druck läuft! In dieser Folge siehst du, wie du ihn überwachst und was du tun kannst, wenn etwas schiefgeht.
+
+2
+00:00:10,538 --> 00:00:15,691
+Alles Wichtige findest du unter Gerät. Oben stehen Zustand, Fortschritt und die Restzeit.
+
+3
+00:00:15,793 --> 00:00:20,458
+Darunter siehst du die Temperaturen von Düse und Druckbett, jeweils mit Zielwert.
+
+4
+00:00:20,562 --> 00:00:26,388
+Mit Kamera an siehst du live, was der Drucker gerade tut. Mit dem Symbol rechts geht das Bild auf Vollbild.
+
+5
+00:00:26,491 --> 00:00:31,865
+Musst du kurz unterbrechen? Mit Pause hält der Druck an, mit Weiter geht es genau da weiter.
+
+6
+00:00:35,873 --> 00:00:42,640
+Läuft etwas schief, zum Beispiel ein Spaghetti-Knäuel, tippst du auf Stopp. Zur Sicherheit fragt die App noch einmal nach.
+
+7
+00:00:42,741 --> 00:00:46,629
+Das Licht im Drucker schaltest du mit dem Glühbirnen-Symbol ein und aus.
+
+8
+00:00:46,730 --> 00:00:52,115
+Unter Drucker-Details findest du noch mehr: Geschwindigkeit, Lüfter und die Temperaturen zum Ändern.
+
+9
+00:00:52,653 --> 00:00:58,769
+Nach der ersten Schicht schickt dir Home Assistant eine Meldung mit Kamerabild, und noch eine, wenn der Druck fertig ist.
+
+10
+00:00:58,871 --> 00:01:03,304
+Unter Spulen legst du deine Rollen an. Orca zieht nach jedem Druck den Verbrauch ab.
+
+11
+00:01:03,407 --> 00:01:07,202
+Unter Aufträge siehst du die Warteschlange und alle geslicten Dateien.
+
+12
+00:01:07,304 --> 00:01:11,505
+Möchtest du mehrere Teile nacheinander drucken? Lege sie mit Warteschlange ab.
+
+13
+00:01:11,607 --> 00:01:15,982
+Den nächsten Druck startest du erst, wenn du die Platte geprüft hast. So bleibt es sicher.
+
+14
+00:01:16,083 --> 00:01:21,875
+Das war die Überwachung. In der letzten Folge geht es um Hilfe, wenn ein Druck nicht so aussieht, wie du willst.

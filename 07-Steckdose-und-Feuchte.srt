@@ -1,0 +1,35 @@
+1
+00:00:04,334 --> 00:00:10,311
+Folge sieben: Mit Home Assistant wird dein Drucker noch schlauer. Du brauchst nur eine schaltbare Steckdose.
+
+2
+00:00:10,414 --> 00:00:14,777
+Unter Gerät klappst du Energie und Steckdose auf und tippst auf Einrichten.
+
+3
+00:00:14,884 --> 00:00:22,823
+Du wählst die Steckdose, den Leistungssensor und den Energiezähler. Alles ist optional, und mit dem Strompreis rechnet die App sogar Kosten aus.
+
+4
+00:00:22,925 --> 00:00:28,253
+Nach dem Speichern siehst du die Leistung, den Verlauf der letzten Stunden und den Verbrauch pro Druck.
+
+5
+00:00:29,718 --> 00:00:36,474
+Auf Wunsch schaltet Orca den Drucker nach dem Druck von allein stromlos. Erst nach einer Wartezeit und wenn die Düse abgekühlt ist.
+
+6
+00:00:38,766 --> 00:00:42,596
+Orca schaltet den Drucker nie aus, solange er druckt oder pausiert.
+
+7
+00:00:42,700 --> 00:00:48,747
+Auch die Luftfeuchte deiner Filamentboxen zeigt die App an. Dafür wählst du Feuchtesensoren aus Home Assistant.
+
+8
+00:00:50,704 --> 00:00:58,005
+Grün heißt trocken. Gelb und Rot warnen dich vor feuchtem Filament. Ein Tipp auf die Box zeigt den Verlauf der letzten Woche.
+
+9
+00:00:58,109 --> 00:01:01,869
+Weiter geht es mit der Kalibrierung, damit dein Filament sauber druckt.

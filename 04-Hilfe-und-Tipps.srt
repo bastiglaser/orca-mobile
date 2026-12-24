@@ -1,0 +1,47 @@
+1
+00:00:02,783 --> 00:00:09,178
+Der Druck ist nicht so geworden, wie du wolltest? Keine Sorge! In dieser Folge zeige ich dir, wo du Hilfe findest.
+
+2
+00:00:09,281 --> 00:00:13,691
+Im Bereich Vorbereiten findest du unter der Schnellwahl die Tipps. Tippe darauf.
+
+3
+00:00:13,794 --> 00:00:21,141
+Dort steht Problem und passende Einstellung nebeneinander. Zum Beispiel: Fäden zwischen den Teilen, oder rauer Überhang.
+
+4
+00:00:21,245 --> 00:00:28,871
+Die Schnellwahl hilft bei der Qualität. Probiere Max Qualität für feine Details oder Stabil für Teile, die etwas aushalten müssen.
+
+5
+00:00:28,973 --> 00:00:35,287
+Willst du genauer einstellen, gehst du in die Einstellungen. Oben wählst du Prozess, Filament oder Drucker.
+
+6
+00:00:35,389 --> 00:00:40,135
+Im Modus Einfach siehst du nur die wichtigsten Optionen. Das ist für den Anfang genau richtig.
+
+7
+00:00:40,237 --> 00:00:44,298
+Und mit der Suche findest du jede Option direkt. Gib zum Beispiel Naht ein.
+
+8
+00:00:44,401 --> 00:00:49,996
+Neues Filament? Dann lohnt sich einmal die Kalibrierung. Tippe auf Test, das Reagenzglas.
+
+9
+00:00:50,125 --> 00:00:56,566
+Die App erzeugt ein Testmodell, zum Beispiel einen Temperatur-Turm. Du druckst es und wählst den besten Wert aus.
+
+10
+00:00:56,667 --> 00:01:02,273
+Mit einem Tipp übernimmst du den Wert ins Filamentprofil. Beim nächsten Druck gilt er automatisch.
+
+11
+00:01:03,510 --> 00:01:10,579
+Eine ausführliche Anleitung, Antworten auf häufige Fragen und die Seite Wo finde ich, findest du im Ordner docs auf GitHub.
+
+12
+00:01:10,682 --> 00:01:22,185
+Kommst du nicht weiter, schreibe uns dort ein Issue. Es geht gleich weiter: mit mehreren Platten und Farben, dem Drucker von Hand steuern und Filament trocknen, Steckdose und Feuchte, und der Kalibrierung.
