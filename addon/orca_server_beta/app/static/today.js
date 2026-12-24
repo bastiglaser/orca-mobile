@@ -18,7 +18,7 @@ function rows() {
   const busy = s?.connected && ![0, 8, 9].includes(s.state_code) && s.state_code != null;
   if (busy) {
     const left = s.state_code === 13 && s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
-    out.push(['device', '🖨', `<b>${esc(s.state)}</b>${s.progress != null && s.state_code === 13 ? ` · ${s.progress} %` : ''}${left > 60 ? ` · fertig gegen ${clock(left)}` : ''}`]);
+    out.push(['device', '🖨', `<b>${esc(s.state)}</b>${s.progress != null && s.state_code === 13 ? ` · ${esc(s.progress)} %` : ''}${left > 60 ? ` · fertig gegen ${clock(left)}` : ''}`]);
     if (q?.first_layer) out.push(['device', '🔎', 'Erste Schicht fertig: Haftet alles?']);
   } else if (q?.awaiting_clear) out.push(['jobs', '🧹', 'Bitte Platte abräumen']);
   for (const x of Object.values(loadedSpools())) if (x.left < LOW) out.push(['spools', '🧵', `${esc(x.name)}: noch ${Math.round(x.left)} g`]);

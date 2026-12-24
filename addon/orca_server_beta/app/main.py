@@ -37,6 +37,7 @@ from .energy import Energy, humidity_entities, humidity_history, humidity_overvi
 from .printqueue import PrintQueue
 from .spools import Spools
 from .profiles import TYPES, ProfileStore
+from .shape import no_nan
 from .slicer import Slicer, safe_filename
 
 APP_DIR = Path(__file__).parent
@@ -314,7 +315,17 @@ class _NoFrames(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_NoFrames())
 
-app = FastAPI(title="Orca Mobile Server", lifespan=lifespan)
+
+class SafeJSON(JSONResponse):
+    """Meldet ein Drucker eine ungültige Zahl (z. B. Fühler defekt → NaN), kommt der Rest trotzdem in der App an."""
+    def render(self, content) -> bytes:
+        try:
+            return super().render(content)
+        except ValueError:
+            return super().render(no_nan(content))
+
+
+app = FastAPI(title="Orca Mobile Server", lifespan=lifespan, default_response_class=SafeJSON)
 # Stufe 4 statt 9: 3D-Daten werden praktisch gleich klein, aber um ein Vielfaches schneller gepackt
 app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=4)
 
@@ -667,18 +678,34 @@ async def _read_models(data: bytes, name: str) -> list[dict]:
     except OSError as ex:
         raise HTTPException(500, f"Speichern fehlgeschlagen: {disk_reason(ex)}") from ex
     except Exception as ex:  # noqa: BLE001
-        raise HTTPException(400, f"Datei konnte nicht gelesen werden: {ex}") from ex
+        # Eigene ValueError-Texte sind verständlich, alles andere (kaputtes ZIP/XML, fehlende Zahlen) heißt: Datei beschädigt
+        why = str(ex) if type(ex) is ValueError and not re.search(r"could not|invalid literal|cannot|array", str(ex)) else \
+            "Sie ist beschädigt oder unvollständig. Bitte neu exportieren oder erneut herunterladen."
+        raise HTTPException(400, f"Datei konnte nicht gelesen werden: {why}") from ex
 
 
 def store_model(m: meshes.Mesh) -> dict:
     m.center_on_origin()
     mid = uuid.uuid4().hex[:10]
+    try:
+        _store_files(m, mid)
+        return models_meta(m, mid)
+    except OSError:   # Platte voll: keine halben Dateien liegen lassen, die sie weiter füllen
+        for ext in ("stl", "paint", "supports", "seam"):
+            (MODELS / f"{mid}.{ext}").unlink(missing_ok=True)
+        raise
+
+
+def _store_files(m: meshes.Mesh, mid: str):
     (MODELS / f"{mid}.stl").write_bytes(m.to_stl())
     if m.painted:
         safefile.write_json(MODELS / f"{mid}.paint", m.paint)
     for layer in ("supports", "seam"):
         if m.layer_painted(layer):
             safefile.write_json(MODELS / f"{mid}.{layer}", m.layer(layer))
+
+
+def models_meta(m: meshes.Mesh, mid: str) -> dict:
     mn, mx = m.bbox
     meta_d = {"id": mid, "name": m.name, "size": (mx - mn).round(3).tolist(), "triangles": int(len(m.faces)),
               "extruder": m.extruder, "painted": m.painted,
@@ -1288,8 +1315,8 @@ def _project_model_ids() -> set[str]:
     ids = set()
     for f in PROJECTS.glob("*.json"):
         try:
-            ids |= {o.get("id") for o in json.loads(f.read_text(encoding="utf-8")).get("state", {}).get("plate", [])}
-        except (OSError, ValueError):
+            ids |= {o.get("id") for o in json.loads(f.read_text(encoding="utf-8")).get("state", {}).get("plate") or []}
+        except (OSError, ValueError, AttributeError, TypeError):
             pass
     return ids
 
@@ -1300,11 +1327,11 @@ def projects_list():
     for f in sorted(PROJECTS.glob("*.json"), key=lambda p: -p.stat().st_mtime):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            st = d.get("state") or {}
+            out.append({"id": f.stem, "name": d.get("name"), "saved": d.get("saved"), "parts": len(st.get("plate") or []),
+                        "plates": st.get("plates", 1), "machine": st.get("machine")})
+        except (OSError, ValueError, AttributeError, TypeError):   # ein beschädigtes Projekt verdeckt nicht die anderen
             continue
-        st = d.get("state", {})
-        out.append({"id": f.stem, "name": d.get("name"), "saved": d.get("saved"), "parts": len(st.get("plate") or []),
-                    "plates": st.get("plates", 1), "machine": st.get("machine")})
     return out
 
 
@@ -1314,6 +1341,11 @@ def projects_save(body: dict = Body(...)):
     name = str(body.get("name") or "").strip()[:80] or "Projekt"
     st = load_state()
     pid = re.sub(r"[^a-z0-9-]", "", str(body.get("id") or "")) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
+    if not body.get("id"):
+        # „Teil Ä“ und „Teil Ö“ ergeben denselben Dateinamen – nur der gleiche Name darf ein Projekt ersetzen
+        base, n = pid, 2
+        while (PROJECTS / f"{pid}.json").exists() and safefile.read_json(PROJECTS / f"{pid}.json").get("name") != name:
+            pid, n = f"{base}-{n}", n + 1
     safefile.write_json(PROJECTS / f"{pid}.json", {"name": name, "saved": _time.time(), "state": {k: st.get(k) for k in PROJECT_KEYS}})
     return {"id": pid, "name": name}
 
@@ -1324,9 +1356,11 @@ def projects_open(pid: str):
     f = PROJECTS / f"{re.sub(r'[^a-z0-9-]', '', pid)}.json"
     if not f.exists():
         raise HTTPException(404, "Projekt nicht gefunden")
-    snap = json.loads(f.read_text(encoding="utf-8")).get("state", {})
+    snap = safefile.read_json(f).get("state")
+    if not isinstance(snap, dict):
+        raise HTTPException(400, "Das Projekt ist beschädigt und lässt sich nicht öffnen")
     st = load_state()
-    st.update({k: v for k, v in snap.items() if k != "active_printer" and v is not None})
+    st.update({k: v for k, v in snap.items() if k in PROJECT_KEYS and k != "active_printer" and v is not None and state_ok(k, v)})
     st["plate"] = [o for o in st.get("plate") or [] if o.get("id") in models]  # gelöschte Modelle überspringen
     save_state(st)
     return public_state(st)
@@ -1604,7 +1638,7 @@ async def printer_send(jid: str, body: dict = Body(default={})):
         raise HTTPException(400, "Kein Drucker eingerichtet – unter „Gerät“ einrichten oder G-Code herunterladen")
     name = _gcode_name(j)
     if body.get("start", True):
-        if not body.get("plate_checked"):
+        if body.get("plate_checked") is not True:
             raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
         _not_busy()
     with queue.starting(printer.active, bool(body.get("start", True))):
@@ -1620,7 +1654,9 @@ async def _send(j, jid: str, name: str, body: dict) -> dict:
         upload_progress["state"] = "hochgeladen"
         if body.get("start", True):
             st = load_state()
+            queue.still_free(pid)
             await dev.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
+            queue.started(pid)
             queue.log_start(j, "direkt", pid, name)
             upload_progress["state"] = "Druck gestartet"
     except Exception as ex:  # noqa: BLE001
@@ -1636,6 +1672,8 @@ async def printer_action(action: str, body: dict = Body(default={})):
     if action == "control":
         check_control(body)
     try:
+        if action == "stop":
+            queue._recent.pop(printer.active, None)   # nach „Stopp“ darf sofort neu gestartet werden
         return await printer.action(action, body)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, str(ex)) from ex
@@ -1657,6 +1695,8 @@ def _move_guard():
     cur = cur[0] if isinstance(cur, list) and cur else cur
     if s.get("state_code") in BUSY_CODES or cur not in (0, None):
         raise HTTPException(409, "Bewegen geht nur, wenn kein Druck läuft (auch nicht pausiert)")
+    if queue.is_starting():
+        raise HTTPException(409, "Es startet gerade ein Druck – Bewegen geht jetzt nicht")
     if _move_lock.locked():
         raise HTTPException(409, "Die letzte Bewegung läuft noch – kurz warten")
     return dev, s
@@ -1733,6 +1773,8 @@ def _heat_guard(allow_busy: bool = False):
     cur = cur[0] if isinstance(cur, list) and cur else cur
     if not allow_busy and (s.get("state_code") in BUSY_CODES or cur not in (0, None)):
         raise HTTPException(409, "Während eines Drucks bitte unter ⚙ Drucker-Details → Steuerung ändern")
+    if not allow_busy and queue.is_starting():
+        raise HTTPException(409, "Es startet gerade ein Druck – bitte kurz warten")
     return dev, s
 
 
@@ -2151,12 +2193,13 @@ async def printer_file_print(body: dict = Body(...)):
     name = str(body["name"]).lstrip("/")
     if printer.get().kind == "sdcp":   # Elegoo meldet „/local/Datei“, startet aber mit dem reinen Namen
         name = name.split("/")[-1]
-    if not body.get("plate_checked"):
+    if body.get("plate_checked") is not True:
         raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
     _not_busy()
     try:
         with queue.starting(printer.active):
             await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
+        queue.started()
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(400, str(ex)) from ex  # 400 statt 502: Ingress reicht den Klartext-Grund durch
     return {"ok": True}
@@ -2383,9 +2426,18 @@ async def _upload_and_start(jid: str, pid: str | None = None):
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
     await dev.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
     st = load_state()
+    queue.still_free(pid)
     await dev.start_print(name, _leveling(j, st["leveling"]), st["timelapse"])
+    queue.started(pid)
     upload_progress["state"] = "Druck gestartet"
     queue.log_start(j, "warteschlange", pid, name)
+
+
+def _queue_printer(body: dict) -> str | None:
+    pid = body.get("printer")
+    if pid and (not isinstance(pid, str) or pid not in printer.devices):
+        raise HTTPException(400, "Diesen Drucker gibt es nicht")
+    return pid or None
 
 
 @app.get("/api/queue")
@@ -2396,21 +2448,21 @@ def queue_state():
 @app.post("/api/queue/cleared")
 def queue_cleared(body: dict = Body(default={})):
     """Erinnerung „Bitte Platte abräumen“ abhaken. Startet nichts, vor jedem Druck wird weiter gefragt."""
-    queue.cleared(body.get("printer"))
+    queue.cleared(_queue_printer(body))
     return queue.state()
 
 
 @app.post("/api/queue/first-layer-seen")
 def queue_first_layer_seen(body: dict = Body(default={})):
     """„Passt“ nach der ersten Schicht: Rückfrage unter „Gerät“ ausblenden."""
-    queue.first_layer_seen(body.get("printer"))
+    queue.first_layer_seen(_queue_printer(body))
     return queue.state()
 
 
 @app.post("/api/queue")
 def queue_add(body: dict = Body(...)):
     try:
-        queue.add(body["jobs"], body.get("printer"))
+        queue.add(body["jobs"], _queue_printer(body))
     except ValueError as ex:
         raise HTTPException(400, str(ex)) from ex
     return queue.state()
@@ -2431,7 +2483,7 @@ def queue_move(qid: str, body: dict = Body(...)):
 @app.post("/api/queue/confirm")
 async def queue_confirm(body: dict = Body(...)):
     try:
-        res = await queue.confirm_and_start(_upload_and_start, bool(body.get("plate_checked")), body.get("printer"))
+        res = await queue.confirm_and_start(_upload_and_start, body.get("plate_checked"), _queue_printer(body))
     except (ValueError, RuntimeError) as ex:
         raise HTTPException(400, str(ex)) from ex
     return queue.state() | res

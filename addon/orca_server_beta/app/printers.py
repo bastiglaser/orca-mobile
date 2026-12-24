@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .shape import VALUE, fit
 from . import bambu, bambu_cloud, bambu_sign, sdcp
 
 log = logging.getLogger("orca")
@@ -27,7 +28,7 @@ log = logging.getLogger("orca")
 # Sicherheit: nur kleine feste Schritte, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
 MOVE_STEPS = (0.1, 1.0, 10.0)
 MOVE_F_XY, MOVE_F_Z = 1200, 300          # mm/min: 20 mm/s waagrecht, 5 mm/s senkrecht
-BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
 Z_MIN = 0.2                              # Z nie tiefer als 0,2 mm fahren (Düse nicht aufs Bett)
 
 
@@ -1101,6 +1102,7 @@ class Bambu(_HttpPrinter):
     def _handle(self, msg: dict):
         self._last_rx = self.updated = time.time()
         self.connected, self.last_error = True, ""
+        msg = fit(msg, BAMBU_SHAPE)
         for key in ("print", "info", "system"):
             part = msg.get(key)
             if not isinstance(part, dict):
@@ -1135,7 +1137,7 @@ class Bambu(_HttpPrinter):
                 total = (elapsed or 0) + rem_s
         except (TypeError, ValueError):
             pass
-        name = p.get("subtask_name") or p.get("gcode_file") or ""
+        name = str(p.get("subtask_name") or p.get("gcode_file") or "")
         self.data.update(
             name=("Bambu Lab " + bambu.model_of(self.serial)).strip(),
             firmware=next((m.get("sw_ver") for m in self.modules if m.get("name") == "ota"), None),
@@ -1687,6 +1689,10 @@ class Elegoo(sdcp.Printer):
             return r
         raise RuntimeError("Unbekannte Aktion")
 
+
+BAMBU_SHAPE = {"print": {"ams": {"ams": [{"tray": [{}]}]}, "vt_tray": {}, "lights_report": [{}], "gcode_state": VALUE,
+                         "subtask_name": VALUE, "gcode_file": VALUE},
+               "info": {"module": [{}]}, "system": {}}
 
 CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
            "bambu_cloud": BambuCloud, "none": NoPrinter}

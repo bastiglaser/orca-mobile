@@ -263,7 +263,7 @@ function quickNote(parts) {
 }
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;
-  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${v}">${m.enum_labels_de[i] || v}</option>`).join('');
+  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${esc(v)}">${esc(m.enum_labels_de[i] || v)}</option>`).join('');
   $('#sel-bed').value = S.state.bed_type;
 }
 

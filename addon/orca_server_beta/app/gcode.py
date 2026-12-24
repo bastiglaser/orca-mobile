@@ -153,7 +153,8 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
                 continue
             cmd = line.split(None, 1)[0].upper()
             if len(cmd) >= 2 and cmd[0] == "T" and cmd[1:].isdigit():
-                tool = int(cmd[1:])
+                if len(cmd) <= 4 and int(cmd[1:]) <= 255:  # T1000, T65535 u. Ä. sind Sonderbefehle, kein Filament
+                    tool = int(cmd[1:])
                 continue
             if cmd in ("M106", "M107"):
                 m = re.search(r"S(\d*\.?\d+)", line)

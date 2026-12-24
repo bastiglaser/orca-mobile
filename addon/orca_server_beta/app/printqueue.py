@@ -23,8 +23,10 @@ from . import safefile
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
 FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
 PRINTING = 13
+RUNNING = {5, 6, 7, 12, 13, 15, 16}   # sicher ein echter Druck (ohne Zwischenschritte, die auch beim Hochladen vorkommen können)
+START_LAG = 20   # s: so lange kann es dauern, bis der Drucker einen angenommenen Start selbst meldet
 DISPLAY = "am Drucker gestartet"
-BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}
 
 
 log = logging.getLogger("orca")
@@ -52,6 +54,7 @@ class PrintQueue:
         self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
         self._on: dict[str, dict] = {}      # Drucker → {at, spools} beim Beginn des laufenden Drucks
         self._starting: set[str] = set()    # Drucker, bei denen gerade ein Start läuft (Upload dauert) → kein zweiter
+        self._recent: dict[str, float] = {}  # Drucker → Zeitpunkt des letzten Starts, bis der Drucker selbst „druckt“ meldet
         self._boot = time.time()
         self._bg: set = set()               # laufende Nebenaufgaben (sonst räumt Python sie weg)
         self._load()
@@ -94,13 +97,31 @@ class PrintQueue:
             log.error("Warteschlange/Verlauf nicht gespeichert: %s", ex)
 
     def is_starting(self, pid: str | None = None) -> bool:
-        return self.pid(pid) in self._starting
+        """Läuft gerade ein Start – oder wurde eben gestartet und der Drucker meldet es noch nicht (einige Sekunden)?"""
+        pid = self.pid(pid)
+        if pid in self._starting:
+            return True
+        at = self._recent.get(pid)
+        if at is None:
+            return False
+        if time.monotonic() - at > START_LAG or self.printer.get(pid).summary().get("state_code") in BUSY_CODES:
+            self._recent.pop(pid, None)
+            return False
+        return True
+
+    def started(self, pid: str | None = None):
+        self._recent[self.pid(pid)] = time.monotonic()
+
+    def still_free(self, pid: str | None = None):
+        """Direkt vor dem Startbefehl: Hat beim Hochladen jemand am Drucker etwas anderes gestartet?"""
+        if self.printer.get(pid).summary().get("state_code") in RUNNING:
+            raise ValueError("Am Drucker läuft inzwischen ein anderer Druck. Die Datei ist hochgeladen, gestartet wurde nichts.")
 
     @contextlib.contextmanager
     def starting(self, pid: str | None = None, on: bool = True):
         """Solange ein Start läuft (Hochladen dauert), keinen zweiten annehmen – z. B. bei Doppeltipp oder zwei Geräten."""
         pid = self.pid(pid)
-        if on and pid in self._starting:
+        if on and self.is_starting(pid):
             raise ValueError("Es wird gerade schon ein Druck gestartet – bitte kurz warten.")
         if on:
             self._starting.add(pid)
@@ -153,8 +174,13 @@ class PrintQueue:
         idx = next((k for k, i in enumerate(self.items) if i["id"] == qid), None)
         if idx is None:
             return
-        n = max(0, min(len(self.items) - 1, idx + delta))
-        self.items.insert(n, self.items.pop(idx))
+        # nur unter den Aufträgen desselben Druckers verschieben – die anderen sieht man in der Liste nicht
+        slots = [k for k, i in enumerate(self.items) if i.get("printer") == self.items[idx].get("printer")]
+        own = [self.items[k] for k in slots]
+        at = slots.index(idx)
+        own.insert(max(0, min(len(own) - 1, at + delta)), own.pop(at))
+        for k, i in zip(slots, own):
+            self.items[k] = i
         self._save()
 
     def printer_idle(self, pid: str | None = None) -> bool:
@@ -168,7 +194,7 @@ class PrintQueue:
     async def confirm_and_start(self, start_fn, plate_checked: bool, pid: str | None = None) -> dict:
         """„Platte ist leer – weiter“: startet den nächsten wartenden Auftrag dieses Druckers (nur nach Bestätigung)."""
         pid = self.pid(pid)
-        if not plate_checked:
+        if plate_checked is not True:
             raise ValueError("Bitte bestätigen, dass die Druckplatte leer ist.")
         if not self.printer.get(pid).connected:
             raise ValueError("Drucker ist nicht verbunden.")
@@ -286,10 +312,13 @@ class PrintQueue:
     @staticmethod
     def part_done(s: dict) -> float | None:
         """Gedruckter Anteil laut Drucker: nach Schichten, sonst nach Prozent. None = unbekannt."""
-        if s.get("layers") and s.get("layer") is not None:
-            return max(0.0, min(1.0, s["layer"] / s["layers"]))
-        if s.get("progress") is not None:
-            return max(0.0, min(1.0, float(s["progress"]) / 100))
+        try:
+            if s.get("layers") and s.get("layer") is not None:
+                return max(0.0, min(1.0, float(s["layer"]) / float(s["layers"])))
+            if s.get("progress") is not None:
+                return max(0.0, min(1.0, float(s["progress"]) / 100))
+        except (TypeError, ValueError, ZeroDivisionError):   # Drucker meldet keine Zahl
+            pass
         return None
 
     async def run(self):

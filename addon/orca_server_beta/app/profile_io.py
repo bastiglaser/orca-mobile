@@ -51,7 +51,7 @@ def collect(data: bytes, filename: str) -> list[tuple[str, dict, str]]:
     out = []
     if low.endswith(".json"):
         d = json.loads(data.decode("utf-8-sig"))
-        t = classify(d, filename)
+        t = classify(d, filename) if isinstance(d, dict) else None
         if not t:
             raise ValueError("Unbekannter Profiltyp – ist das ein OrcaSlicer-Profil (Drucker, Filament oder Prozess)?")
         return [(t, d, filename)]
@@ -85,6 +85,8 @@ def collect(data: bytes, filename: str) -> list[tuple[str, dict, str]]:
 def from_project(cfg: dict) -> list[tuple[str, dict, str]]:
     """Orca-Projekt (3MF): Profile = Name + Elternprofil + die als „geändert“ markierten Werte.
     Reihenfolge in inherits_group / different_settings_to_system: Prozess, Filament 1…n, Drucker."""
+    if not isinstance(cfg, dict):
+        raise ValueError("Die Einstellungen im Projekt sind beschädigt")
     fils = cfg.get("filament_settings_id") or []
     if isinstance(fils, str):
         fils = [fils]

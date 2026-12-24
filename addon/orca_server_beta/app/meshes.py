@@ -343,7 +343,7 @@ def adaptive_profile(v: np.ndarray, f: np.ndarray, min_h: float, max_h: float, q
     keep = nz < 0.999                       # waagrechte Flächen bestimmen keine Schichthöhe
     nz, zlo, zhi = nz[keep], zlo[keep], zhi[keep]
     top = float(v[:, 2].max())
-    if top <= 0:
+    if not 0 < top < 10_000:  # über 10 m: Unsinn in der Datei, würde sonst ewig rechnen
         return []
     e = 0.02 + 0.15 * (1.0 - float(quality))  # erlaubte Stufenhöhe (mm): höhere Qualität → kleiner
     need = np.clip(e / np.maximum(nz, 1e-3), min_h, max_h)

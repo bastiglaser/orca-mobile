@@ -324,7 +324,7 @@ function editor(key, m, v) {
     const labels = [...(m.enum_labels_de || m.enum_labels || vals)];
     if (m.nullable && !vals.includes('nil')) { vals.unshift('nil'); labels.unshift('Drucker-Wert'); }
     if (one != null && !vals.includes(String(one))) { vals.push(String(one)); labels.push(String(one)); }
-    el.innerHTML = vals.map((x, i) => `<option value="${x}">${labels[i] || x}</option>`).join('');
+    el.innerHTML = vals.map((x, i) => `<option value="${esc(x)}">${esc(labels[i] || x)}</option>`).join('');
     el.value = one ?? '';
     el.addEventListener('change', () => commit(el.value));
     return el;

@@ -182,7 +182,7 @@ export async function showJob(id) {
     `<div><span>Druckzeit</span><b>${esc(time)}</b></div>` +
     `<div><span>Filament</span><b>${esc(grams)} g</b></div>` +
     `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2) + ' m'}</b></div>` +
-    `<div><span>Schichten</span><b>${j.result.layers}</b></div>` +
+    `<div><span>Schichten</span><b>${esc(j.result.layers)}</b></div>` +
     `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
     `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
     (j.result.quick
