@@ -66,6 +66,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
                  "cooldown": 0,  # Bett nach dem Druck langsam abkühlen (Minuten), nur bei ABS/ASA/PC/PA
                  "first_layer": True,  # nach der ersten Schicht Meldung mit Kamerabild
+                 "check_auto": False,  # Vorschläge des Vorab-Checks vor dem Slicen selbst übernehmen
                  "check_off": [],  # im Vorab-Check ausgeblendete Hinweise
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
                  "humidity": {},  # Feuchtesensoren der Filamentboxen: {"boxes": [{name, humidity, temp}], "warn": %, "bad": %}
