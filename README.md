@@ -161,10 +161,10 @@ Wenn dir Orca Mobile gefällt, freue ich mich über einen ⭐ oben rechts – so
 
 ## ℹ️ Hinweise
 
-> ⚠️ **Sicherheit & Haftung**
-> - **Erste Komplettdrucke immer beaufsichtigen:** Wer Orca Mobile zum ersten Mal mit einem Drucker nutzt, bleibt beim ganzen Druck anwesend und kann bei Fehlbedienung oder Fehlverhalten den Drucker **sofort von Hand abschalten** (Netzschalter, Stecker oder Steckdose in Reichweite).
-> - **Keine Haftung:** Orca Mobile wird ohne Gewähr bereitgestellt. Für Schäden an Drucker, Material, Gegenständen oder Personen, Folgeschäden und Brände übernehmen wir keinerlei Haftung.
-> - **Nicht jeder Hersteller gleich:** Orca Mobile unterstützt viele Hersteller und Druckertypen. Wir können nicht garantieren, dass die Bedienung bei jedem Hersteller wie geplant funktioniert. Neue oder ungetestete Druckertypen zuerst mit kurzen Tests und unter Aufsicht ausprobieren. Siehe [Welcher Drucker kann was?](docs/drucker.md)
+> 💡 **Gut zu wissen**
+> - **Bei den ersten Tests am besten dabeibleiben:** Wenn du Orca Mobile zum ersten Mal mit deinem Drucker nutzt, schau beim ganzen Druck zu und halte den Netzschalter, Stecker oder die Steckdose griffbereit. So kannst du bei einer Fehlbedienung ganz entspannt von Hand abschalten.
+> - **Ein Hobbyprojekt, ohne Gewähr:** Orca Mobile wird kostenlos und ohne Gewähr bereitgestellt. Für Schäden können wir leider keine Haftung übernehmen. Die Nutzung geschieht auf eigene Verantwortung.
+> - **Viele Hersteller, unterschiedlich getestet:** Orca Mobile spricht sehr viele Druckertypen an. Wir geben unser Bestes, können aber nicht für jeden Hersteller garantieren, dass alles genau wie geplant läuft. Probier neue Drucker am besten erst mit einem kleinen Testdruck. Was bei welchem Drucker geht, steht unter [Welcher Drucker kann was?](docs/drucker.md)
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung (siehe Kasten oben).
 - **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
