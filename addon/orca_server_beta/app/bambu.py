@@ -20,6 +20,7 @@ import hashlib
 import io
 import json
 import re
+import socket
 import ssl
 import struct
 import uuid
@@ -138,6 +139,15 @@ class ImplicitFTPS(ftplib.FTP_TLS):
                 sent += len(chunk)
                 if progress and size:
                     progress(min(sent / size, 0.99))
+            # Erst nur die eigene Richtung schließen und warten, bis der Drucker auflegt. Sofortiges Schließen mit
+            # ungelesenen Bytes (TLS-1.3-Sitzungsdaten) schickt einen Abbruch, und das Ende der Datei kann verloren gehen.
+            try:
+                conn.settimeout(3)
+                conn.shutdown(socket.SHUT_WR)
+                while conn.recv(4096):
+                    pass
+            except OSError:   # Drucker legt nicht auf oder bricht ab: die Antwort unten entscheidet
+                pass
         try:
             self.voidresp()
         except ftplib.error_temp as ex:

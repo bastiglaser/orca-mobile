@@ -9,7 +9,7 @@ Schau in [Wo finde ich …?](wo-finde-ich.md). Viele Funktionen für ein einzeln
 Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vorschau, Aufträge und Gerät zeigen immer alles. Die Suche in den Einstellungen findet jede Option, auch im Modus „Einfach“.
 
 **Ich habe eine Einstellung geändert, aber nichts passiert.**
-Steht die Schnellwahl auf *Max. Qualität*, *Max. Speed* oder *Stabil*? Dann gilt deren Basisprofil, und Änderungen am Prozessprofil werden ignoriert. Schnellwahl auf **Profil** stellen, oder die Vorlage selbst anpassen: **✎ Diese Vorlage für meinen Drucker anpassen**.
+Öffne in *Vorbereiten* die Karte **Das gilt für diesen Slice**. Sie zeigt jeden Wert, der wirklich gilt, und woher er kommt. Tippst du nach deiner Änderung eine Schnellwahl (*Max. Qualität*, *Max. Speed*, *Stabil*) an, ersetzt sie dieselben Werte; **Zurückholen** stellt sie wieder her. Nach einer Änderung immer neu slicen.
 
 **Muss ich nach einer Änderung „Speichern“ tippen?**
 Nein. Geänderte Werte (mit •) gelten sofort beim nächsten Slicen. Speichern brauchst du nur, um sie dauerhaft als eigenes Profil zu behalten.
@@ -44,7 +44,10 @@ In der Vorschau jeweils **＋ Warteschlange**, oder nach **Alle Platten** alle e
 So, wie im Feld **Name am Drucker** steht. Leer ergibt einen automatischen Namen wie `Halter_PLA_1h23m`. Umbenennen geht auch später mit ✏️.
 
 **Mein Drucker wird nicht direkt unterstützt.**
-Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**. Bambu Lab ist inzwischen als Test angebunden, siehe [Bambu Lab](bambu.md).
+Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**. Was mit welchem Drucker geht, steht unter [Welcher Drucker kann was?](drucker.md).
+
+**Muss ich die Spulen anlegen?**
+Nein. Ohne angelegte Spule druckst du wie bisher, es fehlt nur der Hinweis „Filament reicht nicht“. Meldet dein Drucker die Restmenge selbst (z. B. Bambu AMS oder Spoolman), kommt der Hinweis auch ohne.
 
 ## Kalibrierung
 

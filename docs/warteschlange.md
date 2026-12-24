@@ -41,7 +41,7 @@ In der Add-on-Konfiguration unter **Benachrichtigung** einen HA-Dienst eintragen
 - `notify.mobile_app_<dein_handy>`: Push-Nachricht aufs Handy (HA-Companion-App)
 - `persistent_notification.create` (Standard): Meldung in HA unter *Benachrichtigungen*
 
-Gemeldet werden: **Druck fertig**, **Druck abgebrochen**, **Druck pausiert**.
+Gemeldet werden: **Druck fertig**, **Druck abgebrochen**, **Druck pausiert** und **erste Schicht fertig** (mit Kamerabild bei `notify.mobile_app_…`, abschaltbar unter *Aufträge → Meldung & Kamera-Prüfung*).
 
 ## Warteschlange verwalten
 

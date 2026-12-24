@@ -46,7 +46,7 @@ Diese Anleitung folgt dem Weg vom Modell bis zum fertigen Druck. Jede Funktion s
 | **📁 Projekte & Export** | gespeicherte Projekte öffnen, siehe [Kapitel 11](#11-projekte-speichern-und-exportieren) |
 
 - **Aus anderen Apps** (Dateien, Browser, Printables, Thingiverse …): **Teilen → Orca Mobile**. Nur in der Android-App.
-- **Leere Platte**: Ist die Platte leer, zeigt die 3D-Ansicht direkt **📂 Datei laden**, **🗄️ Vom NAS** und **⬚ Form/Text** (und **🧱 Neu bauen (CAD)**, wenn Orca CAD installiert ist).
+- **Leere Platte**: Ist die Platte leer, erscheint die Karte „Was möchtest du drucken?“ mit **📂 Datei laden**, **🗄️ Vom NAS** und **⬚ Form/Text** (und **🧱 Neu bauen (CAD)**, wenn Orca CAD installiert ist). Darunter stehen höchstens zwei Zeilen, die gerade wichtig sind: laufender Druck mit Endzeit, fast leere Spule, zu feuchte Filamentbox oder „nochmal drucken“. Ein Tipp führt zur Stelle.
 - **3MF-Projekte** von OrcaSlicer, ElegooSlicer oder Bambu Studio kommen mit allen Teilen, Namen, Farben und Bemalung.
 
 ---
@@ -78,8 +78,8 @@ Oben links über der 3D-Ansicht stehen kleine Kacheln: „Platte 1 · 7 Teile“
 ### Platzsparend drehen
 *Vorbereiten →* **⟳ Platzsparend drehen** (unter den Profilen) dreht alle Teile der Platte **nur um die Hochachse**, bis sie wenig Grundfläche brauchen, und ordnet sie dann an. Ob ein Teil steht oder liegt, bleibt gleich. Die Oberflächen sehen also aus wie gewählt.
 
-### Grau markierte Fläche
-Manche Drucker haben eine Sperrfläche (Centauri Carbon: vorne rechts). Dort darf kein Teil liegen. **▦ Anordnen** beachtet sie automatisch.
+### Rot markierte Fläche
+Manche Drucker haben eine Sperrfläche: eine Ecke (Centauri Carbon: vorne rechts), einen Streifen oder einen schmalen Rand rundherum. Dort darf kein Teil liegen. **▦ Anordnen** beachtet sie automatisch.
 
 ### 🚧 Sperrzone (Teil liegt noch auf der Platte)
 Du hast ein fertiges Teil nur zur Seite geschoben und willst daneben weiterdrucken? *＋ →* **🚧 Sperrzone**, dann in der Draufsicht mit dem Finger ein Rechteck **großzügig** um das liegende Teil ziehen und die **Höhe** des Teils eintragen. **✔ Fertig.**
@@ -141,7 +141,7 @@ Beim **Elegoo Centauri Carbon** sind alle drei Vorlagen zusätzlich gebremst (Au
 
 Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand (Brim)** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Darunter steht, was gerade gilt.
 
-> **Wichtig:** Ist nicht „Profil“ gewählt, wirken Änderungen am Prozessprofil nicht. Das Feld „Prozess“ ist dann grau, und *Einstellungen → Prozess* zeigt einen Hinweis.
+> **Wichtig:** Ist nicht „Profil“ gewählt, bestimmt die Schnellwahl das Prozessprofil. Das Feld „Prozess“ ist dann grau. Einzelne Werte, die du in *Einstellungen → Prozess* änderst, gelten trotzdem, denn die letzte Änderung gewinnt. Was gerade gilt, zeigt immer die Karte [Das gilt für diesen Slice](#das-gilt-für-diesen-slice).
 
 **Vorlage für den eigenen Drucker anpassen:** Ist eine Vorlage gewählt, erscheint darunter **✎ Diese Vorlage für meinen Drucker anpassen** (alternativ *Einstellungen → Prozess*, in der Profilauswahl unten „⚡ Schnellvorlagen anpassen“). Dort alle Orca-Einstellungen der Vorlage ändern, z. B. Geschwindigkeit, Wände, Füllung, und **Speichern**. Die eigenen Werte gelten nur für dieses Druckerprofil und kommen beim Slicen obendrauf. **Standard** löscht sie wieder, dann gilt die Vorlage wie ausgeliefert. Angepasste Vorlagen tragen ein ✎, im Auftrag steht „(angepasst)“.
 
@@ -194,7 +194,7 @@ Prüft laufend Lage, Haftung, Stützen, Temperaturen, Druckplatte, Schichthöhe 
 
 <img src="bilder/vorschau-schichten.jpg" width="240" align="right" alt="Vorschau">
 
-- **Slice wählen**: Liste oben. Alle Slices bleiben gespeichert. **✏️** benennt um, **🗑** löscht. Darunter steht der Dateiname am Drucker.
+- **Slice wählen**: Liste oben. Alle Slices bleiben gespeichert. **✏️ Name** benennt um, **📝 Als Text** gibt die Einstellungen für eine KI aus, **🗑 Löschen** entfernt ihn. Darunter steht der Dateiname am Drucker.
 - **Womit gesliced wurde**: Profil, Änderungen und offene Hinweise dieses Slice.
 - **Kennzahlen**: Druckzeit, Filament (g), Länge, Schichten, Höhe, Dateigröße, Verbrauch je Filament, Kosten (aus „Filamentkosten“ im Filamentprofil).
 - **Schieberegler links**: oberste Schicht. **Unterste Schicht**: Untergrenze.
@@ -244,24 +244,26 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 
 <img src="bilder/geraet.jpg" width="240" align="right" alt="Gerät">
 
-- **Kopf**: Druckername, Verbindungsstatus. **⇄ Drucker wechseln**, **✎ Verbindung** (Adresse, Zugangsdaten), **＋ Drucker**.
+- **Kopf**: Druckername, Verbindungsstatus. Unter **Drucker wechseln, Verbindung, neuer Drucker** (aufklappen): **⇄ Drucker wechseln**, **✎ Verbindung** (Adresse, Zugangsdaten), **＋ Drucker**.
 - **📷 Kamera an**: Livebild (wenn der Drucker eine Kamera hat).
 - **Status**: Zustand, Datei, Fortschritt, Schicht, Restzeit, Temperaturen Düse/Bett/Bauraum.
 - **Kamera-Vollbild**: **⛶** oben rechts im Kamerabild. **✕**, Doppeltipp oder Esc beendet es. Im Vollbild stehen unten links Zustand, Fortschritt, Schicht, Restzeit, „Fertig ca. … Uhr“, Temperaturen, Tempo und Lüfter (Tippen klappt die Einblendung zusammen).
 - **Kamera zoomen**: mit zwei Fingern bis 6×, mit einem Finger verschieben, am PC mit dem Mausrad. **🔍 2.5× · ↺** oder Doppeltipp setzt zurück.
-- **Kopf bewegen (🕹)**: unten rechts im Kamerabild (auch im Vollbild). Schrittweite **0,1 / 1 / 10 mm**, Tasten **X− X+ Y+ Y− Z↑ Z↓** und **🏠** (Referenzfahrt nur X/Y, Z bleibt). Gedacht, um fertige Teile (z. B. PLA) per Kamera mit dem Kopf von der Platte zu schieben. Sicherheit: nur wenn kein Druck läuft (auch nicht pausiert), langsam (20 mm/s, Z 5 mm/s), immer nur eine Bewegung, Z nie unter 0,2 mm. Für Elegoo CC, Klipper und OctoPrint. Beim Centauri Carbon ist das Bewegen noch ungetestet (siehe Änderungen).
+- **Kopf bewegen (🕹)**: unten rechts im Kamerabild (auch im Vollbild). Schrittweite **0,1 / 1 / 10 mm**, Tasten **X− X+ Y+ Y− Z↑ Z↓** und **🏠** (Referenzfahrt nur X/Y, Z bleibt). Gedacht, um fertige Teile (z. B. PLA) per Kamera mit dem Kopf von der Platte zu schieben. Sicherheit: nur wenn kein Druck läuft (auch nicht pausiert), langsam (20 mm/s, Z 5 mm/s), immer nur eine Bewegung, Z nie unter 0,2 mm. Für Elegoo CC, Klipper und OctoPrint. Lehnt der Drucker eine Bewegung ab, nennt die Meldung den Grund und die Kopfposition.
 - **Temperatur & Vorheizen** (im selben 🕹-Fenster, zugeklappt): Düse/Bett/Raum von Hand setzen, „Alles aus“. **🔥 ASA/ABS vorheizen** heizt das Bett auf 100 °C (Düse kalt), damit sich der geschlossene Bauraum aufwärmt (ab ca. 40 °C starten); Zeit 10–60 min, danach schaltet der Server die Heizung von selbst ab, wenn kein Druck läuft. Bei ASA/ABS-Aufträgen erscheint der Knopf auch im „Platte leer?“-Dialog. Nur ohne laufenden Druck; währenddessen unter ⚙ Drucker-Details → Steuerung. Der Druck startet nie von allein.
 - **🧺 Filament trocknen** (im 🌡-Bereich des 🕹-Fensters): Material wählen (PLA 50 °C/5 h, PETG 65/6, TPU 55/6, ABS/ASA 80/5, PA 80/8, PC 80/6; Bett 40–100 °C, 1–12 h frei einstellbar). Nur das Bett heizt, die Düse bleibt kalt; die Spule liegt unter einem Deckel oder in einer Box auf dem Bett. Der Rest-Countdown steht im Heizbereich, am Ende geht das Bett aus und Orca meldet „Filament trocken“ über deinen Benachrichtigungsdienst. Nur ohne laufenden Druck; „Alles aus“ bricht ab. Der Timer läuft im Add-on und nach einem Neustart weiter. War das Bett danach aus (z. B. Stromausfall), bleibt es aus und du bekommst eine Meldung. Ist der Drucker am Ende nicht erreichbar, warnt Orca und schaltet das Bett aus, sobald er wieder antwortet. ⚠ **Noch nicht über 1 Stunde am echten Drucker bestätigt:** beim ersten Mal das Bett kontrollieren.
 - **Erste Schicht**: Ist sie fertig, kommt einmal je Druck eine Meldung über Home Assistant, bei `notify.mobile_app_…` mit Kamerabild. Unter „Gerät“ geht dazu die Kamera an: „✓ Passt“ antippen oder den Druck wie immer mit „■ Stopp“ beenden. Ausschalten: Aufträge → Meldung & Kamera-Prüfung.
 - **Auftragsbild**: Unten links im Kamerabild zeigt ein kleines Bild, wie das gesliced Teil fertig aussehen soll (Tippen = größer). Bei Aufträgen aus Orca das farbige Orca-Bild; beim Elegoo CC auch bei Drucken, die direkt am Drucker-Display gestartet wurden (dann das Vorschaubild, das in der Druckdatei steckt).
 - **⏸ Pause · ▶ Weiter · ■ Stopp · 💡 Licht** (Licht nur, wenn der Drucker es kann). Pause und Stopp fragen nach („⏸ Ja, pausieren“ / „■ Ja, Druck stoppen“ oder „Nein, weiterdrucken“), damit ein Fehltipp nichts anhält. Beim Elegoo CC steht nach einer Pause der gemeldete **Grund** dabei, auch wenn der Drucker schon weiterdruckt (Anzahl, Uhrzeit, Schicht).
+- **Temperatur ändern**: auf **Düse** oder **Bett** tippen, geht auch während des Drucks (mit Rückfrage; Centauri Carbon, Klipper, OctoPrint).
 - **⚙ Drucker-Details**: Fenster mit allem, was der Drucker meldet, je nach Typ: Status, Temperaturen, Lüfter, Werkzeugkopf, Geräteinfo, **Druckverlauf** (mit Vorschaubild und Fehlergrund, beim CC auch 🎬 Zeitraffer-Download) und **Alle Rohdaten vom Drucker** (zugeklappt, mit Suche). Beim Elegoo CC zusätzlich Zeitraffer an/aus, Vorheizen überspringen, Filamentvorschub stoppen und Drucker umbenennen.
-- **▸ Steuerung (experimentell)**: Geschwindigkeit (Leise / Normal / Sport / Ludicrous), Zieltemperaturen, Lüfter (je nach Drucker). **Übernehmen** schickt die Werte.
+- **⚙ Drucker-Details → Steuerung**: Geschwindigkeit (Leise / Normal / Sport / Ludicrous), Zieltemperaturen, Lüfter (je nach Drucker). **Übernehmen** schickt die Werte.
 - **🎬 Zeitraffer speichern** erscheint nach dem Druck (Elegoo), wenn er mit ☐ Zeitraffer gestartet wurde und das Video am Drucker fertig ist. Ältere Videos: ⚙ Drucker-Details → Verlauf.
 - **🧵 Spulen**: Jede Spule einmal anlegen (Name, Gramm, eingelegt oder im Regal). Nach jedem Druck wird der Verbrauch von der eingelegten Spule abgezogen, bei Abbruch nach gedruckten Schichten geschätzt. Bei Elegoo zählen auch Drucke, die du am Drucker startest (von USB nicht), sonst nur Drucke aus Orca. Spule gewechselt? **Neue Rolle (1 kg) eingelegt** oder **In den Drucker einlegen** tippen; „eingelegt seit“ wird dabei gesetzt. Reicht der Rest nicht, steht es vor dem Druckstart im Prüffenster, mit dem Knopf „Rest auf der Spule berichtigen“.
 - **✓ Platte ist leer** hakt nach dem Druck nur die Erinnerung ab. Vor dem nächsten Start fragt Orca trotzdem.
-- **Drucker wechseln, Verbindung, neuer Drucker** ist oben zugeklappt, solange der Drucker verbunden ist.
 - **Dateien auf dem Drucker**: ▶ drucken (mit Kamera-Prüfung), 🗑 löschen, ↻ neu laden.
+
+Welche dieser Funktionen dein Drucker unterstützt, steht unter [Welcher Drucker kann was?](drucker.md). Was nicht geht, blendet die App aus. Läuft schon ein Druck, lehnt der Server einen zweiten Start ab.
 
 ---
 

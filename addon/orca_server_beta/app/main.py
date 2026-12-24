@@ -1365,17 +1365,23 @@ def _gcode_name(j) -> str:
     return f"{safe_filename(j.name)}.gcode"
 
 
+def _same_file(a: str, b: str) -> bool:
+    """Leerzeichen und Unterstrich gleich behandeln (OctoPrint speichert „Teil 1“ als „Teil_1“), Endung egal (Bambu meldet keine)."""
+    a, b = (re.sub(r"[\s_]+", "_", re.sub(r"(\.gcode)?(\.3mf)?$", "", x, flags=re.I)) for x in (a, b))
+    return a == b
+
+
 def _job_for_file(filename: str | None):
     """Auftrag zur Datei, die der Drucker gerade druckt (neuester passender, bevorzugt zuletzt gestartet)."""
     base = str(filename or "").split("/")[-1]
     if not base:
         return None
-    started = [h.get("job") for h in reversed(queue.history) if f"{safe_filename(h.get('name') or '')}.gcode" == base]
+    started = [h.get("job") for h in reversed(queue.history) if _same_file(f"{safe_filename(h.get('name') or '')}.gcode", base)]
     for jid in started:
         j = slicer.jobs.get(jid)
         if j and j.status == "fertig":
             return j
-    hits = [j for j in slicer.jobs.values() if j.status == "fertig" and _gcode_name(j) == base]
+    hits = [j for j in slicer.jobs.values() if j.status == "fertig" and _same_file(_gcode_name(j), base)]
     return max(hits, key=lambda j: j.created) if hits else None
 
 
@@ -1449,6 +1455,12 @@ def _leveling(j, wanted) -> bool:
     return bool(wanted) and not ((j.result or {}).get("keepout"))
 
 
+def _not_busy():
+    """Nie in einen laufenden oder pausierten Druck hinein starten (nicht jeder Drucker lehnt das selbst ab)."""
+    if printer.get().summary().get("connected") and not _heat_free(printer.get().summary()):
+        raise HTTPException(400, "Der Drucker druckt gerade – bitte warten oder den Auftrag in die Warteschlange legen.")
+
+
 @app.post("/api/printer/send/{jid}")
 async def printer_send(jid: str, body: dict = Body(default={})):
     j = _job(jid)
@@ -1457,14 +1469,16 @@ async def printer_send(jid: str, body: dict = Body(default={})):
     if printer.kind == "none" or not printer.ip:
         raise HTTPException(400, "Kein Drucker eingerichtet – unter „Gerät“ einrichten oder G-Code herunterladen")
     name = _gcode_name(j)
+    if body.get("start", True):
+        if not body.get("plate_checked"):
+            raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
+        _not_busy()
     upload_progress.clear()
     upload_progress.update({"job": jid, "file": name, "progress": 0.0, "state": "lädt hoch"})
     try:
         await printer.upload(j.folder / "result.gcode", name, lambda p: upload_progress.update(progress=p))
         upload_progress["state"] = "hochgeladen"
         if body.get("start", True):
-            if not body.get("plate_checked"):
-                raise RuntimeError("Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
             st = load_state()
             await printer.start_print(name, _leveling(j, body.get("leveling", st["leveling"])), body.get("timelapse", st["timelapse"]))
             queue.log_start(j, "direkt", printer.active, name)
@@ -1994,9 +2008,12 @@ async def printer_files():
 @app.post("/api/printer/files/print")
 async def printer_file_print(body: dict = Body(...)):
     st = load_state()
-    name = body["name"].split("/")[-1]
+    name = str(body["name"]).lstrip("/")
+    if printer.get().kind == "sdcp":   # Elegoo meldet „/local/Datei“, startet aber mit dem reinen Namen
+        name = name.split("/")[-1]
     if not body.get("plate_checked"):
         raise HTTPException(400, "Bitte zuerst bestätigen, dass die Druckplatte leer ist.")
+    _not_busy()
     try:
         await printer.start_print(name, body.get("leveling", st["leveling"]), body.get("timelapse", st["timelapse"]))
     except Exception as ex:  # noqa: BLE001

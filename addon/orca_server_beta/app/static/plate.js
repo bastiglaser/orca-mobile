@@ -65,13 +65,30 @@ function resize() {
 const parsePts = v => (Array.isArray(v) ? v : String(v || '').split(','))
   .map(p => String(p).split('x').map(Number)).filter(p => p.length === 2 && !p.some(isNaN));
 
+// Sperrfläche in Rechtecke zerlegen. Sie kann ein Rahmen sein (Anycubic Kobra 3: nur der Rand ist gesperrt) oder aus
+// mehreren Streifen bestehen (Kobra 3 Max, Qidi X-Plus 4); das Rechteck um alles herum wäre dann die ganze Platte.
+function areaRects(poly) {
+  if (poly.length < 3) return [];
+  const ys = [...new Set(poly.map(p => p[1]))].sort((a, b) => a - b), rects = [];
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const y = (ys[i] + ys[i + 1]) / 2, xs = [];
+    poly.forEach((p, k) => {
+      const q = poly[(k + 1) % poly.length];
+      if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]));
+    });
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 0.05) rects.push([xs[k], ys[i], xs[k + 1] - xs[k], ys[i + 1] - ys[i]]);
+  }
+  return rects;
+}
+
 export function setMachine(values) {
   const poly = parsePts(values.printable_area);
   if (poly.length >= 3) {
     const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
     bed = { poly, w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys),
       minx: Math.min(...xs), miny: Math.min(...ys), h: Number(values.printable_height) || 250,
-      exclude: parsePts(values.bed_exclude_area) };
+      exclude: areaRects(parsePts(values.bed_exclude_area)) };
   }
   buildBed();
   objects.forEach(updateObject);
@@ -91,10 +108,9 @@ function buildBed() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
   bedGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x454d55 })));
-  if (bed.exclude.length >= 3) {
-    const ex = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(bed.exclude.map(p => new THREE.Vector2(p[0], p[1])))),
-      new THREE.MeshBasicMaterial({ color: 0x7a3030, transparent: true, opacity: .7 }));
-    ex.position.z = 0.05;
+  for (const [x, y, w, h] of bed.exclude) {
+    const ex = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0x7a3030, transparent: true, opacity: .7 }));
+    ex.position.set(x + w / 2, y + h / 2, 0.05);
     bedGroup.add(ex);
   }
   const box = new THREE.Box3(new THREE.Vector3(minx, miny, 0), new THREE.Vector3(minx + bed.w, miny + bed.d, bed.h));
@@ -624,10 +640,7 @@ export function arrange() {
     free = nf.filter((p, i) => !nf.some((q, j) => j !== i && p[0] >= q[0] && p[1] >= q[1] &&
       p[0] + p[2] <= q[0] + q[2] && p[1] + p[3] <= q[1] + q[3] && (j < i || p.join() !== q.join())));
   };
-  if (bed.exclude.length >= 3) {
-    const xs = bed.exclude.map(p => p[0]), ys = bed.exclude.map(p => p[1]);
-    cut(Math.min(...xs) - gap / 2, Math.min(...ys) - gap / 2, Math.max(...xs) - Math.min(...xs) + gap, Math.max(...ys) - Math.min(...ys) + gap);
-  }
+  for (const [x, y, w, h] of bed.exclude) cut(x - gap / 2, y - gap / 2, w + gap, h + gap);
   // Sperrzonen dieser Platte (liegendes Teil) samt Sicherheitsabstand freihalten
   for (const z of zonesFor(plates.active)) {
     const m = ZONE_MARGIN + 1 + gap / 2;
@@ -660,12 +673,14 @@ export function arrange() {
     // tatsächliche Grundfläche freigeben (nicht die geplante), damit sich nie etwas überlappt
     cut(best.f[0], best.f[1], Math.max(best.w, best.lx + s2.x + gap + ex), Math.max(best.h, best.ly + s2.y + gap + ex));
   }
-  // Gruppe in die Plattenmitte schieben (dort haftet es am besten) – nur ohne Sperrflächen, sonst bliebe das Ergebnis nicht gültig
+  // Gruppe in die Plattenmitte schieben (dort haftet es am besten) – nicht, wenn sie dort eine Sperrfläche träfe
   const done = items.filter(it => !rest.includes(it)).map(it => it.o);
-  if (done.length && bed.exclude.length < 3 && !zonesFor(plates.active).length) {
+  if (done.length && !zonesFor(plates.active).length) {
     const all = done.reduce((b, o) => b.union(o.bbox), new THREE.Box3()), c = all.getCenter(new THREE.Vector3());
     const dx = (bed.minx || 0) + bed.w / 2 - c.x, dy = (bed.miny || 0) + bed.d / 2 - c.y;
-    for (const o of done) { o.x += dx; o.y += dy; updateObject(o); }
+    const hit = done.some(o => bed.exclude.some(([x, y, w, h]) => o.bbox.min.x + dx < x + w + gap / 2 && o.bbox.max.x + dx > x - gap / 2 &&
+      o.bbox.min.y + dy < y + h + gap / 2 && o.bbox.max.y + dy > y - gap / 2));
+    if (!hit) for (const o of done) { o.x += dx; o.y += dy; updateObject(o); }
   }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
   const placed = items.length - rest.length;
