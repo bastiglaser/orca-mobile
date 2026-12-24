@@ -18,7 +18,7 @@ import { initSettingsText, settingsTextAction, openSettingsText } from './settin
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
 import { showError } from './sliceerror.js';
-import { initChecks, checkTexts, cooldownFor } from './check.js';
+import { initChecks, checkTexts, cooldownFor, beforeSlice, solveAll } from './check.js';
 import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
@@ -237,8 +237,9 @@ function bindUi() {
   });
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
-  initSliceCard({ cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
-  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+  plate.setAutoLayer(() => quickState().mode === 'quality');
+  initSliceCard({ flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     shrink: plate.shrinkToFit, bed: plate.bedSize,
     arrange: () => {
       const here = () => plate.partInfo().length, n = here();
@@ -437,6 +438,8 @@ function updateDirtyNote() { renderSliceCard(); }
 function procOverrides() {
   return { ...quickOverrides(), ...S.edits.process };
 }
+/** „Max. Speed“ nutzt höchstens 80 % des Materialflusses, den das Filamentprofil erlaubt: Reserve gegen Unterextrusion. */
+const flowShare = () => (quickState().mode === 'speed' ? 0.8 : 1);
 function quickLabel() {
   const q = quickState(), parts = [];
   if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
@@ -549,6 +552,15 @@ function updateStale() {
 
 // ---------------------------------------------------------------- Slicen
 async function slice(plateIdx = plate.plates.active, quiet = false) {
+  if (!quiet && plateIdx === plate.plates.active && plate.plateForSlicing(plateIdx).length) {
+    const btn = $('#btn-slice'), st = $('#slice-status'), was = [st.className, st.innerHTML];
+    if (btn.disabled) return;
+    btn.disabled = true;                                    // sofort sperren: mehrfaches Tippen ergibt nur einen Slice
+    st.className = 'note'; st.textContent = 'Vorab-Check …';
+    let go = true;
+    try { go = await beforeSlice(); } catch (e) { console.error(e); } finally { btn.disabled = false; }
+    if (!go) { [st.className, st.innerHTML] = was; return; }
+  }
   const objs = plate.plateForSlicing(plateIdx);
   if (!objs.length) return toast(plate.objects.length ? 'Kein Teil liegt ganz auf der Platte' : 'Erst ein Modell hinzufügen', true);
   const outside = plate.objects.length - objs.length;
@@ -567,7 +579,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     const send = body => api('slice', { method: 'POST', json: body });
     const body = {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(), used, // „Das gilt für diesen Slice“ für die Vorschau
+      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, flow: flowShare(), quick: quickLabel(), used, // „Das gilt für diesen Slice“ für die Vorschau
       name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
       cooldown: await cooldownFor(slots()), // Bett nach dem Druck langsam abkühlen (Minuten)
       keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
@@ -696,7 +708,7 @@ async function exportPlate(kind) {
   const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
   const make = () => kind === '3mf'
     ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type, flow: flowShare(),
         overrides: { machine: S.edits.machine, filament: S.edits.filament, process: procOverrides() } } })
     : api('export/stl', { method: 'POST', json: { name, objects: objs } });
   if ($('#exp-target .on')?.dataset.target === 'nas') {
@@ -733,6 +745,7 @@ async function sliceAll() {
   for (let i = 0; i < plate.plates.count; i++) {
     if (!plate.plateCount(i)) continue;
     $('#slice-status').textContent = `Platte ${i + 1} von ${plate.plates.count} …`;
+    if (S.state.check_auto) { plate.showPlate(i); await solveAll(); }   // Vorschläge gelten je Platte
     try { ids.push(await slice(i, true)); } catch (e) { toast(`Platte ${i + 1}: ${e.message}`, true); return; }
   }
   if (!ids.length) return;

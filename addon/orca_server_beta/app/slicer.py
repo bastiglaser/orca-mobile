@@ -704,6 +704,34 @@ COOL_END = 40   # °C: darunter löst sich das Teil ohnehin, dann Bett aus
 COOL_WAIT = 10  # s je Wartebefehl: kurz, damit „Stopp“ am Drucker sofort greift
 
 
+# Vorsichtiger Materialfluss (mm³/s) für Profile ohne Angabe
+FLOW = {"PLA": 12, "PETG": 8, "PET": 8, "ABS": 12, "ASA": 12, "TPU": 3, "PA": 8, "PC": 8}
+
+
+def flow_reserve(fil: dict, share) -> None:
+    """„Max. Speed“ mit Reserve: Orca bremst jede Linie so, dass höchstens dieser Anteil des Materialflusses gebraucht wird,
+    den das Filamentprofil nennt. Am Limit gefahren kommt sonst leicht zu wenig Material (Unterextrusion)."""
+    try:
+        share = float(share or 1)
+    except (TypeError, ValueError):
+        return
+    if not 0.3 <= share < 1:
+        return
+    old = fil.get("filament_max_volumetric_speed")
+    vals = old if isinstance(old, list) and old else [old]
+    kind = fil.get("filament_type")
+    kind = str(kind[0] if isinstance(kind, list) and kind else kind or "").upper()
+    spare = next((v for k, v in FLOW.items() if kind.startswith(k)), 10)
+    out = []
+    for v in vals:
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            v = 0.0
+        out.append(f"{(v if 0 < v < 1000 else spare / 0.8) * share:.1f}".rstrip("0").rstrip("."))
+    fil["filament_max_volumetric_speed"] = out if isinstance(old, list) or old is None else out[0]
+
+
 def cooldown_gcode(minutes, bed: float, bambu: bool = False) -> str:
     """Bett nach dem Druck in 5-°C-Schritten über „minutes“ absenken und dann ausschalten. Läuft als Teil des
     Druckprogramms im Drucker selbst: Fällt Server oder WLAN aus, geht das Bett trotzdem aus. Düse und Lüfter bleiben aus."""
@@ -899,7 +927,19 @@ class Slicer:
                     first_h = float(first(process.get("initial_layer_print_height")) or 0.2)
                 except (TypeError, ValueError):
                     first_h = 0.2
-                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
+                vl = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
+                if o["variable_layer"].get("auto"):
+                    # „Max. Qualität“: nur feiner als die gewählte Schichthöhe, nie gröber
+                    try:
+                        vl["max"] = min(max_h, float(prt["settings"].get("layer_height") or first(process.get("layer_height")) or max_h))
+                    except (TypeError, ValueError):
+                        pass
+                if vl["max"] - vl["min"] > 0.005 or not o["variable_layer"].get("auto"):
+                    prt["variable_layer"] = vl
+                    # Organische Baumstützen (Orcas Standard) lehnt Orca bei wechselnder Schichthöhe ab (Code -51) → Hybrid
+                    pick = lambda k, d="": str(first(prt["settings"].get(k, process.get(k))) or d)
+                    if pick("support_type").startswith("tree") and pick("support_style", "default") in ("default", "organic"):
+                        prt["settings"] = {**prt["settings"], "support_style": "tree_hybrid"}
             parts.append(prt)
         zones = keepout_zones(req)
         if zones:
@@ -940,6 +980,8 @@ class Slicer:
             if slot.get("color"):
                 fo["filament_colour"] = [slot["color"]]
             fd = self.store.flattened("filament", slot["name"], fo)
+            if "filament_max_volumetric_speed" not in fo:
+                flow_reserve(fd, req.get("flow"))
             fil_dicts.append(fd)
             p = f / f"filament_{k + 1}.json"
             p.write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")

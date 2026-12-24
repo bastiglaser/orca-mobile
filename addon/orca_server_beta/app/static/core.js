@@ -108,6 +108,7 @@ export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrec
     d.onclose = () => res(d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
     // Eingabetaste im Textfeld heißt „OK“, nicht der erste Knopf (Abbrechen)
     inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.close('ok'); } };
+    d.returnValue = '';   // Escape/Zurück-Taste zählt nie als vorige Antwort
     d.showModal();
     if (input !== null) setTimeout(() => inp.select(), 50);
   });

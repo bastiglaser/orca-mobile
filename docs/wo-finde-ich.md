@@ -111,6 +111,12 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 |---|---|---|
 | Was gilt für diesen Slice? | *Vorbereiten* → **Das gilt für diesen Slice** | immer |
 | Vorab-Check mit „Beheben“ | *Vorbereiten* → **Vorab-Check** | Teil auf der Platte |
+| Alle Hinweise auf einmal lösen | *Vorab-Check* → **✨ Alle beheben** | ab zwei lösbaren Hinweisen |
+| Vorschläge immer automatisch übernehmen | *Vorab-Check* → Haken **Vorschläge vor dem Slicen automatisch übernehmen** | Teil auf der Platte |
+| Wände, Füllung, Temperaturen schnell ändern | *Vorab-Check* → **✏️ Wichtigste Werte ändern** | Teil auf der Platte |
+| Teil für draußen, warme Orte oder genaue Passung | *Vorab-Check* → **🎯 Empfehlung** → **☀️ / 📐** | Teil auf der Platte |
+| Überhang, Brücke, dünnste Wand ansehen | *Vorab-Check* → **🔍 Am Teil gemessen** | Teil auf der Platte |
+| Feinere Schichten an Rundungen abschalten | Teil antippen → ▸ Schichthöhe & Höhenbereiche → **immer gleich hoch** | bei Max. Qualität |
 | Empfehlung für Wände, Füllung, Rand | *Vorab-Check* → **🎯 Empfehlung passend zum Bauteil** | Teil auf der Platte |
 | Materialtipps (Vorheizen, Umgebung, Trocknen) | *Vorab-Check* → **📦 … Das ist zu beachten** | Teil auf der Platte |
 | Bett nach dem Druck langsam abkühlen | *Vorab-Check* → **📦** → Auswahl unten | ABS, ASA, PA, PC |

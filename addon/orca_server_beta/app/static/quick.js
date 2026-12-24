@@ -12,14 +12,14 @@ export const QUICK = {
       top_surface_speed: '60', gap_infill_speed: '60', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
       default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
       top_surface_acceleration: '1500', travel_acceleration: '5000' },
-    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
+    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand, feinere Schichten an Rundungen' },
   speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
     wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
     cc: { outer_wall_speed: '120', inner_wall_speed: '150', sparse_infill_speed: '180', internal_solid_infill_speed: '150',
       top_surface_speed: '100', gap_infill_speed: '100', bridge_speed: '40', initial_layer_speed: '35', travel_speed: '300',
       default_acceleration: '5000', outer_wall_acceleration: '3000', inner_wall_acceleration: '5000',
       top_surface_acceleration: '2000', travel_acceleration: '8000' },
-    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
+    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung, Tempo mit Reserve gegen Unterextrusion' },
   strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
     // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
     wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },

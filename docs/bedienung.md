@@ -113,7 +113,7 @@ Darunter liegen **zuklappbare Bereiche** (▸ antippen):
 |---|---|
 | **Größe & Spiegeln** | Maße X/Y/Z in mm, 🔒 gleichmäßig (proportional) oder jede Achse einzeln, **⇋ Spiegeln** X/Y/Z, **↺ 100 %** |
 | **Werkzeuge** | **⧉ In Teile trennen** (getrennte Stücke werden einzelne Teile) · **🔧 Netz prüfen & reparieren** · **📉 Vereinfachen** (leicht/mittel/stark) · **Boolesch** mit einem zweiten Teil: ∪ Vereinigen, − Abziehen, ∩ Schnittmenge; Lage des zweiten Teils oben/wie platziert/unten, Haken „behalten“ |
-| **Schichthöhe & Höhenbereiche** | **Variable Schichthöhe** (fein / ausgewogen / schnell) und **＋ Höhenbereich**: ab einer Höhe andere Schichthöhe, Füllung oder Wände |
+| **Schichthöhe & Höhenbereiche** | **Variable Schichthöhe** (automatisch bei Max. Qualität / immer gleich hoch / fein / ausgewogen / schnell) und **＋ Höhenbereich**: ab einer Höhe andere Schichthöhe, Füllung oder Wände |
 | **Modifier** | **＋ Modifier**: unsichtbarer Quader, Zylinder oder Kugel mit eigenen Einstellungen, z. B. dichtere Füllung an einer Schraubstelle. Erscheint orange. |
 | **Objekt-Einstellungen (nur für dieses Teil)** | Wände, Füllung %, obere Schichten, Füllmuster, Stützen, Rand. Leer = wie im Profil. Außerdem **Auf Platte**. |
 | **Schneiden** | Höhe in mm eingeben → **✂ Schneiden**. Mit „Oberteil umdrehen“ liegt die Schnittfläche unten. Nur für geschlossene Modelle. |
@@ -133,8 +133,8 @@ Alles im unteren Bedienfeld von *Vorbereiten*, von oben nach unten:
 | Knopf | Basis | Anpassungen |
 |---|---|---|
 | **Profil** | dein gewähltes Prozessprofil | keine |
-| **Max. Qualität** | „0.12mm Fine“ des Herstellers | 3 Wände Innen/Außen/Innen, Naht hinten, Außenwand langsam, 15 % Gyroid |
-| **Max. Speed** | „0.28mm Extra Draft“ | 2 Wände, 10 % Gitter |
+| **Max. Qualität** | „0.12mm Fine“ des Herstellers | 3 Wände Innen/Außen/Innen, Naht hinten, Außenwand langsam, 15 % Gyroid. Teile mit Rundungen und flachen Schrägen bekommen dort automatisch feinere Schichten (ab Beta 0.9.2) |
+| **Max. Speed** | „0.28mm Extra Draft“ | 2 Wände, 10 % Gitter. Das Tempo bleibt bei höchstens 80 % des Materialflusses, den das Filamentprofil nennt, als Reserve gegen Unterextrusion (ab Beta 0.9.2) |
 | **Stabil** | „0.20mm Strength“ | 5 Wände, 40 % Kubisch |
 
 Beim **Elegoo Centauri Carbon** sind alle drei Vorlagen zusätzlich gebremst (Außenwand 60 / 120 / 80 mm/s für Qualität / Speed / Stabil, Beschleunigung 3000–5000 statt 10000), weil die Herstellerprofile mit 160–250 mm/s besonders mit Canvas zu Fehldrucken führten.
@@ -172,9 +172,23 @@ Die Karte über **Platte slicen** fasst zusammen, womit gerade gesliced wird: Pr
 **Was gewinnt?** Werte eines Teils vor eigenen Änderungen, eigene Änderungen vor der Schnellwahl, Schnellwahl vor dem Profil. Tippst du eine neue Schnellwahl an, ersetzt sie eigene Änderungen an denselben Werten. **Zurückholen** in der Karte oder die Rückkehr zu „Profil“ stellt sie wieder her.
 
 ### Vorab-Check
-Prüft laufend Lage, Haftung, Stützen, Temperaturen, Druckplatte, Schichthöhe und Besonderheiten des Materials. 🔴 Fehler, 🟡 Hinweis, 🔵 Tipp. **Beheben-Knöpfe** stellen die passende Einstellung um, **Nicht mehr zeigen** blendet einen Hinweis aus. Der Check ändert nie etwas von selbst und sperrt nichts. Offene Hinweise stehen vor dem Druckstart noch einmal da, zusammen mit dem Vergleich, ob das eingelegte Filament passt und reicht (wenn der Drucker das meldet).
+Vermisst jedes Teil in seiner Lage, noch bevor gesliced wird, und vergleicht es mit Material und Einstellungen. 🔴 geht sehr wahrscheinlich schief, 🟡 Hinweis, 🔵 Tipp.
 
-- **🎯 Empfehlung passend zum Bauteil**: *Deko*, *Alltag* oder *Belastet* wählen. Orca Mobile berechnet aus Größe, Auflage und Material passende Wände, Füllung, Deckschichten und Rand. **Übernehmen** setzt die Werte. Das sind Richtwerte, kein Ersatz für einen Testdruck bei sicherheitswichtigen Teilen.
+| Geprüft wird | Lösung per Tipp |
+|---|---|
+| Frei schwebende Bereiche, weite Überstände, zu lange Brücken (Grenze je Material, z. B. PLA 30 mm, PETG 15 mm) | Baumstützen, nur an den betroffenen Teilen und möglichst nur ab der Druckplatte |
+| Schwerpunkt neben der Standfläche, Teil auf Kante oder Spitze, hoch und schmal | Hinlegen |
+| Kleine Auflage, einzelne kleine Füße, Material mit Verzug | Rand |
+| Wände schmaler als die Düse. Der Wandgenerator „Klassisch“ lässt sie ohne Warnung weg | Dünne Wände mitdrucken |
+| Zu dünne Deckfläche, Temperaturen, Druckplatte, Schichthöhe, Lage auf der Platte | je nach Hinweis |
+
+**✨ Alle beheben** löst alles nacheinander und prüft nach jedem Schritt neu. Verkleinert wird ein Teil dabei nie. **Nicht mehr zeigen** blendet einen Hinweis aus.
+
+Beim Tippen auf **Platte slicen** fragt die App nur nach, wenn noch etwas Rotes offen ist: *Beheben und slicen* oder *So slicen*. Mit dem Haken **Vorschläge vor dem Slicen automatisch übernehmen** passiert das Beheben ohne Rückfrage. Ohne diesen Haken ändert der Check nichts von selbst. Bei offenen (fehlerhaften) und sehr großen Netzen kann er Überhänge nicht genau messen und sagt das unter *Am Teil gemessen*. Offene Hinweise stehen vor dem Druckstart noch einmal da, zusammen mit dem Vergleich, ob das eingelegte Filament passt und reicht (wenn der Drucker das meldet).
+
+- **🎯 Empfehlung passend zum Bauteil**: *Deko*, *Alltag* oder *Belastet* wählen. Orca Mobile berechnet aus Größe, Auflage und Material passende Wände, Füllung, Deckschichten und Rand. Zwei freiwillige Haken verfeinern das: **☀️ draußen oder warm** warnt bei PLA und nennt besseres Material, **📐 muss genau passen** stellt auf eine genaue, langsame Außenwand um. **Übernehmen** setzt die Werte. Das sind Richtwerte, kein Ersatz für einen Testdruck bei sicherheitswichtigen Teilen.
+- **✏️ Wichtigste Werte ändern**: Schichthöhe, Wände, Füllung, Deck- und Bodenschichten, Tempo der Außenwand, Naht, Düse, Druckbett und Lüfter direkt hier einstellen, ohne den Reiter *Einstellungen*. Ein leeres Feld bringt den vorherigen Wert zurück.
+- **🔍 Am Teil gemessen**: Größe, Auflage, größter Überstand, längste Brücke, dünnste Wand und Gleichgewicht.
 - **📦 Material: Das ist zu beachten**: Bett, Umgebung im Drucker, Vorheizen, Trocknen und typische Fallen für PLA, PETG, ABS, ASA, TPU, PA, PC und PVA.
 - **Bett langsam abkühlen** (dort bei ABS, ASA, PA, PC): Nach dem Druck sinkt das Bett in 5-°C-Schritten über 15 bis 60 Minuten auf 40 °C und geht dann aus. Das mindert Verzug. Die Schritte stehen im G-Code und laufen im Drucker, auch wenn der Server ausfällt. So lange meldet der Drucker „druckt“, die Druckzeit verlängert sich entsprechend. ⚠ **Noch nicht am echten Drucker bestätigt:** beim ersten Mal dabeibleiben.
 

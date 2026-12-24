@@ -291,7 +291,7 @@ try:
         if pg.locator("[data-box=more]").count() and not pg.evaluate("document.querySelector('[data-box=more]').open"): pg.click("[data-box=more] > summary"); wait(200)
         b_ = pg.locator("#pre-check-body [data-fix]", has_text="30 min einschalten"); check(b_.count() == 1, "ABS: langsames Abkühlen vorgeschlagen"); b_.click(); wait(); wait()
         check("langsam ab" in pg.locator("#slice-card-body").text_content(), "Karte nennt das Abkühlen")
-        pg.click("#btn-slice"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
+        pg.click("#btn-slice"); wait(); pg.locator("#dlg").is_visible() and pg.click("#dlg button[value=cancel]"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
         job = pg.evaluate("window.__om.S.currentJob"); mj = pg.request.get(f"{BASE}/api/jobs/{job}/gcode").text()
         import re
         steps = [int(x) for x in re.findall(r"^M140 S(\d+)", mj, re.M)]

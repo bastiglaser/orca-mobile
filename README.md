@@ -45,7 +45,7 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 - **Vorbereiten**: STL/3MF/OBJ und STEP/STP laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
 - **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
 - **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots, Filament pro Objekt, **Bemalen in der App** (Pinsel, Fläche füllen, Radierer). Bemalte 3MF-Dateien bleiben farbig, die Spülmengen ergeben sich aus den Farben.
-- **Vorab-Check und „Das gilt für diesen Slice“** (Beta 0.9.2): Die App zeigt vor dem Slicen, welche Werte gelten, und schlägt bei Problemen eine Lösung per Tipp vor (Rand, Lage, Stützen, Material). Dazu 🎯 Empfehlungen passend zum Bauteil.
+- **Vorab-Check und „Das gilt für diesen Slice“** (Beta 0.9.2): Die App zeigt vor dem Slicen, welche Werte gelten, und vermisst jedes Teil (Überhänge, Brücken, dünne Wände, Standfestigkeit) und schlägt bei Problemen eine Lösung per Tipp vor. Dazu 🎯 Empfehlungen passend zum Bauteil und die wichtigsten Werte zum direkten Ändern.
 - **Spulen, erste Schicht, Nochmal drucken** (Beta 0.9.2): Restmenge je Spule, Meldung mit Kamerabild nach der ersten Schicht, Wiederholen per Tipp.
 - **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
 - **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.

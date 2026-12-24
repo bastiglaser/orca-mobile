@@ -42,11 +42,17 @@ export function material(type) {
   return { key, fiber, ...MATERIALS[key], care: [...(fiber ? ['Enthält Fasern und schleift: nur mit gehärteter Düse drucken. Eine Messingdüse ist nach wenigen Drucken ausgeschliffen.'] : []), ...MATERIALS[key].care] };
 }
 
+// Wie weit eine Brücke frei gespannt gelingt (mm)
+const SPAN = { PLA: 30, PETG: 15, ABS: 20, ASA: 20, PA: 15, PC: 15, TPU: 8, PVA: 15 };
+export const bridgeMax = type => SPAN[material(type)?.key] || 15;
+/** Verträgt Sonne, Auto und Wärme? 0 = nein, 1 = Wärme ja, Dauersonne eher nicht, 2 = ja, undefined = unbekannt */
+export const outdoor = type => ({ PLA: 0, PVA: 0, PETG: 1, ABS: 1, TPU: 1, PA: 1, PC: 1, ASA: 2 }[material(type)?.key]);
+
 export const PURPOSES = { deko: 'Deko', alltag: 'Alltag', last: 'Belastet' };
 
 /**
  * Empfehlung für ein Teil. Die Wandstärke wächst logarithmisch mit der Größe: doppelt so großes Teil → +15 % Wand.
- * p: {length (größte Kante), height, contact, volume, surface, ceiling}, e: {type, nozzle, layer}
+ * p: {length (größte Kante), height, contact, volume, surface, ceiling}, e: {type, nozzle, layer, warm, fit, outer: aktuelles Tempo der Außenwand}
  */
 export function recommend(p, purpose, e) {
   const m = material(e.type) || { key: '', warp: 1 };
@@ -63,6 +69,18 @@ export function recommend(p, purpose, e) {
   if (m.warp === 2 && parseInt(set.sparse_infill_density, 10) > 25) { set.sparse_infill_density = '25%'; why.push(`${m.key}: Mehr Füllung würde den Verzug verstärken.`); }
   // mittlere Dicke aus Volumen und Oberfläche: dünne Teile sind schon durch die Wände massiv
   if (p.volume > 0 && 2 * p.volume / p.surface < 2 * loops * lw * 0.6) why.push('Dünnes Teil: Es wird schon durch die Wände fast massiv, die Füllung spielt kaum eine Rolle.');
+  if (e.warm) {
+    const o = outdoor(e.type);
+    if (o === 0) why.push(`${m.key} wird ab etwa 55 °C weich. Für draußen oder warme Orte besser ASA oder PETG nehmen.`);
+    else if (o === 1) why.push(`${m.key} verträgt Wärme besser als PLA. Steht das Teil dauernd in der Sonne, hält ASA am längsten.`);
+    if (o !== undefined && +set.wall_loops < 3) set.wall_loops = '3';
+  }
+  if (e.fit) {
+    // „Exakte Wand“ wirkt nur, wenn die Außenwand nach den Innenwänden kommt
+    Object.assign(set, { precise_outer_wall: '1', wall_sequence: 'inner wall/outer wall' });
+    if (!(e.outer <= 60)) set.outer_wall_speed = '60';
+    why.push('Maßhaltig: genaue und langsame Außenwand. Löcher werden trotzdem oft 0,1 bis 0,2 mm enger, plane für steckbare Teile rundum etwa 0,2 mm Spiel ein.');
+  }
   let brim = '';
   const slim = p.height > 5 * Math.sqrt(Math.max(p.contact, 0.01)), small = p.contact < (m.key === 'PETG' ? 4000 : 150);
   if (m.warp === 2 || slim || (small && (m.warp || p.contact < 150))) {
