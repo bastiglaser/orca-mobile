@@ -184,6 +184,15 @@ async function jogHome() {
   try { await api('printer/home', { method: 'POST', json: { axes: 'XY' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
 }
 
+// Z-Referenzfahrt: Manche Drucker (Centauri Carbon) bewegen erst nach vollständiger Referenzfahrt. Dabei fährt die Höhe
+// (Bett/Düse) an – nur nach ausdrücklicher Bestätigung, weil dabei die Düse aufs Bett oder auf ein Teil treffen könnte.
+async function jogHomeZ() {
+  if (!(await dialog('Z-Referenzfahrt: Der Drucker fährt die Höhe an. Wo dabei die Düse hinfährt (hier an der Ecke oder in der Bettmitte), hängt vom Drucker ab – liegen noch Teile auf der Platte, kann sie aufsetzen. Erst X/Y referenzieren (🏠) und Platte frei räumen. Fortfahren?',
+    { okText: '🏠 Z fahren', cancelText: 'Abbrechen', danger: true }))) return;
+  jogBusy = true; jogInfo('Referenzfahrt Z …');
+  try { await api('printer/home', { method: 'POST', json: { axes: 'Z' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
+}
+
 // ---------------------------------------------------------------- Kamera + Wiederverbinden
 // Nach Netzwechsel (Firmen-WLAN → VPN), Handy-Standby oder Tab im Hintergrund hingen Kamera und Licht,
 // bis Orca neu gestartet wurde. Jetzt: Kamera im Hintergrund aus (gibt den Platz am Drucker frei),
@@ -665,6 +674,9 @@ export async function deviceAction(act) {
       return;
     } else if (act === 'jog-home') {
       await jogHome();
+      return;
+    } else if (act === 'jog-homez') {
+      await jogHomeZ();
       return;
     } else if (act === 'heat-set') {
       await heatSet();

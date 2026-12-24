@@ -133,10 +133,18 @@ async def main():
         raise AssertionError("Ablehnung nicht gemeldet")
     except RuntimeError as ex:
         assert "Step: Code 2; Distance: Code 2" in str(ex) and "Z+10" in str(ex) and "Position X" in str(ex), ex
+    httpx.get("http://127.0.0.1:3030/mock/mode?move=reject3")
+    try:
+        await e.move("X", 1.0)
+        raise AssertionError("Ablehnung nicht gemeldet")
+    except RuntimeError as ex:
+        assert "Step: Code 3" in str(ex) and "🏠 Z" in str(ex), ex
     httpx.get("http://127.0.0.1:3030/mock/mode?move=step")
     await e.home("XY")
     assert e.xyz()[:2] == [0.0, 0.0] and e.xyz()[2] != 0, e.xyz()
-    print(f"8) Bewegen und Referenzfahrt X/Y: OK ({e.xyz()})")
+    await e.home("Z")
+    assert e.xyz() == [0.0, 0.0, 0.0], e.xyz()
+    print(f"8) Bewegen und Referenzfahrt X/Y/Z: OK ({e.xyz()})")
 
     # 9) Temperaturen
     await e.set_temps({"nozzle": 0, "bed": 100, "chamber": 45})   # Raum wird beim CC (keine Heizung) ignoriert

@@ -194,7 +194,7 @@ function bindUi() {
     else if (a.startsWith('hum-')) humidity.humidityAction(a, b);
     else if (a.startsWith('sp-')) spoolAction(a, b);
     else if (a.startsWith('today-')) todayAction(a);
-    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a === 'jog-homez' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));

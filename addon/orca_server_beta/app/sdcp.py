@@ -579,8 +579,10 @@ class Printer:
                                    "Evtl. erst „🏠 X/Y“ (Referenzfahrt) tippen")
             return r
         pos = "Position unbekannt" if not before else "Position X %.1f Y %.1f Z %.1f" % tuple(before)
-        raise RuntimeError(f"Drucker lehnt Bewegen {axis}{dist:+g} mm ab ({'; '.join(tries)}; {pos}) – "
-                           "evtl. außerhalb des Fahrbereichs, nicht referenziert oder Befehl dieser Firmware unbekannt")
+        hint = ("Der Drucker ist wohl nicht vollständig referenziert: erst „🏠“ (X/Y), dann „🏠 Z“ tippen"
+                if tries and tries[0].endswith("Code 3") else
+                "evtl. außerhalb des Fahrbereichs, nicht referenziert oder Befehl dieser Firmware unbekannt")
+        raise RuntimeError(f"Drucker lehnt Bewegen {axis}{dist:+g} mm ab ({'; '.join(tries)}; {pos}) – {hint}")
 
     async def home(self, axes: str):
         """Referenzfahrt. X und Y nacheinander (der CC kennt nur X, Y, Z oder XYZ); vor der nächsten Achse warten,
