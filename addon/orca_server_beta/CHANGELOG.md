@@ -5,7 +5,7 @@
 - **Am Drucker gestartete Drucke zählen mit** (Elegoo): Nach dem Druck liest Orca den Verbrauch aus der Datei auf dem Drucker, zieht ihn von der Spule ab und zeigt den Druck im Verlauf. Am echten Drucker noch nicht bestätigt
 - **Hohe, schmale Teile**: Der Vorab-Check schlägt „Hinlegen“ vor, wenn das Teil liegend sicherer steht
 - „Beste Lage“ behält deine Drehung und rechnet einzeln gestreckte oder gespiegelte Teile richtig
-- X und Y zeigen immer die Mitte des Teils, auch wenn es gekippt ist. „Auto-Ausrichten“ heißt jetzt „Platzsparend drehen“, weil es genau das tut
+- X und Y zeigen immer die Mitte des Teils, und „Drehen Z“ dreht immer auf dem Bett, auch wenn das Teil gekippt ist. „Auto-Ausrichten“ heißt jetzt „Platzsparend drehen“, weil es genau das tut
 - **Trocknen und Vorheizen schalten zuverlässiger ab**: Ist der Drucker beim Ablauf der Zeit nicht erreichbar, warnt Orca und schaltet das Bett aus, sobald er wieder antwortet. Nach einem Neustart des Add-ons läuft die Zeit weiter, ein kaltes Bett heizt nicht von selbst wieder auf
 
 ## 0.9.2-beta.5

@@ -261,13 +261,24 @@ try:
           const ang = [0, 4, 8].map(i => [Math.hypot(e[i], e[i + 1]), Math.atan2(e[i + 1], e[i]) * 180 / Math.PI]).sort((p, q) => q[0] - p[0])[0][1];
           return [b.max.z - b.min.z, ((ang % 90) + 90) % 90, o.inside]; }""")
         check(got[0] < 15 and min(abs(got[1] - 30), abs(got[1] - 60)) < 1 and got[2], "Hingelegt, eigene Drehung (30°) bleibt", str(got))
+        got_h = got[0]
         check("hoch und schmal" not in pg.text_content("#pre-check-body"), "Hinweis erledigt")
         pg.evaluate("window.__om.plate.select(window.__om.plate.objects[0])"); pg.fill("#obj-x", "90"); pg.press("#obj-x", "Tab"); wait(300)
         got = pg.evaluate("() => { const b = window.__om.plate.objects[0].bbox; return (b.max.x + b.min.x) / 2; }")
         check(abs(got - 90) < .1 and pg.input_value("#obj-x") == "90.0", "X = Mitte des Teils, auch gekippt", str(got))
+        ang = lambda: [float(pg.input_value(f"#obj-r{k}")) for k in "xyz"]
+        a0 = ang(); check(min(abs(a0[2] % 90 - 30), abs(a0[2] % 90 - 60)) < .1, "Drehen Z zeigt weiter die eigene Drehung", str(a0))
+        pg.fill("#obj-rz", str(a0[2] + 10)); pg.press("#obj-rz", "Tab"); wait(300)
+        h = pg.evaluate("() => { const b = window.__om.plate.objects[0].bbox; return b.max.z - b.min.z; }")
+        check(abs(h - got_h) < .05 and abs(ang()[2] - a0[2] - 10) < .05, "Liegendes Teil dreht auf dem Bett, kippt nicht", f"{h} {ang()}")
+        pg.fill("#obj-rz", str(a0[2])); pg.press("#obj-rz", "Tab"); wait(300)
         was = pg.evaluate("[window.__om.plate.objects[0].rx, window.__om.plate.objects[0].ry, window.__om.plate.objects[0].rz]")
         pg.evaluate("window.__om.plate.orientParts([window.__om.plate.objects[0].uid])"); wait(300)
         check(was == pg.evaluate("[window.__om.plate.objects[0].rx, window.__om.plate.objects[0].ry, window.__om.plate.objects[0].rz]"), "Liegt schon gut: nichts wird verdreht")
+        for k in "xy":
+            pg.fill(f"#obj-r{k}", "0"); pg.press(f"#obj-r{k}", "Tab"); wait(250)
+        h = pg.evaluate("() => { const b = window.__om.plate.objects[0].bbox; return b.max.z - b.min.z; }")
+        check(abs(h - 150) < .1 and abs(ang()[2] - a0[2]) < .1, "X und Y auf 0: steht wieder, Drehung bleibt", f"{h} {ang()}")
         pg.evaluate("() => { const o = window.__om.plate.objects[0]; [o.s, o.sx, o.sy, o.sz, o.settings, o.x, o.y] = window.__tall; }")
         for k in ("rx", "ry", "rz"):
             pg.fill(f"#obj-{k}", "0"); pg.press(f"#obj-{k}", "Tab"); wait(250)

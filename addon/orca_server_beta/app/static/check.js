@@ -71,7 +71,7 @@ export async function runChecks() {
   const keepUp = (S.state.check_off || []).includes('tall'), tall = use.filter(p => !edge.includes(p) && slim(p, val(p, 'brim_type') === 'no_brim' ? 5 : 8) && !held(p) && (p.lying = hooks.lying(p.uid)));
   if (tall.length) out.push({ id: 'tall', level: 'warn', title: `${names(tall)} ${tall.length > 1 ? 'sind' : 'ist'} hoch und schmal`,
     why: `${tall.length > 1 ? 'Sie können' : 'Es kann'} beim Druck wackeln oder umkippen. Liegend ${tall.length > 1 ? 'stehen sie sicher' : `ist es nur ${tall[0].lying} statt ${Math.round(tall[0].height)} mm hoch`}.`,
-    fixText: 'Hinlegen', short: 'Hinlegen', done: tall.length > 1 ? 'Teile hingelegt' : 'Teil hingelegt', fix: () => { hooks.orient(tall.map(p => p.uid)); } });
+    fixText: 'Hinlegen', short: 'Hinlegen', done: tall.length > 1 ? 'Teile hingelegt' : 'Teil hingelegt, deine Drehung bleibt erhalten', fix: () => { hooks.orient(tall.map(p => p.uid)); } });
 
   // --- Haftung: kein Rand bei heiklem Material oder kleiner Auflage
   const risky = use.filter(p => {

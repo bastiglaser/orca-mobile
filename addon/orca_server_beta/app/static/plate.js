@@ -546,6 +546,23 @@ function keepPlace(o, turn) {
   return r;
 }
 
+// Angezeigte Drehwinkel: erst um X und Y kippen, zuletzt um die Hochachse. So dreht „Drehen Z“ immer auf dem Bett,
+// auch bei hingelegten Teilen. Gespeichert (und an den Server geschickt) wird weiter in der Reihenfolge 'XYZ'.
+const deg2 = a => Math.round(a / DEG * 100) / 100 || 0;
+function shownAngles(o) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+  if (Math.abs(Math.abs(e.y) - Math.PI / 2) < 0.002) {   // genau auf der Seite: X und Z sind dieselbe Achse, alles in Z zeigen
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements;
+    e.set(0, e.y, Math.atan2(-m[4], m[5]));
+  }
+  return [deg2(e.x), deg2(e.y), deg2(e.z)];
+}
+function setAngles(o, [x, y, z]) {
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * DEG, y * DEG, z * DEG, 'ZYX')), 'XYZ');
+  o.rx = deg2(e.x); o.ry = deg2(e.y); o.rz = deg2(e.z);
+}
+
 function rotateWorldZ(o, deg) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
   q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * DEG));
@@ -750,7 +767,7 @@ function fillPanel() {
   $('#obj-name').textContent = o.name;
   const [cx, cy] = centerOf(o);   // Mitte des Teils, auch wenn es gekippt ist (o.x/o.y ist der Drehpunkt)
   $('#obj-x').value = cx.toFixed(1); $('#obj-y').value = cy.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
-  $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
+  shownAngles(o).forEach((v, i) => { $('#obj-r' + 'xyz'[i]).value = v; });
   const s = o.bbox.getSize(new THREE.Vector3());
   const fs = $('#obj-ext');
   if (fs) {
@@ -811,7 +828,7 @@ function bindPanel() {
       if (!selected) return;
       const v = parseFloat(e.target.value);
       if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
-      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else if (k === 's') selected.s = v; else selected[k] += v - centerOf(selected)[k === 'x' ? 0 : 1];
+      if (k[0] === 'r') { const o = selected, a = shownAngles(o); a['xyz'.indexOf(k[1])] = v; keepPlace(o, () => setAngles(o, a)); } else if (k === 's') selected.s = v; else selected[k] += v - centerOf(selected)[k === 'x' ? 0 : 1];
       updateObject(selected);
       persist();
     });
@@ -1040,7 +1057,8 @@ function layFlat(o) {
   let best = null;
   for (const e of areas.values()) if (!best || e.area > best.area) best = e;
   if (!best) return;
-  const q = new THREE.Quaternion().setFromUnitVectors(best.n, new THREE.Vector3(0, 0, -1));
+  const cur = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  const q = layOn(best.n, cur, new THREE.Vector3(0, 0, -1));   // eigene Drehung um die Hochachse bleibt
   const eu = new THREE.Euler().setFromQuaternion(q, 'XYZ');
   o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
   updateObject(o);
