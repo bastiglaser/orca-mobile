@@ -36,7 +36,7 @@ Der Druckstart über die Bambu-Cloud und Bambu im LAN haben eigene Voraussetzung
 | Bambu Lab im LAN | noch kein bestätigter Druck | ✔ alle Funktionen |
 | Bambu-Cloud | Status bestätigt, Druckstart noch nicht | ✔ alle Funktionen |
 
-Ein Simulator verhält sich so, wie es die Schnittstelle des Herstellers beschreibt. Er ersetzt keinen echten Drucker: Bleib beim ersten Druck dabei. Rückmeldungen gern als [Issue](https://github.com/bastiglaser/orca-mobile/issues).
+Ein Simulator verhält sich so, wie es die Schnittstelle des Herstellers beschreibt. Er ersetzt keinen echten Drucker: Bleib beim ersten Druck dabei. **Hast du einen Drucker getestet, der oben noch „nicht bestätigt“ ist?** Schreib uns kurz als [Issue](https://github.com/bastiglaser/orca-mobile/issues), ob Verbindung, Druckstart und Status geklappt haben (Druckermodell und Hersteller dazu). Sobald ein Druck am echten Gerät gelaufen ist, haken wir ihn hier als bestätigt ab. Bis dahin steht hier nur, was wirklich am echten Drucker bestätigt ist.
 
 ## Slicen: alle 1201 Druckerprofile geprüft
 
