@@ -1,7 +1,7 @@
 // Vorschau: G-Code-Linien je Schicht und Linientyp (Farben wie in OrcaSlicer)
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { $, $$, api, enc, S, fmtTime, toast, emit, dialog, onDemand, disposeGroup } from './core.js';
+import { esc, $, $$, api, enc, S, fmtTime, toast, emit, dialog, onDemand, disposeGroup } from './core.js';
 import { confirmPlateEmpty, addToQueue } from './jobs.js';
 import { forecast } from './energy.js';
 
@@ -121,7 +121,7 @@ export function view(v, z = 20) {
 export async function refreshJobs(selectId) {
   jobs = (await api('jobs')).filter(j => j.status === 'fertig');
   const sel = $('#pv-job');
-  sel.innerHTML = jobs.map(j => `<option value="${j.id}">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${j.name}${j.result && j.result.quick ? ' · ⚡ ' + j.result.quick.split(' · ')[0] : ''}</option>`).join('');
+  sel.innerHTML = jobs.map(j => `<option value="${j.id}">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${esc(j.name)}${j.result && j.result.quick ? ' · ⚡ ' + esc(j.result.quick.split(' · ')[0]) : ''}</option>`).join('');
   if (!jobs.length) {
     S.currentJob = null;
     $('#pv-empty').classList.remove('hidden');
@@ -177,19 +177,18 @@ export async function showJob(id) {
   lv.disabled = !!curKeepout;
   if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
   lv.closest('label').title = curKeepout ? 'Bei Sperrzone aus: die Nivellierung tastet die ganze Platte ab' : '';
-  const escW = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   $('#pv-stats').innerHTML =
-    (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${escW(w)}</div>`).join('')}</div>` : '') +
-    `<div><span>Druckzeit</span><b>${time}</b></div>` +
-    `<div><span>Filament</span><b>${grams} g</b></div>` +
+    (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${esc(w)}</div>`).join('')}</div>` : '') +
+    `<div><span>Druckzeit</span><b>${esc(time)}</b></div>` +
+    `<div><span>Filament</span><b>${esc(grams)} g</b></div>` +
     `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2) + ' m'}</b></div>` +
-    `<div><span>Schichten</span><b>${j.result.layers}</b></div>` +
+    `<div><span>Schichten</span><b>${esc(j.result.layers)}</b></div>` +
     `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
     `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
     (j.result.quick
-      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${j.result.quick}</b><span style="font-size:11px">Basis: ${j.result.process}</span></div>`
-      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${j.result.process}</b></div>`) +
-    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${f.color || '#888'}"></i> Filament ${i + 1}: ${f.name}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
+      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span></div>`
+      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b></div>`) +
+    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
     (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2)} €</b></div>` : '');
   forecast(time).then(f => {  // Strom-Prognose aus den gemessenen letzten Drucken (Energie & Steckdose)
     if (!f || S.currentJob !== id) return;

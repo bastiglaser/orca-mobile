@@ -60,7 +60,7 @@ try:
     with sync_playwright() as p:
         exe = "/opt/pw-browsers/chromium"
         b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None, args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-        pg = b.new_page(viewport={"width": 400, "height": 850})
+        pg = b.new_page(bypass_csp=True, viewport={"width": 400, "height": 850})
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.request.put(BASE + "/api/state", data={"setup_done": True})
         pg.goto(BASE)
@@ -291,7 +291,7 @@ try:
         if pg.locator("[data-box=more]").count() and not pg.evaluate("document.querySelector('[data-box=more]').open"): pg.click("[data-box=more] > summary"); wait(200)
         b_ = pg.locator("#pre-check-body [data-fix]", has_text="30 min einschalten"); check(b_.count() == 1, "ABS: langsames Abkühlen vorgeschlagen"); b_.click(); wait(); wait()
         check("langsam ab" in pg.locator("#slice-card-body").text_content(), "Karte nennt das Abkühlen")
-        pg.click("#btn-slice"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
+        pg.click("#btn-slice"); wait(); pg.locator("#dlg").is_visible() and pg.click("#dlg button[value=cancel]"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
         job = pg.evaluate("window.__om.S.currentJob"); mj = pg.request.get(f"{BASE}/api/jobs/{job}/gcode").text()
         import re
         steps = [int(x) for x in re.findall(r"^M140 S(\d+)", mj, re.M)]

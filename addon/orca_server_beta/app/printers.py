@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .shape import VALUE, fit
 from . import bambu, bambu_cloud, bambu_sign, sdcp
 
 log = logging.getLogger("orca")
@@ -27,7 +28,7 @@ log = logging.getLogger("orca")
 # Sicherheit: nur kleine feste Schritte, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
 MOVE_STEPS = (0.1, 1.0, 10.0)
 MOVE_F_XY, MOVE_F_Z = 1200, 300          # mm/min: 20 mm/s waagrecht, 5 mm/s senkrecht
-BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
 Z_MIN = 0.2                              # Z nie tiefer als 0,2 mm fahren (Düse nicht aufs Bett)
 
 
@@ -97,6 +98,21 @@ def check_temps(body: dict) -> dict:
     if not out:
         raise ValueError("Keine Temperatur angegeben")
     return out
+
+
+def check_control(body: dict):
+    """Direkte Steuerung (Temperaturen, Tempo): nur Werte im üblichen Bereich an den Drucker geben."""
+    for k, lo, hi, name in (("TargetTempNozzle", 0, 350, "Düse"), ("TempTargetNozzle", 0, 350, "Düse"),
+                            ("TargetTempHotbed", 0, 130, "Bett"), ("TempTargetHotbed", 0, 130, "Bett"),
+                            ("PrintSpeedPct", 10, 300, "Tempo")):
+        if body.get(k) is None:
+            continue
+        try:
+            ok = lo <= float(body[k]) <= hi
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError(f"{name}: erlaubt sind {lo} … {hi}")
 
 
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
@@ -623,8 +639,9 @@ class Moonraker(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
+            with open(path, "rb") as f:   # stückweise senden, nicht die ganze Datei in den Speicher laden
+                r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
+                                 files={"file": (filename, f, "application/octet-stream")})
             _ok(r)
         if progress:
             progress(1.0)
@@ -774,8 +791,9 @@ class OctoPrint(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
+            with open(path, "rb") as f:
+                r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
+                                 files={"file": (filename, f, "application/octet-stream")})
             _ok(r)
             try:
                 self._names[r.json()["files"]["local"]["path"]] = filename
@@ -1084,6 +1102,7 @@ class Bambu(_HttpPrinter):
     def _handle(self, msg: dict):
         self._last_rx = self.updated = time.time()
         self.connected, self.last_error = True, ""
+        msg = fit(msg, BAMBU_SHAPE)
         for key in ("print", "info", "system"):
             part = msg.get(key)
             if not isinstance(part, dict):
@@ -1118,7 +1137,7 @@ class Bambu(_HttpPrinter):
                 total = (elapsed or 0) + rem_s
         except (TypeError, ValueError):
             pass
-        name = p.get("subtask_name") or p.get("gcode_file") or ""
+        name = str(p.get("subtask_name") or p.get("gcode_file") or "")
         self.data.update(
             name=("Bambu Lab " + bambu.model_of(self.serial)).strip(),
             firmware=next((m.get("sw_ver") for m in self.modules if m.get("name") == "ota"), None),
@@ -1575,7 +1594,7 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True,
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True, "bed_z": True,
             "heat": True}
 
     @staticmethod
@@ -1671,6 +1690,10 @@ class Elegoo(sdcp.Printer):
         raise RuntimeError("Unbekannte Aktion")
 
 
+BAMBU_SHAPE = {"print": {"ams": {"ams": [{"tray": [{}]}]}, "vt_tray": {}, "lights_report": [{}], "gcode_state": VALUE,
+                         "subtask_name": VALUE, "gcode_file": VALUE},
+               "info": {"module": [{}]}, "system": {}}
+
 CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
            "bambu_cloud": BambuCloud, "none": NoPrinter}
 
@@ -1704,7 +1727,11 @@ class PrinterHub:
         for pid, conn in new.items():
             if pid not in self.devices:
                 cls = CLASSES.get(conn["type"], NoPrinter)
-                self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                try:
+                    self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                except Exception as ex:  # noqa: BLE001 – ein falsch eingetragener Drucker darf nicht den ganzen Server verhindern
+                    log.error("Drucker „%s“ konnte nicht eingerichtet werden: %s", pid, ex)
+                    self.devices[pid] = NoPrinter()
                 self.cfgs[pid] = conn
         self.active = active if active in self.devices else next(iter(self.devices), None)
 

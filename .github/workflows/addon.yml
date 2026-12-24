@@ -79,7 +79,7 @@ jobs:
           pip install fastapi uvicorn python-multipart
           python3 tests/filament_test.py
       - name: Eigene Profile nur beim passenden Drucker (wie OrcaSlicer)
-        run: python3 tests/profile_compat_test.py && pip install numpy pillow && python3 tests/vendor_profiles_test.py && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
+        run: python3 tests/profile_compat_test.py && pip install numpy pillow && python3 tests/precheck_test.py && node tests/analyze_test.mjs && python3 tests/vendor_profiles_test.py && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
       - name: Energie & Steckdose (Auto-Aus, kWh pro Auftrag) gegen simuliertes Home Assistant
         run: timeout 120 python3 tests/energy_test.py
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)
@@ -89,6 +89,17 @@ jobs:
           pip install httpx websockets aiohttp fastapi uvicorn python-multipart numpy pillow cryptography "manifold3d>=3.1,<4"
           pkill -f tests/mock_printer.py || true   # der Test startet seinen eigenen (gleicher Port 3030)
           timeout 420 python3 tests/all_printers_test.py
+      - name: Sicherheit und Ausfallsicherheit (Token, fremde Webseiten, kaputte Dateien, doppelter Start)
+        run: |
+          pip install fonttools
+          timeout 240 python3 tests/security_test.py
+      - name: Fremdpakete auf bekannte Sicherheitslücken prüfen (nur Hinweis, bricht den Lauf nicht ab)
+        if: matrix.arch == 'amd64'
+        run: |
+          pip install pip-audit
+          for a in orca_server_beta orca_cad_beta; do
+            timeout 180 pip-audit -r addon/$a/requirements.txt || echo "::warning::$a: Fremdpakete mit bekannter Lücke (oder Prüfung nicht möglich) – requirements.txt ansehen"
+          done
       - name: Orca CAD Beta bauen und starten (eigenes Add-on)
         run: |
           docker build --build-arg BUILD_ARCH=${{ matrix.arch }} -t orca-cad addon/orca_cad_beta
@@ -140,9 +151,9 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
         if: steps.exists.outputs.skip != 'true'
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
         if: steps.exists.outputs.skip != 'true'
         with:
           registry: ghcr.io
@@ -150,7 +161,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Image bauen und nach GHCR schieben
         if: steps.exists.outputs.skip != 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
           context: addon/orca_server_beta
           build-args: BUILD_ARCH=${{ matrix.arch }}

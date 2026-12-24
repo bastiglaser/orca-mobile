@@ -1,8 +1,9 @@
 // Vorbereiten: 3D-Druckplatte mit Modellen (verschieben, drehen, skalieren, anordnen)
+import { analyze } from './analyze.js';
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { STLLoader } from './vendor/STLLoader.js';
-import { $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
+import { esc, $, api, S, saveState, toast, dialog, onDemand, disposeGroup, emit } from './core.js';
 
 const DEG = Math.PI / 180;
 let renderer, scene, camera, controls, bedGroup;
@@ -326,7 +327,7 @@ function renderPaintBar() {
   });
   if (paint.layer === 'color') {
     bar.querySelector('.p-slots').innerHTML = slotColors.map((c, i) =>
-      `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+      `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${esc(c)}"><i></i>${i + 1}</button>`).join('');
   } else {
     const [ce, cb] = OVERLAY[paint.layer];
     bar.querySelector('.p-slots').innerHTML =
@@ -715,7 +716,6 @@ export function showPlate(idx = plates.active) {
   if (!tabs) return;
   const counts = Array.from({ length: plates.count }, (_, i) => objects.filter(o => o.plate === i).length);
   const names = S.state.plate_names || {};
-  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   tabs.innerHTML = counts.map((n, i) => {
     const nm = (names[i] || '').trim();
     const zn = zonesFor(i).length;
@@ -772,7 +772,7 @@ function fillPanel() {
   ['mx', 'my', 'mz'].forEach((k, i) => { $('#obj-' + k).value = ls[i].toFixed(1); });
   renderExtras(o);
   const bs = $('#obj-bool-b');
-  if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${x.name}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
+  if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${esc(x.name)}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
   if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {
@@ -786,7 +786,7 @@ function fillPanel() {
   const s = o.bbox.getSize(new THREE.Vector3());
   const fs = $('#obj-ext');
   if (fs) {
-    fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+    fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${esc(c)}"><i></i>${i + 1}</button>`).join('');
     fs.querySelectorAll('button').forEach(b => b.onclick = () => { o.extruder = +b.dataset.ext; colorObject(o); fillPanel(); persist(); });
     const ud = o.mesh.geometry.userData;
     $('#obj-painted').classList.toggle('hidden', !ud.faceExt);
@@ -1328,7 +1328,20 @@ export function plateForSlicing(idx = plates.active) {
     extruder: Math.min(o.extruder || 1, slotColors.length), settings: o.settings,
     modifiers: (o.modifiers || []).map(m => ({ shape: m.shape, size: [m.sx, m.sy, m.sz], center: modCenter(o, m), settings: cleanSet(m.settings), name: m.name })),
     ranges: (o.ranges || []).map(r => ({ min_z: r.min_z, max_z: r.max_z, settings: cleanSet(r.settings) })).filter(r => r.max_z > r.min_z && Object.keys(r.settings).length),
-    variable_layer: o.variable_layer || null }));
+    variable_layer: autoLayer(o, idx) }));
+}
+// Variable Schichthöhe: eigene Wahl am Teil gilt immer ({off} = ausdrücklich gleich hoch). Ohne Wahl und mit „Max. Qualität“
+// (autoVl) bekommen Teile mit Schrägen und Rundungen feinere Schichten. Ausnahme: mehrere Teile mit mehreren Filamenten,
+// denn verschieden hohe Schichten würden dort die Zahl der Filamentwechsel etwa verdoppeln.
+let autoVl = () => false;
+export const setAutoLayer = f => { autoVl = f; };
+const ROUND = 60;                                             // mm² Schräge, ab der es sich lohnt
+export function autoLayer(o, idx = o.plate) {
+  if (o.variable_layer) return o.variable_layer.off ? null : o.variable_layer;
+  if (!autoVl() || o.settings?.layer_height || (o.ranges || []).some(r => r.settings?.layer_height) || faces(o).slope < ROUND) return null;
+  const on = objects.filter(x => x.plate === idx && x.inside);
+  if (on.length > 1 && (new Set(on.map(x => x.extruder || 1)).size > 1 || on.some(x => x.mesh.geometry.userData.faceExt))) return null;
+  return { quality: 0.8, auto: true };
 }
 
 const cleanSet = st => Object.fromEntries(Object.entries(st || {}).filter(([, v]) => v !== '' && v != null));
@@ -1367,12 +1380,12 @@ const MOD_FIELDS = [['sparse_infill_density', 'Füllung %', ''], ['wall_loops', 
 const PATTERNS = '<option value="">Füllmuster: Profil</option><option value="gyroid">Gyroid</option><option value="grid">Gitter</option><option value="cubic">Kubisch</option><option value="honeycomb">Wabe</option><option value="concentric">Konzentrisch</option><option value="rectilinear">Geradlinig</option>';
 
 function renderExtras(o) {
-  $('#obj-vlh').value = o.variable_layer ? String(o.variable_layer.quality) : '';
+  $('#obj-vlh').value = o.variable_layer ? (o.variable_layer.off ? 'off' : String(o.variable_layer.quality)) : '';
   const h = o.bbox.getSize(new THREE.Vector3()).z;
   $('#obj-ranges').innerHTML = (o.ranges || []).map((r, i) => `<div class="item range-item" data-i="${i}">
-      <div class="row space" style="margin:0"><b class="small">Bereich ${i + 1}: ${r.min_z}–${r.max_z} mm</b><button class="ghost danger small-btn" data-del>✕</button></div>
-      <div class="mini-grid"><label>von mm<input type="number" step="0.5" data-k="min_z" value="${r.min_z}"></label><label>bis mm<input type="number" step="0.5" data-k="max_z" value="${r.max_z}"></label><span></span>
-      ${RANGE_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${r.settings?.[k] ?? ''}"></label>`).join('')}</div></div>`).join('');
+      <div class="row space" style="margin:0"><b class="small">Bereich ${i + 1}: ${esc(r.min_z)}–${esc(r.max_z)} mm</b><button class="ghost danger small-btn" data-del>✕</button></div>
+      <div class="mini-grid"><label>von mm<input type="number" step="0.5" data-k="min_z" value="${esc(r.min_z)}"></label><label>bis mm<input type="number" step="0.5" data-k="max_z" value="${esc(r.max_z)}"></label><span></span>
+      ${RANGE_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${esc(r.settings?.[k])}"></label>`).join('')}</div></div>`).join('');
   $('#obj-ranges').querySelectorAll('.range-item').forEach(el => {
     const r = o.ranges[+el.dataset.i];
     el.querySelector('[data-del]').onclick = () => { o.ranges.splice(+el.dataset.i, 1); persist(); renderExtras(o); };
@@ -1382,9 +1395,9 @@ function renderExtras(o) {
   $('#obj-mods').innerHTML = (o.modifiers || []).map((m, i) => `<div class="item mod-item" data-i="${i}">
       <div class="row space" style="margin:0"><select data-k="shape"><option value="cube">Quader</option><option value="cylinder">Zylinder</option><option value="sphere">Kugel</option></select><button class="ghost danger small-btn" data-del>✕</button></div>
       <div class="mini-grid">
-        <label>Größe X<input type="number" step="1" data-k="sx" value="${m.sx}"></label><label>Größe Y<input type="number" step="1" data-k="sy" value="${m.sy}"></label><label>Größe Z<input type="number" step="1" data-k="sz" value="${m.sz}"></label>
-        <label>Versatz X<input type="number" step="1" data-k="px" value="${m.px || 0}"></label><label>Versatz Y<input type="number" step="1" data-k="py" value="${m.py || 0}"></label><label>Mitte Z ab unten<input type="number" step="1" data-k="pz" value="${m.pz ?? m.sz / 2}"></label>
-        ${MOD_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${m.settings?.[k] ?? ''}"></label>`).join('')}
+        <label>Größe X<input type="number" step="1" data-k="sx" value="${esc(m.sx)}"></label><label>Größe Y<input type="number" step="1" data-k="sy" value="${esc(m.sy)}"></label><label>Größe Z<input type="number" step="1" data-k="sz" value="${esc(m.sz)}"></label>
+        <label>Versatz X<input type="number" step="1" data-k="px" value="${esc(m.px || 0)}"></label><label>Versatz Y<input type="number" step="1" data-k="py" value="${esc(m.py || 0)}"></label><label>Mitte Z ab unten<input type="number" step="1" data-k="pz" value="${esc(m.pz ?? m.sz / 2)}"></label>
+        ${MOD_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${esc(m.settings?.[k])}"></label>`).join('')}
       </div><select data-s="sparse_infill_pattern">${PATTERNS}</select></div>`).join('');
   $('#obj-mods').querySelectorAll('.mod-item').forEach(el => {
     const m = o.modifiers[+el.dataset.i];
@@ -1413,7 +1426,7 @@ export function addModifier() {
 
 export function setVariableLayer(v) {
   if (!selected) return;
-  selected.variable_layer = v ? { quality: +v } : null;
+  selected.variable_layer = v === 'off' ? { off: true } : v ? { quality: +v } : null;
   persist();
 }
 
@@ -1421,6 +1434,10 @@ export function plateCount(idx) { return objects.filter(o => o.plate === idx).le
 
 // ---------------------------------------------------------------- Orca CAD (Verknüpfung)
 export const selectedObject = () => selected;
+export function setExtruder(uid, n) {
+  const o = objects.find(x => x.uid === uid); if (!o) return;
+  o.extruder = n; colorObject(o); if (o === selected) fillPanel(); persist(); redraw();
+}
 /** Einstellung eines Teils setzen (Import aus Text/KI). '' entfernt sie wieder. */
 export function setObjectSetting(uid, key, value) {
   const o = objects.find(x => x.uid === uid);
@@ -1431,14 +1448,37 @@ export function setObjectSetting(uid, key, value) {
   persist();
   return true;
 }
+const lage = o => [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+function faces(o) {
+  const key = lage(o);
+  if (!o._pi || o._pi.key !== key) o._pi = { key, ...scanFaces(o) };
+  return o._pi;
+}
+/** Teil in seiner Lage genau vermessen (analyze.js): Überhänge, Brücken, dünne Wände, Standfestigkeit. null = keine Aussage möglich. */
+export function measure(uid) {
+  const o = objects.find(x => x.uid === uid); if (!o) return null;
+  const key = lage(o);
+  if (o._deep?.key === key) return o._deep.a;
+  const pos = o.mesh.geometry.attributes.position, ix = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements, n = ix ? ix.count : pos.count;
+  let a = null;
+  if (n <= 4.5e6) {                                           // riesige Netze (über 1,5 Mio. Dreiecke) würden die App spürbar anhalten
+    const p = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const g = ix ? ix.getX(i) : i, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
+      p[i * 3] = e[0] * x + e[4] * y + e[8] * z; p[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z; p[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z;
+    }
+    try { a = analyze(p); } catch (err) { console.error(err); }
+  }
+  o._deep = { key, a };
+  return a;
+}
 // Kennwerte der Teile für den Vorab-Check: Auflagefläche und flache Unterseiten (mm²), je Lage zwischengespeichert.
 export function partInfo(idx = plates.active) {
   return objects.filter(o => o.plate === idx && o.bbox).map(o => {
-    const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
-    if (!o._pi || o._pi.key !== key) o._pi = { key, ...scanFaces(o) };
+    faces(o);
     const s = o.settings || {};
     const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
-    return { uid: o.uid, name: o.name, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
       height: o.bbox.max.z - o.bbox.min.z,
       edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
       length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };
@@ -1447,7 +1487,7 @@ export function partInfo(idx = plates.active) {
 function scanFaces(o) {
   const pos = o.mesh.geometry.attributes.position, idx = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements;
   const n = idx ? idx.count : pos.count, z0 = o.bbox.min.z, p = new Float64Array(9);
-  let contact = 0, ceiling = 0, volume = 0, surface = 0;
+  let contact = 0, ceiling = 0, volume = 0, surface = 0, slope = 0;
   for (let i = 0; i < n; i += 3) {
     for (let k = 0; k < 3; k++) {
       const g = idx ? idx.getX(i + k) : i + k, x = pos.getX(g), y = pos.getY(g), z = pos.getZ(g);
@@ -1462,8 +1502,9 @@ function scanFaces(o) {
     volume += (p[0] * nx + p[1] * ny + (p[2] - z0) * nz) / 6;
     if (hi - z0 <= 0.05) { contact += Math.abs(nz) / 2; continue; }
     if (lo - z0 >= 1 && nz < -0.9 * len) ceiling -= nz / 2;
+    if (hi - z0 > 0.6 && Math.abs(nz) > 0.42 * len && Math.abs(nz) < 0.999 * len) slope += len / 2;   // Rundungen und flache Schrägen
   }
-  return { contact, ceiling, volume, surface };
+  return { contact, ceiling, volume, surface, slope };
 }
 /** Paare von Teilen, die wirklich ineinander stehen: Säulenproben im gemeinsamen Bereich, damit Teile in Ringen oder unter Brücken nicht stören. */
 export function collisions(idx = plates.active) {

@@ -79,7 +79,7 @@ export async function render() {
   if (my !== seq) return;
   const cool = await hooks.cooldown();
   if (my !== seq) return;
-  const ql = hooks.quickLabel();
+  const ql = hooks.quickLabel(), fine = hooks.fine(), flow = hooks.flow() < 1 ? 'Tempo wird so begrenzt, dass das Filament sicher nachkommt (höchstens 80 % des Materialflusses)' : '';
   const parts = [hooks.base() || '–'];
   if (ql) parts.push(ql);
   const own = rows.filter(r => r.edit), quick = rows.filter(r => !r.edit);
@@ -89,7 +89,7 @@ export async function render() {
   const was = k => S.edits.process[k] ?? qv[k] ?? base[k] ?? S.meta?.options?.[k]?.default;
   const key = ['layer_height', 'wall_loops', 'sparse_infill_density'].map(k => `${name(k)} ${fmt(was(k))}${unit(k)}`).join(' · ');
   last = { text: plain ? '' : parts.slice(1).join(' · '),
-    rows: [key, ...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
+    rows: [key, ...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...(fine.length ? [`Feinere Schichten an Rundungen: ${fine.join(', ')}`] : []), ...(flow ? [flow] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
       ...objs.flatMap(o => [...Object.entries(o.set).map(([k, v]) => `${o.name}: ${name(k)} ${fmt(choice(k, v))}${unit(k)}`), ...(o.m + o.r ? [`${o.name}: ${o.m} Modifier, ${o.r} Höhenbereiche`] : [])])].slice(0, 40) };
   $('#slice-card-sum').innerHTML = `<b>Das gilt für diesen Slice</b><span class="small muted">${esc(plain ? parts[0] + ' · unverändert' : last.text)}</span>`;
   emit('slice-card', last);
@@ -101,6 +101,8 @@ export async function render() {
   own.forEach((r, i) => body.push(row(r, i)));
   if (ql) body.push(`<div class="sc-row"><span>⚡ <b>${esc(ql)}</b><br><small class="muted">${S.state.quick?.mode && S.state.quick.mode !== 'profile' ? 'Schnellwahl' : 'Oben von dir gewählt'}${quick.length ? `, setzt ${quick.length} Wert${quick.length === 1 ? '' : 'e'}` : ''}</small></span><button class="ghost small-btn" data-sc="quick-off">Ausschalten</button></div>`
     + (quick.length ? `<details class="sc-quick"><summary class="small">Diese Werte zeigen</summary>${quick.map(row).join('')}</details>` : ''));
+  if (fine.length) body.push(`<div class="sc-row"><span>〰️ <b>Feinere Schichten an Rundungen</b><br><small class="muted">${esc(fine.join(', '))} · abschaltbar: Teil antippen, „Schichthöhe & Höhenbereiche“</small></span></div>`);
+  if (flow) body.push(`<div class="sc-row"><span>💧 <b>Reserve gegen Unterextrusion</b><br><small class="muted">${flow}</small></span></div>`);
   // Objektfenster: leere Felder zeigen, was ohne eigenen Wert gilt
   document.querySelectorAll('input[data-oset]').forEach(f => { f.placeholder = 'Platte: ' + fmt(was(f.dataset.oset)); });
   objs.forEach(o => {

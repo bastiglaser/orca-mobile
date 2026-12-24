@@ -4,7 +4,7 @@
 #   1. git, nur die Profil-Dateien (klein, schnell)          – 3 Versuche
 #   2. git, flacher Klon ohne Teil-Klon-Filter               – 2 Versuche
 #   3. Quellcode-Archiv (tar.gz) von GitHub, nur Profile entpacken – 3 Versuche
-# Aufruf: fetch-profiles.sh v2.5.3 /opt/orca-profiles
+# Aufruf: fetch-profiles.sh v2.5.4 /opt/orca-profiles
 set -u
 VER="$1"; DEST="$2"
 REPO=https://github.com/OrcaSlicer/OrcaSlicer

@@ -10,15 +10,21 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import socket
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import websockets
 
+from .shape import VALUE, fit
+
 CHUNK = 1024 * 1024
+STATUS_SHAPE = {"PrintInfo": {"Status": VALUE, "TaskId": VALUE, "Filename": VALUE}, "LightStatus": {}, "CurrentFanSpeed": {}}
+ATTR_SHAPE = {"DevicesStatus": {}, "UsbDiskStatus": VALUE, "CameraStatus": VALUE}
 
 CMD_STATUS, CMD_ATTR = 0, 1
 CMD_START, CMD_PAUSE, CMD_STOP, CMD_RESUME = 128, 129, 130, 131
@@ -26,6 +32,7 @@ CMD_FEED_STOP, CMD_SKIP_PREHEAT = 132, 133
 CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
 CMD_HISTORY, CMD_TASK = 320, 321
+GCODE_TAIL = 512 * 1024   # so viel vom Dateiende lesen (dort stehen Verbrauch und Einstellungen)
 CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
 CMD_CANVAS = 324  # Canvas-Fächer (CC1 mit Canvas, Firmware 1.4.x)
 # Achsen von Hand: 402 Referenzfahrt {"Axis": "X"|"Y"|"Z"|"XYZ"} nutzt auch die HA-Integration elegoo-homeassistant
@@ -223,18 +230,23 @@ class Printer:
             d = json.loads(msg)
         except ValueError:
             return
-        self.mainboard = d.get("MainboardID") or d.get("Data", {}).get("MainboardID") or self.mainboard
+        if not isinstance(d, dict):
+            return
+        data = fit(d.get("Data"), {})
+        board = d.get("MainboardID") or data.get("MainboardID")
+        self.mainboard = board if isinstance(board, str) and board else self.mainboard
         if "Status" in d:
-            self.status = d["Status"]
+            self.status = fit(d["Status"], STATUS_SHAPE)
+            cur = self.status.get("CurrentStatus")
+            if cur is not None:
+                self.status["CurrentStatus"] = [x for x in (cur if isinstance(cur, list) else [cur]) if isinstance(x, (int, float))]
             self.updated = time.time()
             self._track_pause()
         if "Attributes" in d:
-            self.attributes = d["Attributes"]
-        data = d.get("Data")
-        if isinstance(data, dict) and data.get("RequestID") in self._pending:
-            fut = self._pending.pop(data["RequestID"])
-            if not fut.done():
-                fut.set_result(data.get("Data", {}))
+            self.attributes = fit(d["Attributes"], ATTR_SHAPE)
+        fut = self._pending.pop(str(data.get("RequestID")), None)
+        if fut and not fut.done():
+            fut.set_result(fit(data.get("Data"), {}))
 
     def _track_pause(self):
         """Pausen des laufenden Auftrags merken. Der CC druckt manchmal nach kurzer Zeit von selbst weiter; dann
@@ -333,6 +345,30 @@ class Printer:
         r = await self.command(CMD_FILES, {"Url": "/local/"})
         return (r or {}).get("FileList", [])
 
+    async def file_grams(self, filename: str) -> list[float] | None:
+        """Verbrauch je Filament (g) aus einer Datei auf dem Drucker lesen, z. B. nach einem Start am Display.
+        Der CC liefert Dateien unter /local/ aus, aber nur wenn er nicht druckt (Firmware 1.4.49, laut HA-Integration
+        elegoo-homeassistant). Die Werte stehen am Dateiende, darum reicht das letzte Stück. None = nicht lesbar."""
+        path = filename if filename.startswith("/") else f"/local/{filename}"
+        if not self.ip or not path.startswith("/local/"):
+            return None
+        url = f"http://{self.ip}:3030" + quote(path)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5)) as c:
+            async def end(rng: str) -> tuple[bytes, int]:
+                """Letztes Stück der Antwort und Dateigröße (0 = keine Teilantwort)"""
+                buf = b""
+                async with c.stream("GET", url, headers={"Range": rng}) as r:
+                    r.raise_for_status()
+                    async for part in r.aiter_bytes(65536):
+                        buf = (buf + part)[-GCODE_TAIL:]
+                    size = r.headers.get("content-range", "").rpartition("/")[2] if r.status_code == 206 else ""
+                return buf, int(size) if size.isdigit() else 0
+            data, size = await end("bytes=0-1023")
+            if size > 1024:
+                data, _ = await end(f"bytes={max(size - GCODE_TAIL, 0)}-{size - 1}")
+        m = re.search(rb"^; filament used \[g\]\s*=\s*([\d., ]+)", data, re.M)
+        return [float(x) for x in m[1].decode().split(",") if x.strip()] if m else None
+
     async def delete_files(self, names: list[str]):
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],
                                         "FolderList": []})
@@ -355,13 +391,13 @@ class Printer:
     async def history(self, limit: int = 20) -> list[dict]:
         """Druckverlauf direkt vom Drucker (neueste zuerst)."""
         r = await self.command(CMD_HISTORY, {}, timeout=10)
-        ids = [i for i in (r or {}).get("HistoryData") or [] if i]
+        ids = [i for i in (r or {}).get("HistoryData") or [] if isinstance(i, str) and i]
         if not ids:
             return []
         ids = ids[-limit:] if len(ids) > limit else ids
         d = await self.command(CMD_TASK, {"Id": ids}, timeout=15)
         out = []
-        for t in (d or {}).get("HistoryDetailList") or []:
+        for t in fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []:
             reason = t.get("ErrorStatusReason") or 0
             tl = t.get("TimeLapseVideoStatus") or 0
             out.append({"id": t.get("TaskId"), "name": t.get("TaskName"), "begin": t.get("BeginTime"), "end": t.get("EndTime"),
@@ -388,7 +424,7 @@ class Printer:
             d = await self.command(CMD_TASK, {"Id": [tid]}, retry=False, timeout=8)
         except RuntimeError:
             return None
-        lst = (d or {}).get("HistoryDetailList") or []
+        lst = fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []
         url = str((lst[0].get("Thumbnail") if lst else "") or "")
         if not url:
             return None
@@ -417,7 +453,7 @@ class Printer:
         if not tid:
             return ""
         d = await self.command(CMD_TASK, {"Id": [tid]}, retry=retry, timeout=8)
-        lst = (d or {}).get("HistoryDetailList") or []
+        lst = fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []
         code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
         return ERROR_REASON.get(code, f"Fehlercode {code}")
 
@@ -537,13 +573,13 @@ class Printer:
         """Kopf/Bett relativ bewegen. Nie wiederholen (retry=False) – eine Bewegung darf nicht doppelt laufen.
         Lehnt der Drucker ein Format ab (Ack ≠ 0), hat er sich nicht bewegt → das zweite Format ist gefahrlos."""
         before = self.xyz()
-        why = ""
-        for data in ({"Axis": axis, "Step": dist}, {"Axis": axis, "Distance": dist}):
+        tries = []
+        for name, data in (("Step", {"Axis": axis, "Step": dist}), ("Distance", {"Axis": axis, "Distance": dist})):
             r = await self.command(CMD_MOVE, data, retry=False)
             ack = (r or {}).get("Ack", 0)
             log.info("SDCP Bewegen %s → Antwort %s, Position vorher %s", data, r, before)
             if ack:
-                why = f"Code {ack}"
+                tries.append(f"{name}: Code {ack}")
                 continue
             moved = await self._settle(before)
             log.info("SDCP Bewegen: Position nachher %s (%s)", self.xyz(), "bewegt" if moved else "keine Änderung")
@@ -551,7 +587,11 @@ class Printer:
                 raise RuntimeError("Drucker hat den Befehl bestätigt, meldet aber keine neue Position. "
                                    "Evtl. erst „🏠 X/Y“ (Referenzfahrt) tippen")
             return r
-        raise RuntimeError(f"Drucker lehnt Bewegen ab ({why}) – diese Firmware kennt den Befehl evtl. nicht")
+        pos = "Position unbekannt" if not before else "Position X %.1f Y %.1f Z %.1f" % tuple(before)
+        hint = ("Der Drucker ist wohl nicht vollständig referenziert: erst „🏠“ (X/Y), dann „🏠 Z“ tippen"
+                if tries and tries[0].endswith("Code 3") else
+                "evtl. außerhalb des Fahrbereichs, nicht referenziert oder Befehl dieser Firmware unbekannt")
+        raise RuntimeError(f"Drucker lehnt Bewegen {axis}{dist:+g} mm ab ({'; '.join(tries)}; {pos}) – {hint}")
 
     async def home(self, axes: str):
         """Referenzfahrt. X und Y nacheinander (der CC kennt nur X, Y, Z oder XYZ); vor der nächsten Achse warten,
@@ -577,27 +617,31 @@ class Printer:
             raise RuntimeError(f"Der Drucker ist {PRINT_STATUS.get(sm['state_code'], 'beschäftigt').lower()} – Hochladen geht so nicht. "
                                "Alten Auftrag am Drucker-Display stoppen (oder hier „Stopp“), dann erneut senden."
                                + (f" Grund der Pause: {why}." if why else ""))
-        data = path.read_bytes()
-        md5 = hashlib.md5(data).hexdigest()
+        def digest():
+            with open(path, "rb") as f:
+                return hashlib.file_digest(f, "md5").hexdigest()
+        md5 = await asyncio.to_thread(digest)
         uid = uuid.uuid4().hex
-        total = len(data)
+        total = path.stat().st_size
+        # stückweise lesen: große Dateien füllen sonst den Speicher (Raspberry Pi)
         async with httpx.AsyncClient(timeout=120) as client:
-            for off in range(0, total, CHUNK):
-                chunk = data[off:off + CHUNK]
-                r = await client.post(f"http://{self.ip}:3030/uploadFile/upload",
-                                      data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
-                                            "TotalSize": str(total)},
-                                      files={"File": (filename, chunk, "application/octet-stream")})
-                if r.status_code >= 400:
-                    raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
-                                       "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
-                                       "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
-                body = r.json()
-                if str(body.get("code")) != "000000":
-                    msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
-                    raise RuntimeError(f"Upload-Fehler {body.get('code')} {msgs}")
-                if progress:
-                    progress(min(total, off + len(chunk)) / total)
+            with open(path, "rb") as src:
+                for off in range(0, total, CHUNK):
+                    chunk = src.read(CHUNK)
+                    r = await client.post(f"http://{self.ip}:3030/uploadFile/upload",
+                                          data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
+                                                "TotalSize": str(total)},
+                                          files={"File": (filename, chunk, "application/octet-stream")})
+                    if r.status_code >= 400:
+                        raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
+                                           "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
+                                           "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
+                    body = r.json()
+                    if str(body.get("code")) != "000000":
+                        msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
+                        raise RuntimeError(f"Upload-Fehler {body.get('code')} {msgs}")
+                    if progress:
+                        progress(min(total, off + len(chunk)) / total)
         await self.wait_file(filename)
 
     def summary(self) -> dict:
@@ -606,7 +650,7 @@ class Printer:
         st = pi.get("Status")
         connected = self.connected and time.time() - self._last_rx < 45
         cs = s.get("CurrentStatus")
-        machine = cs[0] if isinstance(cs, list) and cs else cs
+        machine = (cs[0] if cs else None) if isinstance(cs, list) else cs
         # Nach einem Stopp behält der CC Schicht/Datei des alten Auftrags in PrintInfo. Gilt nur als „läuft“,
         # wenn der Zustand das sagt. Hängt er (Basti 12.12.: „Bereit“, aber Drucker meint, es läuft noch),
         # sagen wir das klar und lassen „Stopp“ erreichbar.

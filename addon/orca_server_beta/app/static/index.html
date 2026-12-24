@@ -128,9 +128,9 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
       </details>
       <details class="obj-more"><summary>Schichthöhe &amp; Höhenbereiche</summary>
         <label>Variable Schichthöhe<select id="obj-vlh">
-          <option value="">aus (Profil)</option><option value="0.8">automatisch – fein</option><option value="0.5">automatisch – ausgewogen</option><option value="0.2">automatisch – schnell</option>
+          <option value="">automatisch bei „Max. Qualität“, sonst aus</option><option value="off">immer gleich hoch</option><option value="0.8">automatisch – fein</option><option value="0.5">automatisch – ausgewogen</option><option value="0.2">automatisch – schnell</option>
         </select></label>
-        <div class="note">Dünne Schichten an flachen Schrägen und Rundungen, dicke an senkrechten Wänden – wie „Adaptiv“ in Orca.</div>
+        <div class="note">Dünne Schichten an flachen Schrägen und Rundungen, dicke an senkrechten Wänden – wie „Adaptiv“ in Orca. Bei „Max. Qualität“ schaltet die App das für Teile mit Rundungen selbst ein.</div>
         <div id="obj-ranges" class="list"></div>
         <button class="ghost small-btn" data-act="range-add">＋ Höhenbereich (andere Einstellungen ab einer Höhe)</button>
       </details>
@@ -324,7 +324,7 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <div class="jog-top"><span class="jog-steps"><button data-step="0.1">0,1</button><button data-step="1" class="on">1</button><button data-step="10">10</button> mm</span><button data-act="jog" class="ghost" title="Schließen">✕</button></div>
         <div class="jog-grid">
           <button data-mv="Y,1">Y+</button>
-          <button data-mv="X,-1">X−</button><button data-act="jog-home" title="Referenzfahrt">🏠</button><button data-mv="X,1">X+</button>
+          <button data-mv="X,-1">X−</button><button data-act="jog-home" title="Referenzfahrt">🏠</button><button data-mv="X,1">X+</button><button data-act="jog-homez" class="jog-hz" title="Z-Referenzfahrt (Höhe)">🏠Z</button>
           <button data-mv="Y,-1">Y−</button>
           <button data-mv="Z,1" class="jog-z1" title="Abstand Düse–Bett größer">Z↑</button>
           <button data-mv="Z,-1" class="jog-z2" title="Abstand Düse–Bett kleiner">Z↓</button>

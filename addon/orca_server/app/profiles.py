@@ -6,8 +6,13 @@ dazu nur die geänderten Werte. Zum Slicen wird die Kette vollständig aufgelös
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
+
+from . import safefile
+
+log = logging.getLogger("orca")
 
 TYPES = ("machine", "process", "filament")
 LIBRARY = "OrcaFilamentLibrary"  # allgemeine Filamente (Generic …), immer geladen
@@ -15,6 +20,41 @@ DEFAULT_VENDORS = ["Elegoo"]
 META_KEYS = {"inherits", "instantiation", "setting_id", "from", "type", "name", "is_custom_defined",
              "compatible_printers", "compatible_printers_condition", "compatible_prints",
              "compatible_prints_condition", "version", "filament_id", "base_id", "renamed_from"}
+
+
+def condition(text: str, cfg: dict) -> bool:
+    """Orcas compatible_printers_condition, soweit die Herstellerprofile sie nutzen: Vergleiche mit
+    =~ !~ == != < <= > >=, einzelne Ja/Nein-Werte, verknüpft mit and/or. Unbekanntes gilt als „passt nicht“."""
+    def value(name: str, idx: str | None):
+        v = cfg.get(name)
+        if isinstance(v, list):
+            i = int(idx or 0)
+            v = v[i] if i < len(v) else (v[0] if v else "")
+        return "" if v is None else str(v)
+
+    def term(t: str) -> bool:
+        t = t.strip()
+        m = re.fullmatch(r"(!|not\s+)?(\w+)(?:\[(\d+)\])?", t)
+        if m:
+            return (value(m[2], m[3]).lower() in ("1", "true")) != bool(m[1])
+        m = re.fullmatch(r"(\w+)(?:\[(\d+)\])?\s*(=~|!~|==|!=|<=|>=|<|>)\s*(.+)", t, re.S)
+        if not m:
+            return False
+        v, op, w = value(m[1], m[2]), m[3], m[4].strip()
+        if op in ("=~", "!~"):   # Orca prüft den ganzen Text, der Punkt schließt Zeilenumbrüche ein
+            hit = re.fullmatch(w.strip("/"), v, re.S) is not None
+            return hit if op == "=~" else not hit
+        w = w.strip("\"'")
+        try:
+            a, b = float(v), float(w)
+        except ValueError:
+            a, b = v, w
+        return {"==": a == b, "!=": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+
+    try:
+        return any(all(term(x) for x in re.split(r"\s+and\s+", part)) for part in re.split(r"\s+or\s+", text.strip()))
+    except (re.error, TypeError, ValueError):
+        return False
 
 
 class ProfileStore:
@@ -143,6 +183,7 @@ class ProfileStore:
     def list(self, t: str, machine: str | None = None) -> list[dict]:
         res = []
         chain = self.machine_chain(machine) if machine else []
+        self._cond_machine = None   # Werte des Druckers erst holen, wenn ein Profil eine Bedingung hat
         for name, path in self._index[t].items():
             d = self._read(path)
             if d.get("instantiation") != "true":
@@ -151,7 +192,13 @@ class ProfileStore:
                 continue
             res.append({"name": name, "system": True})
         for f in sorted((self.user_dir / t).glob("*.json")):
-            d = json.loads(f.read_text(encoding="utf-8"))
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(d, dict):
+                    raise ValueError("kein Profil")
+            except (OSError, ValueError) as ex:   # eine beschädigte Datei darf nicht die ganze Liste verhindern
+                log.warning("Eigenes Profil %s ist beschädigt und wird übersprungen: %s", f.name, ex)
+                continue
             if t != "machine" and machine:
                 base_machine = d.get("_machine")
                 cp = d.get("compatible_printers")
@@ -201,6 +248,11 @@ class ProfileStore:
         cp = self._inherited(t, d, "compatible_printers")
         if cp:
             return any(m in cp for m in chain)
+        cond = self._inherited(t, d, "compatible_printers_condition")
+        if cond and chain:   # z. B. Prusa MK4S, CORE One: Zuordnung nur über eine Bedingung
+            if self._cond_machine is None:
+                self._cond_machine = self.resolve("machine", chain[0])
+            return condition(str(cond), self._cond_machine)
         if t == "filament":
             # Bibliothek: nur generische Filamente und die der gewählten Hersteller, sonst wird die Liste riesig
             return name.startswith("Generic") or any(name.startswith(v) for v in self.vendors)
@@ -216,7 +268,7 @@ class ProfileStore:
         data = {"type": t, "name": name, "inherits": inherits, "from": "User", "instantiation": "true", **diff}
         if machine and t != "machine":
             data["_machine"] = machine
-        self._user_path(t, name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        safefile.write_json(self._user_path(t, name), data, indent=2)
         return data
 
     def delete_user(self, t: str, name: str):

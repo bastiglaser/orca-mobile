@@ -38,14 +38,15 @@ class ModelStore:
             m = meshes.load_stl((self.dir / f"{mid}.stl").read_bytes(), meta["name"])[0]
         except (OSError, ValueError, KeyError, IndexError):
             return None
-        pf = self.dir / f"{mid}.paint"
-        if pf.exists():
-            # STL-Laden fasst Punkte zusammen, die Dreiecks-Reihenfolge bleibt -> Bemalung passt
-            m.paint = json.loads(pf.read_text())
-        for layer in ("supports", "seam"):
+        # STL-Laden fasst Punkte zusammen, die Dreiecks-Reihenfolge bleibt -> Bemalung passt
+        for layer in ("paint", "supports", "seam"):
             lf = self.dir / f"{mid}.{layer}"
-            if lf.exists():
-                setattr(m, layer, json.loads(lf.read_text()))
+            try:
+                lst = json.loads(lf.read_text()) if lf.exists() else None
+            except (OSError, ValueError):   # beschädigt: Modell ohne diese Bemalung laden
+                lst = None
+            if isinstance(lst, list) and len(lst) == len(m.faces):
+                setattr(m, layer, lst)
         m.extruder = int(meta.get("extruder", 1))
         return m
 
@@ -100,7 +101,13 @@ class ModelStore:
 def _size(p: Path) -> int:
     if p.is_file():
         return p.stat().st_size
-    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+    n = 0
+    for f in p.rglob("*"):
+        try:
+            n += f.stat().st_size if f.is_file() else 0
+        except OSError:   # inzwischen gelöscht
+            pass
+    return n
 
 
 def storage_info(data: Path, slicer, models_dir: Path) -> dict:
@@ -144,6 +151,15 @@ def cleanup(slicer, queue, models: ModelStore, state: dict, keep_days: float, ev
             for ext in ("stl", "json", "paint", "supports", "seam"):
                 (models.dir / f"{mid}.{ext}").unlink(missing_ok=True)
             removed_models += 1
+    # Reste eines Stromausfalls mitten im Speichern (halbe Nebendateien, Modell ohne Beschreibung)
+    left = [f for d in (models.dir.parent, *(p for p in models.dir.parent.iterdir() if p.is_dir())) for f in d.glob(".*.tmp")]
+    left += [f for f in models.dir.iterdir() if f.suffix in (".stl", ".paint", ".supports", ".seam") and not f.with_suffix(".json").exists()]
+    for f in left:
+        try:
+            if now - f.stat().st_mtime > 3600:
+                f.unlink()
+        except OSError:
+            pass
     release_memory()
     return {"jobs": removed_jobs, "models": removed_models}
 

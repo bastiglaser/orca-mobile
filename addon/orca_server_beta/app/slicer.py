@@ -3,17 +3,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 import os
 import shutil
+import signal
 import time
 import uuid
 from pathlib import Path
 
 import numpy as np
 
-from . import gcode, meshes
+from . import gcode, meshes, safefile
+
+log = logging.getLogger("orca")
+TIMEOUT = int(os.environ.get("SLICE_TIMEOUT", "1800"))   # s, danach wird Orca beendet
+MIN_FREE = 200 * 1024 * 1024   # Byte: so viel muss zum Slicen auf der Platte frei sein
 
 ORCA_BIN = os.environ.get("ORCA_BIN", "/opt/orca/AppRun")
 
@@ -650,7 +656,7 @@ def project_config(machine: dict, process: dict, filaments: list[dict], req: dic
             v = fd.get(k, "")
             vals += v if isinstance(v, list) else [v]
         cfg[k] = vals
-    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.3.0",
+    cfg.update({"from": "project", "name": "project_settings", "version": "2.5.4.0",
                 "printer_settings_id": req.get("machine"), "print_settings_id": req.get("process"),
                 "filament_settings_id": [s_.get("name") if isinstance(s_, dict) else s_ for s_ in (req.get("filaments") or [{"name": req.get("filament")}])]})
     return cfg
@@ -704,6 +710,34 @@ COOL_END = 40   # °C: darunter löst sich das Teil ohnehin, dann Bett aus
 COOL_WAIT = 10  # s je Wartebefehl: kurz, damit „Stopp“ am Drucker sofort greift
 
 
+# Vorsichtiger Materialfluss (mm³/s) für Profile ohne Angabe
+FLOW = {"PLA": 12, "PETG": 8, "PET": 8, "ABS": 12, "ASA": 12, "TPU": 3, "PA": 8, "PC": 8}
+
+
+def flow_reserve(fil: dict, share) -> None:
+    """„Max. Speed“ mit Reserve: Orca bremst jede Linie so, dass höchstens dieser Anteil des Materialflusses gebraucht wird,
+    den das Filamentprofil nennt. Am Limit gefahren kommt sonst leicht zu wenig Material (Unterextrusion)."""
+    try:
+        share = float(share or 1)
+    except (TypeError, ValueError):
+        return
+    if not 0.3 <= share < 1:
+        return
+    old = fil.get("filament_max_volumetric_speed")
+    vals = old if isinstance(old, list) and old else [old]
+    kind = fil.get("filament_type")
+    kind = str(kind[0] if isinstance(kind, list) and kind else kind or "").upper()
+    spare = next((v for k, v in FLOW.items() if kind.startswith(k)), 10)
+    out = []
+    for v in vals:
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            v = 0.0
+        out.append(f"{(v if 0 < v < 1000 else spare / 0.8) * share:.1f}".rstrip("0").rstrip("."))
+    fil["filament_max_volumetric_speed"] = out if isinstance(old, list) or old is None else out[0]
+
+
 def cooldown_gcode(minutes, bed: float, bambu: bool = False) -> str:
     """Bett nach dem Druck in 5-°C-Schritten über „minutes“ absenken und dann ausschalten. Läuft als Teil des
     Druckprogramms im Drucker selbst: Fällt Server oder WLAN aus, geht das Bett trotzdem aus. Düse und Lüfter bleiben aus."""
@@ -749,7 +783,10 @@ class Job:
                 "reopenable": (self.folder / "restore.json").exists()}
 
     def save(self):
-        (self.folder / "job.json").write_text(json.dumps(self.to_dict(), ensure_ascii=False), encoding="utf-8")
+        try:
+            safefile.write_json(self.folder / "job.json", self.to_dict())
+        except OSError as ex:   # Platte voll: der Auftrag darf deshalb nicht hängen bleiben
+            log.error("Auftrag %s nicht gespeichert: %s", self.id, ex)
 
 
 class Slicer:
@@ -759,6 +796,7 @@ class Slicer:
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, Job] = {}
         self._lock = asyncio.Lock()
+        self._tasks: set = set()   # laufende Aufträge festhalten (sonst räumt Python sie evtl. mittendrin weg)
         for f in sorted(self.jobs_dir.glob("*/job.json")):
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -809,7 +847,9 @@ class Slicer:
         job = Job(jid, folder, name)
         self.jobs[jid] = job
         job.save()
-        asyncio.create_task(self._run(job, req, models))
+        t = asyncio.create_task(self._run(job, req, models))
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
         return job
 
     def import_gcode(self, src: Path, name: str) -> Job:
@@ -850,6 +890,8 @@ class Slicer:
             job.status = "slicen"
             job.save()
             try:
+                if shutil.disk_usage(self.jobs_dir).free < MIN_FREE:
+                    raise RuntimeError("Der Speicher auf dem Home-Assistant-Gerät ist fast voll. Bitte erst aufräumen (Aufträge → Speicher), dann neu slicen.")
                 try:
                     await self._slice(job, req, models)
                 except OrcaKilled as ex:
@@ -862,12 +904,13 @@ class Slicer:
                     job.code = 0
                     await self._slice(job, _without_gyroid(req), models)
                 job.status = "fertig"
-                from .housekeeping import slim_job
-                slim_job(job.folder)
+            except MemoryError:
+                job.status, job.error = "fehler", "Zu wenig Arbeitsspeicher für diese Platte. Bitte weniger oder einfachere Teile auf einmal slicen."
             except Exception as ex:  # noqa: BLE001
-                job.status, job.error = "fehler", str(ex)
+                job.status, job.error = "fehler", str(ex) or type(ex).__name__
+            from .housekeeping import release_memory, slim_job
+            slim_job(job.folder)   # auch nach Fehlern: Zwischendateien sind groß
             job.save()
-            from .housekeeping import release_memory
             release_memory()
 
     def prepare(self, req: dict, models: dict, f: Path, warnings: list, for_export: bool = False) -> dict:
@@ -899,7 +942,19 @@ class Slicer:
                     first_h = float(first(process.get("initial_layer_print_height")) or 0.2)
                 except (TypeError, ValueError):
                     first_h = 0.2
-                prt["variable_layer"] = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
+                vl = {"min": min_h, "max": max_h, "quality": float(o["variable_layer"].get("quality", 0.5)), "first": first_h}
+                if o["variable_layer"].get("auto"):
+                    # „Max. Qualität“: nur feiner als die gewählte Schichthöhe, nie gröber
+                    try:
+                        vl["max"] = min(max_h, float(prt["settings"].get("layer_height") or first(process.get("layer_height")) or max_h))
+                    except (TypeError, ValueError):
+                        pass
+                if vl["max"] - vl["min"] > 0.005 or not o["variable_layer"].get("auto"):
+                    prt["variable_layer"] = vl
+                    # Organische Baumstützen (Orcas Standard) lehnt Orca bei wechselnder Schichthöhe ab (Code -51) → Hybrid
+                    pick = lambda k, d="": str(first(prt["settings"].get(k, process.get(k))) or d)
+                    if pick("support_type").startswith("tree") and pick("support_style", "default") in ("default", "organic"):
+                        prt["settings"] = {**prt["settings"], "support_style": "tree_hybrid"}
             parts.append(prt)
         zones = keepout_zones(req)
         if zones:
@@ -922,6 +977,18 @@ class Slicer:
                 note = f"„{m.name}“: Stützen nur an den gemalten Stellen (Stützentyp manuell)."
                 if note not in warnings:
                     warnings.append(note)
+        # Organische Baumstützen sind an der Spitze 0,8 mm dünn. Mit großer Düse (ab etwa 0,8 mm) lehnt Orca das ab (Code -51) → Hybrid
+        try:
+            big = max(float(x) for x in str(machine.get("nozzle_diameter")).strip("[]").replace("'", "").replace(";", ",").split(",")) >= 0.7
+        except ValueError:
+            big = False
+        if big:
+            organic = lambda d: str(first(d.get("support_type")) or "").startswith("tree") and str(first(d.get("support_style")) or "default") in ("default", "organic")
+            if organic(process):
+                process["support_style"] = "tree_hybrid"
+            for prt in parts:
+                if organic({**{k: process.get(k) for k in ("support_type", "support_style")}, **(prt.get("settings") or {})}):
+                    prt["settings"] = {**(prt.get("settings") or {}), "support_style": "tree_hybrid"}
         # Filament-Slots (Canvas: bis zu 4). Je Slot Profil + Farbe; Änderungen aus der App gelten für alle Slots desselben Profils
         slots = req.get("filaments") or [{"name": req["filament"]}]
         slots = [x if isinstance(x, dict) else {"name": x} for x in slots]
@@ -940,6 +1007,8 @@ class Slicer:
             if slot.get("color"):
                 fo["filament_colour"] = [slot["color"]]
             fd = self.store.flattened("filament", slot["name"], fo)
+            if "filament_max_volumetric_speed" not in fo:
+                flow_reserve(fd, req.get("flow"))
             fil_dicts.append(fd)
             p = f / f"filament_{k + 1}.json"
             p.write_text(json.dumps(fd, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -995,6 +1064,8 @@ class Slicer:
             # (Fix von paeppi88, PR #1)
             pp = project.get("post_process")
             pp = pp if isinstance(pp, list) else [pp] if pp else []
+            for d in (machine, *fil_dicts):   # aus dem Filamentprofil brachte der Eintrag Orca zum Absturz (Code 139)
+                pp += [x for x in (d.get("post_process") if isinstance(d.get("post_process"), list) else [d.get("post_process")]) if x]
             if any(str(s_).strip() for s_ in pp):
                 note = "Post-Processing-Skripte aus dem Profil werden auf dem Server nicht ausgeführt."
                 if note not in warnings:
@@ -1002,6 +1073,9 @@ class Slicer:
             project["post_process"] = []
             process["post_process"] = []
             (f / "process.json").write_text(json.dumps(process, ensure_ascii=False, indent=1), encoding="utf-8")
+            for d, p in ((machine, f / "machine.json"), *zip(fil_dicts, map(Path, fil_files))):
+                if d.pop("post_process", None) is not None:
+                    p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         meshes.write_3mf(parts, shift, project, dest=f / "plate.3mf", level=None if for_export else 1)
         return {"machine": machine, "process": process, "fil_files": fil_files, "fil_dicts": fil_dicts, "slots": slots, "zones": zones,
                 "parts": parts}
@@ -1039,11 +1113,22 @@ class Slicer:
         cmd.append(str(f / "plate.3mf"))
         job.progress = {"percent": 1, "text": "Orca startet"}
         env = dict(os.environ)
+        proc = None
         try:
-            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env,
+            proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(f), env=env, start_new_session=True,
                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=1800)
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=TIMEOUT)
+        except asyncio.TimeoutError:
+            raise RuntimeError(f"Orca hat nach {TIMEOUT // 60} Minuten noch kein Ergebnis und wurde beendet. Das Teil ist für dieses Gerät "
+                               "wohl zu fein oder zu groß. Tipp: gröbere Schichten, weniger Teile oder das Modell vereinfachen.") from None
         finally:
+            if proc is not None and proc.returncode is None:
+                # samt Unterprozessen (xvfb, Orca) beenden – sonst rechnet er neben dem nächsten Auftrag weiter und füllt den Speicher
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                await proc.wait()
             stop.set()
             if watcher:
                 try:

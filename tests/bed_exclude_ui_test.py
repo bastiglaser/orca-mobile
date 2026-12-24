@@ -35,7 +35,7 @@ try:
     with sync_playwright() as p:
         exe = "/opt/pw-browsers/chromium"
         b = p.chromium.launch(**({"executable_path": exe} if Path(exe).exists() else {}))
-        pg = b.new_page(viewport={"width": 1500, "height": 800})
+        pg = b.new_page(bypass_csp=True, viewport={"width": 1500, "height": 800})
         pg.on("pageerror", lambda e: fails.append(f"Seitenfehler: {e}"))
         pg.goto(f"http://127.0.0.1:{PORT}/")
         pg.wait_for_function("() => document.querySelector('canvas')")

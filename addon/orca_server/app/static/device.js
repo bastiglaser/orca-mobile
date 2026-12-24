@@ -1,5 +1,5 @@
 // Gerät: Status, Kamera, Steuerung und Dateien des aktiven Druckers
-import { $, api, S, toast, dialog, fmtTime } from './core.js';
+import { $, api, S, on, emit, toast, dialog, fmtTime } from './core.js';
 import { confirmPlateEmpty } from './jobs.js';
 import { activePrinter } from './printersetup.js';
 
@@ -31,7 +31,8 @@ function initJog() {
   }));
   pad.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', async () => {
     if (jogBusy) return;  // Doppeltipp: keine zweite Bewegung hinterher
-    const [axis, dir] = b.dataset.mv.split(',');
+    let [axis, dir] = b.dataset.mv.split(',');
+    if (axis === 'Z' && lastS && lastS.caps && lastS.caps.bed_z) dir = -dir;  // Bett-Drucker (CC): Pfeil = Richtung des Betts
     jogBusy = true; b.classList.add('on');
     jogInfo(`${axis} ${dir > 0 ? '+' : '−'}${String(jogStep).replace('.', ',')} mm …`);
     try {
@@ -51,10 +52,15 @@ function jogInfo(text, err) {
 const RUNNING = [1, 2, 10, 12, 13, 15, 16, 18, 19, 20, 21];
 function jogState(s) {
   const caps = s.caps || {};
-  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(s.state_code);
   $('#cam-jog').classList.toggle('hidden', !(caps.move || caps.heat));
   if (!(caps.move || caps.heat)) $('#jog-pad').classList.add('hidden');
   $('#heat-box').classList.toggle('hidden', !caps.heat);
+  document.querySelectorAll('#jog-pad .jog-z1, #jog-pad .jog-z2').forEach(b => {
+    const up = b.classList.contains('jog-z1') !== !!caps.bed_z;  // bed_z: ↑ = Bett hoch (Z-Wert kleiner)
+    b.title = up ? 'Abstand Düse–Bett größer' : 'Abstand Düse–Bett kleiner';
+    if (caps.bed_z) b.title = b.classList.contains('jog-z1') ? 'Bett hoch' : 'Bett runter';
+  });
   $('#heat-ch-wrap').classList.toggle('hidden', !caps.chamber_heat);
   heatLive(s);
   $('#jog-pad').classList.toggle('busy', busy);
@@ -86,7 +92,7 @@ function heatLive(s) {
     bn.classList.toggle('hidden', !dry);
     if (dry) {
       const left = Math.max(0, Math.round(pre.until - Date.now() / 1000));
-      bn.textContent = `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
+      bn.textContent = !left ? `🧺 Trockenzeit ist um. ${s.connected ? 'Bett wird ausgeschaltet …' : 'Drucker nicht erreichbar, bitte Bett prüfen. Es geht aus, sobald er wieder antwortet.'}` : `🧺 Trocknet: Rest ${Math.floor(left / 3600)}:${String(Math.floor(left % 3600 / 60)).padStart(2, '0')} h · Bett ${t(s.bed)} / Soll ${s.bed_target ? Math.round(s.bed_target) + ' °C' : '–'}`;
     }
   }
   const soak = $('#mc-soak-live');
@@ -129,7 +135,7 @@ async function heatDlgApply(off) {
   const v = off ? 0 : Number(raw);
   if (!off && (raw === '' || isNaN(v) || v < 0 || v > HEAT_MAX[k])) return toast(`${HEAT_NAME[k]}: 0 … ${HEAT_MAX[k]} °C eingeben`, true);
   const was = Number(lastS?.[HD_KEYS[k][1]] || 0);
-  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(lastS.state_code);
+  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(lastS.state_code);
   if ((v > 0 && was === 0) || inPrint) {
     $('#heat-dlg').close();
     if (!(await dialog(`${HEAT_NAME[k]} ${v ? `auf ${v} °C` : 'AUSSCHALTEN'} ${inPrint ? (v ? 'ändern' : '(Druck läuft!)') + '? Läuft gerade ein Druck: Die Änderung gilt sofort, bis der Druck endet oder das Programm (z. B. beim Filamentwechsel) die Temperatur neu setzt.' : 'heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.'}`, { okText: inPrint ? 'Ändern' : '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
@@ -182,6 +188,15 @@ async function jogHome() {
     { okText: '🏠 X/Y fahren', cancelText: 'Abbrechen' }))) return;
   jogBusy = true; jogInfo('Referenzfahrt X/Y …');
   try { await api('printer/home', { method: 'POST', json: { axes: 'XY' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
+}
+
+// Z-Referenzfahrt: Manche Drucker (Centauri Carbon) bewegen erst nach vollständiger Referenzfahrt. Dabei fährt die Höhe
+// (Bett/Düse) an – nur nach ausdrücklicher Bestätigung, weil dabei die Düse aufs Bett oder auf ein Teil treffen könnte.
+async function jogHomeZ() {
+  if (!(await dialog('Z-Referenzfahrt: Der Drucker fährt die Höhe an. Wo dabei die Düse hinfährt (hier an der Ecke oder in der Bettmitte), hängt vom Drucker ab – liegen noch Teile auf der Platte, kann sie aufsetzen. Erst X/Y referenzieren (🏠) und Platte frei räumen. Fortfahren?',
+    { okText: '🏠 Z fahren', cancelText: 'Abbrechen', danger: true }))) return;
+  jogBusy = true; jogInfo('Referenzfahrt Z …');
+  try { await api('printer/home', { method: 'POST', json: { axes: 'Z' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
 }
 
 // ---------------------------------------------------------------- Kamera + Wiederverbinden
@@ -455,12 +470,43 @@ function initReconnect() {
   window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 }
 
-let pollBusy = false;
+// Befehl ist unterwegs: sofort „Startet …“/„Wird gestoppt …“ zeigen, bis der Drucker es selbst meldet (höchstens kurz)
+let pend = null;
+function setPend(text, done, ms) { pend = { text, done, until: Date.now() + ms }; poll(); }
+// Rückfrage zur ersten Schicht ist zu sehen: Bild dazu einmal selbst einschalten (danach gilt, was der Nutzer tippt)
+let camFor = null;
+on('first-layer', at => {
+  if (camFor === at) return;
+  camFor = at;
+  if (!camOn && !camPaused && $('#cam-btn').offsetParent) camSet(true);
+});
+// Nach dem Druck: Zeitraffer des letzten Auftrags anbieten, sobald der Drucker ihn fertig hat (dauert einige Minuten)
+let tlAt = 0, tlTry = 0;
+on('queue-state', async q => {
+  const a = $('#dev-tl');
+  if (!q.awaiting_clear) { a.classList.add('hidden'); tlTry = 0; return; }
+  if (!a.classList.contains('hidden') || tlTry >= 20 || Date.now() - tlAt < 15000 || !(lastS?.caps || {}).discover) return;   // discover: nur Elegoo, nur der liefert Zeitraffer
+  if (!$('#view-device').classList.contains('active')) return;
+  tlAt = Date.now(); tlTry++;
+  try {
+    const last = (await api('printer/history'))[0];
+    if (!last || last.timelapse === '') tlTry = 20;   // ohne Zeitraffer gedruckt: nicht weiter fragen
+    if (!last?.has_video) return;
+    a.href = `api/printer/history/${encodeURIComponent(last.id)}/video`;
+    a.classList.remove('hidden');
+  } catch (_) { /* Drucker gerade nicht da */ }
+});
+on('print-started', () => setPend('Startet …', s => ![0, 8, 9].includes(s.state_code), 30000));
+
+let pollBusy = false, mgrSeen = false;
 async function poll() {
   if (pollBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   pollBusy = true;
   let s;
   try { s = await api('printer/status', { timeout: 8000 }); } catch (_) { return; } finally { pollBusy = false; }
+  if (pend && (Date.now() > pend.until || !s.connected || pend.done(s))) pend = null;
+  if (pend) s.state = pend.text;
+  $('[data-act=dev-stop]').disabled = $('[data-act=dev-pause]').disabled = !!pend?.stop;
   const pill = $('#printer-pill'), conn = $('#dev-conn');
   const p = activePrinter();
   const txt = s.type === 'none' ? 'nur slicen' : !s.ip ? 'Kein Drucker' : s.connected ? s.state : 'getrennt';
@@ -470,11 +516,15 @@ async function poll() {
   document.querySelectorAll('#view-device [data-cap]').forEach(el => el.classList.toggle('hidden', caps[el.dataset.cap] === false));
   document.querySelectorAll('#modal-devmore [data-cap]').forEach(el => el.classList.toggle('hidden', !caps[el.dataset.cap]));
   lastS = s;
+  emit('printer-status', s);
   jogState(s);
   if (!$('#modal-devmore').classList.contains('hidden')) renderMore(s);
   $('#cam-btn').classList.toggle('hidden', caps.camera === false);
+  S.printerFilaments = !!(caps.filaments && s.connected);  // Vorab-Check vergleicht dann das eingelegte Filament
   document.querySelector('[data-act=slot-printer]')?.classList.toggle('hidden', !(caps.filaments && s.connected));
   pill.classList.toggle('on', !!s.connected);
+  if (!s.connected && !mgrSeen) $('#dev-mgr').open = true;   // ohne Verbindung sind das die Knöpfe, die man braucht
+  mgrSeen = true;
   conn.textContent = s.connected ? 'verbunden' : (s.ip ? 'getrennt' : 'keine IP');
   conn.classList.toggle('on', !!s.connected);
   conn.title = s.error || '';
@@ -507,7 +557,7 @@ async function poll() {
   $('[data-act=dev-resume]').classList.toggle('hidden', !paused);
   $('[data-act=dev-stop]').classList.toggle('hidden', !(live || (s.connected && s.machine_busy)));
   const left = s.total_ticks && s.ticks != null ? s.total_ticks - s.ticks : null;
-  $('#dev-time').textContent = left != null && s.state_code === 13 ? `noch ${fmtTime(left)}` : '';
+  $('#dev-time').textContent = left != null && s.state_code === 13 && !pend ? `noch ${fmtTime(left)}` : '';
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? ' / ' + Math.round(b) : ''} °C`);
   // Mehrere Köpfe (z. B. Snapmaker U1): eine Zeile je Kopf
   if (s.nozzles) $('#t-noz').innerHTML = s.nozzles.map((n, i) => `<small class="muted">${i + 1}:</small> ${t(n.temp, n.target)}`).join('<br>');
@@ -527,7 +577,7 @@ async function poll() {
 let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
 async function jobThumb(s) {
   const img = $('#cam-thumb');
-  const active = s.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const active = s.connected && [1, 2, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(s.state_code);
   const key = active ? `${s.filename || ''}` : null;
   if (key !== thumbKey) { thumbKey = key; thumbTry = 0; }
   if (key === null) { thumbJob = null; img.classList.add('hidden'); img.removeAttribute('src'); return; }
@@ -565,20 +615,21 @@ function printInfo(s, left) {
   const pause = active ? pauseText(s) : '';
   const end = active && left != null && left > 0 ? new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null;
   const f = s.fans || {};
-  const fans = [['Teil', f.ModelFan], ['Hilfs', f.AuxiliaryFan], ['Raum', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
-  const extra = [end && `Fertig ca. ${end} Uhr`, active && s.speed_pct != null && `Tempo ${s.speed_pct} %`, active && fans && `Lüfter ${fans}`, pause].filter(Boolean);
+  const fans = [['Bauteil', f.ModelFan], ['Zusatz', f.AuxiliaryFan], ['Gehäuse', f.BoxFan]].filter(x => x[1] != null).map(([n, v]) => `${n}\u00a0${Math.round(v)}\u00a0%`).join(' · ');
+  // Tempo und Lüfter stehen im Kamerabild (Vollbild) und unter „Drucker-Details“; hier nur, wenn das Tempo verstellt ist
+  const extra = [end && `Fertig gegen ${end} Uhr`, active && s.speed_pct != null && Math.round(s.speed_pct) !== 100 && `Tempo ${s.speed_pct} %`, pause].filter(Boolean);
   $('#dev-extra').textContent = extra.join(' · ');
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
   const box = $('#cam-info');
   if (!s.connected) { box.innerHTML = '<b>Drucker getrennt</b>'; return; }
-  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${s.progress} %` : ''}</b>`
+  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${esc(s.progress)} %` : ''}</b>`
     + (active ? ` <span>${esc(String(s.filename).split('/').pop())}</span>` : '')
-    + (active ? `<div class="ci-bar"><i style="width:${s.progress || 0}%"></i></div>` : '')
+    + (active ? `<div class="ci-bar"><i style="width:${+s.progress || 0}%"></i></div>` : '')
     + '<div class="ci-more">'
-    + (active && s.layers ? `Schicht ${s.layer} / ${s.layers}` : '')
+    + (active && s.layers ? `Schicht ${esc(s.layer)} / ${esc(s.layers)}` : '')
     + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
     + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
-    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${esc(s.speed_pct)} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
     + (pause ? `<br>${esc(pause)}` : '')
     + '</div>';
 }
@@ -592,7 +643,14 @@ export async function deviceAction(act) {
     }
     else if (act === 'dev-resume') await api('printer/action/resume', { method: 'POST', json: {} });
     else if (act === 'dev-stop') {
-      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) await api('printer/action/stop', { method: 'POST', json: {} });
+      if (await dialog('Druck wirklich stoppen? Das lässt sich nicht rückgängig machen.', { okText: '■ Ja, Druck stoppen', cancelText: 'Nein, weiterdrucken', danger: true })) {
+        $('#dev-state').textContent = 'Wird gestoppt …';
+        for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
+        setPend('Wird gestoppt …', s => [0, 7, 8, 9].includes(s.state_code), 15000);
+        pend.stop = true;
+        try { await api('printer/action/stop', { method: 'POST', json: {} }); } catch (e) { pend = null; throw e; }
+        api('queue/first-layer-seen', { method: 'POST', json: {} }).catch(() => {});
+      }
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });
     else if (act === 'dev-apply') {
       const body = {};
@@ -622,6 +680,9 @@ export async function deviceAction(act) {
       return;
     } else if (act === 'jog-home') {
       await jogHome();
+      return;
+    } else if (act === 'jog-homez') {
+      await jogHomeZ();
       return;
     } else if (act === 'heat-set') {
       await heatSet();
@@ -673,7 +734,7 @@ export async function loadFiles() {
       const name = String(f.name).split('/').pop();
       const el = document.createElement('div');
       el.className = 'item';
-      el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
+      el.innerHTML = `<span class="grow">${esc(name)}</span><button>▶</button><button class="ghost danger">🗑</button>`;
       const [bp, bd] = el.querySelectorAll('button');
       bp.onclick = async () => {
         if (!(await confirmPlateEmpty(`„${name}“ drucken – ist die Platte leer?`))) return;
@@ -685,7 +746,7 @@ export async function loadFiles() {
       };
       box.append(el);
     }
-  } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+  } catch (e) { box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; }
 }
 
 // ---------------------------------------------------------------- Drucker-Details (Fenster)
@@ -757,7 +818,7 @@ async function loadHistory() {
       const dur = i.begin && i.end && i.end > i.begin ? fmtTime(i.end - i.begin) : '';
       const bad = i.status_code === 2 || i.status_code === 3;
       return `<div class="item">${i.has_thumb ? `<img loading="lazy" src="api/printer/history/${encodeURIComponent(i.id)}/thumb" alt="">` : ''}
-        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
+        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + esc(i.layers) + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
         <span class="${bad ? 'err' : ''}">${esc2(i.status)}${i.reason ? ': ' + esc2(i.reason) : ''}</span>
         ${i.timelapse && !i.has_video ? `<span class="muted"> · Zeitraffer ${esc2(i.timelapse)}</span>` : ''}</div>
         ${i.has_video ? `<a class="button" href="api/printer/history/${encodeURIComponent(i.id)}/video" download title="Zeitraffer-Video laden">🎬</a>` : ''}</div>`;

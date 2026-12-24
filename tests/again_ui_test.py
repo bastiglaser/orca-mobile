@@ -35,7 +35,7 @@ with sync_playwright() as p:
     exe = "/opt/pw-browsers/chromium"
     b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None,
                           args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-    pg = b.new_page(viewport={"width": 400, "height": 850})
+    pg = b.new_page(bypass_csp=True, viewport={"width": 400, "height": 850})
     pg.set_default_timeout(8000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1})

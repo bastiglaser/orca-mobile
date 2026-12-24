@@ -11,6 +11,9 @@ Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vo
 **Ich habe eine Einstellung geändert, aber nichts passiert.**
 Öffne in *Vorbereiten* die Karte **Das gilt für diesen Slice**. Sie zeigt jeden Wert, der wirklich gilt, und woher er kommt. Tippst du nach deiner Änderung eine Schnellwahl (*Max. Qualität*, *Max. Speed*, *Stabil*) an, ersetzt sie dieselben Werte; **Zurückholen** stellt sie wieder her. Nach einer Änderung immer neu slicen.
 
+**Warum dauert „Max. Qualität“ bei runden Teilen länger?**
+Die App druckt Rundungen und flache Schrägen dort mit feineren Schichten (bis zum Minimum des Druckers, meist 0,08 mm), damit keine Treppen zu sehen sind. Abschalten: Teil antippen → *Schichthöhe & Höhenbereiche* → **immer gleich hoch**. Bei mehreren Teilen mit mehreren Filamenten bleibt es von selbst aus, weil sich sonst die Zahl der Filamentwechsel etwa verdoppelt.
+
 **Muss ich nach einer Änderung „Speichern“ tippen?**
 Nein. Geänderte Werte (mit •) gelten sofort beim nächsten Slicen. Speichern brauchst du nur, um sie dauerhaft als eigenes Profil zu behalten.
 

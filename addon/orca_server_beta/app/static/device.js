@@ -31,7 +31,8 @@ function initJog() {
   }));
   pad.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', async () => {
     if (jogBusy) return;  // Doppeltipp: keine zweite Bewegung hinterher
-    const [axis, dir] = b.dataset.mv.split(',');
+    let [axis, dir] = b.dataset.mv.split(',');
+    if (axis === 'Z' && lastS && lastS.caps && lastS.caps.bed_z) dir = -dir;  // Bett-Drucker (CC): Pfeil = Richtung des Betts
     jogBusy = true; b.classList.add('on');
     jogInfo(`${axis} ${dir > 0 ? '+' : '−'}${String(jogStep).replace('.', ',')} mm …`);
     try {
@@ -51,10 +52,15 @@ function jogInfo(text, err) {
 const RUNNING = [1, 2, 10, 12, 13, 15, 16, 18, 19, 20, 21];
 function jogState(s) {
   const caps = s.caps || {};
-  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const busy = !s.connected || [1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(s.state_code);
   $('#cam-jog').classList.toggle('hidden', !(caps.move || caps.heat));
   if (!(caps.move || caps.heat)) $('#jog-pad').classList.add('hidden');
   $('#heat-box').classList.toggle('hidden', !caps.heat);
+  document.querySelectorAll('#jog-pad .jog-z1, #jog-pad .jog-z2').forEach(b => {
+    const up = b.classList.contains('jog-z1') !== !!caps.bed_z;  // bed_z: ↑ = Bett hoch (Z-Wert kleiner)
+    b.title = up ? 'Abstand Düse–Bett größer' : 'Abstand Düse–Bett kleiner';
+    if (caps.bed_z) b.title = b.classList.contains('jog-z1') ? 'Bett hoch' : 'Bett runter';
+  });
   $('#heat-ch-wrap').classList.toggle('hidden', !caps.chamber_heat);
   heatLive(s);
   $('#jog-pad').classList.toggle('busy', busy);
@@ -129,7 +135,7 @@ async function heatDlgApply(off) {
   const v = off ? 0 : Number(raw);
   if (!off && (raw === '' || isNaN(v) || v < 0 || v > HEAT_MAX[k])) return toast(`${HEAT_NAME[k]}: 0 … ${HEAT_MAX[k]} °C eingeben`, true);
   const was = Number(lastS?.[HD_KEYS[k][1]] || 0);
-  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(lastS.state_code);
+  const inPrint = !!lastS?.connected && [1, 2, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(lastS.state_code);
   if ((v > 0 && was === 0) || inPrint) {
     $('#heat-dlg').close();
     if (!(await dialog(`${HEAT_NAME[k]} ${v ? `auf ${v} °C` : 'AUSSCHALTEN'} ${inPrint ? (v ? 'ändern' : '(Druck läuft!)') + '? Läuft gerade ein Druck: Die Änderung gilt sofort, bis der Druck endet oder das Programm (z. B. beim Filamentwechsel) die Temperatur neu setzt.' : 'heizen? Der Drucker heizt sofort auf. Ein Druck startet dadurch nie.'}`, { okText: inPrint ? 'Ändern' : '🔥 Heizen', cancelText: 'Abbrechen' }))) return;
@@ -182,6 +188,15 @@ async function jogHome() {
     { okText: '🏠 X/Y fahren', cancelText: 'Abbrechen' }))) return;
   jogBusy = true; jogInfo('Referenzfahrt X/Y …');
   try { await api('printer/home', { method: 'POST', json: { axes: 'XY' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
+}
+
+// Z-Referenzfahrt: Manche Drucker (Centauri Carbon) bewegen erst nach vollständiger Referenzfahrt. Dabei fährt die Höhe
+// (Bett/Düse) an – nur nach ausdrücklicher Bestätigung, weil dabei die Düse aufs Bett oder auf ein Teil treffen könnte.
+async function jogHomeZ() {
+  if (!(await dialog('Z-Referenzfahrt: Der Drucker fährt die Höhe an. Wo dabei die Düse hinfährt (hier an der Ecke oder in der Bettmitte), hängt vom Drucker ab – liegen noch Teile auf der Platte, kann sie aufsetzen. Erst X/Y referenzieren (🏠) und Platte frei räumen. Fortfahren?',
+    { okText: '🏠 Z fahren', cancelText: 'Abbrechen', danger: true }))) return;
+  jogBusy = true; jogInfo('Referenzfahrt Z …');
+  try { await api('printer/home', { method: 'POST', json: { axes: 'Z' } }); jogInfo(); } catch (e) { jogInfo(e.message, true); } finally { jogBusy = false; }
 }
 
 // ---------------------------------------------------------------- Kamera + Wiederverbinden
@@ -562,7 +577,7 @@ async function poll() {
 let thumbKey = null, thumbJob = null, thumbTry = 0, thumbBusy = false;
 async function jobThumb(s) {
   const img = $('#cam-thumb');
-  const active = s.connected && [1, 2, 5, 6, 10, 13, 16, 18, 19, 20, 21].includes(s.state_code);
+  const active = s.connected && [1, 2, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22].includes(s.state_code);
   const key = active ? `${s.filename || ''}` : null;
   if (key !== thumbKey) { thumbKey = key; thumbTry = 0; }
   if (key === null) { thumbJob = null; img.classList.add('hidden'); img.removeAttribute('src'); return; }
@@ -607,14 +622,14 @@ function printInfo(s, left) {
   const t = (a, b) => (a == null ? '–' : `${Math.round(a)}${b ? '/' + Math.round(b) : ''} °C`);
   const box = $('#cam-info');
   if (!s.connected) { box.innerHTML = '<b>Drucker getrennt</b>'; return; }
-  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${s.progress} %` : ''}</b>`
+  box.innerHTML = `<b>${esc(s.state)}${active && s.progress != null ? ` · ${esc(s.progress)} %` : ''}</b>`
     + (active ? ` <span>${esc(String(s.filename).split('/').pop())}</span>` : '')
-    + (active ? `<div class="ci-bar"><i style="width:${s.progress || 0}%"></i></div>` : '')
+    + (active ? `<div class="ci-bar"><i style="width:${+s.progress || 0}%"></i></div>` : '')
     + '<div class="ci-more">'
-    + (active && s.layers ? `Schicht ${s.layer} / ${s.layers}` : '')
+    + (active && s.layers ? `Schicht ${esc(s.layer)} / ${esc(s.layers)}` : '')
     + (active && left != null ? ` · noch ${fmtTime(left)}${end ? ` · fertig ca. ${end} Uhr` : ''}` : '')
     + `<br>${s.nozzles ? 'Düsen ' + s.nozzles.map((n, i) => `${i + 1}:\u00a0${t(n.temp, n.target)}`).join(' · ') : `Düse ${t(s.nozzle, s.nozzle_target)}`} · Bett ${t(s.bed, s.bed_target)}${s.chamber != null ? ` · Raum ${t(s.chamber)}` : ''}`
-    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${s.speed_pct} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
+    + (active && (s.speed_pct != null || fans) ? `<br>${s.speed_pct != null ? `Tempo ${esc(s.speed_pct)} %` : ''}${fans ? ` · Lüfter ${fans}` : ''}` : '')
     + (pause ? `<br>${esc(pause)}` : '')
     + '</div>';
 }
@@ -666,6 +681,9 @@ export async function deviceAction(act) {
     } else if (act === 'jog-home') {
       await jogHome();
       return;
+    } else if (act === 'jog-homez') {
+      await jogHomeZ();
+      return;
     } else if (act === 'heat-set') {
       await heatSet();
     } else if (act.startsWith('heat-dlg:')) {
@@ -716,7 +734,7 @@ export async function loadFiles() {
       const name = String(f.name).split('/').pop();
       const el = document.createElement('div');
       el.className = 'item';
-      el.innerHTML = `<span class="grow">${name}</span><button>▶</button><button class="ghost danger">🗑</button>`;
+      el.innerHTML = `<span class="grow">${esc(name)}</span><button>▶</button><button class="ghost danger">🗑</button>`;
       const [bp, bd] = el.querySelectorAll('button');
       bp.onclick = async () => {
         if (!(await confirmPlateEmpty(`„${name}“ drucken – ist die Platte leer?`))) return;
@@ -728,7 +746,7 @@ export async function loadFiles() {
       };
       box.append(el);
     }
-  } catch (e) { box.innerHTML = `<div class="note err">${e.message}</div>`; }
+  } catch (e) { box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; }
 }
 
 // ---------------------------------------------------------------- Drucker-Details (Fenster)
@@ -800,7 +818,7 @@ async function loadHistory() {
       const dur = i.begin && i.end && i.end > i.begin ? fmtTime(i.end - i.begin) : '';
       const bad = i.status_code === 2 || i.status_code === 3;
       return `<div class="item">${i.has_thumb ? `<img loading="lazy" src="api/printer/history/${encodeURIComponent(i.id)}/thumb" alt="">` : ''}
-        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + i.layers + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
+        <div class="grow"><b>${esc2(i.name)}</b><br><span class="muted">${fmt(i.begin)}${dur ? ' · ' + dur : ''}${i.layers ? ' · ' + esc(i.layers) + ' Schichten' : ''}${i.extra ? ' · ' + esc2(i.extra) : ''}</span><br>
         <span class="${bad ? 'err' : ''}">${esc2(i.status)}${i.reason ? ': ' + esc2(i.reason) : ''}</span>
         ${i.timelapse && !i.has_video ? `<span class="muted"> · Zeitraffer ${esc2(i.timelapse)}</span>` : ''}</div>
         ${i.has_video ? `<a class="button" href="api/printer/history/${encodeURIComponent(i.id)}/video" download title="Zeitraffer-Video laden">🎬</a>` : ''}</div>`;

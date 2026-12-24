@@ -8,7 +8,7 @@
 | **Filament** | Materialeigenschaften: Temperaturen, Fluss, Pressure Advance, Kühlung, Kosten … | „Elegoo PLA @ECC“ |
 | **Drucker** | Maschine: Bauraum, Start-/End-G-Code, Bewegungsgrenzen, Extruder, Rückzug, Z-Hop | „Elegoo Centauri Carbon 0.4 nozzle“ |
 
-Die **Systemprofile** kommen direkt von Elegoo und OrcaSlicer (Version 2.5.3) und sind schreibgeschützt. Angezeigt werden nur Profile, die zum gewählten Drucker passen. Eigene Druckerprofile übernehmen dabei die Zuordnung ihres Elternprofils.
+Die **Systemprofile** kommen direkt von Elegoo und OrcaSlicer (Version 2.5.4) und sind schreibgeschützt. Angezeigt werden nur Profile, die zum gewählten Drucker passen. Eigene Druckerprofile übernehmen dabei die Zuordnung ihres Elternprofils.
 
 ## Eigene Profile – wie in OrcaSlicer
 

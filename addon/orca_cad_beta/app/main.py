@@ -3,6 +3,8 @@ Fertige Teile gehen direkt an den Orca Server (Orca Mobile) und landen dort auf 
 from __future__ import annotations
 
 import asyncio
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -10,6 +12,7 @@ import re
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
@@ -19,7 +22,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import geo, images, templates
 
-VERSION = "0.3.0-beta.4"
+VERSION = "0.3.1-beta.1"
 APP_DIR = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DESIGNS = DATA / "designs"
@@ -36,14 +39,28 @@ app = FastAPI(title="Orca CAD")
 app.add_middleware(GZipMiddleware, minimum_size=2000)
 
 
-def options() -> dict:
+_LOCKED = uuid.uuid4().hex
+_last_options: dict | None = None
+
+
+def options() -> dict | None:
+    """Add-on-Einstellungen. Gerade nicht lesbar → letzter guter Stand, nie lesbar gewesen → None."""
+    global _last_options
     try:
-        return json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-    except ValueError:
+        o = json.loads(OPTIONS_FILE.read_text(encoding="utf-8"))
+        if isinstance(o, dict):
+            _last_options = o
+            return o
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError):
+        pass
+    return _last_options
 
 
 def _token() -> str:
+    if options() is None:   # Einstellungen nicht lesbar: lieber zu als offen (die HA-Seitenleiste geht weiter)
+        return _LOCKED
     return options().get("access_token") or os.environ.get("ACCESS_TOKEN", "")
 
 
@@ -55,7 +72,7 @@ async def errors(request, call_next):
         return JSONResponse({"detail": str(ex)}, status_code=400)
     except KeyError as ex:
         return JSONResponse({"detail": f"Nicht gefunden: {str(ex).strip(chr(39))}"}, status_code=404)
-    except (ValueError, TypeError) as ex:
+    except (ValueError, TypeError, OverflowError) as ex:
         log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
         return JSONResponse({"detail": f"Ungültige Eingabe: {ex}"}, status_code=400)
     except Exception as ex:  # noqa: BLE001
@@ -63,13 +80,41 @@ async def errors(request, call_next):
         return JSONResponse({"detail": f"Interner Fehler: {ex}"}, status_code=500)
 
 
+def foreign_origin(headers) -> bool:
+    """Schreibende Anfrage einer fremden Webseite (gleiche Regel wie im Orca Server)."""
+    site = headers.get("sec-fetch-site")
+    if site in ("same-origin", "none"):
+        return False
+    origin = headers.get("origin")
+    if not origin:
+        return site == "cross-site"
+    try:
+        u = urlsplit(origin)
+        name = (u.hostname or "").lower()
+    except ValueError:
+        return True
+    if not name:
+        return True
+    if u.netloc.lower() in (headers.get("host", "").lower(), headers.get("x-forwarded-host", "").lower()):
+        return False
+    try:
+        return not ipaddress.ip_address(name).is_private
+    except ValueError:
+        return "." in name and not name.endswith((".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box"))
+
+
 @app.middleware("http")
 async def auth(request, call_next):
     """Wie Orca Server: optionaler Token; HA-Seitenleiste und der Orca Server auf demselben Gerät brauchen keinen."""
     tok = _token()
-    if tok and (request.client and request.client.host) not in LOCAL:
+    host = request.client and request.client.host   # echte Gegenstelle – uvicorn läuft mit --no-proxy-headers
+    if request.method not in ("GET", "HEAD", "OPTIONS") and host != INGRESS_IP and foreign_origin(request.headers):
+        return JSONResponse({"detail": "Anfrage von einer fremden Webseite abgelehnt"}, status_code=403)
+    # gleiches Gerät ohne Token nur direkt, nicht über einen Proxy, der auf dem Gerät läuft
+    local = host == INGRESS_IP or host in LOCAL and "x-forwarded-for" not in request.headers
+    if tok and not local:
         given = request.headers.get("x-orca-token") or request.cookies.get("orca_cad_token") or request.query_params.get("token")
-        if given != tok:
+        if not hmac.compare_digest(str(given or "").encode(), str(tok).encode()):
             return JSONResponse({"detail": "Zugangs-Token fehlt oder ist falsch"}, status_code=401)
         resp = await call_next(request)
         if request.query_params.get("token"):
@@ -101,13 +146,13 @@ async def ingress_url() -> str | None:
 
 def orca_candidates() -> list[str]:
     """Wo Orca Server laufen kann: Einstellung/Umgebung, sonst Beta (8766) und stabil (8765) auf demselben Gerät."""
-    raw = options().get("orca_url") or os.environ.get("ORCA_URLS", "")
+    raw = (options() or {}).get("orca_url") or os.environ.get("ORCA_URLS", "")
     urls = [u.strip().rstrip("/") for u in re.split(r"[,\s]+", raw) if u.strip()]
     return urls or ["http://127.0.0.1:8766", "http://127.0.0.1:8765"]
 
 
 def _orca_headers() -> dict:
-    tok = options().get("orca_token") or os.environ.get("ORCA_TOKEN", "")
+    tok = (options() or {}).get("orca_token") or os.environ.get("ORCA_TOKEN", "")
     return {"x-orca-token": tok} if tok else {}
 
 
@@ -139,6 +184,8 @@ def _shapes(body: dict) -> list:
     shapes = body.get("shapes")
     if not isinstance(shapes, list):
         raise geo.ShapeError("Keine Formen übergeben")
+    if any(not isinstance(x, dict) for x in shapes):
+        raise geo.ShapeError("Ungültige Formen")
     return shapes
 
 
@@ -185,7 +232,14 @@ def _design_path(did: str) -> Path:
 
 def _save_design(d: dict) -> dict:
     d["updated"] = time.time()
-    _design_path(d["id"]).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    p = _design_path(d["id"])
+    tmp = p.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")   # erst fertig schreiben, dann tauschen: nie ein halber Entwurf
+    try:
+        tmp.write_text(json.dumps(d, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return d
 
 
@@ -196,7 +250,7 @@ def designs():
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
             out.append({"id": d["id"], "name": d.get("name", ""), "updated": d.get("updated", 0), "shapes": geo._count(d.get("shapes") or [])})
-        except (ValueError, KeyError, geo.ShapeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):   # ein kaputter Entwurf darf nicht alle verstecken
             continue
     return out
 
@@ -204,7 +258,7 @@ def designs():
 @app.post("/api/designs")
 def design_new(body: dict = Body(default={})):
     d = {"id": uuid.uuid4().hex[:12], "name": str(body.get("name") or "Neues Teil")[:60], "shapes": body.get("shapes") or []}
-    if not isinstance(d["shapes"], list):
+    if not isinstance(d["shapes"], list) or any(not isinstance(x, dict) for x in d["shapes"]):
         raise geo.ShapeError("Ungültige Formen")
     return _save_design(d)
 
@@ -269,6 +323,8 @@ def _mesh_shape(m: dict) -> dict:
 @app.post("/api/meshes")
 async def mesh_upload(file: UploadFile = File(...)):
     """STL im Editor hinzufügen (z. B. um ein Loch hineinzumachen)."""
+    if (file.size or 0) > MAX_UPLOAD:
+        raise geo.ShapeError("Datei zu groß (max. 60 MB)")
     if not (file.filename or "").lower().endswith(".stl"):
         raise geo.ShapeError("Bitte eine STL-Datei wählen.")
     m = await asyncio.to_thread(_store_mesh, await file.read())
@@ -341,7 +397,7 @@ async def export(body: dict = Body(...)):
 @app.get("/api/exports/{fn}")
 def export_get(fn: str):
     p = EXPORTS / re.sub(r"[^\w\-. ]", "", fn)
-    if not p.exists():
+    if not p.is_file():
         raise HTTPException(404, "Export nicht mehr vorhanden")
     return FileResponse(p, media_type="model/stl", filename=p.name)
 

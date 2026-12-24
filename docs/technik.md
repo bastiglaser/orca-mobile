@@ -4,7 +4,7 @@
 
 ```
 Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (FastAPI, Port 8765 / Ingress)
-                                          ├─ OrcaSlicer 2.5.3 CLI (AppImage, xvfb-run)
+                                          ├─ OrcaSlicer 2.5.4 CLI (AppImage, xvfb-run)
                                           ├─ Elegoo-/Orca-Profile (JSON aus dem Orca-Quellcode)
                                           ├─ /data: eigene Profile, Modelle, Aufträge, Warteschlange
                                           └─ SDCP ──▶ Elegoo Centauri Carbon (ws://IP:3030, Upload, Kamera)
@@ -52,7 +52,9 @@ Android-App (WebView-Hülle)  ──HTTP──▶  HA-Add-on „Orca Server“ (
 | `GET /api/printer/types`, `POST /api/printer/test` | Verbindungsarten, Verbindung testen |
 | `GET /api/storage`, `POST /api/storage/cleanup` | Speicherbelegung, Aufräumen |
 
-Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`, Cookie oder `?token=` erwartet. Zugriffe über HA-Ingress sind davon ausgenommen.
+Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`, Cookie oder `?token=` erwartet. Zugriffe über HA-Ingress sind davon ausgenommen (erkannt an der echten Gegenstelle, nicht an `X-Forwarded-For`).
+
+Schreibende Anfragen fremder Webseiten lehnt der Server ab (`Origin`/`Sec-Fetch-Site`, 403). Eigene Programme ohne diese Angaben sind nicht betroffen. Hinter einem Reverse-Proxy sollte der `Host`-Header erhalten bleiben. Tests dazu: `tests/security_test.py` und `tests/security_ui_test.py`.
 
 ## SDCP (Elegoo)
 
@@ -66,7 +68,7 @@ Authentifizierung: Ist `access_token` gesetzt, wird er per Header `X-Orca-Token`
 
 ```bash
 cd addon/orca_server_beta/app
-pip install fastapi uvicorn python-multipart httpx websockets numpy manifold3d pillow
+pip install -r addon/orca_server_beta/requirements.txt
 ORCA_BIN=/pfad/zur/orca-cli ORCA_PROFILES=/pfad/zu/OrcaSlicer/resources/profiles \
   DATA_DIR=/tmp/om uvicorn main:app --port 8765
 ```
@@ -81,11 +83,11 @@ Tests:
 ## Einstellungen neu erzeugen (neue Orca-Version)
 
 ```bash
-git clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer src/orca
+git clone --depth 1 --branch v2.5.4 https://github.com/OrcaSlicer/OrcaSlicer src/orca
 python tools/extract_settings.py src/orca addon/orca_server_beta/app/data/settings_meta.json
 ```
 
-Danach Version im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen.
+Danach Version und Prüfsummen (`ORCA_SHA256_…`) im `Dockerfile` (AppImage, Profile) und in `config.yaml` erhöhen.
 
 ## GitHub Actions
 

@@ -1,5 +1,112 @@
 # Änderungen
 
+## 0.9.2-beta.17
+- Gleicher Stand wie die stabile Version 0.9.2
+
+## 0.9.2
+**Wichtig: Bitte aktualisieren.** Diese Version schließt mehrere Sicherheitslücken.
+
+**Neu**
+- **Vorab-Check:** Orca vermisst das Teil vor dem Slicen (Überhänge, Brücken, dünne Wände, Haftung, Lage) und behebt Probleme per Tipp
+- **Das gilt für diesen Slice:** eine Karte zeigt Profil, Schnellwahl und eigene Änderungen mit altem und neuem Wert
+- **🎯 Empfehlung** passend zu Bauteil und Material, auf Wunsch für „draußen oder warm“ und „muss genau passen“
+- **🧵 Spulen:** Restmenge je Rolle, Verbrauch wird nach jedem Druck abgezogen, Warnung, wenn das Filament nicht reicht
+- **💧 Filament-Feuchte** mit Verlauf der letzten 7 Tage
+- **Startkarte** auf der leeren Platte und **↻ Nochmal drucken**
+- **Meldung nach der ersten Schicht** mit Kamerabild, **Zeitraffer** direkt nach dem Druck speichern (Elegoo), Bett langsam abkühlen bei ABS, ASA, PA und PC
+- **Kopf bewegen am Centauri Carbon:** Referenzfahrt für Z (🏠Z), Pfeile folgen dem Bett
+
+**Besser**
+- **OrcaSlicer 2.5.4.** 1197 von 1201 Druckerprofilen laufen mit den Standardprofilen durch
+- **Max. Qualität** druckt Rundungen automatisch feiner, **Max. Speed** lässt Reserve gegen Unterextrusion
+- **Prusa, OctoPrint, Bambu Lab:** fehlende Profile, Start- und Fertig-Erkennung, Übertragung und Vorschau korrigiert
+- Fehler beim Slicen im Klartext mit einem Knopf zur Lösung
+- Zweimal schnell „Drucken“ startet nur einen Druck
+- Projekte mit ähnlichen Namen überschreiben sich nicht mehr
+- Stromausfall, voller Speicher und beschädigte Dateien legen Orca nicht mehr lahm. Senden braucht weniger Arbeitsspeicher
+
+**Sicherheit**
+- Der Zugangs-Token ließ sich im Heimnetz umgehen, behoben
+- Präparierte Dateien aus dem Internet und fremde Webseiten können in der Oberfläche nichts mehr auslösen
+- OrcaSlicer und alle Pakete haben feste, geprüfte Versionen
+- Android-App: Nach einem Handy-Wechsel einmal neu bei Home Assistant anmelden
+
+**Am echten Drucker noch nicht bestätigt:** Erste-Schicht-Meldung, Zeitraffer, langsames Abkühlen, Verbrauch bei Start am Drucker. OctoPrint und PrusaLink sind weiter nur simuliert geprüft. Rückmeldungen willkommen.
+
+## 0.9.2-beta.16
+
+Fünf weitere Suchrunden nach Fehlern und Schwachstellen, danach ein Belastungstest.
+
+**Drucken**
+- Zweimal schnell „Drucken“ startet sicher nur einen Druck. Solange der Drucker anläuft, sind Bewegen, Vorheizen und Trocknen gesperrt.
+- Beginnt am Drucker ein anderer Druck, während deine Datei noch hochlädt, wird nicht mehr dazwischen gestartet.
+- Die Bestätigung „Platte ist leer“ gilt nur noch als eindeutiges Ja.
+- Die Reihenfolge in der Warteschlange lässt sich auch mit mehreren Druckern richtig ändern.
+- Schickt ein Drucker unsinnige Werte, bleiben Status und Anzeige trotzdem benutzbar.
+
+**Dateien und Projekte**
+- Projekte mit ähnlichen Namen („Teil Ä“ und „Teil Ö“) überschreiben sich nicht mehr, ebenso neu angelegte Drucker.
+- Beschädigte Modelle, Profile, Projekte und G-Codes führen zu einer verständlichen Meldung statt zu einem Fehler.
+- Bei vollem Speicher oder Stromausfall bleiben keine halben Dateien mehr liegen.
+
+**Sicherheit**
+- Texte aus fremden Dateien und Druckern werden an weiteren Stellen der Oberfläche unschädlich gemacht.
+
+## 0.9.2-beta.15
+Zweite Runde der Sicherheits- und Stabilitätsprüfung.
+
+- **Stabiler**: Eine einzelne unsinnige Einstellung konnte den Start des Add-ons dauerhaft verhindern. Sie wird jetzt abgelehnt, oder es gilt der Standardwert
+- **Weniger Speicher beim Senden**: Große G-Codes gehen bei Elegoo, Klipper und OctoPrint stückweise zum Drucker, statt ganz in den Arbeitsspeicher geladen zu werden (hilft auf dem Raspberry Pi)
+- **Temperatur und Tempo**: Werte weit außerhalb des Üblichen werden nicht mehr an den Drucker geschickt
+- **Fremdsoftware geprüft**: OrcaSlicer wird beim Bauen per Prüfsumme kontrolliert, alle Pakete haben feste, geprüfte Versionen
+- **Android-App**: Andere Apps können Orca nicht mehr dazu bringen, eigene App-Dateien zu verschicken. Die HA-Anmeldung landet nicht mehr in der Google-Sicherung (nach einem Handy-Wechsel einmal neu anmelden)
+
+## 0.9.2-beta.14
+Sicherheits- und Stabilitätsprüfung des ganzen Systems. Bitte aktualisieren.
+
+**Sicherheit**
+- **Zugangs-Token**: ließ sich im Heimnetz umgehen, behoben. Mit gesetztem Token geht jetzt auch die HA-Seitenleiste zuverlässig ohne Token
+- **Modelle und Profile aus dem Internet**: Ein präparierter Name konnte in der Oberfläche Programmcode ausführen, behoben. Zusätzlich führt der Browser nur noch Orcas eigene Skripte aus
+- **Fremde Webseiten** können im Browser keine Befehle mehr an Orca schicken
+- Präparierte oder kaputte 3MF/OBJ-Dateien werden mit klarer Meldung abgelehnt, statt den Server zu blockieren
+- Der Token steht nicht mehr im Add-on-Protokoll
+
+**Stabilität**
+- **Stromausfall**: Eine beschädigte Datei verhinderte den Start des Add-ons. Jetzt startet es immer, wichtige Daten kommen aus einer automatischen Sicherung zurück
+- **Doppelt getippt** oder zwei Geräte gleichzeitig: Es startet nur noch ein Druck. Wer beim Hochladen den Drucker wechselt, startet nicht mehr den falschen
+- **Hängt OrcaSlicer**, wird es nach 30 Minuten wirklich beendet und belegt keinen Speicher mehr
+- **Speicher voll**: verständliche Meldung statt hängender Aufträge, Reste abgebrochener Slices werden gelöscht
+- **Neustart während eines Drucks**: Der Auftrag bleibt nicht mehr für immer auf „druckt“ stehen
+- **Behoben**: Filamentprofile mit eigenen Nachbearbeitungs-Skripten brachten OrcaSlicer zum Absturz (Code 139)
+
+## 0.9.2-beta.13
+Der Vorab-Check schaut sich jetzt das Teil selbst an, damit Fehldrucke und mehrfaches Slicen gar nicht erst entstehen.
+- **Teil wird vor dem Slicen vermessen**: schwebende Bereiche, Überstände, zu lange Brücken (Grenze je Material), Wände schmaler als die Düse, Schwerpunkt neben der Standfläche, kleine Füße. Jeder Hinweis hat eine Lösung per Tipp
+- **Stützen nur dort, wo sie nötig sind**, und möglichst nur ab der Druckplatte
+- **✨ Alle beheben** und auf Wunsch „Vorschläge vor dem Slicen automatisch übernehmen“. Ist noch etwas Rotes offen, fragt „Platte slicen“ einmal nach
+- **✏️ Wichtigste Werte** direkt im Vorab-Check ändern, ohne Umweg über die Einstellungen
+- **🎯 Empfehlung** mit zwei freiwilligen Haken: „draußen oder warm“ und „muss genau passen“
+- **Max. Qualität**: automatisch feinere Schichten an Rundungen und flachen Schrägen, am Teil abschaltbar
+- **Max. Speed**: höchstens 80 % des Materialflusses aus dem Filamentprofil, als Reserve gegen Unterextrusion
+- **Behoben**: Variable Schichthöhe zusammen mit Baumstützen brach mit „Einstellungen passen nicht zusammen“ ab
+- **Behoben**: Die Vorlagen nehmen bei anderen Düsen als 0,4 mm das Profil der eigenen Düse mit passender Schichthöhe. Vorher brach z. B. „Max. Speed“ mit 0,2-mm-Düse ab
+- **Behoben**: Baumstützen mit Düsen ab 0,8 mm brachen ab
+
+## 0.9.2-beta.12
+- **Kopf bewegen beim Centauri Carbon: Z-Pfeile folgen dem Bett.** Z↑ fährt das Bett hoch, Z↓ runter (vorher umgekehrt, weil der Drucker den Z-Wert zählt). Mindestabstand 0,2 mm bleibt als Schutz
+
+## 0.9.2-beta.11
+- **Kopf bewegen: neue Taste „🏠Z“ für die Z-Referenzfahrt.** Der Centauri Carbon verfährt die Z-Achse (und lehnt es sonst mit Code 3 ab) erst nach der Z-Referenzfahrt; „🏠“ fährt bewusst nur X/Y. Die neue Taste fährt die Höhe an, mit Sicherheitsabfrage, weil dabei die Düse auf ein Teil auf der Platte aufsetzen könnte (wohin der CC dafür fährt, ist nicht dokumentiert – Platte vorher frei räumen)
+- Meldung bei Code 3 sagt jetzt: „erst 🏠 (X/Y), dann 🏠 Z tippen“
+- **Am echten CC noch zu bestätigen:** ob nach „🏠Z“ auch Z↑/Z↓ gehen
+
+## 0.9.2-beta.10
+- **Bambu-Drucker: Vorschau zeigt jetzt Schichten, Druckzeit und Gramm.** Der G-Code von Bambu-Druckern hat einen anderen Kopf (`; CHANGE_LAYER`, `; FEATURE`, `total estimated time`), den die Vorschau bisher nicht las: sie zeigte 1 Schicht, keine Zeit und keine Gramm, obwohl der G-Code in Ordnung war. Schichtregler, Druckbahn-Typen und Zeit stimmen jetzt auch bei Bambu
+- Kleinigkeiten aus den Testläufen: ungültige IP beim Verbindungstest meldet jetzt deutsch „IP-Adresse ungültig“, und der G-Code-Abruf eines fehlgeschlagenen Slices gibt „Zu diesem Auftrag gibt es keinen G-Code“ (404) statt eines Serverfehlers
+
+## 0.9.2-beta.9
+- **OrcaSlicer 2.5.4 statt 2.5.3** (Fehlerkorrekturen der Orca-Entwickler: weitere Filamente übernehmen nicht mehr Einstellungen des ersten, Gitter- und Baumstützen, Löcher neben inneren Brückenschichten, Profile für Prusa, Qidi, Sovol und Snapmaker U1). Geprüft: Würfel mit allen 1201 Druckerprofilen mit der echten 2.5.4-CLI (1197 ok, vorher 1196), Vergleich 2.5.3 gegen 2.5.4 auf fünf Druckern mit gleichem Filament und gleicher Schichtzahl, alle Druckertypen simuliert, drei Test-Agenten (Einsteiger, Profi, Fehlbedienung) ohne Absturz und ohne Druck ohne Bestätigung. Versionsanzeige in den Einstellungen zeigt jetzt 2.5.4
+
 ## 0.9.2-beta.8
 Alle Druckertypen simuliert und jede Funktion durchgespielt, alle 1201 Druckerprofile mit der echten Orca gesliced. Vorher liefen 1093 durch, jetzt 1196. Ein Simulator ersetzt keinen echten Drucker.
 - **Slicen**: Lücken in Herstellerprofilen werden ausgeglichen (u. a. Anycubic, Wanhao, Raise3D, Dremel, Cubicon, Delta-Drucker)
@@ -7,7 +114,7 @@ Alle Druckertypen simuliert und jede Funktion durchgespielt, alle 1201 Druckerpr
 - **Sperrflächen der Platte** werden genau beachtet, auch als Rahmen oder Streifen (Anycubic Kobra 3 und Kobra 3 Max, Qidi X-Plus 4). Vorher galt dort fast die ganze Platte als gesperrt
 - **OctoPrint**: Start, Fortsetzen und Fertig werden richtig erkannt (vorher teils „Abgebrochen“), Dateinamen mit Leerzeichen starten
 - **PrusaLink**: Der Speicher wird selbst erkannt (USB-Stick oder Raspberry Pi), die Datei wird nur einmal übertragen
-- **Bambu Lab im LAN**: Bricht die Übertragung ab, versucht Orca es einmal neu
+- **Bambu Lab im LAN**: Die Übertragung wird sauber beendet, vorher konnte das Ende der Datei verloren gehen. Bricht sie trotzdem ab, versucht Orca es einmal neu
 - **Sicherer**: Ein Start während eines laufenden Drucks wird abgelehnt, „Platte ist leer“ wird schon vor dem Hochladen geprüft
 - Verbindungsfehler im Klartext (nicht erreichbar, Zugang abgelehnt, Datei fehlt)
 - **Handbuch** überarbeitet, neu: „Welcher Drucker kann was?“

@@ -260,7 +260,10 @@ function renderConn() {
     if (t === 'bambu' && !w.user) return toast('Bitte die Seriennummer eingeben', true);
     if (t === 'bambu_cloud' && !(w.hasSecret || w.password)) return cloudMsg('Bitte erst am Bambu-Konto anmelden.', 'err');
     if (t === 'bambu_cloud' && !w.user) return cloudMsg('Bitte oben einen Drucker aus dem Konto wählen.', 'err');
-    const id = w.edit || w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
+    const base = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drucker';
+    let id = w.edit || base;
+    // „Drucker Ä“ und „Drucker Ö“ ergeben dieselbe Kennung – ein neuer Drucker darf keinen anders benannten ersetzen
+    for (let n = 2; !w.edit && (S.state.printers || []).some(p => p.id === id && p.name !== w.name); n++) id = `${base}-${n}`;
     const entry = { id, name: w.name, type: t, host: w.host, user: w.user, api_key: w.api_key, password: w.password, vendor: w.vendor, machine: w.machine, sign_dir: w.sign_dir || '', region: w.region || 'global', cloud_user: w.cloud_user || '' };
     const others = (S.state.printers || []).filter(p => p.id !== id);
     const vendors = [...new Set([...(S.state.vendors || []), w.vendor].filter(Boolean))];

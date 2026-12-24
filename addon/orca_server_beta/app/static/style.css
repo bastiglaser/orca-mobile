@@ -443,3 +443,9 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* â
 /* Leere Platte: nur Werkzeuge, die jetzt etwas bewirken */
 #tools-prep.no-parts :is([data-act=arrange], [data-act=view-top], [data-act=view-iso], [data-act=undo]:disabled, [data-act=redo]:disabled) { display: none; }
 #view-prepare { scroll-padding-bottom: 130px; }  /* angesprungene Felder nicht unter der Knopfleiste */
+
+.jog-grid .jog-hz { grid-area: 2 / 4; font-size: 14px; }
+/* Vorab-Check: wichtigste Werte direkt Ã¤ndern */
+.val-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 8px; align-items: end; }
+.val-grid label { margin: 0; min-width: 0; }
+.val-grid label.mine span { color: var(--warn); }

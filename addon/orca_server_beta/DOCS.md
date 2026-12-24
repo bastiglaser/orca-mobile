@@ -2,7 +2,7 @@
 
 # Orca Server
 
-Dieses Add-on betreibt **OrcaSlicer 2.5.3** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint, PrusaLink und (neu, noch ungetestet) Bambu Lab im LAN-Modus. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
+Dieses Add-on betreibt **OrcaSlicer 2.5.4** als Server für die Android-App **Orca Mobile** und für die Weboberfläche in der Seitenleiste. Es unterstützt **alle Drucker, die OrcaSlicer kennt** – direkt ansteuerbar sind Elegoo Centauri Carbon (SDCP, mit Canvas), Klipper/Moonraker, OctoPrint, PrusaLink und (neu, noch ungetestet) Bambu Lab im LAN-Modus. Läuft auf amd64 und aarch64 (Raspberry Pi 4/5, 64 Bit, mind. 4 GB RAM).
 
 Handbuch: https://github.com/bastiglaser/orca-mobile/blob/main/docs/README.md
 - Schnellstart: https://github.com/bastiglaser/orca-mobile/blob/main/docs/schnellstart.md

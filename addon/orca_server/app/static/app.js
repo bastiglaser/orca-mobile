@@ -5,6 +5,8 @@ import * as preview from './preview.js';
 import * as device from './device.js';
 import * as energy from './energy.js';
 import * as humidity from './humidity.js';
+import { initSpools, spoolAction } from './spools.js';
+import { initToday, todayAction } from './today.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as psetup from './printersetup.js';
@@ -14,7 +16,10 @@ import { openNas, bindNas, saveToNas } from './nas.js';
 import { bindOrcaProfiles, orcaProfilesAction } from './orcaprofiles.js';
 import { initSettingsText, settingsTextAction, openSettingsText } from './settingstext.js';
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
-import { QUICK, quickBaseName, quickCustom, quickValues } from './quick.js';
+import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
+import { showError } from './sliceerror.js';
+import { initChecks, checkTexts, cooldownFor, beforeSlice, solveAll } from './check.js';
+import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -23,7 +28,7 @@ async function boot() {
   try {
     [S.meta, S.state] = await Promise.all([api('meta'), api('state')]);
   } catch (e) {
-    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${e.message}</p></div>`;
+    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${esc(e.message)}</p></div>`;
     return;
   }
   plate.initPlate();
@@ -32,6 +37,8 @@ async function boot() {
   settings.initSettings();
   device.initDevice();
   energy.initEnergy();
+  initToday();
+  initSpools();
   humidity.initHumidity();
   jobs.initJobs();
   bindUi();
@@ -55,6 +62,7 @@ async function boot() {
   plate.showPlate();
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
+  $('#opt-first-layer').checked = S.state.first_layer !== false;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
   initCad();
@@ -62,12 +70,18 @@ async function boot() {
 }
 
 // ---------------------------------------------------------------- Navigation
+// „Gerät“ merkt sich die Rollposition. Wartet dort eine Frage (erste Schicht, Platte abräumen), geht es zu ihr.
+function toNotice() {
+  const el = ['#first-layer', '#dev-clear'].map(x => $(x)).find(e => !e.classList.contains('hidden'));
+  if (el) $('#view-device').scrollTop = 0;
+}
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('#bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+  document.body.classList.toggle('side-settings', name === 'settings');  // PC: Einstellungen neben dem Modell (style.css)
   if (name === 'settings') settings.openSettings();
-  if (name === 'device') { device.loadFiles(); device.camRestore(); }
-  if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); }
+  if (name === 'device') { jobs.refreshQueue(); device.loadFiles(); device.camRestore(); toNotice(); }
+  if (name === 'jobs') { jobs.refreshQueue(); jobs.loadStats(); if ($('#nav-badge').textContent === '!') $('#view-jobs').scrollTop = 0; }  // „!“ gilt der Meldung ganz oben
   window.dispatchEvent(new Event('resize'));
 }
 
@@ -112,6 +126,9 @@ function bindUi() {
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
+    else if (a === 'go-prepare') showView('prepare');
+    else if (a === 'go-device') { showView('device'); $('#view-device').scrollTop = 0; }
+    else if (a === 'go-notes') { showView('jobs'); $('#opt-first-layer').scrollIntoView({ block: 'center' }); }
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
     else if (a === 'zone-clear') plate.clearZones();
@@ -175,7 +192,9 @@ function bindUi() {
     else if (a === 'pr-edit') { const p = psetup.activePrinter(); if (!p) psetup.startWizard(); else if (p.source === 'ha') toast('Dieser Drucker wird in der HA-Konfiguration des Add-ons verwaltet.', true); else psetup.startWizard(p); }
     else if (a.startsWith('en-')) energy.energyAction(a);
     else if (a.startsWith('hum-')) humidity.humidityAction(a, b);
-    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
+    else if (a.startsWith('sp-')) spoolAction(a, b);
+    else if (a.startsWith('today-')) todayAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a === 'jog-homez' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
@@ -196,29 +215,68 @@ function bindUi() {
     await selectPreset(type, name);
     if (!stay) settings.openSettings(type);
   });
+  on('spool-color', async ({ slot, color }) => {
+    const sl = slots();
+    if (!sl[slot] || sl[slot].color === color) return;
+    sl[slot].color = color;
+    await saveState({ slots: sl });
+    renderSlots();
+  });
+  // Zeile der Startkarte angetippt: zur passenden Stelle
+  on('goto', to => {
+    showView(to === 'jobs' ? 'jobs' : 'device');
+    const box = { spools: '#spool-box', hum: '#hum-box' }[to];
+    if (box) { $(box).open = true; $(box).scrollIntoView({ block: 'start' }); } else $(`#view-${to}`).scrollTop = 0;
+  });
   on('show-job', async id => { await preview.refreshJobs(id); showView('preview'); });
+  // „Nochmal drucken“: Slice öffnen, dann derselbe Weg wie „Drucken“ (Prüfung „Platte leer?“ inklusive)
+  on('print-again', async id => {
+    await preview.refreshJobs(id);
+    showView('preview');
+    if (S.currentJob === id) preview.sendToPrinter(true); else toast('Dieser Slice ist nicht mehr da', true);
+  });
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
-  on('edits-changed', () => { updateDirtyNote(); updateClearance(); });
+  plate.setAutoLayer(() => quickState().mode === 'quality');
+  initSliceCard({ flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+    shrink: plate.shrinkToFit, bed: plate.bedSize,
+    arrange: () => {
+      const here = () => plate.partInfo().length, n = here();
+      plate.arrange();
+      const moved = n - here();
+      return moved > 0 ? `Platte war voll, ${moved === 1 ? '1 Teil liegt' : moved + ' Teile liegen'} jetzt auf Platte ${plate.plates.active + 2}` : null;
+    } });
+  on('slice-card', updateStale);
+  on('job-shown', updateStale);
+  on('add-printer', () => psetup.startWizard());
+  on('edits-changed', () => { updateDirtyNote(); if (!quickParts.length) quickNote([]); updateClearance(); });
   on('quick-changed', () => { renderQuick(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
 
+let quickParts = [];
+function quickNote(parts) {
+  quickParts = parts;
+  const n = Object.values(S.edits).reduce((a, e) => a + Object.keys(e || {}).length, 0);
+  $('#quick-note').textContent = parts.length ? parts.join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : 'Es gilt dein gewähltes Profil.';
+}
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;
-  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${v}">${m.enum_labels_de[i] || v}</option>`).join('');
+  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${esc(v)}">${esc(m.enum_labels_de[i] || v)}</option>`).join('');
   $('#sel-bed').value = S.state.bed_type;
 }
 
 // ---------------------------------------------------------------- Profile
 function fillSelect(sel, list, value) {
   const usr = list.filter(p => !p.system), sys = list.filter(p => p.system);
-  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
   sel.value = value;
 }
 
 async function loadPresets(first) {
+  clearProfileCache();
   S.presets.machine = await api('presets/machine');
   if (!S.presets.machine.some(p => p.name === S.state.machine)) S.state.machine = S.presets.machine[0]?.name;
   await loadDependent(first);
@@ -264,12 +322,12 @@ function renderSlots() {
   sl.forEach((x, i) => {
     const el = document.createElement('div');
     el.className = 'slot';
-    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${x.color || DEFAULT_COLORS[i % 4]}"><select></select>` +
+    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${esc(x.color || DEFAULT_COLORS[i % 4])}"><select></select>` +
       (i > 0 ? '<button class="ghost danger">✕</button>' : '');
     const sel = el.querySelector('select');
     const usr = S.presets.filament.filter(p => !p.system), sys = S.presets.filament.filter(p => p.system);
-    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-      `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+      `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
     sel.value = x.name;
     sel.addEventListener('change', async () => {
       if (i === 0) return selectPreset('filament', sel.value);
@@ -289,6 +347,7 @@ function renderSlots() {
   $('#flush-row').classList.toggle('hidden', sl.length < 2);
   $('#flush-factor').value = String(S.state.flush_factor || 1);
   plate.setSlots(sl.map(x => x.color || '#00a896'));
+  renderSliceCard();
 }
 
 // Eingelegte Filamente vom Drucker übernehmen (Klipper: Snapmaker U1, Happy Hare, AFC, Spoolman; Elegoo Canvas; Bambu AMS).
@@ -359,6 +418,7 @@ async function selectPreset(type, name) {
     await saveState({ slots: sl });
   }
   if (S.state[type] !== name) S.edits[type] = {};
+  if (type !== 'filament') S.dropped = null;
   await saveState({ [type]: name });
   if (type === 'machine') { S.edits.machine = {}; await loadDependent(); }
   else fillSelect($('#sel-' + type), S.presets[type], name);
@@ -368,45 +428,18 @@ async function selectPreset(type, name) {
 
 setInterval(() => { const b = document.getElementById('btn-slice-all'); if (b) b.classList.toggle('hidden', plate.plates.count < 2); }, 800);
 
-function updateDirtyNote() {
-  const n = ['process', 'filament', 'machine'].map(t => [t, Object.keys(S.edits[t]).length]).filter(x => x[1]);
-  const names = { process: 'Prozess', filament: 'Filament', machine: 'Drucker' };
-  $('#dirty-note').classList.toggle('hidden', !n.length);
-  $('#dirty-note').textContent = n.length ? 'Ungespeicherte Änderungen: ' + n.map(([t, c]) => `${names[t]} (${c})`).join(', ') : '';
-}
+function updateDirtyNote() { renderSliceCard(); }
 
 // ---------------------------------------------------------------- Schnellwahl (wie „Max. Qualität / Max. Speed“)
 // Vorlagen und eigene Anpassungen je Druckerprofil: quick.js
-const SUPPORTS = {
-  off: { enable_support: '0' },
-  tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
-  tree_plate: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '1' },
-};
-const BRIM = {
-  off: { brim_type: 'no_brim' }, auto: { brim_type: 'auto_brim' },
-  outer: { brim_type: 'outer_only', brim_width: '5' }, ears: { brim_type: 'brim_ears' },
-};
-
-function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, ...(S.state.quick || {}) }; }
-
-function quickBase() {
-  const q = quickState();
-  if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
-  return quickBaseName(q.mode);
-}
-
-function quickOverrides() {
-  const q = quickState();
-  return { ...quickValues(q.mode), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
-    ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
-}
-
 // Kurzbeschreibung der Schnellwahl für Prozessfeld, Vorschau und Warteschlange ('' = nur Profil)
 // Prozess-Werte fürs Slicen: Schnellwahl, darüber die ungespeicherten Änderungen (z. B. aus dem KI-Text-Import).
 // Eigene Änderungen gewinnen immer – auch bei aktiver Schnellwahl (vorher wurden sie dort still ignoriert).
 function procOverrides() {
   return { ...quickOverrides(), ...S.edits.process };
 }
+/** „Max. Speed“ nutzt höchstens 80 % des Materialflusses, den das Filamentprofil erlaubt: Reserve gegen Unterextrusion. */
+const flowShare = () => (quickState().mode === 'speed' ? 0.8 : 1);
 function quickLabel() {
   const q = quickState(), parts = [];
   if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
@@ -440,19 +473,26 @@ function renderQuick() {
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
-  $('#quick-note').textContent = parts.length ? parts.join(' · ') : 'Es gilt dein gewähltes Prozessprofil.';
+  quickNote(parts);
   $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
+  renderSliceCard();
 }
 
 async function setQuick(patch) {
   // Die letzte Auswahl zählt: eigene Prozess-Änderungen an Werten, die diese Schnellwahl (alt oder neu) setzt, fallen weg
-  const before = Object.keys(quickOverrides());
+  // („Profil“ setzt selbst nichts: eigene Werte bleiben, vorher von einer Schnellwahl ersetzte kommen zurück)
   await saveState({ quick: { ...quickState(), ...patch } });
-  const drop = [...new Set([...before, ...Object.keys(quickOverrides())])].filter(k => k in S.edits.process);
+  const drop = Object.keys(quickOverrides()).filter(k => k in S.edits.process);
   if (drop.length) {
+    S.dropped = Object.fromEntries(drop.map(k => [k, S.edits.process[k]]));  // in der Karte „Das gilt für diesen Slice“ zurückholbar
     drop.forEach(k => delete S.edits.process[k]);
     emit('edits-changed');
-    toast(`Schnellwahl übernommen – ${drop.length} eigene Änderung(en) daran ersetzt`);
+    toast(`Schnellwahl übernommen. Ersetzt: ${drop.slice(0, 2).map(plainName).join(', ')}${drop.length > 2 ? ` und ${drop.length - 2} weitere` : ''}`);
+  }
+  if (quickState().mode === 'profile' && patch.mode && S.dropped) {
+    const back = Object.fromEntries(Object.entries(S.dropped).filter(([k]) => !(k in S.edits.process) && !(k in quickOverrides())));
+    S.dropped = null;
+    if (Object.keys(back).length) { Object.assign(S.edits.process, back); emit('edits-changed'); toast(`Deine Werte gelten wieder: ${Object.keys(back).slice(0, 3).map(plainName).join(', ')}`); }
   }
   renderQuick();
   updateClearance();
@@ -486,23 +526,62 @@ function bindSliceName() {
   show();
 }
 
+// ---------------------------------------------------------------- Ist der letzte Slice noch aktuell?
+// Kurzer Fingerabdruck von Teilen und Einstellungen je Platte; ändert sich etwas, steht „neu slicen“ da.
+function plateSig(idx) {
+  const sorted = o => Object.fromEntries(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)));  // Reihenfolge ist keine Änderung
+  const parts = plate.plateForSlicing(idx).map(({ uid, ...o }) => ({ ...o, ...(o.settings ? { settings: sorted(o.settings) } : {}), matrix: o.matrix.map(v => Math.round(v * 100) / 100) }));
+  const t = JSON.stringify([parts, S.state.machine, quickBase(), sorted(procOverrides()), sorted(S.edits.filament), sorted(S.edits.machine), slots(), S.state.bed_type, S.state.flush_factor || 1, S.state.cooldown || 0, plate.zonesFor(idx)]);
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return `${t.length}-${h}`;
+}
+const slicedList = () => { try { return JSON.parse(localStorage.getItem('om_sliced')) || {}; } catch (_) { return {}; } };
+function remember(idx, job, sig) {
+  try { localStorage.setItem('om_sliced', JSON.stringify({ ...slicedList(), [idx]: { job, sig } })); } catch (_) { /* ignore */ }
+  updateStale();
+}
+const SLICED = 'Gesliced ✔', CHANGED = 'Seit dem letzten Slicen geändert – bitte neu slicen.';
+function updateStale() {
+  const x = slicedList()[plate.plates.active], stale = !!x && plateSig(plate.plates.active) !== x.sig;
+  const st = $('#slice-status');
+  // Die Zeile gilt immer für die gerade gewählte Platte (Fehler und laufendes Slicen bleiben stehen)
+  if ([SLICED, CHANGED].includes(st.textContent) || (!st.textContent && x && !stale)) { st.className = x && !stale ? 'note ok' : 'note'; st.textContent = !x ? '' : stale ? CHANGED : SLICED; }
+  $('#pv-stale').classList.toggle('hidden', !(stale && S.currentJob === x.job));
+}
+
 // ---------------------------------------------------------------- Slicen
 async function slice(plateIdx = plate.plates.active, quiet = false) {
+  if (!quiet && plateIdx === plate.plates.active && plate.plateForSlicing(plateIdx).length) {
+    const btn = $('#btn-slice'), st = $('#slice-status'), was = [st.className, st.innerHTML];
+    if (btn.disabled) return;
+    btn.disabled = true;                                    // sofort sperren: mehrfaches Tippen ergibt nur einen Slice
+    st.className = 'note'; st.textContent = 'Vorab-Check …';
+    let go = true;
+    try { go = await beforeSlice(); } catch (e) { console.error(e); } finally { btn.disabled = false; }
+    if (!go) { [st.className, st.innerHTML] = was; return; }
+  }
   const objs = plate.plateForSlicing(plateIdx);
   if (!objs.length) return toast(plate.objects.length ? 'Kein Teil liegt ganz auf der Platte' : 'Erst ein Modell hinzufügen', true);
   const outside = plate.objects.length - objs.length;
-  if (outside) toast(`${outside} Teil(e) neben der Platte werden nicht gesliced`);
+  if (outside && plateIdx === plate.plates.active && !quiet) {
+    const miss = plate.partInfo(plateIdx).filter(p => !p.inside).map(p => `„${p.name}“`);
+    if (miss.length && !(await dialog(`${miss.join(', ')} ${miss.length > 1 ? 'liegen' : 'liegt'} nicht ganz auf der Platte und ${miss.length > 1 ? 'werden' : 'wird'} nicht gedruckt.\n\nTipp: „Ordnen“ rechts neben der Platte rückt alle Teile zurecht.`, { okText: 'Ohne slicen' }))) return;
+  }
   const btn = $('#btn-slice'), st = $('#slice-status');
   btn.disabled = true;
   const btnLabel = btn.innerHTML;
   st.className = 'note';
   st.textContent = 'Slice läuft auf dem Server …';
   try {
+    const used = plateIdx === plate.plates.active ? { ...(await sliceSummary()), checks: await checkTexts() } : undefined;
+    const sig = plateSig(plateIdx);
     const send = body => api('slice', { method: 'POST', json: body });
     const body = {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(),
+      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, flow: flowShare(), quick: quickLabel(), used, // „Das gilt für diesen Slice“ für die Vorschau
       name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
+      cooldown: await cooldownFor(slots()), // Bett nach dem Druck langsam abkühlen (Minuten)
       keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
       bed_type: S.state.bed_type, orient: false, // Ausrichtung passiert vorher in der App (sichtbar, mit Anordnen)
       overrides: { machine: S.edits.machine, filament: S.edits.filament,
@@ -546,7 +625,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
         `<div class="small muted">${Math.round((Date.now() - t0) / 1000)} s</div>`;
       btn.innerHTML = `<span class="bar" style="width:${pr.percent}%"></span>Slicen … ${pr.percent} %`;
     }
-    if (j.status === 'fehler') throw new Error(j.error);
+    if (j.status === 'fehler') throw Object.assign(new Error(j.error), { code: j.code });
     const warns = (j.result && j.result.warnings) || [];
     if (warns.length) {
       st.className = 'note warn';
@@ -555,17 +634,15 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
       toast(`⚠ ${warns.length === 1 ? '1 Warnung' : warns.length + ' Warnungen'} beim Slicen – siehe Vorschau`, true);
     } else {
       st.className = 'note ok';
-      st.textContent = 'Fertig ✔';
+      st.textContent = SLICED;
     }
+    remember(plateIdx, job.id, sig);
     if (quiet) return job.id;
     await preview.refreshJobs(job.id);
     showView('preview');
     return job.id;
   } catch (e) {
-    st.className = 'note err';
-    st.textContent = 'Fehler beim Slicen: ' + (e instanceof TypeError || /failed to fetch/i.test(e.message)
-      ? 'Server nicht erreichbar. Läuft das Add-on „Orca Server“? Ist das Handy im selben Netz? (Details im Add-on-Protokoll)'
-      : e.message);
+    showError(st, e, { arrange: () => plate.arrange(), slice: () => slice(plateIdx) });
     if (quiet) throw e;
   } finally { btn.disabled = false; btn.innerHTML = btnLabel; }
 }
@@ -631,7 +708,7 @@ async function exportPlate(kind) {
   const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
   const make = () => kind === '3mf'
     ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type, flow: flowShare(),
         overrides: { machine: S.edits.machine, filament: S.edits.filament, process: procOverrides() } } })
     : api('export/stl', { method: 'POST', json: { name, objects: objs } });
   if ($('#exp-target .on')?.dataset.target === 'nas') {
@@ -668,6 +745,7 @@ async function sliceAll() {
   for (let i = 0; i < plate.plates.count; i++) {
     if (!plate.plateCount(i)) continue;
     $('#slice-status').textContent = `Platte ${i + 1} von ${plate.plates.count} …`;
+    if (S.state.check_auto) { plate.showPlate(i); await solveAll(); }   // Vorschläge gelten je Platte
     try { ids.push(await slice(i, true)); } catch (e) { toast(`Platte ${i + 1}: ${e.message}`, true); return; }
   }
   if (!ids.length) return;

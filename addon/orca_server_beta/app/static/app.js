@@ -18,7 +18,7 @@ import { initSettingsText, settingsTextAction, openSettingsText } from './settin
 import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
 import { showError } from './sliceerror.js';
-import { initChecks, checkTexts, cooldownFor } from './check.js';
+import { initChecks, checkTexts, cooldownFor, beforeSlice, solveAll } from './check.js';
 import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
@@ -28,7 +28,7 @@ async function boot() {
   try {
     [S.meta, S.state] = await Promise.all([api('meta'), api('state')]);
   } catch (e) {
-    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${e.message}</p></div>`;
+    document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${esc(e.message)}</p></div>`;
     return;
   }
   plate.initPlate();
@@ -194,7 +194,7 @@ function bindUi() {
     else if (a.startsWith('hum-')) humidity.humidityAction(a, b);
     else if (a.startsWith('sp-')) spoolAction(a, b);
     else if (a.startsWith('today-')) todayAction(a);
-    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
+    else if (a.startsWith('dev-') || a.startsWith('dm-') || a === 'cam' || a === 'cam-full' || a === 'jog' || a === 'jog-home' || a === 'jog-homez' || a.startsWith('heat-') || a === 'dry-go') device.deviceAction(a);
     else if (a.startsWith('set-')) settings.settingsAction(a);
   });
   $('#p-size').addEventListener('input', e => plate.setPaintSize(+e.target.value));
@@ -237,8 +237,9 @@ function bindUi() {
   });
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
-  initSliceCard({ cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
-  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+  plate.setAutoLayer(() => quickState().mode === 'quality');
+  initSliceCard({ flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     shrink: plate.shrinkToFit, bed: plate.bedSize,
     arrange: () => {
       const here = () => plate.partInfo().length, n = here();
@@ -262,15 +263,15 @@ function quickNote(parts) {
 }
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;
-  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${v}">${m.enum_labels_de[i] || v}</option>`).join('');
+  $('#sel-bed').innerHTML = m.enum_values.map((v, i) => `<option value="${esc(v)}">${esc(m.enum_labels_de[i] || v)}</option>`).join('');
   $('#sel-bed').value = S.state.bed_type;
 }
 
 // ---------------------------------------------------------------- Profile
 function fillSelect(sel, list, value) {
   const usr = list.filter(p => !p.system), sys = list.filter(p => p.system);
-  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-    `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+  sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
   sel.value = value;
 }
 
@@ -321,12 +322,12 @@ function renderSlots() {
   sl.forEach((x, i) => {
     const el = document.createElement('div');
     el.className = 'slot';
-    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${x.color || DEFAULT_COLORS[i % 4]}"><select></select>` +
+    el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${esc(x.color || DEFAULT_COLORS[i % 4])}"><select></select>` +
       (i > 0 ? '<button class="ghost danger">✕</button>' : '');
     const sel = el.querySelector('select');
     const usr = S.presets.filament.filter(p => !p.system), sys = S.presets.filament.filter(p => p.system);
-    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${p.name}</option>`).join('')}</optgroup>` : '') +
-      `<optgroup label="System">${sys.map(p => `<option>${p.name}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = (usr.length ? `<optgroup label="Eigene">${usr.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>` : '') +
+      `<optgroup label="System">${sys.map(p => `<option>${esc(p.name)}</option>`).join('')}</optgroup>`;
     sel.value = x.name;
     sel.addEventListener('change', async () => {
       if (i === 0) return selectPreset('filament', sel.value);
@@ -437,6 +438,8 @@ function updateDirtyNote() { renderSliceCard(); }
 function procOverrides() {
   return { ...quickOverrides(), ...S.edits.process };
 }
+/** „Max. Speed“ nutzt höchstens 80 % des Materialflusses, den das Filamentprofil erlaubt: Reserve gegen Unterextrusion. */
+const flowShare = () => (quickState().mode === 'speed' ? 0.8 : 1);
 function quickLabel() {
   const q = quickState(), parts = [];
   if (q.mode !== 'profile' && QUICK[q.mode]) parts.push(QUICK[q.mode].label + (Object.keys(quickCustom(q.mode)).length ? ' (angepasst)' : ''));
@@ -549,6 +552,15 @@ function updateStale() {
 
 // ---------------------------------------------------------------- Slicen
 async function slice(plateIdx = plate.plates.active, quiet = false) {
+  if (!quiet && plateIdx === plate.plates.active && plate.plateForSlicing(plateIdx).length) {
+    const btn = $('#btn-slice'), st = $('#slice-status'), was = [st.className, st.innerHTML];
+    if (btn.disabled) return;
+    btn.disabled = true;                                    // sofort sperren: mehrfaches Tippen ergibt nur einen Slice
+    st.className = 'note'; st.textContent = 'Vorab-Check …';
+    let go = true;
+    try { go = await beforeSlice(); } catch (e) { console.error(e); } finally { btn.disabled = false; }
+    if (!go) { [st.className, st.innerHTML] = was; return; }
+  }
   const objs = plate.plateForSlicing(plateIdx);
   if (!objs.length) return toast(plate.objects.length ? 'Kein Teil liegt ganz auf der Platte' : 'Erst ein Modell hinzufügen', true);
   const outside = plate.objects.length - objs.length;
@@ -567,7 +579,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     const send = body => api('slice', { method: 'POST', json: body });
     const body = {
       objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, quick: quickLabel(), used, // „Das gilt für diesen Slice“ für die Vorschau
+      filaments: slots(), flush_factor: S.state.flush_factor || 1, plate: plateIdx, flow: flowShare(), quick: quickLabel(), used, // „Das gilt für diesen Slice“ für die Vorschau
       name: ((S.state.plate_names || {})[plateIdx] || '').trim() || undefined, plates: plate.plates.count,
       cooldown: await cooldownFor(slots()), // Bett nach dem Druck langsam abkühlen (Minuten)
       keepout: plate.zonesFor(plateIdx), // Sperrzonen dieser Platte (liegendes Teil)
@@ -696,7 +708,7 @@ async function exportPlate(kind) {
   const name = $('#proj-name').value.trim() || `Orca-Mobile-Platte-${plate.plates.active + 1}`;
   const make = () => kind === '3mf'
     ? api('export/3mf', { method: 'POST', json: { name, objects: objs, machine: S.state.machine, process: quickBase(), filament: S.state.filament,
-        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type,
+        filaments: slots(), flush_factor: S.state.flush_factor || 1, bed_type: S.state.bed_type, flow: flowShare(),
         overrides: { machine: S.edits.machine, filament: S.edits.filament, process: procOverrides() } } })
     : api('export/stl', { method: 'POST', json: { name, objects: objs } });
   if ($('#exp-target .on')?.dataset.target === 'nas') {
@@ -733,6 +745,7 @@ async function sliceAll() {
   for (let i = 0; i < plate.plates.count; i++) {
     if (!plate.plateCount(i)) continue;
     $('#slice-status').textContent = `Platte ${i + 1} von ${plate.plates.count} …`;
+    if (S.state.check_auto) { plate.showPlate(i); await solveAll(); }   // Vorschläge gelten je Platte
     try { ids.push(await slice(i, true)); } catch (e) { toast(`Platte ${i + 1}: ${e.message}`, true); return; }
   }
   if (!ids.length) return;

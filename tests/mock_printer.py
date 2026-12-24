@@ -110,7 +110,9 @@ async def ws_handler(request):
         elif cmd == 401:  # Bewegen: wie vermutet {"Axis": "X", "Step": mm}; move=distance → nur {"Distance"} gilt
             key = "Distance" if STATE.get("move") == "distance" else "Step"
             ax = "XYZ".find(str(data.get("Axis")))
-            if STATE.get("move") == "reject":   # wie der CC1 bei Basti: Code 2 bei beiden Formaten
+            if STATE.get("move") == "reject3":   # CC1 nicht referenziert: „Step“ → Code 3, „Distance“ → Code 2
+                resp = {"Ack": 3 if "Step" in data else 2}
+            elif STATE.get("move") == "reject":   # wie der CC1 bei Basti: Code 2 bei beiden Formaten
                 resp = {"Ack": 2}
             elif key not in data or ax < 0 or STATE["status"] == 13:
                 resp = {"Ack": 1}

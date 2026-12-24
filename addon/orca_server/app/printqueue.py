@@ -6,17 +6,34 @@ Warteschlange) braucht die Bestätigung „Platte ist leer“ in der App – nac
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
+import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
 
 import httpx
 
+from . import safefile
+
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
-BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}
+FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
+PRINTING = 13
+RUNNING = {5, 6, 7, 12, 13, 15, 16}   # sicher ein echter Druck (ohne Zwischenschritte, die auch beim Hochladen vorkommen können)
+START_LAG = 20   # s: so lange kann es dauern, bis der Drucker einen angenommenen Start selbst meldet
+DISPLAY = "am Drucker gestartet"
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}
+
+
+log = logging.getLogger("orca")
+
+
+def base_name(f: str | None) -> str:
+    return str(f or "").rsplit("/", 1)[-1]
 
 
 class PrintQueue:
@@ -29,6 +46,17 @@ class PrintQueue:
         # je Drucker: awaiting_clear (Druck fertig -> Platte abräumen + bestätigen), current (Eintrag, der druckt), note
         self.pst: dict[str, dict] = {}
         self.history: list[dict] = []
+        self._armed: set[str] = set()       # Drucker, deren erste Schicht gerade läuft
+        self.media = Path(os.environ.get("MEDIA_DIR", "/media"))
+        self.snap = self.snapshot           # main.py setzt hier die Fassung, die das Live-Bild mitnutzt
+        self.first_layer_on = lambda: True
+        self.spools = None                  # main.py setzt hier die Spulenverwaltung
+        self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
+        self._on: dict[str, dict] = {}      # Drucker → {at, spools} beim Beginn des laufenden Drucks
+        self._starting: set[str] = set()    # Drucker, bei denen gerade ein Start läuft (Upload dauert) → kein zweiter
+        self._recent: dict[str, float] = {}  # Drucker → Zeitpunkt des letzten Starts, bis der Drucker selbst „druckt“ meldet
+        self._boot = time.time()
+        self._bg: set = set()               # laufende Nebenaufgaben (sonst räumt Python sie weg)
         self._load()
 
     # ------------------------------------------------------------ je Drucker
@@ -50,17 +78,58 @@ class PrintQueue:
 
     # ------------------------------------------------------------ Speicher
     def _load(self):
-        if self.file.exists():
-            d = json.loads(self.file.read_text(encoding="utf-8"))
-            self.items, self.pst = d.get("items", []), d.get("printers", {})
+        d = safefile.read_json(self.file)
+        if d:
+            self.items = [i for i in d.get("items") or [] if isinstance(i, dict) and i.get("id") and i.get("job") and i.get("status")]
+            self.pst = {k: {"awaiting_clear": False, "current": None, "note": ""} | v for k, v in (d.get("printers") or {}).items() if isinstance(v, dict)}
+            for i in self.items:
+                if i["status"] == "startet":   # Neustart mitten im Hochladen: gedruckt wird nichts, wieder einreihen
+                    i["status"] = "wartet"
             if "awaiting_clear" in d:  # ältere Version: ein Drucker
                 self._legacy = {"awaiting_clear": d.get("awaiting_clear", False), "current": d.get("current"), "note": ""}
-        if self.hist_file.exists():
-            self.history = json.loads(self.hist_file.read_text(encoding="utf-8"))
+        self.history = [h for h in safefile.read_json(self.hist_file, list) if isinstance(h, dict)]
 
     def _save(self):
-        self.file.write_text(json.dumps({"items": self.items, "printers": self.pst}, ensure_ascii=False), encoding="utf-8")
-        self.hist_file.write_text(json.dumps(self.history[-500:], ensure_ascii=False), encoding="utf-8")
+        try:
+            safefile.write_json(self.file, {"items": self.items, "printers": self.pst})
+            safefile.write_json(self.hist_file, self.history[-500:])
+        except OSError as ex:   # Platte voll: weiterarbeiten (Meldungen, Heizung aus, Druckende), nur nicht gespeichert
+            log.error("Warteschlange/Verlauf nicht gespeichert: %s", ex)
+
+    def is_starting(self, pid: str | None = None) -> bool:
+        """Läuft gerade ein Start – oder wurde eben gestartet und der Drucker meldet es noch nicht (einige Sekunden)?"""
+        pid = self.pid(pid)
+        if pid in self._starting:
+            return True
+        at = self._recent.get(pid)
+        if at is None:
+            return False
+        if time.monotonic() - at > START_LAG or self.printer.get(pid).summary().get("state_code") in BUSY_CODES:
+            self._recent.pop(pid, None)
+            return False
+        return True
+
+    def started(self, pid: str | None = None):
+        self._recent[self.pid(pid)] = time.monotonic()
+
+    def still_free(self, pid: str | None = None):
+        """Direkt vor dem Startbefehl: Hat beim Hochladen jemand am Drucker etwas anderes gestartet?"""
+        if self.printer.get(pid).summary().get("state_code") in RUNNING:
+            raise ValueError("Am Drucker läuft inzwischen ein anderer Druck. Die Datei ist hochgeladen, gestartet wurde nichts.")
+
+    @contextlib.contextmanager
+    def starting(self, pid: str | None = None, on: bool = True):
+        """Solange ein Start läuft (Hochladen dauert), keinen zweiten annehmen – z. B. bei Doppeltipp oder zwei Geräten."""
+        pid = self.pid(pid)
+        if on and self.is_starting(pid):
+            raise ValueError("Es wird gerade schon ein Druck gestartet – bitte kurz warten.")
+        if on:
+            self._starting.add(pid)
+        try:
+            yield
+        finally:
+            if on:
+                self._starting.discard(pid)
 
     def adopt_legacy(self):
         """Einträge ohne Drucker (ältere Version) dem aktiven Drucker zuordnen."""
@@ -75,9 +144,16 @@ class PrintQueue:
         p = self.ps(pid)
         return {"items": [i for i in self.items if self._mine(i, pid)], "awaiting_clear": p["awaiting_clear"],
                 "current": p["current"], "note": p["note"], "has_reference": self.ref_file(pid).exists(),
+                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None, "last": self.again(pid, True),
                 "printer": self.pid(pid),
                 "others": {k: len([i for i in self.items if i.get("printer") == k and i["status"] == "wartet"])
                            for k in self.printer.devices if k != self.pid(pid)}}
+
+    def again(self, pid: str | None = None, only_orca: bool = False) -> dict | None:
+        """Letzter Druck dieses Druckers, wenn sein Slice noch da ist (für „Nochmal drucken“)."""
+        h = next((h for h in reversed(self.history) if (h.get("printer") or self.pid(pid)) == self.pid(pid) and not (only_orca and h.get("source") == DISPLAY)), None)
+        j = h and self.slicer.jobs.get(h.get("job"))
+        return {"job": j.id, "name": j.name} if j and j.status == "fertig" else None
 
     # ------------------------------------------------------------ Bedienung
     def add(self, job_ids: list[str], pid: str | None = None):
@@ -98,8 +174,13 @@ class PrintQueue:
         idx = next((k for k, i in enumerate(self.items) if i["id"] == qid), None)
         if idx is None:
             return
-        n = max(0, min(len(self.items) - 1, idx + delta))
-        self.items.insert(n, self.items.pop(idx))
+        # nur unter den Aufträgen desselben Druckers verschieben – die anderen sieht man in der Liste nicht
+        slots = [k for k, i in enumerate(self.items) if i.get("printer") == self.items[idx].get("printer")]
+        own = [self.items[k] for k in slots]
+        at = slots.index(idx)
+        own.insert(max(0, min(len(own) - 1, at + delta)), own.pop(at))
+        for k, i in zip(slots, own):
+            self.items[k] = i
         self._save()
 
     def printer_idle(self, pid: str | None = None) -> bool:
@@ -113,12 +194,16 @@ class PrintQueue:
     async def confirm_and_start(self, start_fn, plate_checked: bool, pid: str | None = None) -> dict:
         """„Platte ist leer – weiter“: startet den nächsten wartenden Auftrag dieses Druckers (nur nach Bestätigung)."""
         pid = self.pid(pid)
-        if not plate_checked:
+        if plate_checked is not True:
             raise ValueError("Bitte bestätigen, dass die Druckplatte leer ist.")
         if not self.printer.get(pid).connected:
             raise ValueError("Drucker ist nicht verbunden.")
         if not self.printer_idle(pid):
             raise ValueError("Der Drucker ist noch beschäftigt.")
+        with self.starting(pid):
+            return await self._start_next(start_fn, pid)
+
+    async def _start_next(self, start_fn, pid: str) -> dict:
         self.ps(pid)["awaiting_clear"] = False
         nxt = next((i for i in self.items if i["status"] == "wartet" and self._mine(i, pid)), None)
         if not nxt:
@@ -137,13 +222,15 @@ class PrintQueue:
         self._save()
         return {"started": nxt}
 
-    def log_start(self, job, source: str, pid: str | None = None):
+    def log_start(self, job, source: str, pid: str | None = None, file: str = ""):
         r = job.result or {}
         self.history.append({"id": uuid.uuid4().hex[:8], "job": job.id, "name": job.name, "started": time.time(),
                              "printer": self.pid(pid),
                              "grams": r.get("grams") or [], "cost": r.get("cost"), "filaments": r.get("filaments") or [],
                              "time": (r.get("stats") or {}).get("estimated printing time (normal mode)"),
-                             "result": "druckt", "source": source})
+                             "result": "druckt", "source": source, "file": file,
+                             "spools": self.spools.ids(self.pid(pid)) if self.spools else {}})
+        self._done.pop(self.pid(pid), None)
         self.ps(pid)["awaiting_clear"] = False
         self._save()
 
@@ -164,20 +251,98 @@ class PrintQueue:
                 "prints": len(done), "failed": len([h for h in self.history if h.get("result") == "abgebrochen"]),
                 "grams": round(total_g, 1), "cost": round(total_c, 2),
                 "per_filament": [{"name": n, "grams": round(g, 1)} for n, g in sorted(per.items(), key=lambda x: -x[1])],
-                "history": list(reversed(self.history[-50:]))}
+                "history": [h | {"again": getattr(self.slicer.jobs.get(h.get("job")), "status", "") == "fertig"} for h in reversed(self.history[-50:])]}
 
     # ------------------------------------------------------------ Überwachung
+    def _first_layer(self, pid: str, s: dict) -> bool:
+        """True genau einmal je Druck, wenn die erste Schicht fertig ist. Scharf erst, wenn Schicht 0/1 wirklich gesehen wurde:
+        So meldet sich nach einem Neustart mitten im Druck nichts, und die alte Schichtzahl des letzten Drucks zählt nicht."""
+        if s["state_code"] not in BUSY_CODES:
+            self._armed.discard(pid)
+            self.ps(pid).pop("first_layer", None)
+            return False
+        lay = s.get("layer")
+        if not isinstance(lay, (int, float)):
+            return False
+        if lay <= 1:
+            self._armed.add(pid)
+        elif pid in self._armed and s["state_code"] == PRINTING:
+            self._armed.discard(pid)
+            return lay in FIRST_LAYER and (s.get("layers") or 99) > 5
+        return False
+
+    async def _first_layer_done(self, pid: str, s: dict):
+        if not self.first_layer_on():
+            return
+        self.ps(pid)["first_layer"] = {"at": time.time(), "file": s.get("filename") or ""}
+        img = ""
+        try:
+            if self._service().startswith("notify.mobile_app_"):  # nur dort kann HA das Bild anzeigen
+                img = self._share_image(pid, await asyncio.wait_for(self.snap(pid), 20))
+        except Exception:  # noqa: BLE001 – ohne Kamera kommt die Meldung ohne Bild
+            pass
+        await self.notify("Erste Schicht fertig", f"{self.label(pid)}: {s.get('filename') or 'Druck'} – haftet alles? "
+                          "Wenn nicht, in Orca Mobile unter „Gerät“ stoppen.", img)
+
+    def _share_image(self, pid: str, jpg: bytes) -> str:
+        """Bild für die Handy-Meldung ablegen. HA liefert /media nur an angemeldete Geräte aus. Alte eigene Bilder fallen weg."""
+        folder = self.media / "orca_mobile"
+        folder.mkdir(parents=True, exist_ok=True)
+        key = "".join(ch if ch.isalnum() else "-" for ch in pid)
+        for old in folder.glob(f"erste-schicht-{key}-*.jpg"):
+            old.unlink(missing_ok=True)
+        name = f"erste-schicht-{key}-{int(time.time())}.jpg"
+        (folder / name).write_bytes(jpg)
+        return f"/media/local/orca_mobile/{name}"
+
+    def _first_layer_old(self, pid: str, s: dict, now: float | None = None):
+        """Unbeantwortete Frage zur ersten Schicht zurückziehen: nach 10 min und 5 Schichten, spätestens zur Hälfte des Drucks."""
+        q = self.ps(pid).get("first_layer")
+        if q and ((now or time.time()) - q["at"] > 600 and (s.get("layer") or 0) >= 6 or (self.part_done(s) or 0) >= .5):
+            self.first_layer_seen(pid)
+
+    def cleared(self, pid: str | None = None):
+        """„Platte ist leer“: nur die Erinnerung abhaken. Vor dem nächsten Druck wird trotzdem gefragt."""
+        self.ps(pid)["awaiting_clear"] = False
+        self._save()
+
+    def first_layer_seen(self, pid: str | None = None):
+        self.ps(pid).pop("first_layer", None)
+
+    @staticmethod
+    def part_done(s: dict) -> float | None:
+        """Gedruckter Anteil laut Drucker: nach Schichten, sonst nach Prozent. None = unbekannt."""
+        try:
+            if s.get("layers") and s.get("layer") is not None:
+                return max(0.0, min(1.0, float(s["layer"]) / float(s["layers"])))
+            if s.get("progress") is not None:
+                return max(0.0, min(1.0, float(s["progress"]) / 100))
+        except (TypeError, ValueError, ZeroDivisionError):   # Drucker meldet keine Zahl
+            pass
+        return None
+
     async def run(self):
         last: dict[str, int | None] = {}
+        errs: dict[str, str] = {}
         while True:
             await asyncio.sleep(4)
-            self.adopt_legacy()
+            try:
+                self.adopt_legacy()
+            except Exception as ex:  # noqa: BLE001
+                log.warning("Warteschlange: alte Einträge nicht übernommen: %s", ex)
             for pid, dev in list(self.printer.devices.items()):
                 try:
                     s = dev.summary()
                     if not s["connected"]:
                         continue
                     code, prev = s["state_code"], last.get(pid)
+                    if code in BUSY_CODES:
+                        self._recent.pop(pid, None)   # Start ist angekommen
+                        self._on.setdefault(pid, {"at": time.time(), "spools": self.spools.ids(pid) if self.spools else {}})
+                    if code == PRINTING and (d := self.part_done(s)) is not None:
+                        self._done[pid] = d
+                    if prev is None and code in IDLE_CODES:
+                        await self._missed_end(pid, code, s)
                     if prev is not None and code != prev:
                         if code == 9 and prev in BUSY_CODES:
                             await self._finished(True, s, pid)
@@ -187,18 +352,60 @@ class PrintQueue:
                             why = await self._reason(dev)
                             await self.notify("Druck pausiert", f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist pausiert"
                                               + (f" – Grund: {why}" if why else "") + " – bitte am Drucker prüfen.")
+                    if code in IDLE_CODES:
+                        self._on.pop(pid, None)
                     last[pid] = code
-                except Exception:  # noqa: BLE001
-                    pass
+                    if self._first_layer(pid, s):
+                        await self._first_layer_done(pid, s)
+                    self._first_layer_old(pid, s)
+                    errs.pop(pid, None)
+                except Exception as ex:  # noqa: BLE001
+                    if errs.get(pid) != repr(ex):   # denselben Fehler nicht alle 4 s melden
+                        errs[pid] = repr(ex)
+                        log.warning("Überwachung von %s: %r", pid, ex)
+
+    async def _missed_end(self, pid: str, code: int, s: dict):
+        """Nach einem Neustart des Add-ons: Ein Druck lief noch, der Drucker ist aber schon fertig. Sonst bliebe der Eintrag
+        für immer auf „druckt“ und ließe sich nicht löschen."""
+        cur = self.ps(pid).get("current")
+        h = next((h for h in reversed(self.history) if h.get("result") == "druckt" and (h.get("printer") or pid) == pid), None)
+        item = next((i for i in self.items if i["id"] == cur), None) if cur else None
+        if not (h or item) or max((x or {}).get("started") or 0 for x in (h, item)) >= self._boot:
+            return
+        plain = lambda f: re.sub(r"[\s_]+", "_", re.sub(r"(\.gcode)?(\.3mf)?$", "", base_name(f), flags=re.I))  # noqa: E731
+        if h and code in (8, 9) and h.get("file") and plain(h["file"]) == plain(s.get("filename")):
+            await self._finished(code == 9, s, pid)
+            return
+        if h:
+            h["result"] = "Ende nicht gesehen"
+        if item:
+            item["status"], item["finished"] = "Ende nicht gesehen", time.time()
+        self.ps(pid)["current"] = None
+        self._save()
 
     def label(self, pid: str) -> str:
         return (getattr(self.printer, "names", {}) or {}).get(pid, pid)
 
     async def _finished(self, ok: bool, s: dict, pid: str):
+        file = base_name(s.get("filename"))
+        reads = hasattr(self.printer.get(pid), "file_grams")   # nur Elegoo: auch Starts am Display zuordnen
+        mine = False
         for h in reversed(self.history):
             if h.get("result") == "druckt" and (h.get("printer") or pid) == pid:
+                if reads and file and h.get("file") and base_name(h["file"]) != file:
+                    h["result"] = "Ende nicht gesehen"   # älterer Auftrag; fertig geworden ist gerade ein anderer
+                    continue
+                mine = True
                 h["result"], h["finished"] = ("fertig" if ok else "abgebrochen"), time.time()
+                part = 1.0 if ok else self._done.get(pid, 0.0)   # vor der ersten Schicht gestoppt: fast nichts verbraucht
+                h["part"] = round(part, 3)
+                if self.spools:
+                    self.spools.use(h.get("spools") or {}, h.get("grams") or [], part)
                 break
+        if reads and file and not mine:
+            t = asyncio.create_task(self._from_display(ok, s["filename"], pid, 1.0 if ok else self._done.get(pid, 0.0), self._on.get(pid) or {}))
+            self._bg.add(t)
+            t.add_done_callback(self._bg.discard)
         p = self.ps(pid)
         if p["current"]:
             for i in self.items:
@@ -207,14 +414,36 @@ class PrintQueue:
             p["current"] = None
         p["awaiting_clear"] = True
         waiting = len([i for i in self.items if i["status"] == "wartet" and self._mine(i, pid)])
-        p["note"] = ("Druck fertig." if ok else "Druck abgebrochen.") + " Bitte Platte abräumen und in Orca Mobile bestätigen."
+        p["note"] = ("Druck fertig." if ok else "Druck abgebrochen.") + " Bitte Platte abräumen. Vor dem nächsten Druck fragt die App danach."
         self._save()
         why = "" if ok else await self._reason(self.printer.get(pid))
         msg = (f"{self.label(pid)}: {s.get('filename') or 'Druck'} ist {'fertig' if ok else 'abgebrochen'}"
-               + (f" (Grund: {why})" if why else "") + ". Platte abräumen und in Orca Mobile „Platte ist leer – weiter“ tippen.")
+               + (f" (Grund: {why})" if why else "") + ". Bitte Platte abräumen.")
         if waiting:
             msg += f" Noch {waiting} Auftrag/Aufträge in der Warteschlange."
         await self.notify("3D-Druck fertig" if ok else "3D-Druck abgebrochen", msg)
+
+    async def _from_display(self, ok: bool, filename: str, pid: str, part: float, on: dict, waits=(5, 15, 40)):
+        """Druck wurde am Drucker gestartet: Verbrauch aus der Datei auf dem Drucker lesen und von der Spule abziehen."""
+        ended, grams = time.time(), None
+        for w in waits:
+            await asyncio.sleep(w)   # der Drucker gibt Dateien erst frei, wenn er nicht mehr druckt
+            try:
+                grams = await self.printer.get(pid).file_grams(filename)
+            except Exception as ex:  # noqa: BLE001
+                log.info("Verbrauch von „%s“ nicht lesbar: %s", base_name(filename), ex)
+            if grams:
+                break
+        if not grams:
+            return
+        name = base_name(filename)
+        self.history.append({"id": uuid.uuid4().hex[:8], "job": "", "name": name.removesuffix(".gcode"), "file": name, "started": on.get("at") or ended,
+                             "finished": ended, "printer": pid, "grams": grams, "filaments": [{"name": "Am Drucker gestartet"}], "part": round(part, 3),
+                             "result": "fertig" if ok else "abgebrochen", "source": DISPLAY, "spools": on.get("spools") or {}})
+        self.history.sort(key=lambda h: h.get("started") or 0)
+        if self.spools:
+            self.spools.use(on.get("spools") or {}, grams, part)
+        self._save()
 
     @staticmethod
     async def _reason(dev) -> str:
@@ -233,15 +462,20 @@ class PrintQueue:
         except (OSError, ValueError):
             return {}
 
-    async def notify(self, title: str, message: str):
+    def _service(self) -> str:
+        return (self._options().get("notify_service") or "persistent_notification.create").strip()
+
+    async def notify(self, title: str, message: str, image: str = ""):
         token = os.environ.get("SUPERVISOR_TOKEN")
         if not token:
             return
-        service = (self._options().get("notify_service") or "persistent_notification.create").strip()
+        service = self._service()
         domain, _, name = service.partition(".")
         data = {"title": title, "message": message}
         if domain == "persistent_notification":
             data["notification_id"] = "orca_mobile"
+        elif image and name.startswith("mobile_app_"):
+            data["data"] = {"image": image}
         try:
             async with httpx.AsyncClient(timeout=10) as c:
                 await c.post(f"http://supervisor/core/api/services/{domain}/{name}", json=data,

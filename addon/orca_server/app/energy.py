@@ -22,6 +22,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+from . import safefile
 from .printqueue import BUSY_CODES
 
 BLUEPRINT_FILE = "orca_mobile_notabschaltung.yaml"
@@ -137,10 +138,7 @@ class Energy:
         self.heating = heating or (lambda pid: False)   # Trocknen/Vorheizen aktiv → nie stromlos schalten
         self.rt: dict[str, dict] = {}        # je Drucker: armed, idle_since, skip, off_at
         self._bp: dict = {"t": 0, "items": []}
-        try:
-            self.rt = json.loads(self.file.read_text())
-        except (OSError, ValueError):
-            self.rt = {}
+        self.rt = {k: v for k, v in safefile.read_json(self.file).items() if isinstance(v, dict)}
 
     # ------------------------------------------------------------ Konfiguration
     def all_cfg(self) -> dict:
@@ -156,7 +154,7 @@ class Energy:
 
     def _save(self):
         try:
-            self.file.write_text(json.dumps(self.rt))
+            safefile.write_json(self.file, self.rt)
         except OSError:
             pass
 
@@ -229,6 +227,7 @@ class Energy:
 
     # ------------------------------------------------------------ Überwachung
     async def run(self):
+        errs: dict[str, str] = {}
         while True:
             await asyncio.sleep(15)
             for pid in list(self.hub.devices):
@@ -236,8 +235,11 @@ class Energy:
                     if not self.configured(pid) or not self.ha.available:
                         continue
                     await self.tick(pid)
-                except Exception:  # noqa: BLE001
-                    pass
+                    errs.pop(pid, None)
+                except Exception as ex:  # noqa: BLE001
+                    if errs.get(pid) != repr(ex):   # denselben Fehler nicht alle 15 s melden
+                        errs[pid] = repr(ex)
+                        log.warning("Energie-Überwachung von %s: %r", pid, ex)
 
     async def tick(self, pid: str):
         """Ein Durchlauf für einen Drucker (für Tests)."""
@@ -494,6 +496,41 @@ async def humidity_entities(ha: HA) -> dict:
             tmp.append(item)
     key = lambda x: x["name"].lower()  # noqa: E731
     return {"humidity": sorted(hum, key=key), "temperature": sorted(tmp, key=key)}
+
+
+def hourly(points: list[tuple[float, float | None]], start: float, end: float) -> list[list]:
+    """Treppenkurve (HA speichert nur Änderungen) auf Stundenwerte verdichten: [[Beginn, Mittel, Min, Max]], None = keine Daten."""
+    out, n = [], int((end - start + 3599) // 3600)
+    acc = [[0.0, 0.0, None, None] for _ in range(n)]   # Sekunden, Summe, Min, Max
+    for k, (t, v) in enumerate(points):
+        if v is None:
+            continue
+        a, b = max(t, start), min(points[k + 1][0] if k + 1 < len(points) else end, end)
+        while a < b:
+            i = int((a - start) // 3600)
+            z = min(b, start + (i + 1) * 3600)
+            x = acc[i]
+            x[0] += z - a
+            x[1] += v * (z - a)
+            x[2] = v if x[2] is None else min(x[2], v)
+            x[3] = v if x[3] is None else max(x[3], v)
+            a = z
+    for i, (sec, total, lo, hi) in enumerate(acc):
+        out.append([round(start + i * 3600)] + ([round(total / sec, 1), lo, hi] if sec else [None, None, None]))
+    return out
+
+
+async def humidity_history(ha: HA, cfg: dict, index: int, days: int = 7) -> dict:
+    """Verlauf einer eingerichteten Box aus dem HA-Verlauf (HA hebt normalerweise 10 Tage auf)."""
+    boxes = (cfg.get("boxes") or [])[:20]
+    if not 0 <= index < len(boxes):
+        raise LookupError("Box nicht gefunden")
+    b, end = boxes[index], time.time()
+    start = end - days * 86400
+    pts = [(t, _num(s)) for t, s in await ha.history(b["humidity"], start, end)]
+    vals = [v for _, v in pts if v is not None]
+    return {"name": b.get("name") or b["humidity"], "points": hourly(pts, start, end),
+            "min": min(vals) if vals else None, "max": max(vals) if vals else None}
 
 
 async def humidity_overview(ha: HA, cfg: dict) -> dict:

@@ -22,7 +22,7 @@ COUNT = "window.__n=0;const c=WebGL2RenderingContext.prototype.clear;WebGL2Rende
 with sync_playwright() as p:
     exe = os.environ.get("CHROMIUM") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
     b = p.chromium.launch(executable_path=exe, args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-    pg = b.new_page(viewport={"width": 1400, "height": 900})
+    pg = b.new_page(bypass_csp=True, viewport={"width": 1400, "height": 900})
     pg.add_init_script(COUNT)
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.request.put(BASE + "/api/state", data={"setup_done": True, "plate": [], "plates": 1})
