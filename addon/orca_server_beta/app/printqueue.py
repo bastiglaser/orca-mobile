@@ -337,6 +337,7 @@ class PrintQueue:
                         continue
                     code, prev = s["state_code"], last.get(pid)
                     if code in BUSY_CODES:
+                        self._recent.pop(pid, None)   # Start ist angekommen
                         self._on.setdefault(pid, {"at": time.time(), "spools": self.spools.ids(pid) if self.spools else {}})
                     if code == PRINTING and (d := self.part_done(s)) is not None:
                         self._done[pid] = d
