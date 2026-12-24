@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.1-beta.1
+- **Stabiler**: Ein beschädigter Entwurf versteckt nicht mehr die ganze Entwurfsliste
+- **Sicherheit**: Sind die Add-on-Einstellungen kurz nicht lesbar, gilt der Zugangs-Token weiter
+- Alle verwendeten Pakete haben feste, geprüfte Versionen
+
 ## 0.3.0-beta.7
 - **Sicherheit**: Der Zugangs-Token ließ sich im Heimnetz umgehen. Behoben. Wer einen Token nutzt, sollte aktualisieren
 - **Sicherheit**: Fremde Webseiten können im Browser keine Änderungen mehr auslösen

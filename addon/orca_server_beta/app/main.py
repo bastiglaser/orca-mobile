@@ -32,7 +32,7 @@ import logging
 
 from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, safefile, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
-from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_move, check_temps, parse_coord
+from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_control, check_move, check_temps, parse_coord
 from .energy import Energy, humidity_entities, humidity_history, humidity_overview
 from .printqueue import PrintQueue
 from .spools import Spools
@@ -121,10 +121,41 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
 SEL_KEYS = ("machine", "process", "filament", "bed_type", "slots", "quick", "flush_factor")
 
 
+def _dicts(v) -> bool:
+    return all(isinstance(x, dict) for x in (v.values() if isinstance(v, dict) else v))
+
+
+# Aufbau der verschachtelten Einstellungen. Unsinn an diesen Stellen würde den Start des Add-ons verhindern.
+STATE_SHAPE = {
+    "vendors": lambda v: all(isinstance(x, str) for x in v),
+    "connection": lambda v: v is None or isinstance(v, dict) and all(isinstance(x, (str, int, float, type(None))) for x in v.values()),
+    "active_printer": lambda v: v is None or isinstance(v, str),
+    "printers": lambda v: _dicts(v) and all(isinstance(p.get(k), (str, type(None)))
+                                            for p in v for k in ("id", "name", "type", "host", "vendor", "machine")),
+    "plate": lambda v: _dicts(v) and all(isinstance(o.get("id"), (str, type(None))) for o in v),
+    "printer_sel": _dicts,
+    "humidity": lambda v: isinstance(v.get("boxes") or [], list) and _dicts(v.get("boxes") or []),
+    "energy": lambda v: isinstance(v.get("printers") or {}, dict) and _dicts(v.get("printers") or {}),
+}
+
+
+def state_ok(k: str, v) -> bool:
+    """Hat dieser Teil des Zustands den richtigen Aufbau? (falsch → beim Speichern ablehnen, beim Laden Standardwert)"""
+    d = DEFAULT_STATE.get(k)
+    if isinstance(d, str) and v is None:
+        return k != "machine"
+    if isinstance(d, (list, dict, bool, str)) and not isinstance(v, type(d)):
+        return False
+    return k not in STATE_SHAPE or STATE_SHAPE[k](v)
+
+
 def load_state() -> dict:
     st = dict(DEFAULT_STATE)
     saved = safefile.read_json(STATE_FILE)
     if saved:
+        for k in [k for k, v in saved.items() if v is not None and not state_ok(k, v)]:
+            log.error("Einstellung „%s“ ist beschädigt – es gilt der Standardwert", k)
+            saved.pop(k)
         st.update({k: v for k, v in saved.items() if v is not None or DEFAULT_STATE.get(k) is None})
         if "setup_done" not in saved:  # bestehende Installationen (vor dem Assistenten): schon eingerichtet
             st["setup_done"] = True
@@ -257,7 +288,10 @@ def ensure_sign_dir():
 @asynccontextmanager
 async def lifespan(_app):
     ensure_sign_dir()
-    apply_printers(load_state())
+    try:
+        apply_printers(load_state())
+    except Exception:  # noqa: BLE001 – lieber ohne Drucker starten als gar nicht
+        log.exception("Drucker konnten nicht eingerichtet werden – bitte unter „Verbindung“ neu anlegen")
     backup_files()
     task = asyncio.create_task(queue.run())
     hk = asyncio.create_task(housekeeping_loop())
@@ -307,8 +341,10 @@ def _error_response(ex: Exception) -> JSONResponse:
     nächste Anfrage der App scheitert mit „Failed to fetch“."""
     if isinstance(ex, KeyError):
         return JSONResponse({"detail": f"Nicht gefunden: {str(ex).strip(chr(39))}"}, status_code=404)
-    if isinstance(ex, (ValueError, TypeError)):
+    if isinstance(ex, (ValueError, TypeError, OverflowError)):
         return JSONResponse({"detail": f"Ungültige Eingabe: {ex}"}, status_code=400)
+    if isinstance(ex, OSError) and ex.errno == 36:
+        return JSONResponse({"detail": "Der Name ist zu lang"}, status_code=400)
     if isinstance(ex, OSError) and ex.errno in (28, 122):
         return JSONResponse({"detail": disk_reason(ex)}, status_code=500)
     return JSONResponse({"detail": f"Interner Fehler: {ex}"}, status_code=500)
@@ -327,7 +363,7 @@ async def errors(request, call_next):
         log.exception("Fehler bei %s %s", request.method, request.url.path)
         return _error_response(ex)
     except Exception as ex:  # noqa: BLE001
-        if isinstance(ex, (KeyError, ValueError, TypeError)):
+        if isinstance(ex, (KeyError, ValueError, TypeError, OverflowError)):
             log.warning("Ungültige Anfrage %s %s: %s", request.method, request.url.path, ex)
         else:
             log.exception("Fehler bei %s %s", request.method, request.url.path)
@@ -409,14 +445,10 @@ async def put_state(patch: dict = Body(...)):
     st = load_state()
     old_active = printer.active
     patch = {k: v for k, v in patch.items() if k in DEFAULT_STATE}
-    for k, v in patch.items():  # falscher Datentyp (z. B. Text statt Liste) -> abweisen statt Zustand zu zerstören
-        d = DEFAULT_STATE[k]
-        bad = (isinstance(d, (list, dict, bool, str)) and not isinstance(v, type(d)) and not (isinstance(d, str) and v is None and k not in ("machine",))) \
-            or (k == "active_printer" and v is not None and not isinstance(v, str))
-        if bad:
+    for k, v in patch.items():  # falscher Aufbau (z. B. Text statt Liste) -> abweisen statt Zustand zu zerstören
+        if not state_ok(k, v):
             raise HTTPException(400, f"Ungültiger Wert für „{k}“")
-    if any(not isinstance(p, dict) for p in patch.get("printers") or []):
-        raise HTTPException(400, "Ungültige Druckerliste")
+    json.dumps(patch, allow_nan=False)   # NaN/unendlich ablehnen: der Browser könnte den Zustand nicht mehr lesen
     if "printers" in patch:
         # Passwörter/Schlüssel, die die App nicht kennt (leer gelassen), aus dem gespeicherten Eintrag übernehmen
         old = {p.get("id"): p for p in st.get("printers") or []}
@@ -1279,7 +1311,7 @@ def projects_list():
 @app.post("/api/projects")
 def projects_save(body: dict = Body(...)):
     import time as _time
-    name = (body.get("name") or "").strip()[:80] or "Projekt"
+    name = str(body.get("name") or "").strip()[:80] or "Projekt"
     st = load_state()
     pid = re.sub(r"[^a-z0-9-]", "", str(body.get("id") or "")) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or uuid.uuid4().hex[:8]
     safefile.write_json(PROJECTS / f"{pid}.json", {"name": name, "saved": _time.time(), "state": {k: st.get(k) for k in PROJECT_KEYS}})
@@ -1601,6 +1633,8 @@ async def _send(j, jid: str, name: str, body: dict) -> dict:
 
 @app.post("/api/printer/action/{action}")
 async def printer_action(action: str, body: dict = Body(default={})):
+    if action == "control":
+        check_control(body)
     try:
         return await printer.action(action, body)
     except Exception as ex:  # noqa: BLE001

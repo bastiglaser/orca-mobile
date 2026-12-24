@@ -608,27 +608,31 @@ class Printer:
             raise RuntimeError(f"Der Drucker ist {PRINT_STATUS.get(sm['state_code'], 'beschäftigt').lower()} – Hochladen geht so nicht. "
                                "Alten Auftrag am Drucker-Display stoppen (oder hier „Stopp“), dann erneut senden."
                                + (f" Grund der Pause: {why}." if why else ""))
-        data = path.read_bytes()
-        md5 = hashlib.md5(data).hexdigest()
+        def digest():
+            with open(path, "rb") as f:
+                return hashlib.file_digest(f, "md5").hexdigest()
+        md5 = await asyncio.to_thread(digest)
         uid = uuid.uuid4().hex
-        total = len(data)
+        total = path.stat().st_size
+        # stückweise lesen: große Dateien füllen sonst den Speicher (Raspberry Pi)
         async with httpx.AsyncClient(timeout=120) as client:
-            for off in range(0, total, CHUNK):
-                chunk = data[off:off + CHUNK]
-                r = await client.post(f"http://{self.ip}:3030/uploadFile/upload",
-                                      data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
-                                            "TotalSize": str(total)},
-                                      files={"File": (filename, chunk, "application/octet-stream")})
-                if r.status_code >= 400:
-                    raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
-                                       "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
-                                       "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
-                body = r.json()
-                if str(body.get("code")) != "000000":
-                    msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
-                    raise RuntimeError(f"Upload-Fehler {body.get('code')} {msgs}")
-                if progress:
-                    progress(min(total, off + len(chunk)) / total)
+            with open(path, "rb") as src:
+                for off in range(0, total, CHUNK):
+                    chunk = src.read(CHUNK)
+                    r = await client.post(f"http://{self.ip}:3030/uploadFile/upload",
+                                          data={"Check": "1", "S-File-MD5": md5, "Offset": str(off), "Uuid": uid,
+                                                "TotalSize": str(total)},
+                                          files={"File": (filename, chunk, "application/octet-stream")})
+                    if r.status_code >= 400:
+                        raise RuntimeError(f"Der Drucker hat den Upload abgelehnt (HTTP {r.status_code}). Er ist vermutlich noch mit einem "
+                                           "Auftrag beschäftigt (z. B. pausiert) oder sein Speicher ist voll. Auftrag am Display stoppen, "
+                                           "alte Dateien löschen (Gerät → Dateien) und erneut versuchen.")
+                    body = r.json()
+                    if str(body.get("code")) != "000000":
+                        msgs = "; ".join(f"{m.get('field')}: {m.get('message')}" for m in body.get("messages") or [])
+                        raise RuntimeError(f"Upload-Fehler {body.get('code')} {msgs}")
+                    if progress:
+                        progress(min(total, off + len(chunk)) / total)
         await self.wait_file(filename)
 
     def summary(self) -> dict:
