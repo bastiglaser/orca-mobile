@@ -14,7 +14,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Anleitung** (dieses Handbuch) | Gerät → ganz unten „Anleitung“ | immer |
 | **Auf flache Seite legen** | Objektfenster → Auf flache Seite legen | Teil gewählt |
 | **Auf andere Platte verschieben** | Objektfenster → ▸ Objekt-Einstellungen → Auf Platte | Teil gewählt |
-| **Auto-Ausrichten** (alle Teile drehen und anordnen) | Vorbereiten → 🧭 Auto-Ausrichten (unter den Profilen) | immer |
+| **Platzsparend drehen** (alle Teile drehen und anordnen) | Vorbereiten → ⟳ Platzsparend drehen (unter den Profilen) | immer |
 | **Beste Lage** (ein Teil) | Objektfenster → 🧭 Beste Lage | Teil gewählt |
 | **Bemalen** (Farbe) | Objektfenster → 🎨 Malen → 🎨 Farbe | Teil gewählt; Farben ab 2 Filamenten |
 | **Bett nivellieren** beim Start | Vorschau → ☐ Bett nivellieren | Slice vorhanden |

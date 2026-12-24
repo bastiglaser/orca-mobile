@@ -10,10 +10,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import socket
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import websockets
@@ -26,6 +28,7 @@ CMD_FEED_STOP, CMD_SKIP_PREHEAT = 132, 133
 CMD_RENAME = 192
 CMD_FILES, CMD_DELETE = 258, 259
 CMD_HISTORY, CMD_TASK = 320, 321
+GCODE_TAIL = 512 * 1024   # so viel vom Dateiende lesen (dort stehen Verbrauch und Einstellungen)
 CMD_VIDEO, CMD_TIMELAPSE, CMD_CONTROL = 386, 387, 403
 CMD_CANVAS = 324  # Canvas-Fächer (CC1 mit Canvas, Firmware 1.4.x)
 # Achsen von Hand: 402 Referenzfahrt {"Axis": "X"|"Y"|"Z"|"XYZ"} nutzt auch die HA-Integration elegoo-homeassistant
@@ -332,6 +335,30 @@ class Printer:
     async def files(self) -> list[dict]:
         r = await self.command(CMD_FILES, {"Url": "/local/"})
         return (r or {}).get("FileList", [])
+
+    async def file_grams(self, filename: str) -> list[float] | None:
+        """Verbrauch je Filament (g) aus einer Datei auf dem Drucker lesen, z. B. nach einem Start am Display.
+        Der CC liefert Dateien unter /local/ aus, aber nur wenn er nicht druckt (Firmware 1.4.49, laut HA-Integration
+        elegoo-homeassistant). Die Werte stehen am Dateiende, darum reicht das letzte Stück. None = nicht lesbar."""
+        path = filename if filename.startswith("/") else f"/local/{filename}"
+        if not self.ip or not path.startswith("/local/"):
+            return None
+        url = f"http://{self.ip}:3030" + quote(path)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5)) as c:
+            async def end(rng: str) -> tuple[bytes, int]:
+                """Letztes Stück der Antwort und Dateigröße (0 = keine Teilantwort)"""
+                buf = b""
+                async with c.stream("GET", url, headers={"Range": rng}) as r:
+                    r.raise_for_status()
+                    async for part in r.aiter_bytes(65536):
+                        buf = (buf + part)[-GCODE_TAIL:]
+                    size = r.headers.get("content-range", "").rpartition("/")[2] if r.status_code == 206 else ""
+                return buf, int(size) if size.isdigit() else 0
+            data, size = await end("bytes=0-1023")
+            if size > 1024:
+                data, _ = await end(f"bytes={max(size - GCODE_TAIL, 0)}-{size - 1}")
+        m = re.search(rb"^; filament used \[g\]\s*=\s*([\d., ]+)", data, re.M)
+        return [float(x) for x in m[1].decode().split(",") if x.strip()] if m else None
 
     async def delete_files(self, names: list[str]):
         await self.command(CMD_DELETE, {"FileList": [f"/local/{n}" if not n.startswith("/") else n for n in names],

@@ -546,6 +546,23 @@ function keepPlace(o, turn) {
   return r;
 }
 
+// Angezeigte Drehwinkel: erst um X und Y kippen, zuletzt um die Hochachse. So dreht „Drehen Z“ immer auf dem Bett,
+// auch bei hingelegten Teilen. Gespeichert (und an den Server geschickt) wird weiter in der Reihenfolge 'XYZ'.
+const deg2 = a => Math.round(a / DEG * 100) / 100 || 0;
+function shownAngles(o) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+  if (Math.abs(Math.abs(e.y) - Math.PI / 2) < 0.002) {   // genau auf der Seite: X und Z sind dieselbe Achse, alles in Z zeigen
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements;
+    e.set(0, e.y, Math.atan2(-m[4], m[5]));
+  }
+  return [deg2(e.x), deg2(e.y), deg2(e.z)];
+}
+function setAngles(o, [x, y, z]) {
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * DEG, y * DEG, z * DEG, 'ZYX')), 'XYZ');
+  o.rx = deg2(e.x); o.ry = deg2(e.y); o.rz = deg2(e.z);
+}
+
 function rotateWorldZ(o, deg) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
   q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * DEG));
@@ -748,8 +765,9 @@ function fillPanel() {
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
   }
   $('#obj-name').textContent = o.name;
-  $('#obj-x').value = o.x.toFixed(1); $('#obj-y').value = o.y.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
-  $('#obj-rx').value = o.rx; $('#obj-ry').value = o.ry; $('#obj-rz').value = o.rz;
+  const [cx, cy] = centerOf(o);   // Mitte des Teils, auch wenn es gekippt ist (o.x/o.y ist der Drehpunkt)
+  $('#obj-x').value = cx.toFixed(1); $('#obj-y').value = cy.toFixed(1); $('#obj-s').value = Math.round(o.s * 10) / 10;
+  shownAngles(o).forEach((v, i) => { $('#obj-r' + 'xyz'[i]).value = v; });
   const s = o.bbox.getSize(new THREE.Vector3());
   const fs = $('#obj-ext');
   if (fs) {
@@ -810,7 +828,7 @@ function bindPanel() {
       if (!selected) return;
       const v = parseFloat(e.target.value);
       if (isNaN(v) || (k === 's' && v <= 0)) return fillPanel();
-      if (k[0] === 'r') { const o = selected; keepPlace(o, () => { o[k] = v; }); } else selected[k] = v;
+      if (k[0] === 'r') { const o = selected, a = shownAngles(o); a['xyz'.indexOf(k[1])] = v; keepPlace(o, () => setAngles(o, a)); } else if (k === 's') selected.s = v; else selected[k] += v - centerOf(selected)[k === 'x' ? 0 : 1];
       updateObject(selected);
       persist();
     });
@@ -822,7 +840,7 @@ export async function objectAction(act) {
   if (!o) return;
   if (act === 'rot-z') keepPlace(o, () => rotateWorldZ(o, 90));
   if (act === 'lay-flat') { keepPlace(o, () => layFlat(o)); if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast(`„${o.name}“ liegt jetzt auf der größten flachen Seite`); }
-  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt (wenig Überhang, große Auflage) – kann die Oberflächen verändern'); } }
+  if (act === 'orient') { if (!keepPlace(o, () => autoOrient(o))) toast('Keine passende Lage gefunden', true); else { if (overlaps(o)) findFreeSpot(o, centerOf(o)); toast('Beste Lage gewählt, deine Drehung bleibt erhalten'); } }
   if (act === 'del') { scene.remove(o.mesh); objects.splice(objects.indexOf(o), 1); select(null); refreshClearance(); showPlate(); }
   if (act === 'dup') { const c = await addObject({ id: o.id, name: o.name, extruder: o.extruder }, { rx: o.rx, ry: o.ry, rz: o.rz, s: o.s, sx: o.sx, sy: o.sy, sz: o.sz, x: o.x, y: o.y, plate: o.plate, extruder: o.extruder, settings: { ...o.settings },
     modifiers: structuredClone(o.modifiers || []), ranges: structuredClone(o.ranges || []), variable_layer: o.variable_layer }); findFreeSpot(c); select(c); showPlate(); }
@@ -919,9 +937,10 @@ function orientScore(tri, q, scale) {
 function triangles(o, maxTri = 20000) {
   const pos = o.mesh.geometry.attributes.position;
   const step = Math.max(1, Math.floor(pos.count / 3 / maxTri));
-  const out = [];
+  const out = [], own = new THREE.Vector3(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);   // einzeln gestreckte Achsen mitrechnen
   for (let i = 0; i + 2 < pos.count; i += 3 * step) {
-    const p = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i + k));
+    const p = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i + k).multiply(own));
+    if (own.x * own.y * own.z < 0) p.reverse();   // gespiegelt: Außenseite bleibt außen
     const n = new THREE.Vector3().subVectors(p[2], p[1]).cross(new THREE.Vector3().subVectors(p[0], p[1]));
     const a = n.length() / 2;
     if (a < 1e-9) continue;
@@ -930,9 +949,35 @@ function triangles(o, maxTri = 20000) {
   return out;
 }
 
+/** Lage, in der die Seite mit der Normalen d unten liegt, mit möglichst wenig Drehung aus der Lage cur */
+function layOn(d, cur, down) {
+  const n = d.clone().applyQuaternion(cur).normalize();
+  return new THREE.Quaternion().setFromUnitVectors(n, down).multiply(cur);
+}
+
+/** Hohes, schmales Teil: Höhe, die es liegend hätte. null, wenn Hinlegen nicht klar besser ist (z. B. mehr Überhang).
+ *  Nur für wenige Teile gedacht, das Ergebnis wird je Lage gemerkt. */
+export function lyingHeight(uid) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return null;
+  const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+  if (o._lie?.key === key) return o._lie.h;
+  const box = o.bbox.getSize(new THREE.Vector3()), copy = { ...o, mesh: new THREE.Mesh(o.mesh.geometry, o.mesh.material.clone()) };   // eigenes Material: die Probelage darf das echte Teil nicht umfärben
+  copy.mesh.updateMatrixWorld();
+  let h = null;
+  const before = scanFaces(o);
+  if (autoOrient(copy, false, 3000)) {   // grob genügt für den Hinweis
+    const now = copy.bbox.getSize(new THREE.Vector3()), after = scanFaces(copy);
+    if (now.z < box.z * 0.6 && after.contact > before.contact * 2 && after.ceiling <= before.ceiling + 150) h = Math.round(now.z);
+  }
+  copy.mesh.material.dispose();
+  o._lie = { key, h };
+  return h;
+}
+
 // keepTilt = true: Lage (stehend/liegend) bleibt, nur Drehung um die Hochachse → gleiche Oberflächen wie gewählt
-export function autoOrient(o, keepTilt = false) {
-  const tri = triangles(o);
+export function autoOrient(o, keepTilt = false, maxTri = 20000) {
+  const tri = triangles(o, maxTri);
   if (!tri.length) return false;
   const scale = o.s / 100, down = new THREE.Vector3(0, 0, -1);
   // Kandidaten: aktuelle Lage, die 6 Achsrichtungen und die größten ebenen Flächen
@@ -943,10 +988,12 @@ export function autoOrient(o, keepTilt = false) {
     e.a += t.a;
     areas.set(key, e);
   }
-  const cands = [new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'))];
+  const cur = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  const cands = [cur];
   const dirs = [...[...areas.values()].sort((p, q) => q.a - p.a).slice(0, 14).map(e => e.n),
     ...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a))];
-  if (!keepTilt) for (const d of dirs) cands.push(new THREE.Quaternion().setFromUnitVectors(d.clone().normalize(), down));
+  // auf kürzestem Weg aus der jetzigen Lage kippen, damit die eigene Drehung um die Hochachse erhalten bleibt
+  if (!keepTilt) for (const d of dirs) cands.push(layOn(d, cur, down));
   let best = null;
   for (const q of cands) {
     const r = orientScore(tri, q, scale);
@@ -954,6 +1001,8 @@ export function autoOrient(o, keepTilt = false) {
   }
   if (!best) return false;
   if (best.score === Infinity && !keepTilt) return false;
+  if (!keepTilt && best.q === cur) return true;               // liegt schon am besten: nichts verdrehen
+  const turned = !o.rx && !o.ry && Math.abs(o.rz % 90) > 0.5;  // selbst schräg gedreht: so lassen
   // um die Hochachse drehen, bis die Grundfläche (Bounding-Box) am kleinsten ist → mehr Teile pro Platte
   const pts = tri.flatMap(t => t.p).filter((_, i) => i % 3 === 0 || tri.length < 4000).map(p => p.clone().applyQuaternion(best.q));
   let bestZ = 0, bestA = Infinity;
@@ -968,6 +1017,7 @@ export function autoOrient(o, keepTilt = false) {
   };
   for (let ang = 0; ang < 180; ang += 3) { const a = area(ang); if (a < bestA - 1e-6) { bestA = a; bestZ = ang; } }
   for (let ang = bestZ - 3; ang <= bestZ + 3; ang += 0.25) { const a = area(ang); if (a < bestA - 1e-6) { bestA = a; bestZ = ang; } } // fein
+  if (!keepTilt) bestZ = turned ? 0 : bestZ - 90 * Math.round(bestZ / 90);   // höchstens 45° drehen, nur um gerade zu liegen
   const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bestZ * DEG);
   const eu = new THREE.Euler().setFromQuaternion(qz.multiply(best.q), 'XYZ');
   o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
@@ -1007,7 +1057,8 @@ function layFlat(o) {
   let best = null;
   for (const e of areas.values()) if (!best || e.area > best.area) best = e;
   if (!best) return;
-  const q = new THREE.Quaternion().setFromUnitVectors(best.n, new THREE.Vector3(0, 0, -1));
+  const cur = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx * DEG, o.ry * DEG, o.rz * DEG, 'XYZ'));
+  const q = layOn(best.n, cur, new THREE.Vector3(0, 0, -1));   // eigene Drehung um die Hochachse bleibt
   const eu = new THREE.Euler().setFromQuaternion(q, 'XYZ');
   o.rx = Math.round(eu.x / DEG * 100) / 100; o.ry = Math.round(eu.y / DEG * 100) / 100; o.rz = Math.round(eu.z / DEG * 100) / 100;
   updateObject(o);
