@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.9.2-beta.10
+- **Bambu-Drucker: Vorschau zeigt jetzt Schichten, Druckzeit und Gramm.** Der G-Code von Bambu-Druckern hat einen anderen Kopf (`; CHANGE_LAYER`, `; FEATURE`, `total estimated time`), den die Vorschau bisher nicht las: sie zeigte 1 Schicht, keine Zeit und keine Gramm, obwohl der G-Code in Ordnung war. Schichtregler, Druckbahn-Typen und Zeit stimmen jetzt auch bei Bambu
+- Kleinigkeiten aus den Testläufen: ungültige IP beim Verbindungstest meldet jetzt deutsch „IP-Adresse ungültig“, und der G-Code-Abruf eines fehlgeschlagenen Slices gibt „Zu diesem Auftrag gibt es keinen G-Code“ (404) statt eines Serverfehlers
+
 ## 0.9.2-beta.9
 - **OrcaSlicer 2.5.4 statt 2.5.3** (Fehlerkorrekturen der Orca-Entwickler: weitere Filamente übernehmen nicht mehr Einstellungen des ersten, Gitter- und Baumstützen, Löcher neben inneren Brückenschichten, Profile für Prusa, Qidi, Sovol und Snapmaker U1). Geprüft: Würfel mit allen 1201 Druckerprofilen mit der echten 2.5.4-CLI (1197 ok, vorher 1196), Vergleich 2.5.3 gegen 2.5.4 auf fünf Druckern mit gleichem Filament und gleicher Schichtzahl, alle Druckertypen simuliert, drei Test-Agenten (Einsteiger, Profi, Fehlbedienung) ohne Absturz und ohne Druck ohne Bestätigung. Versionsanzeige in den Einstellungen zeigt jetzt 2.5.4
 
