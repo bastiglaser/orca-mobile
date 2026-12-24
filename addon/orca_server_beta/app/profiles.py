@@ -17,6 +17,41 @@ META_KEYS = {"inherits", "instantiation", "setting_id", "from", "type", "name", 
              "compatible_prints_condition", "version", "filament_id", "base_id", "renamed_from"}
 
 
+def condition(text: str, cfg: dict) -> bool:
+    """Orcas compatible_printers_condition, soweit die Herstellerprofile sie nutzen: Vergleiche mit
+    =~ !~ == != < <= > >=, einzelne Ja/Nein-Werte, verknüpft mit and/or. Unbekanntes gilt als „passt nicht“."""
+    def value(name: str, idx: str | None):
+        v = cfg.get(name)
+        if isinstance(v, list):
+            i = int(idx or 0)
+            v = v[i] if i < len(v) else (v[0] if v else "")
+        return "" if v is None else str(v)
+
+    def term(t: str) -> bool:
+        t = t.strip()
+        m = re.fullmatch(r"(!|not\s+)?(\w+)(?:\[(\d+)\])?", t)
+        if m:
+            return (value(m[2], m[3]).lower() in ("1", "true")) != bool(m[1])
+        m = re.fullmatch(r"(\w+)(?:\[(\d+)\])?\s*(=~|!~|==|!=|<=|>=|<|>)\s*(.+)", t, re.S)
+        if not m:
+            return False
+        v, op, w = value(m[1], m[2]), m[3], m[4].strip()
+        if op in ("=~", "!~"):   # Orca prüft den ganzen Text, der Punkt schließt Zeilenumbrüche ein
+            hit = re.fullmatch(w.strip("/"), v, re.S) is not None
+            return hit if op == "=~" else not hit
+        w = w.strip("\"'")
+        try:
+            a, b = float(v), float(w)
+        except ValueError:
+            a, b = v, w
+        return {"==": a == b, "!=": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+
+    try:
+        return any(all(term(x) for x in re.split(r"\s+and\s+", part)) for part in re.split(r"\s+or\s+", text.strip()))
+    except (re.error, TypeError, ValueError):
+        return False
+
+
 class ProfileStore:
     def __init__(self, system_dir: Path, user_dir: Path, vendors: list[str] | None = None):
         self.system_dir = Path(system_dir)
@@ -143,6 +178,7 @@ class ProfileStore:
     def list(self, t: str, machine: str | None = None) -> list[dict]:
         res = []
         chain = self.machine_chain(machine) if machine else []
+        self._cond_machine = None   # Werte des Druckers erst holen, wenn ein Profil eine Bedingung hat
         for name, path in self._index[t].items():
             d = self._read(path)
             if d.get("instantiation") != "true":
@@ -201,6 +237,11 @@ class ProfileStore:
         cp = self._inherited(t, d, "compatible_printers")
         if cp:
             return any(m in cp for m in chain)
+        cond = self._inherited(t, d, "compatible_printers_condition")
+        if cond and chain:   # z. B. Prusa MK4S, CORE One: Zuordnung nur über eine Bedingung
+            if self._cond_machine is None:
+                self._cond_machine = self.resolve("machine", chain[0])
+            return condition(str(cond), self._cond_machine)
         if t == "filament":
             # Bibliothek: nur generische Filamente und die der gewählten Hersteller, sonst wird die Liste riesig
             return name.startswith("Generic") or any(name.startswith(v) for v in self.vendors)

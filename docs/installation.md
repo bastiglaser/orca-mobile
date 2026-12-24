@@ -94,6 +94,8 @@ Beim **ersten Start** erscheint der Einrichtungsassistent:
 2. **Modell und Düse** wählen, z. B. „Voron 2.4 350 · 0.4 mm“.
 3. **Verbindung**: Elegoo (mit Netzwerksuche), Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab (LAN) oder „nur slicen“. Mit **Verbindung testen** prüfst du die Angaben, dann **Fertig**.
 
+Was mit welcher Verbindung geht: [Welcher Drucker kann was?](drucker.md). Bei PrusaLink findet Orca Mobile den Speicher selbst (USB-Stick am MK4/CORE One, SD-Ordner am Raspberry Pi).
+
 Weitere Drucker: oben rechts auf den **Druckernamen** tippen → **＋ Drucker hinzufügen**. Dort wechselst du auch zwischen deinen Druckern. Jeder Drucker merkt sich seine Profile, Filamente und seine Warteschlange.
 
 > Dem Drucker in deinem Router am besten eine **feste IP** geben (DHCP-Reservierung).

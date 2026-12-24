@@ -45,6 +45,8 @@ Die Oberfläche geht auch ohne App: über die Home-Assistant-Seitenleiste („Or
 - **Vorbereiten**: STL/3MF/OBJ und STEP/STP laden, verschieben, drehen, skalieren, auf eine Fläche legen, duplizieren, **schneiden**. „Anordnen“ verteilt automatisch auf **mehrere Platten**.
 - **Objekt-Einstellungen**: Wände, Füllung, Stützen und Rand nur für ein bestimmtes Teil.
 - **Canvas / Mehrfarbig**: bis zu 4 Filament-Slots, Filament pro Objekt, **Bemalen in der App** (Pinsel, Fläche füllen, Radierer). Bemalte 3MF-Dateien bleiben farbig, die Spülmengen ergeben sich aus den Farben.
+- **Vorab-Check und „Das gilt für diesen Slice“** (Beta 0.9.2): Die App zeigt vor dem Slicen, welche Werte gelten, und schlägt bei Problemen eine Lösung per Tipp vor (Rand, Lage, Stützen, Material). Dazu 🎯 Empfehlungen passend zum Bauteil.
+- **Spulen, erste Schicht, Nochmal drucken** (Beta 0.9.2): Restmenge je Spule, Meldung mit Kamerabild nach der ersten Schicht, Wiederholen per Tipp.
 - **Kollisionsanzeige** bei „Objekt für Objekt“ (Freiraum und Höhe der X-Achse).
 - **Vorschau** nach Linientyp, Filament oder Höhe, mit Schicht-Schieberegler, Druckzeit, Verbrauch und Kosten.
 - **Druck-Warteschlange mit Freigabe**: Es wird **nie automatisch** gedruckt. Vor jedem Start zeigt die App das Kamerabild, gestartet wird erst nach deiner Bestätigung „Platte ist leer“. Optional gibt es einen Bildvergleich mit der leeren Platte und eine HA-Benachrichtigung bei Druckende.
@@ -71,7 +73,7 @@ Damit niemand Funktionen erwartet, die es nicht gibt (auch KI-Assistenten raten 
 |---|---|
 | Ist das der echte OrcaSlicer? | Ja, die OrcaSlicer-**2.5.3-CLI** mit den Original-Herstellerprofilen läuft im Add-on. Die Oberfläche ist eigenständig. |
 | Brauche ich Home Assistant? | Ja. Orca Server ist als Home-Assistant-Add-on gebaut, ein Betrieb ohne HA ist nicht vorgesehen. Von unterwegs geht es über Tailscale oder Nabu Casa ([Fernzugriff](docs/fernzugriff.md)). |
-| Welche Drucker? | Alle, die OrcaSlicer kennt (zum Slicen). Direkt steuern: Elegoo Centauri Carbon, Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab (Test). Sonst G-Code herunterladen. |
+| Welche Drucker? | Alle, die OrcaSlicer kennt (zum Slicen). [Welcher Drucker kann was?](docs/drucker.md) Direkt steuern: Elegoo Centauri Carbon, Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab (Test). Sonst G-Code herunterladen. |
 | Gibt es eine Kalibrierung wie am PC? | Eine eigene mit 5 Tests, Details in [Kalibrierung](docs/kalibrierung.md). Input Shaping, VFA, Cornering, Toleranztest gibt es nicht. |
 | Werden Kalibrierwerte von Hand eingetragen? | Nein, ein Tipp übernimmt den Wert ins Filamentprofil. |
 | Mehrfarbig? | Ja, bis 4 Filament-Slots (z. B. Elegoo Canvas), Bemalen in der App. [Canvas & Mehrfarbdruck](docs/canvas-mehrfarbig.md) |
@@ -134,6 +136,7 @@ Deutsch, Stimme „Thorsten“. Auf GitHub öffnen und **„View raw“** bzw. *
 | zum ersten Mal drucken | [Schnellstart](docs/schnellstart.md) |
 | eine Funktion finden („Wo ist Spiegeln?“) | [Wo finde ich …?](docs/wo-finde-ich.md) – alle Funktionen A–Z mit Weg in der App |
 | den ganzen Ablauf verstehen | [Bedienungsanleitung](docs/bedienung.md) – nach Arbeitsschritten |
+| wissen, was mit meinem Drucker geht | [Welcher Drucker kann was?](docs/drucker.md) |
 | eine schnelle Antwort | [Häufige Fragen](docs/faq.md) |
 | von unterwegs drucken | [Fernzugriff](docs/fernzugriff.md) – Tailscale, Nabu Casa |
 | Add-on, App und Drucker einrichten | [Installation & Einrichtung](docs/installation.md) |
@@ -160,6 +163,6 @@ Wenn dir Orca Mobile gefällt, freue ich mich über einen ⭐ oben rechts – so
 
 - **Inoffiziell**: Das ist kein Produkt von Elegoo oder vom OrcaSlicer-Team. Die Nutzung erfolgt auf eigene Verantwortung, das gilt besonders für die Druckersteuerung.
 - **Belastungstests**: Bei jedem Build laufen zusätzlich Tests mit vielen Teilen und Farben, parallelen Slices, Teilen am Plattenrand, kaputten Dateien und Fehlbedienung (falsche Eingaben müssen eine verständliche Meldung geben, nie einen Absturz). Die Oberfläche wird lokal auf Handy- und Tabletgröße mit Fehlbedienung, WLAN-Abbruch und Neuladen während des Slicens geprüft (`tests/ui_stress_test.py`).
-- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist mit Simulatoren getestet (Elegoo SDCP, Moonraker, Bambu Lab LAN). Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, Bambu Lab nach der öffentlich beschriebenen LAN-Schnittstelle, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
+- **Tests**: Das Slicen (einfarbig, mehrfarbig, bemalt, mit Objekt-Einstellungen und Kalibrierung) wird bei jedem Build mit der echten OrcaSlicer-CLI geprüft (GitHub Actions). Das Add-on wird für amd64 **und** aarch64 (ARM-Runner) gebaut und getestet. Die Druckersteuerung ist für jede Verbindung mit Simulatoren getestet (Elegoo SDCP, Moonraker, Snapmaker U1, OctoPrint, PrusaLink, Bambu Lab LAN und Cloud), alle 1201 Druckerprofile wurden mit der echten Orca-CLI gesliced. Am echten Centauri Carbon laufen Verbindung, Upload und Start; Klipper/Moonraker hat ein Nutzer am echten Drucker bestätigt. OctoPrint und PrusaLink sind nach deren offizieller API gebaut, Bambu Lab nach der öffentlich beschriebenen LAN-Schnittstelle, aber noch nicht an echten Druckern erprobt – Rückmeldungen gern als Issue.
 - **Lizenz**: [GNU AGPL-3.0](LICENSE), wie OrcaSlicer. Aus dessen Quellcode stammen die Einstellungs-Metadaten und Übersetzungen. Enthalten ist außerdem [three.js](https://threejs.org) (MIT).
 - **Danke** an das [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)-Projekt und alle Mitwirkenden.

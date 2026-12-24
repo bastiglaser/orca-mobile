@@ -58,6 +58,7 @@ class MockBambu:
     def __init__(self):
         self.files: dict[str, bytes] = {}
         self.dev_mode = True
+        self.logins = {("bblp", CODE)}   # für die Cloud zusätzlich („u_<id>“, Token)
         self.state = {"gcode_state": "IDLE", "mc_percent": 0, "mc_remaining_time": 0, "layer_num": 0, "total_layer_num": 0,
                       "nozzle_temper": 24.5, "nozzle_target_temper": 0, "bed_temper": 23.0, "bed_target_temper": 0,
                       "chamber_temper": 22, "spd_mag": 100, "spd_lvl": 2, "wifi_signal": "-48dBm", "subtask_name": "",
@@ -92,7 +93,7 @@ class MockBambu:
                 fields.append(body[pos + 2:pos + 2 + ln].decode())
                 pos += 2 + ln
             _cid, user, pw = (fields + ["", "", ""])[:3]
-            ok = user == "bblp" and pw == CODE
+            ok = (user, pw) in self.logins
             w.write(b"\x20\x02\x00" + (b"\x00" if ok else b"\x05"))
             await w.drain()
             if not ok:
