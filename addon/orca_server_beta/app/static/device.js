@@ -31,7 +31,8 @@ function initJog() {
   }));
   pad.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', async () => {
     if (jogBusy) return;  // Doppeltipp: keine zweite Bewegung hinterher
-    const [axis, dir] = b.dataset.mv.split(',');
+    let [axis, dir] = b.dataset.mv.split(',');
+    if (axis === 'Z' && lastS && lastS.caps && lastS.caps.bed_z) dir = -dir;  // Bett-Drucker (CC): Pfeil = Richtung des Betts
     jogBusy = true; b.classList.add('on');
     jogInfo(`${axis} ${dir > 0 ? '+' : '−'}${String(jogStep).replace('.', ',')} mm …`);
     try {
@@ -55,6 +56,11 @@ function jogState(s) {
   $('#cam-jog').classList.toggle('hidden', !(caps.move || caps.heat));
   if (!(caps.move || caps.heat)) $('#jog-pad').classList.add('hidden');
   $('#heat-box').classList.toggle('hidden', !caps.heat);
+  document.querySelectorAll('#jog-pad .jog-z1, #jog-pad .jog-z2').forEach(b => {
+    const up = b.classList.contains('jog-z1') !== !!caps.bed_z;  // bed_z: ↑ = Bett hoch (Z-Wert kleiner)
+    b.title = up ? 'Abstand Düse–Bett größer' : 'Abstand Düse–Bett kleiner';
+    if (caps.bed_z) b.title = b.classList.contains('jog-z1') ? 'Bett hoch' : 'Bett runter';
+  });
   $('#heat-ch-wrap').classList.toggle('hidden', !caps.chamber_heat);
   heatLive(s);
   $('#jog-pad').classList.toggle('busy', busy);
