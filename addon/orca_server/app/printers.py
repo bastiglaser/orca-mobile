@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import ftplib
+import json
 import logging
 import re
 import ssl
@@ -17,6 +18,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .shape import VALUE, fit
 from . import bambu, bambu_cloud, bambu_sign, sdcp
 
 log = logging.getLogger("orca")
@@ -26,7 +28,7 @@ log = logging.getLogger("orca")
 # Sicherheit: nur kleine feste Schritte, langsam, eine Bewegung nach der anderen, nie während eines Drucks.
 MOVE_STEPS = (0.1, 1.0, 10.0)
 MOVE_F_XY, MOVE_F_Z = 1200, 300          # mm/min: 20 mm/s waagrecht, 5 mm/s senkrecht
-BUSY_CODES = {1, 2, 5, 6, 7, 10, 13, 16, 18, 19, 20, 21}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
+BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}  # Druck läuft/pausiert/startet (SDCP-Zustandscodes)
 Z_MIN = 0.2                              # Z nie tiefer als 0,2 mm fahren (Düse nicht aufs Bett)
 
 
@@ -98,6 +100,21 @@ def check_temps(body: dict) -> dict:
     return out
 
 
+def check_control(body: dict):
+    """Direkte Steuerung (Temperaturen, Tempo): nur Werte im üblichen Bereich an den Drucker geben."""
+    for k, lo, hi, name in (("TargetTempNozzle", 0, 350, "Düse"), ("TempTargetNozzle", 0, 350, "Düse"),
+                            ("TargetTempHotbed", 0, 130, "Bett"), ("TempTargetHotbed", 0, 130, "Bett"),
+                            ("PrintSpeedPct", 10, 300, "Tempo")):
+        if body.get(k) is None:
+            continue
+        try:
+            ok = lo <= float(body[k]) <= hi
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError(f"{name}: erlaubt sind {lo} … {hi}")
+
+
 STATE_TEXT = {0: "Bereit", 6: "Pausiert", 8: "Abgebrochen", 9: "Fertig", 13: "Druckt", 16: "Heizt auf", -1: "Fehler"}
 
 TYPES = {
@@ -148,6 +165,41 @@ def _secs(*xs) -> list:
     return [x for x in xs if x]
 
 
+def http_reason(status: int, text: str = "") -> str:
+    """Ablehnung des Druckers in verständlichen Worten (statt „Client error 409 for url …“)."""
+    if status in (401, 403):
+        return "Zugang abgelehnt – API-Schlüssel bzw. Benutzer und Passwort prüfen."
+    if status == 404:
+        return "Am Drucker nicht gefunden – gibt es die Datei noch, stimmen Adresse und Anbindung?"
+    if status == 409:
+        return "Das geht am Drucker gerade nicht – druckt er noch oder ist er nicht bereit?"
+    if status == 507:
+        return "Speicher am Drucker voll – bitte alte Dateien löschen."
+    try:
+        d = json.loads(text)
+        err = d.get("error") or d.get("detail") or d.get("title") or ""
+        text = str(err.get("message") if isinstance(err, dict) else err)
+    except (ValueError, AttributeError):
+        text = "" if "<" in text else text
+    return f"Drucker meldet einen Fehler ({status})" + (f": {text[:200]}" if text else ".")
+
+
+def _ok(r: httpx.Response) -> httpx.Response:
+    if r.status_code >= 400:
+        raise RuntimeError(http_reason(r.status_code, r.text))
+    return r
+
+
+class _Client(httpx.AsyncClient):
+    async def send(self, *a, **k):
+        try:
+            return await super().send(*a, **k)
+        except httpx.TimeoutException as ex:
+            raise RuntimeError("Drucker antwortet nicht (Zeit abgelaufen) – ist er eingeschaltet und im WLAN?") from ex
+        except httpx.TransportError as ex:
+            raise RuntimeError("Drucker nicht erreichbar – ist er eingeschaltet, stimmen IP-Adresse und Port?") from ex
+
+
 class _HttpPrinter:
     """Gemeinsame Basis: Status alle 3 s abfragen, Codes 9/8 bleiben stehen, bis ein neuer Druck startet."""
     kind = ""
@@ -170,7 +222,7 @@ class _HttpPrinter:
             self._task.cancel()
 
     def client(self, timeout=10) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=timeout, headers=self.headers(), auth=self.auth())
+        return _Client(timeout=timeout, headers=self.headers(), auth=self.auth())
 
     def headers(self) -> dict:
         return {}
@@ -185,6 +237,8 @@ class _HttpPrinter:
                 self.connected, self.last_error, self.updated = True, "", time.time()
             except asyncio.CancelledError:
                 raise
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self.connected, self.last_error = False, "Unerwartete Antwort – ist die richtige Anbindung gewählt und stimmt die Adresse?"
             except Exception as ex:  # noqa: BLE001
                 self.connected, self.last_error = False, str(ex)
             await asyncio.sleep(3)
@@ -427,7 +481,7 @@ class Moonraker(_HttpPrinter):
     async def history(self, limit: int = 20) -> list:
         async with self.client() as c:
             r = await c.get(f"{self.url}/server/history/list", params={"limit": limit, "order": "desc"})
-            r.raise_for_status()
+            _ok(r)
             jobs = r.json()["result"].get("jobs") or []
         out = []
         for j in jobs:
@@ -476,7 +530,7 @@ class Moonraker(_HttpPrinter):
             q = {"print_stats": "", "virtual_sdcard": "", "heater_bed": "", "display_status": "", "gcode_move": "", "toolhead": ""}
             q.update({e: "" for e in self._extruders()})
             r = await c.get(f"{self.url}/printer/objects/query", params=q)
-            r.raise_for_status()
+            _ok(r)
             st = r.json()["result"]["status"]
             if not self.data.get("name"):
                 try:
@@ -551,7 +605,7 @@ class Moonraker(_HttpPrinter):
             st = {}
             if want:
                 r = await c.get(f"{self.url}/printer/objects/query", params={o: "" for o in want})
-                r.raise_for_status()
+                _ok(r)
                 st = r.json()["result"]["status"]
             slots, src = parse_filaments(st)
             sp_ids = spool_ids_from_macros(st)
@@ -585,23 +639,22 @@ class Moonraker(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
-            r.raise_for_status()
+            with open(path, "rb") as f:   # stückweise senden, nicht die ganze Datei in den Speicher laden
+                r = await c.post(f"{self.url}/server/files/upload", data={"root": "gcodes"},
+                                 files={"file": (filename, f, "application/octet-stream")})
+            _ok(r)
         if progress:
             progress(1.0)
 
     async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
         async with self.client() as c:
-            r = await c.post(f"{self.url}/printer/print/start", params={"filename": filename})
-            if r.status_code >= 400:
-                raise RuntimeError(f"Drucker hat Start abgelehnt: {r.text[:200]}")
+            _ok(await c.post(f"{self.url}/printer/print/start", params={"filename": filename}))
         self.code = 13
 
     async def _post(self, path, **params):
         async with self.client() as c:
             r = await c.post(f"{self.url}{path}", params=params)
-            r.raise_for_status()
+            _ok(r)
 
     async def pause(self):
         await self._post("/printer/print/pause")
@@ -627,14 +680,14 @@ class Moonraker(_HttpPrinter):
     async def files(self) -> list[dict]:
         async with self.client() as c:
             r = await c.get(f"{self.url}/server/files/list", params={"root": "gcodes"})
-            r.raise_for_status()
+            _ok(r)
         return [{"name": f["path"], "usedSize": f.get("size"), "CreateTime": f.get("modified")}
                 for f in sorted(r.json()["result"], key=lambda f: -(f.get("modified") or 0))]
 
     async def delete_files(self, names: list[str]):
         async with self.client() as c:
             for n in names:
-                (await c.delete(f"{self.url}/server/files/gcodes/{quote(n.lstrip('/'))}")).raise_for_status()
+                _ok(await c.delete(f"{self.url}/server/files/gcodes/{quote(n.lstrip('/'))}"))
 
     async def video_url(self) -> str:
         async with self.client() as c:
@@ -654,6 +707,12 @@ class Moonraker(_HttpPrinter):
 # ---------------------------------------------------------------- OctoPrint
 class OctoPrint(_HttpPrinter):
     kind = "octoprint"
+    _cancelled = False
+
+    @property
+    def _names(self) -> dict:
+        """Name in OctoPrint → Name bei uns. OctoPrint macht z. B. aus „Teil 1.gcode“ „Teil_1.gcode“."""
+        return self.__dict__.setdefault("_name_map", {})
     caps = {"files": True, "camera": True, "light": False, "fans": False, "temps": True, "discover": False, "control": True,
             "move": True, "heat": True}
 
@@ -700,27 +759,31 @@ class OctoPrint(_HttpPrinter):
     async def poll(self):
         async with self.client() as c:
             job = await c.get(f"{self.url}/api/job")
-            job.raise_for_status()
+            _ok(job)
             j = job.json()
             pr = await c.get(f"{self.url}/api/printer")
             temps = pr.json().get("temperature", {}) if pr.status_code == 200 else {}
         state = (j.get("state") or "").lower()
         comp = (j.get("progress") or {}).get("completion")
-        if state.startswith("printing"):
-            new = 13
-        elif state.startswith("paus"):
+        if state.startswith(("offline", "error", "closed", "opening", "detecting", "connecting")):
+            self.code = -1
+            raise RuntimeError("OctoPrint läuft, hat aber keine Verbindung zum Drucker – Drucker einschalten und in OctoPrint auf „Verbinden“ tippen.")
+        if state.startswith("paus"):
             new = 6
-        elif state.startswith("cancel"):
-            new = 8
-        elif state.startswith("error") or state.startswith("offline"):
-            new = -1
+        elif state.startswith("cancel"):    # fährt noch zur Seite: gilt erst danach als abgebrochen
+            new, self._cancelled = self.code if self.code in (13, 6) else 13, True
+        elif state.startswith(("printing", "starting", "resuming", "finishing", "sending", "transfer")):
+            new, self._cancelled = 13, False
         else:  # Operational
             new = 0
             if self.code in (13, 6):
-                new = 9 if (self.data.get("progress") or 0) >= 99 else 8
+                # Der letzte gesehene Stand reicht nicht: Zwischen zwei Abfragen kann der Druck fertig geworden sein
+                done = comp if comp is not None else self.data.get("progress") or 0
+                new = 8 if self._cancelled or done < 99 else 9
         self._set_code(new)
         t0, bed = temps.get("tool0", {}), temps.get("bed", {})
-        self.data.update(filename=(j.get("job") or {}).get("file", {}).get("name"),
+        name = ((j.get("job") or {}).get("file") or {}).get("name")
+        self.data.update(filename=self._names.get(name, name),
                          progress=round(comp) if comp is not None else self.data.get("progress"),
                          elapsed=(j.get("progress") or {}).get("printTime"),
                          total=(j.get("job") or {}).get("estimatedPrintTime"),
@@ -728,22 +791,26 @@ class OctoPrint(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
-                             files={"file": (filename, path.read_bytes(), "application/octet-stream")})
-            r.raise_for_status()
+            with open(path, "rb") as f:
+                r = await c.post(f"{self.url}/api/files/local", data={"select": "false", "print": "false"},
+                                 files={"file": (filename, f, "application/octet-stream")})
+            _ok(r)
+            try:
+                self._names[r.json()["files"]["local"]["path"]] = filename
+            except (ValueError, KeyError, TypeError):
+                pass
         if progress:
             progress(1.0)
 
     async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
+        there = next((k for k, v in reversed(self._names.items()) if v == filename), filename)
         async with self.client() as c:
-            r = await c.post(f"{self.url}/api/files/local/{quote(filename)}", json={"command": "select", "print": True})
-            if r.status_code >= 400:
-                raise RuntimeError(f"OctoPrint hat Start abgelehnt: {r.text[:200]}")
-        self.code, self.data["progress"] = 13, 0
+            _ok(await c.post(f"{self.url}/api/files/local/{quote(there)}", json={"command": "select", "print": True}))
+        self.code, self._cancelled, self.data["progress"] = 13, False, 0
 
     async def _job(self, payload):
         async with self.client() as c:
-            (await c.post(f"{self.url}/api/job", json=payload)).raise_for_status()
+            _ok(await c.post(f"{self.url}/api/job", json=payload))
 
     async def pause(self):
         await self._job({"command": "pause", "action": "pause"})
@@ -757,29 +824,26 @@ class OctoPrint(_HttpPrinter):
     async def control(self, body: dict):
         async with self.client() as c:
             if "TargetTempNozzle" in body:
-                await c.post(f"{self.url}/api/printer/tool", json={"command": "target", "targets": {"tool0": int(body["TargetTempNozzle"])}})
+                _ok(await c.post(f"{self.url}/api/printer/tool", json={"command": "target", "targets": {"tool0": int(body["TargetTempNozzle"])}}))
             if "TargetTempHotbed" in body:
-                await c.post(f"{self.url}/api/printer/bed", json={"command": "target", "target": int(body["TargetTempHotbed"])})
+                _ok(await c.post(f"{self.url}/api/printer/bed", json={"command": "target", "target": int(body["TargetTempHotbed"])}))
             if "PrintSpeedPct" in body:
-                await c.post(f"{self.url}/api/printer/printhead", json={"command": "feedrate", "factor": int(body["PrintSpeedPct"])})
+                _ok(await c.post(f"{self.url}/api/printer/printhead", json={"command": "feedrate", "factor": int(body["PrintSpeedPct"])}))
         return {"ok": True}
 
     async def set_temps(self, temps: dict):
         async with self.client() as c:
             if "nozzle" in temps:
                 r = await c.post(f"{self.url}/api/printer/tool", json={"command": "target", "targets": {"tool0": temps["nozzle"]}})
-                if r.status_code >= 400:
-                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+                _ok(r)
             if "bed" in temps:
                 r = await c.post(f"{self.url}/api/printer/bed", json={"command": "target", "target": temps["bed"]})
-                if r.status_code >= 400:
-                    raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+                _ok(r)
 
     async def _printhead(self, payload: dict):
         async with self.client() as c:
             r = await c.post(f"{self.url}/api/printer/printhead", json=payload)
-        if r.status_code >= 400:
-            raise RuntimeError(f"OctoPrint hat abgelehnt: {r.text[:200]}")
+        _ok(r)
 
     async def move(self, axis: str, dist: float):
         await self._printhead({"command": "jog", axis.lower(): dist, "absolute": False,
@@ -791,14 +855,14 @@ class OctoPrint(_HttpPrinter):
     async def files(self) -> list[dict]:
         async with self.client() as c:
             r = await c.get(f"{self.url}/api/files/local")
-            r.raise_for_status()
+            _ok(r)
         fl = [f for f in r.json().get("files", []) if f.get("type") == "machinecode"]
         return [{"name": f["name"], "usedSize": f.get("size"), "CreateTime": f.get("date")} for f in sorted(fl, key=lambda f: -(f.get("date") or 0))]
 
     async def delete_files(self, names: list[str]):
         async with self.client() as c:
             for n in names:
-                (await c.delete(f"{self.url}/api/files/local/{quote(n.lstrip('/'))}")).raise_for_status()
+                _ok(await c.delete(f"{self.url}/api/files/local/{quote(n.lstrip('/'))}"))
 
     async def video_url(self) -> str:
         async with self.client() as c:
@@ -844,6 +908,24 @@ class PrusaLink(_HttpPrinter):
         return {"sections": sections, "raw": {"version": ver, "info": info, "status": st, "storage": sto}}
     MAP = {"IDLE": 0, "READY": 0, "BUSY": 13, "PRINTING": 13, "PAUSED": 6, "FINISHED": 9, "STOPPED": 8, "ERROR": -1, "ATTENTION": 6}
 
+    _store: str | None = None      # Speicher für Druckdateien, einmal abgefragt
+    job_id = _job_seen = None
+
+    @property
+    def _names(self) -> dict:
+        """Langer Name (Anzeige) → kurzer Name im Gerät, z. B. „Halter klein.gcode“ → „HALTER~1.GCO“."""
+        return self.__dict__.setdefault("_name_map", {})
+
+    async def _files_url(self, c, name: str | None = None) -> str:
+        """Adresse der Druckdateien: USB-Stick beim MK4/XL/MINI/CORE One, „local“ beim MK3 mit Raspberry Pi.
+        Die Abfrage vorab meldet den Client auch gleich an; sonst ginge die ganze Datei erst einmal vergeblich raus."""
+        d = await self._get_json(c, "/api/v1/storage")
+        if d or not self._store:
+            use = [str(s.get("path") or s.get("name") or "").strip("/") for s in (d or {}).get("storage_list") or []
+                   if s.get("available", True) and not s.get("read_only")]
+            self._store = ("usb" if "usb" in use or not use else use[0])
+        return f"{self.url}/api/v1/files/{self._store}" + (f"/{quote(name)}" if name else "")
+
     @property
     def url(self):
         return base_url(self.cfg.get("host"))
@@ -854,9 +936,13 @@ class PrusaLink(_HttpPrinter):
     async def poll(self):
         async with self.client() as c:
             r = await c.get(f"{self.url}/api/v1/status")
-            r.raise_for_status()
+            _ok(r)
             d = r.json()
-        p, job = d.get("printer", {}), d.get("job") or {}
+            p, job = d["printer"], d.get("job") or {}
+            if job.get("id") and job["id"] != self._job_seen:   # Dateiname steht nur im Auftrag, einmal je Druck holen
+                f = ((await self._get_json(c, "/api/v1/job")) or {}).get("file") or {}
+                if f:
+                    self.data["filename"], self._job_seen = f.get("display_name") or f.get("name"), job["id"]
         self._set_code(self.MAP.get(p.get("state"), 0))
         self.job_id = job.get("id")
         self.data.update(progress=job.get("progress"), elapsed=job.get("time_printing"),
@@ -866,25 +952,23 @@ class PrusaLink(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.put(f"{self.url}/api/v1/files/usb/{quote(filename)}", content=path.read_bytes(),
+            r = await c.put(await self._files_url(c, filename), content=path.read_bytes(),
                             headers={"Content-Type": "text/x.gcode", "Overwrite": "?1", "Print-After-Upload": "?0"})
-            r.raise_for_status()
+            _ok(r)
         if progress:
             progress(1.0)
 
     async def start_print(self, filename: str, leveling: bool = False, timelapse: bool = False, bed_pc: bool = False):
         async with self.client() as c:
-            r = await c.post(f"{self.url}/api/v1/files/usb/{quote(filename)}")
-            if r.status_code >= 400:
-                raise RuntimeError(f"Drucker hat Start abgelehnt: {r.text[:200]}")
-        self.code = 13
+            _ok(await c.post(await self._files_url(c, self._names.get(filename, filename))))
+        self.code, self.data["filename"], self._job_seen = 13, filename, None
 
     async def _job(self, method: str, suffix: str = ""):
         jid = getattr(self, "job_id", None)
         if not jid:
             raise RuntimeError("Kein laufender Druck.")
         async with self.client() as c:
-            (await c.request(method, f"{self.url}/api/v1/job/{jid}{suffix}")).raise_for_status()
+            _ok(await c.request(method, f"{self.url}/api/v1/job/{jid}{suffix}"))
 
     async def pause(self):
         await self._job("PUT", "/pause")
@@ -897,15 +981,18 @@ class PrusaLink(_HttpPrinter):
 
     async def files(self) -> list[dict]:
         async with self.client() as c:
-            r = await c.get(f"{self.url}/api/v1/files/usb")
-            r.raise_for_status()
-        ch = [f for f in r.json().get("children", []) if f.get("type") == "PRINT_FILE"]
-        return [{"name": f.get("name"), "usedSize": f.get("size"), "CreateTime": f.get("m_timestamp")} for f in ch]
+            r = await c.get(await self._files_url(c))
+            _ok(r)
+        ch = [f for f in r.json().get("children") or [] if f.get("type") == "PRINT_FILE"]
+        self._names.clear()
+        self._names.update({f.get("display_name") or f.get("name"): f.get("name") for f in ch})
+        return [{"name": f.get("display_name") or f.get("name"), "usedSize": f.get("size"), "CreateTime": f.get("m_timestamp")} for f in ch]
 
     async def delete_files(self, names: list[str]):
         async with self.client() as c:
             for n in names:
-                (await c.delete(f"{self.url}/api/v1/files/usb/{quote(n.lstrip('/'))}")).raise_for_status()
+                n = n.lstrip("/")
+                _ok(await c.delete(await self._files_url(c, self._names.get(n, n))))
 
 
 # ---------------------------------------------------------------- Bambu Lab (LAN-Modus) – ungetestet am echten Gerät
@@ -1015,6 +1102,7 @@ class Bambu(_HttpPrinter):
     def _handle(self, msg: dict):
         self._last_rx = self.updated = time.time()
         self.connected, self.last_error = True, ""
+        msg = fit(msg, BAMBU_SHAPE)
         for key in ("print", "info", "system"):
             part = msg.get(key)
             if not isinstance(part, dict):
@@ -1049,7 +1137,7 @@ class Bambu(_HttpPrinter):
                 total = (elapsed or 0) + rem_s
         except (TypeError, ValueError):
             pass
-        name = p.get("subtask_name") or p.get("gcode_file") or ""
+        name = str(p.get("subtask_name") or p.get("gcode_file") or "")
         self.data.update(
             name=("Bambu Lab " + bambu.model_of(self.serial)).strip(),
             firmware=next((m.get("sw_ver") for m in self.modules if m.get("name") == "ota"), None),
@@ -1177,7 +1265,15 @@ class Bambu(_HttpPrinter):
                     ftp.quit()
                 except Exception:  # noqa: BLE001
                     ftp.close()
-        await asyncio.to_thread(run)
+        for again in (True, False):   # bricht die Leitung ab, einmal neu versuchen (überschreibt nur dieselbe Datei)
+            try:
+                await asyncio.to_thread(run)
+                break
+            except (EOFError, OSError) as ex:
+                log.warning("%s: Hochladen abgebrochen (%s: %s)", self.kind, type(ex).__name__, ex)
+                if not again:
+                    raise RuntimeError("Der Drucker hat die Verbindung beim Hochladen abgebrochen. "
+                                       "WLAN-Empfang und Speicher am Drucker prüfen, dann erneut senden.") from ex
         if progress:
             progress(1.0)
 
@@ -1498,7 +1594,7 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True,
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True, "bed_z": True,
             "heat": True}
 
     @staticmethod
@@ -1594,6 +1690,10 @@ class Elegoo(sdcp.Printer):
         raise RuntimeError("Unbekannte Aktion")
 
 
+BAMBU_SHAPE = {"print": {"ams": {"ams": [{"tray": [{}]}]}, "vt_tray": {}, "lights_report": [{}], "gcode_state": VALUE,
+                         "subtask_name": VALUE, "gcode_file": VALUE},
+               "info": {"module": [{}]}, "system": {}}
+
 CLASSES = {"sdcp": Elegoo, "moonraker": Moonraker, "octoprint": OctoPrint, "prusalink": PrusaLink, "bambu": Bambu,
            "bambu_cloud": BambuCloud, "none": NoPrinter}
 
@@ -1627,7 +1727,11 @@ class PrinterHub:
         for pid, conn in new.items():
             if pid not in self.devices:
                 cls = CLASSES.get(conn["type"], NoPrinter)
-                self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                try:
+                    self.devices[pid] = cls() if cls is NoPrinter else cls(conn)
+                except Exception as ex:  # noqa: BLE001 – ein falsch eingetragener Drucker darf nicht den ganzen Server verhindern
+                    log.error("Drucker „%s“ konnte nicht eingerichtet werden: %s", pid, ex)
+                    self.devices[pid] = NoPrinter()
                 self.cfgs[pid] = conn
         self.active = active if active in self.devices else next(iter(self.devices), None)
 

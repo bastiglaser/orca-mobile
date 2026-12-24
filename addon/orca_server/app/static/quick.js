@@ -2,9 +2,10 @@
 import { S, saveState } from './core.js';
 
 // Basis sind die abgestimmten Profile derselben Düse, darauf kommen bewährte Anpassungen.
+// layer: gewünschte Schichthöhe im Verhältnis zur Düse, falls es für die Düse kein Profil mit diesem Namen gibt.
 // Diese Standardwerte bleiben fest; eigene Anpassungen liegen in state.quick_custom[Druckerprofil][Vorlage].
 export const QUICK = {
-  quality: { base: /^0\.12mm/, label: 'Max. Qualität', set: {
+  quality: { base: /^0\.12mm/, layer: 0.3, label: 'Max. Qualität', set: {
     wall_loops: '3', wall_sequence: 'inner-outer-inner wall', seam_position: 'aligned_back', seam_slope_type: 'external',
     reduce_crossing_wall: '1', only_one_wall_top: '1', top_surface_pattern: 'monotonic', top_shell_layers: '7',
     bottom_shell_layers: '4', outer_wall_speed: '100', sparse_infill_pattern: 'gyroid', sparse_infill_density: '15%' },
@@ -12,28 +13,39 @@ export const QUICK = {
       top_surface_speed: '60', gap_infill_speed: '60', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
       default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
       top_surface_acceleration: '1500', travel_acceleration: '5000' },
-    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand' },
-  speed: { base: /^0\.28mm/, label: 'Max. Speed', set: {
+    info: '0,12 mm Schicht, 3 Wände Innen/Außen/Innen, Naht hinten + Schrägnaht, langsame Außenwand, feinere Schichten an Rundungen' },
+  speed: { base: /^0\.28mm/, layer: 0.7, label: 'Max. Speed', set: {
     wall_loops: '2', sparse_infill_pattern: 'grid', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '3' },
     cc: { outer_wall_speed: '120', inner_wall_speed: '150', sparse_infill_speed: '180', internal_solid_infill_speed: '150',
       top_surface_speed: '100', gap_infill_speed: '100', bridge_speed: '40', initial_layer_speed: '35', travel_speed: '300',
       default_acceleration: '5000', outer_wall_acceleration: '3000', inner_wall_acceleration: '5000',
       top_surface_acceleration: '2000', travel_acceleration: '8000' },
-    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung' },
-  strong: { base: /^0\.20mm Strength/, label: 'Stabil', set: {
+    info: '0,28 mm Schicht, 2 Wände, 10 % Gitter-Füllung, Tempo mit Reserve gegen Unterextrusion' },
+  strong: { base: /^0\.20mm Strength/, layer: 0.5, label: 'Stabil', set: {
     // Kubisch statt Gyroid: Gyroid braucht in Orca 2.5.3 bei großen Teilen über 10 GB Arbeitsspeicher
     wall_loops: '5', sparse_infill_pattern: 'cubic', sparse_infill_density: '40%', top_shell_layers: '6', bottom_shell_layers: '5' },
     cc: { outer_wall_speed: '80', inner_wall_speed: '120', sparse_infill_speed: '150', internal_solid_infill_speed: '120',
       top_surface_speed: '80', gap_infill_speed: '80', bridge_speed: '40', initial_layer_speed: '30', travel_speed: '250',
       default_acceleration: '3000', outer_wall_acceleration: '2000', inner_wall_acceleration: '3000',
       top_surface_acceleration: '1500', travel_acceleration: '5000' },
-    info: '0,20 mm Schicht, 5 Wände, 40 % Kubisch' },
+    info: '0,20 mm Schicht, 5 Wände, zu 40 % gefüllt' },
 };
 
 /** Basisprofil (Systemprofil der passenden Schichthöhe) einer Vorlage für den gewählten Drucker. */
 export function quickBaseName(mode) {
   if (!QUICK[mode]) return S.state.process;
-  const hit = S.presets.process.find(p => p.system && QUICK[mode].base.test(p.name));
+  const sys = S.presets.process.filter(p => p.system), hits = sys.filter(p => QUICK[mode].base.test(p.name));
+  // Hersteller geben oft auch Profile der 0,4-mm-Düse für andere Düsen frei: Das Profil der eigenen Düse geht vor,
+  // sonst das mit der passendsten Schichthöhe (0,2-mm-Düse kann keine 0,28-mm-Schicht)
+  const nozzle = n => parseFloat(/(\d+(?:\.\d+)?)\s*(?:mm\s*)?nozzle/i.exec(n || '')?.[1]), own = nozzle(S.state.machine);
+  const mine = own ? sys.filter(p => nozzle(p.name) === own) : [];
+  let hit = hits.find(p => mine.includes(p));
+  if (!hit && own && own !== 0.4) {
+    const lh = p => parseFloat(p.name), goal = own * QUICK[mode].layer;
+    hit = mine.filter(p => lh(p) <= own * 0.8).sort((a, b) => Math.abs(lh(a) - goal) - Math.abs(lh(b) - goal))[0];
+    if (!hit && hits[0] && lh(hits[0]) > own * 0.8) return S.state.process;
+  }
+  hit ||= hits[0];
   return hit ? hit.name : S.state.process;
 }
 
@@ -55,4 +67,29 @@ export async function saveQuickCustom(mode, values, machine = S.state.machine) {
   if (values && Object.keys(values).length) m[mode] = values; else delete m[mode];
   if (Object.keys(m).length) all[machine] = m; else delete all[machine];
   await saveState({ quick_custom: all });
+}
+
+// ---------------------------------------------------------------- Auswahl in „Vorbereiten“ → Werte fürs Slicen
+const SUPPORTS = {
+  off: { enable_support: '0' },
+  tree: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '0' },
+  tree_plate: { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: '1' },
+};
+const BRIM = {
+  off: { brim_type: 'no_brim' }, auto: { brim_type: 'auto_brim' },
+  outer: { brim_type: 'outer_only', brim_width: '5' }, ears: { brim_type: 'brim_ears' },
+};
+
+export function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, ...(S.state.quick || {}) }; }
+
+export function quickBase() {
+  const q = quickState();
+  if (q.mode === 'profile' || !QUICK[q.mode]) return S.state.process;
+  return quickBaseName(q.mode);
+}
+
+export function quickOverrides() {
+  const q = quickState();
+  return { ...quickValues(q.mode), ...(SUPPORTS[q.supports] || {}), ...(BRIM[q.brim] || {}),
+    ...(q.ironing ? { ironing_type: 'topmost' } : {}) };
 }

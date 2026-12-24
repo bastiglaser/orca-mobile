@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.3.1
+- **Sicherheit**: Der Zugangs-Token ließ sich im Heimnetz umgehen. Behoben. Wer einen Token nutzt, sollte aktualisieren
+- **Sicherheit**: Fremde Webseiten können im Browser keine Änderungen mehr auslösen
+- **Stabiler**: Ein Stromausfall oder ein beschädigter Entwurf gefährdet die anderen Entwürfe nicht mehr
+- Alle verwendeten Pakete haben feste, geprüfte Versionen
+
 ## 0.3.0
 - **Behoben: Text, Logos und CAD-Formen schlugen bei Neuinstallation fehl** („module 'manifold3d' has no attribute 'FillRule'“). Die Geometrie-Bibliothek manifold3d ist am 09.12. in Version 4 mit geänderter Schnittstelle erschienen. Orca nutzt jetzt fest Version 3.x
 - **Seitenleiste auch für normale Home-Assistant-Benutzer** (nicht nur Admins), z. B. am Wandtablet mit eigenem Benutzer ([Issue 21](https://github.com/bastiglaser/orca-mobile/issues/21), danke paeppi88). Hinweis: Damit kann jeder HA-Benutzer slicen und Drucke starten (immer nur nach der Bestätigung „Platte ist leer“)

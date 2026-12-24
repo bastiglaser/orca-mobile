@@ -15,12 +15,14 @@ import re
 import zipfile
 from pathlib import PurePosixPath
 
+from . import safefile
 from .profiles import ProfileStore
 
 TYPE_DIRS = {"printer": "machine", "machine": "machine", "process": "process", "print": "process", "filament": "filament"}
 ID_KEY = {"machine": "printer_settings_id", "process": "print_settings_id", "filament": "filament_settings_id"}
 DROP = {"user_id", "updated_time", "setting_id", "base_id", "version", "is_custom_defined", "renamed_from", "_machine"}
 MAX_FILES = 2000
+MAX_UNPACKED = 200 * 1024 * 1024
 
 
 def classify(d: dict, path: str = "") -> str | None:
@@ -49,7 +51,7 @@ def collect(data: bytes, filename: str) -> list[tuple[str, dict, str]]:
     out = []
     if low.endswith(".json"):
         d = json.loads(data.decode("utf-8-sig"))
-        t = classify(d, filename)
+        t = classify(d, filename) if isinstance(d, dict) else None
         if not t:
             raise ValueError("Unbekannter Profiltyp – ist das ein OrcaSlicer-Profil (Drucker, Filament oder Prozess)?")
         return [(t, d, filename)]
@@ -58,6 +60,8 @@ def collect(data: bytes, filename: str) -> list[tuple[str, dict, str]]:
     except zipfile.BadZipFile as ex:
         raise ValueError("Datei ist kein Orca-Profilpaket (ZIP) und kein JSON-Profil") from ex
     names = z.namelist()
+    if sum(i.file_size for i in z.infolist() if i.filename.lower().endswith((".json", ".config"))) > MAX_UNPACKED:
+        raise ValueError("Das Paket ist entpackt zu groß")
     if "Metadata/project_settings.config" in names:
         return from_project(json.loads(z.read("Metadata/project_settings.config").decode("utf-8-sig")))
     jsons = [n for n in names if n.lower().endswith(".json") and not n.endswith("bundle_structure.json")
@@ -81,6 +85,8 @@ def collect(data: bytes, filename: str) -> list[tuple[str, dict, str]]:
 def from_project(cfg: dict) -> list[tuple[str, dict, str]]:
     """Orca-Projekt (3MF): Profile = Name + Elternprofil + die als „geändert“ markierten Werte.
     Reihenfolge in inherits_group / different_settings_to_system: Prozess, Filament 1…n, Drucker."""
+    if not isinstance(cfg, dict):
+        raise ValueError("Die Einstellungen im Projekt sind beschädigt")
     fils = cfg.get("filament_settings_id") or []
     if isinstance(fils, str):
         fils = [fils]
@@ -162,7 +168,7 @@ def import_profiles(store: ProfileStore, items: list[tuple[str, dict, str]], ven
             p = store._user_path(t, name)
             data = json.loads(p.read_text(encoding="utf-8"))
             data["compatible_printers"] = cp
-            p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            safefile.write_json(p, data, indent=2)
         imported.append({"type": t, "name": name, "inherits": inherits})
         usable.append((t, name))
         final.setdefault((t, _name(d, t, src)), name)

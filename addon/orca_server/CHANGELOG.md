@@ -1,8 +1,37 @@
 # Änderungen
 
+## 0.9.2
+**Wichtig: Bitte aktualisieren.** Diese Version schließt mehrere Sicherheitslücken.
+
+**Neu**
+- **Vorab-Check:** Orca vermisst das Teil vor dem Slicen (Überhänge, Brücken, dünne Wände, Haftung, Lage) und behebt Probleme per Tipp
+- **Das gilt für diesen Slice:** eine Karte zeigt Profil, Schnellwahl und eigene Änderungen mit altem und neuem Wert
+- **🎯 Empfehlung** passend zu Bauteil und Material, auf Wunsch für „draußen oder warm“ und „muss genau passen“
+- **🧵 Spulen:** Restmenge je Rolle, Verbrauch wird nach jedem Druck abgezogen, Warnung, wenn das Filament nicht reicht
+- **💧 Filament-Feuchte** mit Verlauf der letzten 7 Tage
+- **Startkarte** auf der leeren Platte und **↻ Nochmal drucken**
+- **Meldung nach der ersten Schicht** mit Kamerabild, **Zeitraffer** direkt nach dem Druck speichern (Elegoo), Bett langsam abkühlen bei ABS, ASA, PA und PC
+- **Kopf bewegen am Centauri Carbon:** Referenzfahrt für Z (🏠Z), Pfeile folgen dem Bett
+
+**Besser**
+- **OrcaSlicer 2.5.4.** 1197 von 1201 Druckerprofilen laufen mit den Standardprofilen durch
+- **Max. Qualität** druckt Rundungen automatisch feiner, **Max. Speed** lässt Reserve gegen Unterextrusion
+- **Prusa, OctoPrint, Bambu Lab:** fehlende Profile, Start- und Fertig-Erkennung, Übertragung und Vorschau korrigiert
+- Fehler beim Slicen im Klartext mit einem Knopf zur Lösung
+- Zweimal schnell „Drucken“ startet nur einen Druck
+- Projekte mit ähnlichen Namen überschreiben sich nicht mehr
+- Stromausfall, voller Speicher und beschädigte Dateien legen Orca nicht mehr lahm. Senden braucht weniger Arbeitsspeicher
+
+**Sicherheit**
+- Der Zugangs-Token ließ sich im Heimnetz umgehen, behoben
+- Präparierte Dateien aus dem Internet und fremde Webseiten können in der Oberfläche nichts mehr auslösen
+- OrcaSlicer und alle Pakete haben feste, geprüfte Versionen
+- Android-App: Nach einem Handy-Wechsel einmal neu bei Home Assistant anmelden
+
+**Am echten Drucker noch nicht bestätigt:** Erste-Schicht-Meldung, Zeitraffer, langsames Abkühlen, Verbrauch bei Start am Drucker. OctoPrint und PrusaLink sind weiter nur simuliert geprüft. Rückmeldungen willkommen.
+
 ## 0.9.1
 - **Neu: 💧 Filament-Feuchte.** Im Reiter Gerät zeigt Orca unter ⚡ Energie & Steckdose die Luftfeuchte (und optional die Temperatur) deiner Filament- und Trockenboxen aus Home Assistant. Einrichten über ⚙ Einrichten: Feuchtesensor aus HA wählen, Namen vergeben, beliebig viele Boxen. Grün/gelb/rot nach einstellbaren Grenzen (Standard: gelb ab 30 %, rot ab 45 % rF). Nur im Home-Assistant-Add-on, nur Anzeige
-- Mit einem echten Sensor noch nicht bestätigt, Rückmeldungen willkommen
 
 ## 0.9.0
 **Einmalig zu tun (Android-App):** Bitte die App auf die neueste Version bringen, sonst fehlen Speicherdialog und Kamera-Neustart. Meldet sich das Update nicht oder lädt es nicht: einmal **OrcaMobile.apk** von der [Release-Seite](https://github.com/bastiglaser/orca-mobile/releases/tag/android-latest) laden und über die alte App installieren. Einstellungen bleiben erhalten.

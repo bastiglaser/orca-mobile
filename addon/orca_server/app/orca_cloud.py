@@ -1,6 +1,6 @@
 """Orca Cloud (cloud.orcaslicer.com): eigene Profile abgleichen – BETA, inoffiziell.
 
-Nachgebaut nach OrcaSlicer 2.5.3 (src/slic3r/Utils/OrcaCloudServiceAgent.cpp):
+Nachgebaut nach OrcaSlicer 2.5.4 (src/slic3r/Utils/OrcaCloudServiceAgent.cpp):
 - Anmeldung: Supabase/GoTrue unter auth.orcaslicer.com (E-Mail+Passwort oder Google/Apple/GitHub per PKCE)
 - Abgleich:  GET  api.orcaslicer.com/api/v1/sync/pull   → {upserts: [{id, name, content, updated_time}], deletes, next_cursor}
              POST api.orcaslicer.com/api/v1/sync/push   ← {id, name, content, original_updated_time?}
@@ -22,6 +22,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
+
+from . import safefile
 
 API = os.environ.get("ORCA_CLOUD_API", "https://api.orcaslicer.com")
 AUTH = os.environ.get("ORCA_CLOUD_AUTH", "https://auth.orcaslicer.com")
@@ -134,17 +136,10 @@ class OrcaCloud:
         self.s = self._load()
 
     def _load(self) -> dict:
-        try:
-            return json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        return safefile.read_json(self.file)
 
     def _save(self):
-        self.file.write_text(json.dumps(self.s, ensure_ascii=False), encoding="utf-8")
-        try:
-            os.chmod(self.file, 0o600)
-        except OSError:
-            pass
+        safefile.write_json(self.file, self.s, 0o600)
 
     # Zustand für die App (ohne Token)
     def status(self) -> dict:

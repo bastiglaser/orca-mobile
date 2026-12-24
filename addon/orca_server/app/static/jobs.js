@@ -1,8 +1,11 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { $, $$, api, enc, S, toast, emit, dialog, saveState } from './core.js';
+import { $, $$, api, enc, S, toast, emit, on, dialog, saveState } from './core.js';
+import { printHints } from './check.js';
+import { loadSpools, shortSpool, spoolAction } from './spools.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
 let checkResolve = null;
+let nextJob = null;  // Auftrag, den „nächsten Druck starten“ startet
 
 export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}) {
   return new Promise(res => {
@@ -14,12 +17,27 @@ export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}
       : 'Ich habe geprüft: Die Platte ist leer und sauber.';
     $('#mc-ok').checked = false;
     $('#mc-go').disabled = true;
-    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Weiter“)
+    // ASA/ABS: Hinweis zum Vorheizen des Bauraums (nur ein Knopf – gestartet wird erst mit „Druck starten“)
     $('#mc-soak').classList.toggle('hidden', !opts.soak);
     $('#mc-soak-go').textContent = 'Bett vorheizen';
     $('#modal-check').classList.remove('hidden');
+    const box = $('#mc-checks');
+    box.classList.add('hidden');
+    $('#mc-spool').classList.add('hidden');
+    hintsFor = opts.job || null;
+    showHints();
     loadSnapshot();
   });
+}
+
+let hintsFor = null;
+async function showHints() {
+  const box = $('#mc-checks'), id = hintsFor, res = checkResolve;
+  const l = id ? await printHints(id) : [];
+  if (checkResolve !== res || hintsFor !== id) return;
+  box.textContent = l.length ? `Vor dem Start ansehen:\n${l.map(t => '• ' + t).join('\n')}` : '';
+  box.classList.toggle('hidden', !l.length);
+  $('#mc-spool').classList.toggle('hidden', !shortSpool());
 }
 
 async function loadSnapshot() {
@@ -58,33 +76,57 @@ export function initJobs() {
   $('#mc-ok').addEventListener('change', e => ($('#mc-go').disabled = !e.target.checked));
   qTimer = setInterval(refreshQueue, 5000);
   refreshQueue();
+  on('spools', () => { if (checkResolve) showHints(); });   // Rest im Prüffenster berichtigt: Hinweis neu rechnen
+  $('#opt-first-layer').addEventListener('change', e => saveState({ first_layer: e.target.checked }));
+  $('#st-hist').addEventListener('click', e => { const b = e.target.closest('[data-again]'); if (b) emit('print-again', b.dataset.again); });
   $$('#cal-kind button').forEach(b => b.addEventListener('click', () => {
     $$('#cal-kind button').forEach(x => x.classList.toggle('on', x === b));
     showCalInfo(b.dataset.kind);
   }));
 }
 
-let qBusy = false;
+let qBusy = false, lastSig = null, seen = false;
 export async function refreshQueue() {
   if (qBusy) return;  // bei langsamer Verbindung keine Anfragen stapeln
   qBusy = true;
   let q;
   try { q = await api('queue'); } catch (_) { return; } finally { qBusy = false; }
+  if (lastSig !== null && lastSig.split('|')[1] !== String(q.awaiting_clear)) loadSpools();   // Druck zu Ende: Rest auf der Spule hat sich geändert
+  emit('queue-state', q);
   const waiting = q.items.filter(i => i.status === 'wartet').length;
+  nextJob = q.items.find(i => i.status === 'wartet')?.job;
+  // Druck gestartet, fertig oder gestoppt: offene Liste „Frühere Drucke“ gleich mitziehen
+  const sig = `${q.current}|${q.awaiting_clear}|${q.note}|${q.again?.job}`;
+  if (lastSig !== null && sig !== lastSig && $('#view-jobs').classList.contains('active')) loadStats();
+  lastSig = sig;
   const badge = $('#nav-badge');
-  badge.classList.toggle('hidden', !(waiting || q.awaiting_clear));
-  badge.textContent = q.awaiting_clear ? '!' : waiting;
-  const banner = $('#q-banner');
-  banner.classList.toggle('hidden', !q.awaiting_clear);
-  banner.textContent = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+  // „!“ nur, bis der Hinweis zum Abräumen einmal zu sehen war (er steht unter „Aufträge“ und „Gerät“)
+  if (!q.awaiting_clear) seen = false;
+  else if (document.visibilityState === 'visible' && $('#view-jobs.active, #view-device.active')) seen = true;
+  const alert = q.awaiting_clear && !seen;
+  badge.classList.toggle('hidden', !(waiting || alert));
+  badge.textContent = alert ? '!' : waiting;
+  for (const banner of [$('#q-banner'), $('#dev-clear')]) {
+    banner.classList.toggle('hidden', !q.awaiting_clear);
+    const text = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '';
+    if (banner.dataset.t === text) continue;
+    banner.dataset.t = text;
+    banner.innerHTML = text ? `${escH(text)}<div class="row"><button class="small-btn" data-act="q-cleared">✓ Platte ist leer</button></div>` : '';
+  }
   $('#q-next').disabled = !waiting;
   $('#q-next').textContent = waiting ? `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)` : 'Keine wartenden Aufträge';
+  for (const again of [$('#q-again'), $('#dev-again')]) {
+    again.classList.toggle('hidden', !q.again);
+    if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
+  }
+  for (const id of ['#first-layer', '#dev-badge']) $(id).classList.toggle('hidden', !q.first_layer);
+  if (q.first_layer && $('#view-device').classList.contains('active')) emit('first-layer', q.first_layer.at);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer – füge in der Vorschau Aufträge hinzu.</div>';
   for (const i of q.items) {
     const el = document.createElement('div');
     el.className = 'item';
-    el.innerHTML = `<span class="grow">${i.name}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${i.quick}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+    el.innerHTML = `<span class="grow">${escH(i.name)}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${escH(i.quick)}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
       (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
         (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
     const btns = el.querySelectorAll('button');
@@ -106,10 +148,11 @@ export async function addToQueue(jobIds) {
 }
 
 export async function startNext() {
-  if (!(await confirmPlateEmpty('Platte leer? Dann startet der nächste Auftrag.'))) return;
+  if (!(await confirmPlateEmpty('Platte leer? Dann startet der nächste Auftrag.', { job: nextJob }))) return;
   try {
     const r = await api('queue/confirm', { method: 'POST', json: { plate_checked: true } });
     toast(r.started ? `Gestartet: ${r.started.name}` : 'Keine wartenden Aufträge');
+    if (r.started) emit('print-started');
   } catch (e) { toast(e.message, true); }
   refreshQueue();
 }
@@ -138,9 +181,9 @@ export async function loadSlices() {
     const [list, q] = await Promise.all([api('jobs'), api('queue')]);
     const queued = new Set(q.items.filter(i => ['wartet', 'startet', 'druckt'].includes(i.status)).map(i => i.job));
     $('#sl-sum').textContent = list.length ? `${list.length} Slice${list.length === 1 ? '' : 's'}` : '';
-    $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${j.id}">
+    $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${esc(j.id)}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
-        · ${j.status === 'fertig' ? ((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
+        · ${j.status === 'fertig' ? escH((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
         ${j.reopenable && j.status === 'fertig' ? '<button class="ghost" data-reopen title="Neu bearbeiten: Platte und Einstellungen wieder laden">↩️</button>' : ''}<button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {
@@ -222,13 +265,17 @@ export async function loadStats() {
   loadSlices();
   try {
     const s = await api('stats');
-    $('#st-sum').textContent = `${s.prints} Drucke${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
-    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${(s.grams / 1000).toFixed(2)} kg</b></div>` +
+    $('#st-sum').textContent = `${s.prints} ${s.prints === 1 ? 'Druck' : 'Drucke'}${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
+    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${Math.round(s.grams)} g` : `${(s.grams / 1000).toFixed(2)} kg`}</b></div>` +
       `<div><span>Kosten</span><b>${s.cost.toFixed(2)} €</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1)} kWh</b></div><div><span>Stromkosten</span><b>${(s.kwh_cost || 0).toFixed(2)} €</b></div>` : '');
-    $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${f.name}</span><b>${f.grams} g</b></div>`).join('');
-    $('#st-hist').innerHTML = s.history.map(h => `<div class="item"><span class="grow">${new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} – ${h.name}</span>` +
-      `<span class="q-status ${h.result}">${h.result}</span><span class="muted small">${(h.grams || []).reduce((a, b) => a + b, 0).toFixed(1)} g${h.cost ? ` · ${h.cost.toFixed(2)} €` : ''}${h.kwh != null ? ` · ⚡ ${h.kwh.toFixed(2)} kWh` : ''}</span></div>`).join('') || '<div class="muted">Noch keine Drucke</div>';
+    $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${escH(f.name)}</span><b>${f.grams} g</b></div>`).join('');
+    $('#st-hist').innerHTML = s.history.map(h => {
+      const info = [new Date(h.started * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }), h.result, h.source === 'am Drucker gestartet' ? h.source : '', `${h.result === 'abgebrochen' && h.part != null ? 'etwa ' : ''}${((h.grams || []).reduce((a, b) => a + b, 0) * (h.part ?? 1)).toFixed(1)} g`,
+        h.cost ? `${h.cost.toFixed(2)} €` : '', h.kwh != null ? `⚡ ${h.kwh.toFixed(2)} kWh` : ''].filter(Boolean).join(' · ');
+      return `<div class="item"><span class="grow"><b class="wrap-name">${escH(h.name)}</b><br><small class="muted">${info}</small></span>`
+        + `${h.again && h.result !== 'druckt' ? `<button class="ghost small-btn" data-again="${escH(h.job)}">↻ Nochmal</button>` : ''}</div>`;
+    }).join('') || '<div class="muted">Noch keine Drucke</div>';
   } catch (_) { /* ignore */ }
 }
 
@@ -281,13 +328,13 @@ async function startCalib(kind) {
     if (j.status === 'fehler') throw new Error(j.error);
     cal.jobDone = j;
     $('#cal-body').textContent = `Fertig gesliced – ${(j.result.stats || {})['estimated printing time (normal mode)'] || ''}`;
-    $('#cal-legend').innerHTML = cal.legend.map(l => `<div class="item"><span class="grow">${l}</span></div>`).join('');
+    $('#cal-legend').innerHTML = cal.legend.map(l => `<div class="item"><span class="grow">${escH(l)}</span></div>`).join('');
     $('#cal-ask').textContent = cal.ask;
     const sel = $('#cal-choice'), h = $('#cal-height');
     if (cal.apply.formula) { sel.classList.add('hidden'); h.classList.remove('hidden'); }
     else {
       h.classList.add('hidden'); sel.classList.remove('hidden');
-      sel.innerHTML = cal.apply.values.map((v, i) => `<option value="${v}">${cal.legend[i] || v} → ${v}</option>`).join('');
+      sel.innerHTML = cal.apply.values.map((v, i) => `<option value="${escH(v)}">${escH(cal.legend[i] || v)} → ${escH(v)}</option>`).join('');
     }
     $('#cal-result').classList.remove('hidden');
   } catch (e) { $('#cal-body').textContent = 'Fehler: ' + e.message; }
@@ -327,6 +374,7 @@ export async function calibAction(act) {
 export async function jobsAction(act) {
   if (act === 'mc-cancel') closeCheck(false);
   else if (act === 'mc-go') closeCheck(true);
+  else if (act === 'mc-spool') spoolAction('sp-edit', { dataset: { id: shortSpool() } });
   else if (act === 'mc-reload') loadSnapshot();
   else if (act === 'mc-soak-go') {
     try {
@@ -335,6 +383,15 @@ export async function jobsAction(act) {
     } catch (e) { toast(e.message, true); }
   }
   else if (act === 'q-next') startNext();
+  else if (act === 'q-cleared') api('queue/cleared', { method: 'POST', json: {} }).then(refreshQueue).catch(e => toast(e.message, true));
+  else if (act === 'q-fl-ok') api('queue/first-layer-seen', { method: 'POST', json: {} }).then(refreshQueue).catch(e => toast(e.message, true));
+  else if (act === 'q-fl-off') {
+    await saveState({ first_layer: false });
+    $('#opt-first-layer').checked = false;
+    for (const id of ['#first-layer', '#dev-badge']) $(id).classList.add('hidden');
+    await api('queue/first-layer-seen', { method: 'POST', json: {} });
+    toast('Keine Meldung mehr nach der ersten Schicht. Wieder an: Aufträge → Meldung & Kamera-Prüfung');
+  }
   else if (act === 'q-refresh') { refreshQueue(); loadStats(); }
   else if (act === 'sto-clean') cleanStorage(false);
   else if (act === 'sl-clear') clearSlices();
