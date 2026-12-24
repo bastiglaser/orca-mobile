@@ -1575,7 +1575,7 @@ class NoPrinter:
 class Elegoo(sdcp.Printer):
     kind = "sdcp"
     caps = {"files": True, "camera": True, "light": True, "fans": True, "temps": True, "discover": True,
-            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True,
+            "history": True, "timelapse": True, "extra": True, "control": True, "filaments": True, "move": True, "bed_z": True,
             "heat": True}
 
     @staticmethod
