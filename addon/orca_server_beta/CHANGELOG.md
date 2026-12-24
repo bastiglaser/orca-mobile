@@ -7,7 +7,7 @@ Alle Druckertypen simuliert und jede Funktion durchgespielt, alle 1201 Druckerpr
 - **Sperrflächen der Platte** werden genau beachtet, auch als Rahmen oder Streifen (Anycubic Kobra 3 und Kobra 3 Max, Qidi X-Plus 4). Vorher galt dort fast die ganze Platte als gesperrt
 - **OctoPrint**: Start, Fortsetzen und Fertig werden richtig erkannt (vorher teils „Abgebrochen“), Dateinamen mit Leerzeichen starten
 - **PrusaLink**: Der Speicher wird selbst erkannt (USB-Stick oder Raspberry Pi), die Datei wird nur einmal übertragen
-- **Bambu Lab im LAN**: Bricht die Übertragung ab, versucht Orca es einmal neu
+- **Bambu Lab im LAN**: Die Übertragung wird sauber beendet, vorher konnte das Ende der Datei verloren gehen. Bricht sie trotzdem ab, versucht Orca es einmal neu
 - **Sicherer**: Ein Start während eines laufenden Drucks wird abgelehnt, „Platte ist leer“ wird schon vor dem Hochladen geprüft
 - Verbindungsfehler im Klartext (nicht erreichbar, Zugang abgelehnt, Datei fehlt)
 - **Handbuch** überarbeitet, neu: „Welcher Drucker kann was?“
