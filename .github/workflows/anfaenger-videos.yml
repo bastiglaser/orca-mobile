@@ -29,7 +29,7 @@ jobs:
           python-version: "3.12"
       - name: Werkzeuge installieren (Piper, Playwright, ffmpeg)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-cjk fonts-symbola
           pip install piper-tts playwright httpx aiohttp websockets numpy pillow fastapi uvicorn python-multipart
           playwright install ffmpeg
       - name: Orca Server bauen und starten (wie Home Assistant, Beta-Add-on)
