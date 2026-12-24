@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.9.2-beta.9
+- **OrcaSlicer 2.5.4 statt 2.5.3** (Fehlerkorrekturen der Orca-Entwickler: weitere Filamente übernehmen nicht mehr Einstellungen des ersten, Gitter- und Baumstützen, Löcher neben inneren Brückenschichten, Profile für Prusa, Qidi, Sovol und Snapmaker U1). Geprüft: Würfel mit allen 1201 Druckerprofilen mit der echten 2.5.4-CLI (1197 ok, vorher 1196), Vergleich 2.5.3 gegen 2.5.4 auf fünf Druckern mit gleichem Filament und gleicher Schichtzahl, alle Druckertypen simuliert
+
 ## 0.9.2-beta.8
 Alle Druckertypen simuliert und jede Funktion durchgespielt, alle 1201 Druckerprofile mit der echten Orca gesliced. Vorher liefen 1093 durch, jetzt 1196. Ein Simulator ersetzt keinen echten Drucker.
 - **Slicen**: Lücken in Herstellerprofilen werden ausgeglichen (u. a. Anycubic, Wanhao, Raise3D, Dremel, Cubicon, Delta-Drucker)
