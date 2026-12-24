@@ -52,12 +52,12 @@ function render() {
   sheet.querySelector('#spool-body').innerHTML = (list.length ? `<div class="list">${sorted.map(x => {
     const low = x.left < LOW;
     const sub = [x.type !== x.name.toUpperCase() ? x.type : '', place(x), low ? (x.left > 0 ? '⚠ fast leer' : '⚠ leer') : ''].filter(Boolean).join(' · ');
-    return `<div class="item tap" data-act="sp-edit" data-id="${x.id}" role="button" tabindex="0"><span class="sp-dot" style="background:${x.color}"></span>
+    return `<div class="item tap" data-act="sp-edit" data-id="${esc(x.id)}" role="button" tabindex="0"><span class="sp-dot" style="background:${esc(x.color)}"></span>
       <span class="grow"><b class="wrap-name">${esc(x.name)}</b>${sub ? `<br><small class="${low ? 'sp-low' : 'muted'}">${esc(sub)}</small>` : ''}
       <span class="sp-bar"><i style="width:${Math.min(100, x.left / x.full * 100)}%${low ? ';background:var(--warn)' : ''}"></i></span></span><b>${g(x.left)}</b></div>
       <div class="sp-act">${undo?.id === x.id ? `<button class="small-btn" data-act="sp-undo">↶ Rückgängig</button>`
-        : x.in ? `<button class="small-btn" data-act="sp-roll" data-id="${x.id}">Neue Rolle (1 kg) eingelegt</button>`
-          : `<button class="small-btn" data-act="sp-load" data-id="${x.id}">In den Drucker einlegen</button>`}</div>`;
+        : x.in ? `<button class="small-btn" data-act="sp-roll" data-id="${esc(x.id)}">Neue Rolle (1 kg) eingelegt</button>`
+          : `<button class="small-btn" data-act="sp-load" data-id="${esc(x.id)}">In den Drucker einlegen</button>`}</div>`;
   }).join('')}</div><div class="muted small">Spule antippen, um Rest oder Datum zu ändern. Der Verbrauch wird nach jedem Druck von der eingelegten Spule abgezogen.</div>`
     : '<div class="note">Leg deine Spulen einmal an. Orca zieht dann nach jedem Druck den Verbrauch ab und warnt vor dem Start, wenn das Filament nicht reicht.</div>')
     + '<div class="row"><button data-act="sp-new">＋ Spule anlegen</button></div>';

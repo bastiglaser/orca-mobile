@@ -20,7 +20,11 @@ from urllib.parse import quote
 import httpx
 import websockets
 
+from .shape import VALUE, fit
+
 CHUNK = 1024 * 1024
+STATUS_SHAPE = {"PrintInfo": {"Status": VALUE, "TaskId": VALUE, "Filename": VALUE}, "LightStatus": {}, "CurrentFanSpeed": {}}
+ATTR_SHAPE = {"DevicesStatus": {}, "UsbDiskStatus": VALUE, "CameraStatus": VALUE}
 
 CMD_STATUS, CMD_ATTR = 0, 1
 CMD_START, CMD_PAUSE, CMD_STOP, CMD_RESUME = 128, 129, 130, 131
@@ -226,18 +230,23 @@ class Printer:
             d = json.loads(msg)
         except ValueError:
             return
-        self.mainboard = d.get("MainboardID") or d.get("Data", {}).get("MainboardID") or self.mainboard
+        if not isinstance(d, dict):
+            return
+        data = fit(d.get("Data"), {})
+        board = d.get("MainboardID") or data.get("MainboardID")
+        self.mainboard = board if isinstance(board, str) and board else self.mainboard
         if "Status" in d:
-            self.status = d["Status"]
+            self.status = fit(d["Status"], STATUS_SHAPE)
+            cur = self.status.get("CurrentStatus")
+            if cur is not None:
+                self.status["CurrentStatus"] = [x for x in (cur if isinstance(cur, list) else [cur]) if isinstance(x, (int, float))]
             self.updated = time.time()
             self._track_pause()
         if "Attributes" in d:
-            self.attributes = d["Attributes"]
-        data = d.get("Data")
-        if isinstance(data, dict) and data.get("RequestID") in self._pending:
-            fut = self._pending.pop(data["RequestID"])
-            if not fut.done():
-                fut.set_result(data.get("Data", {}))
+            self.attributes = fit(d["Attributes"], ATTR_SHAPE)
+        fut = self._pending.pop(str(data.get("RequestID")), None)
+        if fut and not fut.done():
+            fut.set_result(fit(data.get("Data"), {}))
 
     def _track_pause(self):
         """Pausen des laufenden Auftrags merken. Der CC druckt manchmal nach kurzer Zeit von selbst weiter; dann
@@ -382,13 +391,13 @@ class Printer:
     async def history(self, limit: int = 20) -> list[dict]:
         """Druckverlauf direkt vom Drucker (neueste zuerst)."""
         r = await self.command(CMD_HISTORY, {}, timeout=10)
-        ids = [i for i in (r or {}).get("HistoryData") or [] if i]
+        ids = [i for i in (r or {}).get("HistoryData") or [] if isinstance(i, str) and i]
         if not ids:
             return []
         ids = ids[-limit:] if len(ids) > limit else ids
         d = await self.command(CMD_TASK, {"Id": ids}, timeout=15)
         out = []
-        for t in (d or {}).get("HistoryDetailList") or []:
+        for t in fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []:
             reason = t.get("ErrorStatusReason") or 0
             tl = t.get("TimeLapseVideoStatus") or 0
             out.append({"id": t.get("TaskId"), "name": t.get("TaskName"), "begin": t.get("BeginTime"), "end": t.get("EndTime"),
@@ -415,7 +424,7 @@ class Printer:
             d = await self.command(CMD_TASK, {"Id": [tid]}, retry=False, timeout=8)
         except RuntimeError:
             return None
-        lst = (d or {}).get("HistoryDetailList") or []
+        lst = fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []
         url = str((lst[0].get("Thumbnail") if lst else "") or "")
         if not url:
             return None
@@ -444,7 +453,7 @@ class Printer:
         if not tid:
             return ""
         d = await self.command(CMD_TASK, {"Id": [tid]}, retry=retry, timeout=8)
-        lst = (d or {}).get("HistoryDetailList") or []
+        lst = fit(d, {"HistoryDetailList": [{}]}).get("HistoryDetailList") or []
         code = (lst[0].get("ErrorStatusReason") if lst else 0) or 0
         return ERROR_REASON.get(code, f"Fehlercode {code}")
 
@@ -641,7 +650,7 @@ class Printer:
         st = pi.get("Status")
         connected = self.connected and time.time() - self._last_rx < 45
         cs = s.get("CurrentStatus")
-        machine = cs[0] if isinstance(cs, list) and cs else cs
+        machine = (cs[0] if cs else None) if isinstance(cs, list) else cs
         # Nach einem Stopp behält der CC Schicht/Datei des alten Auftrags in PrintInfo. Gilt nur als „läuft“,
         # wenn der Zustand das sagt. Hängt er (Basti 12.12.: „Bereit“, aber Drucker meint, es läuft noch),
         # sagen wir das klar und lassen „Stopp“ erreichbar.

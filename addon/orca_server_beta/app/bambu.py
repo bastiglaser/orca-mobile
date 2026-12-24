@@ -180,6 +180,8 @@ async def _read_packet(r: asyncio.StreamReader) -> tuple[int, bytes]:
         mult *= 128
         if not d & 0x80:
             break
+    if n > 16 * 1024 * 1024:   # echte Meldungen sind wenige KB groß
+        raise ConnectionError("Drucker schickt ungültige Daten")
     return head, (await r.readexactly(n)) if n else b""
 
 

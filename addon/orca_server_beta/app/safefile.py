@@ -69,7 +69,10 @@ def backup(path: Path):
     try:
         json.loads(path.read_text(encoding="utf-8"))
         tmp = path.with_name(f".{path.name}.bak.tmp")
-        shutil.copy2(path, tmp)
-        os.replace(tmp, bak(path))
+        try:
+            shutil.copy2(path, tmp)
+            os.replace(tmp, bak(path))
+        finally:
+            tmp.unlink(missing_ok=True)
     except (OSError, ValueError):
         pass

@@ -155,7 +155,8 @@ def broken(job):
 
 
 async def inside():
-    from app import main as m, printqueue, safefile, slicer
+    import numpy as np
+    from app import gcode, main as m, meshes, printqueue, safefile, shape, slicer
     # HA-Seitenleiste ohne Token, auch wenn der Supervisor die Browser-Adresse mitschickt
     m.OPTIONS_FILE.write_text(json.dumps({"access_token": "geheim"}))
     for ip, h, want in (("172.30.32.2", {"X-Forwarded-For": "192.168.1.5"}, 200), ("192.168.1.5", {}, 401)):
@@ -241,9 +242,69 @@ async def inside():
             await asyncio.sleep(.1)
             m.printer.active = "q"
         d.starts = 0
+        m.queue._recent.clear()   # der erste Start ist hier lange vorbei
         r = await asyncio.gather(c.post(f"/api/printer/send/{j.id}", json={"plate_checked": True}), swap())
         check("Druckerwechsel beim Hochladen startet nicht den falschen", r[0].status_code == 200 and (d.starts, other.starts) == (1, 0), (r[0].text, d.starts, other.starts))
     m.printer.active = "p"
+
+    # Druckstart nur mit echter Bestätigung, kein zweiter Start und kein Bewegen, solange der erste anläuft
+    def fresh():
+        nd = Dev()
+        nd.starts, nd.s = 0, dict(Dev.s)
+        m.printer.devices = {"p": nd}
+        m.queue.items, m.queue.pst = [], {}
+        m.queue._recent.clear()
+        return nd
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(m.app), base_url="http://x") as c:
+        d, r = fresh(), []
+        for v in ("false", "nein", 1, [1], None):
+            r.append((await c.post(f"/api/printer/send/{j.id}", json={"plate_checked": v})).status_code)
+        check("Platten-Bestätigung gilt nur als echtes Ja", d.starts == 0 and set(r) == {400}, r)
+        r = [(await c.post(f"/api/printer/send/{j.id}", json={"plate_checked": True})).status_code for _ in range(2)]
+        check("Zweiter Start direkt danach wird abgewiesen", d.starts == 1 and r[1] >= 400, r)
+        r = await c.post("/api/printer/move", json={"axis": "X", "dist": 10})
+        check("Bewegen direkt nach dem Start gesperrt", r.status_code >= 400, r.text)
+        d = fresh()
+
+        async def foreign():
+            await asyncio.sleep(.1)
+            d.s.update(state_code=13)
+        r = await asyncio.gather(c.post(f"/api/printer/send/{j.id}", json={"plate_checked": True}), foreign())
+        check("Fremder Druck beim Hochladen: kein Start", d.starts == 0 and r[0].status_code == 400, r[0].text)
+
+        # Unsinn vom Drucker darf Status und Anzeige nicht lahmlegen
+        d = fresh()
+        d.s.update(progress=float("nan"), nozzle=float("inf"))
+        r = await c.get("/api/printer/status")
+        check("NaN vom Drucker → leer statt Fehler", r.status_code == 200 and "NaN" not in r.text, r.text[:120])
+        check("Statusfelder mit falschem Aufbau fallen weg", shape.fit({"a": 5, "l": [1, {"x": 2}], "n": 1}, {"a": {}, "l": [{}]}) == {"a": {}, "l": [{"x": 2}], "n": 1})
+
+        # Beschädigte Dateien: verständliche Meldung
+        for n, b in (("a.3mf", b"PK kaputt"), ("a.obj", b"v 0 0 0\nf 99999999999999999999 1 1"), ("a.stl", b"")):
+            r = await c.post("/api/models", files={"file": (n, b)})
+            check(f"Beschädigte {n} → Klartext", r.status_code == 400 and not re.search(r"not a zip|int too|invalid", r.text), r.text)
+        for b in (b"[1]", b"5"):
+            r = await c.post("/api/profiles/import", files={"file": ("a.json", b)})
+            check("Profil mit falschem Aufbau → Klartext", r.status_code == 400 and "Profiltyp" in r.text, r.text)
+        g = Path(tempfile.mkdtemp()) / "a.gcode"
+        g.write_text("G1 Z.2\nT999999999999\nG1 X10 E1\nT1\nG1 X20 E1\n")
+        check("Werkzeugnummer über 255 stört die Vorschau nicht", gcode.parse(g, g.with_suffix(".bin"))["used_tools"] == [0, 1])
+        check("Adaptive Höhe rechnet bei Unsinnsgröße nicht ewig", meshes.adaptive_profile(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 1e8]], float), np.array([[0, 1, 2]]), .08, .3) == [])
+
+        # Projekte: anderer Name darf keines ersetzen, eines beschädigt verdeckt die anderen nicht
+        ids = [(await c.post("/api/projects", json={"name": n})).json()["id"] for n in ("Teil Ä", "Teil Ö", "Teil Ä")]
+        check("Projekt „Teil Ö“ ersetzt nicht „Teil Ä“", ids[0] == ids[2] != ids[1], ids)
+        (m.PROJECTS / "kaputt.json").write_text("[1]")
+        r = await c.get("/api/projects")
+        check("Beschädigtes Projekt verdeckt die anderen nicht", r.status_code == 200 and {"Teil Ä", "Teil Ö"} <= {p["name"] for p in r.json()}, r.text)
+        check("Beschädigtes Projekt öffnen → Meldung", (await c.post("/api/projects/kaputt/open")).status_code == 400)
+        full, m._store_files = m._store_files, lambda mm, mid: ((m.MODELS / f"{mid}.stl").write_bytes(b"x"), (_ for _ in ()).throw(OSError(28, "voll")))
+        n0 = len(list(m.MODELS.iterdir()))
+        r = await c.post("/api/models/primitive", json={"kind": "cube", "x": 9, "y": 9, "z": 9})
+        m._store_files = full
+        check("Volle Platte: keine halben Dateien", r.status_code == 500 and "voll" in r.text and len(list(m.MODELS.iterdir())) == n0, r.text)
+    m.printer.devices, m.printer.active = {"p": Dev(), "q": other}, "p"
+    m.queue.items, m.queue.pst = [], {}
 
     # Neustart: Druck war beim Beenden noch unterwegs
     async def quiet(*a, **k):

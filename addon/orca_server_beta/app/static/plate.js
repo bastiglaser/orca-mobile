@@ -327,7 +327,7 @@ function renderPaintBar() {
   });
   if (paint.layer === 'color') {
     bar.querySelector('.p-slots').innerHTML = slotColors.map((c, i) =>
-      `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+      `<button data-pext="${i + 1}" class="${paint.ext === i + 1 && paint.tool !== 'erase' ? 'on' : ''}" style="--c:${esc(c)}"><i></i>${i + 1}</button>`).join('');
   } else {
     const [ce, cb] = OVERLAY[paint.layer];
     bar.querySelector('.p-slots').innerHTML =
@@ -786,7 +786,7 @@ function fillPanel() {
   const s = o.bbox.getSize(new THREE.Vector3());
   const fs = $('#obj-ext');
   if (fs) {
-    fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${c}"><i></i>${i + 1}</button>`).join('');
+    fs.innerHTML = slotColors.map((c, i) => `<button data-ext="${i + 1}" class="${o.extruder === i + 1 ? 'on' : ''}" style="--c:${esc(c)}"><i></i>${i + 1}</button>`).join('');
     fs.querySelectorAll('button').forEach(b => b.onclick = () => { o.extruder = +b.dataset.ext; colorObject(o); fillPanel(); persist(); });
     const ud = o.mesh.geometry.userData;
     $('#obj-painted').classList.toggle('hidden', !ud.faceExt);
@@ -1383,9 +1383,9 @@ function renderExtras(o) {
   $('#obj-vlh').value = o.variable_layer ? (o.variable_layer.off ? 'off' : String(o.variable_layer.quality)) : '';
   const h = o.bbox.getSize(new THREE.Vector3()).z;
   $('#obj-ranges').innerHTML = (o.ranges || []).map((r, i) => `<div class="item range-item" data-i="${i}">
-      <div class="row space" style="margin:0"><b class="small">Bereich ${i + 1}: ${r.min_z}–${r.max_z} mm</b><button class="ghost danger small-btn" data-del>✕</button></div>
-      <div class="mini-grid"><label>von mm<input type="number" step="0.5" data-k="min_z" value="${r.min_z}"></label><label>bis mm<input type="number" step="0.5" data-k="max_z" value="${r.max_z}"></label><span></span>
-      ${RANGE_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${r.settings?.[k] ?? ''}"></label>`).join('')}</div></div>`).join('');
+      <div class="row space" style="margin:0"><b class="small">Bereich ${i + 1}: ${esc(r.min_z)}–${esc(r.max_z)} mm</b><button class="ghost danger small-btn" data-del>✕</button></div>
+      <div class="mini-grid"><label>von mm<input type="number" step="0.5" data-k="min_z" value="${esc(r.min_z)}"></label><label>bis mm<input type="number" step="0.5" data-k="max_z" value="${esc(r.max_z)}"></label><span></span>
+      ${RANGE_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${esc(r.settings?.[k])}"></label>`).join('')}</div></div>`).join('');
   $('#obj-ranges').querySelectorAll('.range-item').forEach(el => {
     const r = o.ranges[+el.dataset.i];
     el.querySelector('[data-del]').onclick = () => { o.ranges.splice(+el.dataset.i, 1); persist(); renderExtras(o); };
@@ -1395,9 +1395,9 @@ function renderExtras(o) {
   $('#obj-mods').innerHTML = (o.modifiers || []).map((m, i) => `<div class="item mod-item" data-i="${i}">
       <div class="row space" style="margin:0"><select data-k="shape"><option value="cube">Quader</option><option value="cylinder">Zylinder</option><option value="sphere">Kugel</option></select><button class="ghost danger small-btn" data-del>✕</button></div>
       <div class="mini-grid">
-        <label>Größe X<input type="number" step="1" data-k="sx" value="${m.sx}"></label><label>Größe Y<input type="number" step="1" data-k="sy" value="${m.sy}"></label><label>Größe Z<input type="number" step="1" data-k="sz" value="${m.sz}"></label>
-        <label>Versatz X<input type="number" step="1" data-k="px" value="${m.px || 0}"></label><label>Versatz Y<input type="number" step="1" data-k="py" value="${m.py || 0}"></label><label>Mitte Z ab unten<input type="number" step="1" data-k="pz" value="${m.pz ?? m.sz / 2}"></label>
-        ${MOD_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${m.settings?.[k] ?? ''}"></label>`).join('')}
+        <label>Größe X<input type="number" step="1" data-k="sx" value="${esc(m.sx)}"></label><label>Größe Y<input type="number" step="1" data-k="sy" value="${esc(m.sy)}"></label><label>Größe Z<input type="number" step="1" data-k="sz" value="${esc(m.sz)}"></label>
+        <label>Versatz X<input type="number" step="1" data-k="px" value="${esc(m.px || 0)}"></label><label>Versatz Y<input type="number" step="1" data-k="py" value="${esc(m.py || 0)}"></label><label>Mitte Z ab unten<input type="number" step="1" data-k="pz" value="${esc(m.pz ?? m.sz / 2)}"></label>
+        ${MOD_FIELDS.map(([k, l, st]) => `<label>${l}<input data-s="${k}" ${st ? `type="number" step="${st}"` : 'type="text" inputmode="decimal"'} placeholder="Profil" value="${esc(m.settings?.[k])}"></label>`).join('')}
       </div><select data-s="sparse_infill_pattern">${PATTERNS}</select></div>`).join('');
   $('#obj-mods').querySelectorAll('.mod-item').forEach(el => {
     const m = o.modifiers[+el.dataset.i];

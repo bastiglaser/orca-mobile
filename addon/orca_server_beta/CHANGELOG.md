@@ -1,5 +1,24 @@
 # Änderungen
 
+## 0.9.2-beta.16
+
+Fünf weitere Suchrunden nach Fehlern und Schwachstellen, danach ein Belastungstest.
+
+**Drucken**
+- Zweimal schnell „Drucken“ startet sicher nur einen Druck. Solange der Drucker anläuft, sind Bewegen, Vorheizen und Trocknen gesperrt.
+- Beginnt am Drucker ein anderer Druck, während deine Datei noch hochlädt, wird nicht mehr dazwischen gestartet.
+- Die Bestätigung „Platte ist leer“ gilt nur noch als eindeutiges Ja.
+- Die Reihenfolge in der Warteschlange lässt sich auch mit mehreren Druckern richtig ändern.
+- Schickt ein Drucker unsinnige Werte, bleiben Status und Anzeige trotzdem benutzbar.
+
+**Dateien und Projekte**
+- Projekte mit ähnlichen Namen („Teil Ä“ und „Teil Ö“) überschreiben sich nicht mehr, ebenso neu angelegte Drucker.
+- Beschädigte Modelle, Profile, Projekte und G-Codes führen zu einer verständlichen Meldung statt zu einem Fehler.
+- Bei vollem Speicher oder Stromausfall bleiben keine halben Dateien mehr liegen.
+
+**Sicherheit**
+- Texte aus fremden Dateien und Druckern werden an weiteren Stellen der Oberfläche unschädlich gemacht.
+
 ## 0.9.2-beta.15
 Zweite Runde der Sicherheits- und Stabilitätsprüfung.
 
