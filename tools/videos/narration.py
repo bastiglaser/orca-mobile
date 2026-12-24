@@ -27,7 +27,7 @@ N = {
     "v2.06": "Unten wählst du die Qualität. Profil nimmt deine Einstellungen. Max Qualität druckt fein, Max Speed schnell, Stabil macht feste Teile.",
     "v2.07": "Bei Überhängen kannst du Stützen einschalten. Baum, überall ist für die meisten Teile eine gute Wahl.",
     "v2.08": "Unter Filamente wählst du dein Material. Beim Elegoo mit Canvas holst du die Farben mit einem Tipp direkt vom Drucker.",
-    "v2.08b": "Vor dem Slicen schaut die App mit. Die Karte Das gilt für diesen Slice zeigt deine Einstellungen. Der Vorab Check warnt, wenn etwas nicht passt.",
+    "v2.08b": "Vor dem Slicen schaut die App mit. Die Karte Das gilt für diesen Slice zeigt deine Einstellungen. Der Vorab Check prüft dein Teil. Findet er etwas, hilft der Knopf Alle beheben.",
     "v2.09": "Jetzt tippst du ganz unten auf Platte slicen. Orca Slicer berechnet den Druck, das dauert meist nur Sekunden.",
     "v2.10": "Danach öffnet sich die Vorschau. Oben siehst du Druckzeit und Filamentverbrauch.",
     "v2.11": "Mit dem Schieberegler schaust du dir jede Schicht an. So erkennst du Probleme, bevor sie Material kosten.",
