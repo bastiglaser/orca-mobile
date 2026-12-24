@@ -29,6 +29,10 @@ TITLES = {
     "2": ("02-Erster-Druck", "Folge 2", "Dein erster Druck", ["Modell laden", "Anordnen", "Qualität wählen", "Slicen", "Vorschau prüfen", "Drucken"]),
     "3": ("03-Druck-ueberwachen", "Folge 3", "Druck überwachen", ["Status & Temperaturen", "Kamera", "Pause & Stopp", "Aufträge"]),
     "4": ("04-Hilfe-und-Tipps", "Folge 4", "Hilfe & Tipps", ["Tipps", "Schnellwahl", "Einstellungen", "Kalibrieren", "Mehr Hilfe"]),
+    "5": ("05-Platten-und-Farben", "Folge 5", "Platten & Farben", ["Mehrere Platten", "Filament-Plätze", "Farbe je Teil", "Bemalen"]),
+    "6": ("06-Kopf-bewegen-und-Trocknen", "Folge 6", "Kopf bewegen & Trocknen", ["Kopf bewegen", "Temperatur", "Filament trocknen"]),
+    "8": ("08-Kalibrieren", "Folge 8", "Filament kalibrieren", ["Test wählen", "Testmodell", "Auswerten", "Übernehmen"]),
+    "7": ("07-Steckdose-und-Feuchte", "Folge 7", "Steckdose & Feuchte", ["Steckdose einrichten", "Verbrauch", "Auto-Aus", "Filament-Feuchte"]),
 }
 
 
@@ -255,10 +259,179 @@ def v4(st):
     st.mark(4)
     st.card(card("📖", "Mehr Hilfe", ["Anleitung, FAQ, „Wo finde ich …?“", "im Ordner <b>docs</b> auf GitHub"], "github.com/bastiglaser/orca-mobile"))
     say("v4.11")
+    st.card(card("▶", "Es geht weiter", ["5 · Platten & Farben", "6 · Kopf bewegen & Trocknen", "7 · Steckdose & Feuchte", "8 · Kalibrieren", "<small>danach: Einstellungen, Orca CAD</small>"]))
     say("v4.12", lambda: st.wait(1.0))
 
 
-VIDEOS = {"1": v1, "2": v2, "3": v3, "4": v4}
+def pick(st, sel, contains):
+    """Wählt in einer Auswahlliste den Eintrag, dessen Text <contains> enthält."""
+    val = st.app.evaluate("([s, c]) => { const o = [...document.querySelector(s).options].find(x => x.text.includes(c)); return o ? o.value : null }", [sel, contains])
+    st.app.locator(sel).select_option(value=val)
+
+
+def make_idle(base):
+    httpx.post(base + "/api/printer/action/stop", json={}, timeout=30)
+    time.sleep(2)
+
+
+# ------------------------------------------------------------------ Folge 5
+def v5(st):
+    say = st.say
+    st.head(*TITLES["5"][1:])
+    st.open_app()
+    st.mark(0)
+    def first():
+        load_model(st)
+        st.tap("[data-act=deselect]", after=0.5)
+    say("v5.01", first)
+    say("v5.02", lambda: st.tap("#plate-tabs [data-plate=new]", after=1.2))
+    say("v5.03", lambda: (st.tap("#plate-tabs [data-plate='0']", after=1.2), st.tap("#plate-tabs [data-plate='1']", after=1.0), st.tap("#plate-tabs [data-plate='0']", after=0.8)))
+    def objplate():
+        st.tap_canvas(0.5, 0.45)
+        st.app.wait_for_selector("#object-panel:not(.hidden)")
+        st.point("#obj-plate", hold=1.5)
+    say("v5.04", objplate)
+    st.mark(1)
+    say("v5.05", lambda: st.tap("[data-act=slot-add]", after=1.0))
+    say("v5.06", lambda: st.point("#slots", hold=2.0))
+    st.mark(2)
+    say("v5.07", lambda: (st.app.locator("#object-panel").scroll_into_view_if_needed(), st.point("#obj-ext", hold=2.0)))
+    st.mark(3)
+    say("v5.08", lambda: st.tap("[data-act=paint]", after=1.5))
+    def brush():
+        st.tap("[data-pext='2']", after=0.6)
+        st.drag_canvas([(0.42, 0.42), (0.55, 0.40), (0.56, 0.52), (0.44, 0.54), (0.46, 0.46), (0.54, 0.47)])
+        st.tap("[data-ptool=fill]", after=0.6)
+        st.tap("[data-ptool=erase]", after=0.6)
+        st.tap("[data-ptool=brush]", after=0.6)
+    say("v5.09", brush)
+    say("v5.10", lambda: st.tap("[data-act=paint-done]", after=1.5))
+    st.card(card("🎨", "Weiter mit Folge 6", ["Kopf bewegen", "Filament trocknen"]))
+    say("v5.11")
+
+
+# ------------------------------------------------------------------ Folge 6
+def v6(st):
+    say = st.say
+    st.head(*TITLES["6"][1:])
+    st.open_app()
+    nav(st, "device")
+    st.mark(0)
+    say("v6.01")
+    say("v6.02", lambda: st.point("#cam-btn", hold=1.5))
+    def cam():
+        st.tap("#cam-btn", after=2.0)
+        st.point("#cam-jog", hold=1.2)
+        st.tap("#cam-jog", after=1.5)
+    say("v6.03", cam)
+    say("v6.04", lambda: (st.tap("#jog-pad [data-step='10']", after=0.8), st.tap("#jog-pad [data-step='1']", after=0.8), st.tap("#jog-pad [data-step='0.1']", after=0.8)))
+    def move():
+        st.tap("#jog-pad [data-step='10']", after=0.5)
+        st.tap("[data-mv='X,1']", after=1.2)
+        st.tap("[data-mv='Y,1']", after=1.2)
+        st.tap("[data-mv='X,-1']", after=1.2)
+    say("v6.05", move)
+    st.mark(1)
+    say("v6.06", lambda: (st.app.locator("#heat-box summary").click(), st.wait(1.0), st.point("#heat-noz", hold=1.5)))
+    st.mark(2)
+    def dry():
+        pick(st, "#dry-mat", "PETG")
+        st.wait(1.0)
+        st.point("#dry-bed", hold=1.0)
+        st.point("#dry-h", hold=1.0)
+    say("v6.07", dry)
+    say("v6.08", lambda: (st.tap("[data-act=dry-go]", after=1.5), st.tap("#dlg button[value=ok]", after=2.0)))
+    say("v6.09", lambda: st.tap("[data-act=heat-off]", after=1.5))
+    say("v6.10", lambda: st.wait(1.0))
+
+
+# ------------------------------------------------------------------ Folge 7
+def v7(st):
+    say = st.say
+    st.head(*TITLES["7"][1:])
+    st.open_app()
+    nav(st, "device")
+    st.mark(0)
+    say("v7.01")
+    def open_en():
+        st.app.locator("#en-box summary").click()
+        st.wait(1.0)
+        st.tap("[data-act=en-setup]", after=1.5)
+    say("v7.02", open_en)
+    def setup():
+        pick(st, "#en-switch", "Steckdose")
+        st.wait(0.6)
+        pick(st, "#en-power", "Leistung")
+        st.wait(0.6)
+        pick(st, "#en-energy", "Energie")
+        st.type("#en-price", "0.32", after=0.6)
+    say("v7.03", setup)
+    st.mark(1)
+    say("v7.04", lambda: (st.tap("[data-act=en-save]", after=2.5), st.point("#en-body", hold=2.0)))
+    st.mark(2)
+    def auto():
+        st.tap("[data-act=en-setup]", after=1.2)
+        st.tap("summary:has-text('Automatisch ausschalten')", after=1.0)
+        st.tap("#en-auto", after=1.0)
+        st.point("#en-delay", hold=1.0)
+        st.point("#en-temp", hold=1.0)
+    say("v7.05", auto)
+    say("v7.06", lambda: (st.tap("[data-act=en-save]", after=1.5)))
+    st.mark(3)
+    def hum():
+        st.app.locator("#hum-box summary").click()
+        st.wait(1.0)
+        st.tap("[data-act=hum-setup]", after=1.5)
+        pick(st, ".hum-h", "PLA")
+        st.wait(0.6)
+        st.tap("[data-act=hum-add]", after=1.0)
+        val = st.app.evaluate("() => { const s = document.querySelectorAll('.hum-h')[1]; const o = [...s.options].find(x => x.text.includes('PETG')); return o && o.value }")
+        st.app.locator(".hum-h").nth(1).select_option(value=val)
+        st.wait(0.8)
+    say("v7.07", hum)
+    def hum2():
+        st.tap("[data-act=hum-save]", after=2.0)
+        st.point("#hum-body", hold=2.0)
+    say("v7.08", hum2)
+    st.card(card("🧪", "Weiter mit Folge 8", ["Filament kalibrieren"]))
+    say("v7.09")
+
+
+# ------------------------------------------------------------------ Folge 8
+def v8(st):
+    say = st.say
+    st.head(*TITLES["8"][1:])
+    st.open_app()
+    st.mark(0)
+    def first():
+        load_model(st)
+        st.tap("[data-act=deselect]", after=0.5)
+        st.top()
+    say("v8.01", first)
+    say("v8.02", lambda: (st.top(), st.tap("[data-act=calib]", after=1.5)))
+    say("v8.03", lambda: st.point("#cal-kind", hold=2.5))
+    say("v8.04", lambda: (st.tap("#cal-kind button", after=1.0), st.point("#cal-params", hold=1.5)))
+    st.mark(1)
+    def gen():
+        st.tap("#cal-go", after=0.5)
+        st.app.wait_for_selector("#cal-result:not(.hidden)", timeout=300000)
+        st.wait(1.0)
+    say("v8.05", gen)
+    st.mark(2)
+    say("v8.06", lambda: st.point("[data-act=cal-print]", hold=1.5))
+    say("v8.07", lambda: (st.point("#cal-ask", hold=0.8), st.app.locator("#cal-choice").select_option(index=3), st.wait(1.0)))
+    st.mark(3)
+    def apply():
+        st.tap("[data-act=cal-apply]", after=1.5)
+        if st.app.locator("#dlg[open]").count():
+            st.tap("#dlg button[value=cancel]", after=0.8)
+    say("v8.08", apply)
+    say("v8.09", lambda: st.wait(1.0))
+    st.card(card("🎓", "Das war die Reihe!", ["Zur Vertiefung:", "Alle Einstellungen erklärt", "Orca CAD erklärt"]))
+    say("v8.10")
+
+
+VIDEOS = {"1": v1, "2": v2, "3": v3, "4": v4, "5": v5, "6": v6, "7": v7, "8": v8}
 
 
 # ------------------------------------------------------------------ Ausgabe
@@ -293,7 +466,7 @@ def main():
     ap.add_argument("--base", default="http://127.0.0.1:8766")
     ap.add_argument("--out", default="/tmp/videos")
     ap.add_argument("--wavs", default="")
-    ap.add_argument("--only", default="1,2,3,4")
+    ap.add_argument("--only", default="1,2,3,4,5,6,7,8")
     ap.add_argument("--chrome", default="")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -316,6 +489,8 @@ def main():
                 seed(a.base)
             if n == "3":
                 prep_print(b, a.base)
+            if n in ("5", "6", "7", "8"):
+                make_idle(a.base)
             st = Stage(b, a.base, out / "raw" / name, durs)
             t = time.time()
             try:
