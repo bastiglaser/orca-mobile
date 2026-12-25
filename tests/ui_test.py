@@ -87,7 +87,8 @@ with sync_playwright() as p:
     pg.click("#set-type [data-type=machine]")
     time.sleep(0.5)
     pg.screenshot(path=str(SHOTS / "6b_dialog.png"))
-    pg.click("#dlg button[value=ok]")
+    # Reiterwechsel fragt nicht mehr nach und verwirft nichts
+    assert not pg.locator("#dlg").is_visible() and pg.evaluate("Object.keys(window.__om.S.edits.process).length") > 0, "Änderung ging beim Reiterwechsel verloren"
     time.sleep(1)
     pg.click("#set-pages button:nth-child(2)")
     time.sleep(0.5)

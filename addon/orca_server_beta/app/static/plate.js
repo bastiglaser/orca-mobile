@@ -774,7 +774,7 @@ function fillPanel() {
   const bs = $('#obj-bool-b');
   if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${esc(x.name)}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
-  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
+  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – ${noFix.has(o.id) ? 'Orca füllt sie beim Slicen, bitte Vorschau ansehen' : '„Netz reparieren“'}`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {
     $('#obj-mesh').textContent = '';
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
@@ -895,6 +895,7 @@ export async function objectAction(act) {
       o.mesh.geometry = await geometry(info.id);
       updateObject(o);
       meshInfo.delete(info.id);
+      if (act === 'repair') noFix.add(info.id);
       if (act === 'simplify') toast(`Vereinfacht: ${info.before.toLocaleString('de-DE')} → ${info.triangles.toLocaleString('de-DE')} Dreiecke (Bemalung entfernt)`);
       else {
         const b = info.report.before, a = info.report.after;

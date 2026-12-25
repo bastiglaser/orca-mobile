@@ -68,7 +68,7 @@ export function lastHint(r, now) {
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Zeile „Wie ist er geworden?“ (Aufträge, Gerät, Verlauf). d: {id, name, result, rating} */
-export function rateHtml(d, short = false) {
+export function rateHtml(d, short = false, taken = null) {
   if (!d) return '';
   const r = d.rating, b = (v, t, c = 'small-btn', fil = '') => `<button class="${c}" data-rate="${esc(d.id)}" data-v="${v}" data-fil="${esc(fil)}">${t}</button>`;
   if (!r) return `<div class="row wrap rate"><span>${d.result === 'abgebrochen' ? 'Wie sah er bis dahin aus?' : 'Wie ist er geworden?'}</span>${b('gut', '👍 Gut')}${b('schlecht', '👎 Nicht gut')}</div>`;
@@ -79,6 +79,6 @@ export function rateHtml(d, short = false) {
   const which = !short && PROBLEMS[r.problem]?.t === 'filament' && r.fils?.length > 1
     ? `<div class="row wrap"><span class="small">Bei welchem Filament?</span>${r.fils.map(([i, n]) => b(r.problem, `${n === r.used?.filament_name ? '✓ ' : ''}${esc(plainFil(n))}`, 'small-btn', i)).join('')}</div>` : '';
   return `<div class="rate">👎 ${esc(PROBLEMS[r.problem]?.l || r.problem)} ${b('schlecht', 'ändern', 'linkish')}${which}`
-    + (short ? '' : s?.text ? `<div class="small"><b>Vorschlag: ${esc(s.text)}</b>. Beim nächsten Slice mit ${type} bietet dir Orca das mit einem Knopf an.</div>` : r.problem === 'anders' ? '<div class="small">Gemerkt, steht im Verlauf.</div>' : '')
+    + (short ? '' : s?.text ? `<div class="small"><b>Vorschlag: ${esc(s.text)}</b>. ${taken?.(s) ? '✓ Übernommen, gilt für den nächsten Slice.</div>' : `Beim nächsten Slice mit ${type} bietet dir Orca das mit einem Knopf an.</div>`}` : r.problem === 'anders' ? '<div class="small">Gemerkt, steht im Verlauf.</div>' : '')
     + (s?.tip && !short ? `<div class="small">${esc(s.tip)}</div>` : '') + '</div>';
 }

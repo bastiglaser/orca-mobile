@@ -116,6 +116,30 @@ export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrec
   });
 }
 
+/** Zurück-Taste und Escape schließen das offene Fenster, statt die App zu verlassen. */
+export function initBack() {
+  const open = () => [...document.querySelectorAll('.modal:not(.hidden), #dlg[open]')].pop();
+  const shut = m => {
+    if (m.id === 'dlg') return m.close();
+    const b = m.querySelector('[data-act$=-close], [data-act$=-cancel], [data-x], [data-skip], .row.end .ghost');
+    if (b) b.click(); else m.classList.add('hidden');
+  };
+  let own = false;   // das Zurück kam von uns (Fenster wurde per Knopf geschlossen)
+  const sync = () => {
+    const m = open(), here = !!history.state?.omWindow;
+    if (m && !here && !own) history.pushState({ omWindow: true }, '');
+    else if (!m && here && !own) { own = true; history.back(); }
+  };
+  window.addEventListener('popstate', () => {
+    if (own) own = false; else { const m = open(); if (m) shut(m); }
+    setTimeout(sync, 0);
+  });
+  document.addEventListener('keydown', e => { const m = open(); if (e.key === 'Escape' && !e.defaultPrevented && m && m.id !== 'dlg') shut(m); });
+  const seen = new MutationObserver(sync);
+  document.querySelectorAll('.modal, #dlg').forEach(m => seen.observe(m, { attributes: true, attributeFilter: ['class', 'open'] }));
+  sync();
+}
+
 export function fmtTime(sec) {
   if (sec == null || isNaN(sec)) return '–';
   sec = Math.max(0, Math.round(sec));

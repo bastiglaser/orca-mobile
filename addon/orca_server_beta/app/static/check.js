@@ -226,7 +226,7 @@ export async function runChecks() {
   const lh = num(proc.layer_height);
   if (lh && nd && lh > nd * 0.8 + 0.001) out.push({ id: 'layer', level: 'bad', title: `Schichthöhe ${lh} mm ist zu groß für die ${nd}-mm-Düse`, why: `Höchstens etwa ${(nd * 0.8).toFixed(2)} mm, sonst halten die Schichten nicht.`,
     ...('layer_height' in S.edits.process ? { fixText: 'Profilwert nehmen', short: 'Profilwert', done: 'Es gilt wieder der Profilwert', fix: () => { delete S.edits.process.layer_height; emit('edits-changed'); } } : {}) });
-  return out.sort((a, b) => RANK[a.level] - RANK[b.level]);
+  return out.sort((a, b) => RANK[a.level] - RANK[b.level] || (b.id === 'last') - (a.id === 'last'));   // was beim letzten Druck schiefging, zuerst
 }
 
 export async function renderChecks() {

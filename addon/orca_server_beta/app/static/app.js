@@ -1,5 +1,5 @@
 // Orca Mobile – Hauptlogik: Navigation, Profilauswahl, Slicen
-import { $, $$, api, enc, S, on, emit, saveState, toast, dialog, reveal, keepFolds } from './core.js';
+import { $, $$, api, enc, S, on, emit, saveState, toast, dialog, reveal, keepFolds, initBack } from './core.js';
 import * as plate from './plate.js';
 import * as preview from './preview.js';
 import * as device from './device.js';
@@ -239,6 +239,7 @@ function bindUi() {
   });
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
+  initBack();
   plate.setAutoLayer(() => quickState().mode === 'quality');
   initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
   initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
@@ -260,8 +261,11 @@ function bindUi() {
 
 /** Zugeklappt steht da, was gilt: Prozess, Platte, Drucker. */
 function profileSum() {
+  const n = plate.objects.filter(o => o.plate === plate.plates.active && ['1', 'true'].includes(String(o.settings?.enable_support))).length;
+  $('#quick-supports option[value=profile]').textContent = n ? `An (${n === 1 ? '1 Teil' : n + ' Teile'})` : 'wie Profil';
   const b = $('#sel-bed').selectedOptions[0]?.textContent || '';
-  $('#profiles-sum').textContent = [quickBase().replace(/ @.*/, ''), b, S.state.machine.replace(/ nozzle$/, ' mm')].filter(Boolean).join(' · ');
+  const lh = S.edits.process.layer_height;
+  $('#profiles-sum').textContent = [quickBase().replace(/ @.*/, ''), lh && `Schicht ${String(lh).replace('.', ',')} mm`, b, S.state.machine.replace(/ nozzle$/, ' mm')].filter(Boolean).join(' · ');
   $('#orient-all').classList.toggle('hidden', plate.partInfo().length < 2);
 }
 
@@ -312,7 +316,7 @@ async function loadPresets(first) {
   await loadDependent(first);
 }
 
-async function loadDependent() {
+async function loadDependent(changed = false) {   // changed: der Bediener hat gerade den Drucker gewechselt
   const mach = S.state.machine;
   const md = await api(`presets/machine/${enc(mach)}`);
   S.machineValues = md.values;
@@ -321,8 +325,16 @@ async function loadDependent() {
   S.presets.filament = await api(`presets/filament?machine=${enc(mach)}`);
   const patch = {};
   const plain = n => String(n).split('@')[0].trim();
-  if (!S.presets.process.some(p => p.name === S.state.process)) {   // gleichnamiges Profil des neuen Druckers, sonst dessen Standard
-    patch.process = S.presets.process.find(p => plain(p.name) === plain(S.state.process))?.name || S.presets.process.find(p => p.name === md.values.default_print_profile)?.name || S.presets.process[0]?.name || '';
+  // Manche Hersteller geben Profile einer anderen Düse frei: Beim Wechsel eins für die eigene Düse nehmen, möglichst gleicher Art
+  const dia = n => parseFloat(/([\d.]+) nozzle/.exec(n)?.[1]), nd = parseFloat([].concat(md.values.nozzle_diameter)[0]), sysProc = S.presets.process.find(p => p.name === S.state.process)?.system;
+  if (changed && sysProc && dia(S.state.process) && dia(S.state.process) !== nd) {
+    const own = S.presets.process.filter(p => dia(p.name) === nd), kind = plain(S.state.process).replace(/^[\d.]+mm /, '');
+    const to = own.find(p => plain(p.name).replace(/^[\d.]+mm /, '') === kind) || own.find(p => p.name === md.values.default_print_profile) || own[0];
+    if (to) { patch.process = to.name; toast(`Andere Düse: Es gilt „${plain(to.name)}“.`); }
+  }
+  if (!patch.process && !S.presets.process.some(p => p.name === S.state.process)) {   // gleichnamiges Profil des neuen Druckers, sonst dessen Standard
+    const kind = n => plain(n).replace(/^[\d.]+mm /, ''), own = S.presets.process.filter(p => !dia(p.name) || dia(p.name) === nd);
+    patch.process = own.find(p => plain(p.name) === plain(S.state.process))?.name || own.find(p => kind(p.name) === kind(S.state.process))?.name || S.presets.process.find(p => p.name === md.values.default_print_profile)?.name || S.presets.process[0]?.name || '';
     if (S.state.process && patch.process && plain(patch.process) !== plain(S.state.process)) toast(`Für diesen Drucker gibt es kein „${plain(S.state.process)}“. Es gilt „${plain(patch.process)}“.`);
   }
   if (!S.presets.filament.some(p => p.name === S.state.filament)) {
@@ -335,7 +347,9 @@ async function loadDependent() {
     const twin = n => (known(n) ? n : S.presets.filament.find(p => plain(p.name) === plain(n))?.name);
     if (patch.filament) patch.filament = twin(S.state.filament) || patch.filament;
     const main = patch.filament || S.state.filament;
-    patch.slots = old.map((x, i) => { const n = i ? twin(x.name) || main : main; return n === x.name ? x : { color: x.color, name: n }; });
+    patch.slots = old.map((x, i) => { const n = i ? twin(x.name) || main : main; if (n === x.name) return x;
+      if (i && x.set) left['filament' + x.name] = x.set;   // eigene Werte bleiben beim Profil und gelten beim Zurückwechseln wieder
+      const set = i && n !== main && left['filament' + n]; return { color: x.color, name: n, ...(set ? { set: { ...set } } : {}) }; });
     const lost = old.filter((x, i) => i && !twin(x.name)).map(x => plain(x.name));
     if (lost.length) toast(`Für diesen Drucker gibt es kein Profil „${lost[0]}“. Es gilt „${plain(main)}“.`, true);
   }
@@ -486,7 +500,7 @@ async function selectPreset(type, name) {
   }
   if (type !== 'filament') { S.dropped = null; droppedIn = {}; }
   await saveState({ [type]: name });
-  if (type === 'machine') { S.edits.machine = {}; await loadDependent(); }
+  if (type === 'machine') { S.edits.machine = {}; await loadDependent(true); }
   else fillSelect($('#sel-' + type), S.presets[type], name);
   updateDirtyNote();
   updateClearance();
@@ -523,6 +537,8 @@ function renderQuick() {
   $('#quick-ironing').checked = !!q.ironing;
   const sp = $('#sel-process');
   sp.disabled = q.mode !== 'profile';
+  $('#proc-lock').classList.toggle('hidden', !sp.disabled);
+  if (sp.disabled) $('#proc-lock').textContent = `Bestimmt gerade „${QUICK[q.mode]?.label || q.mode}“. Zum Wählen oben auf „Profil“ tippen.`;
   sp.querySelector('option[data-quick]')?.remove();
   if (q.mode !== 'profile' && QUICK[q.mode]) {
     const o = document.createElement('option');
@@ -711,6 +727,7 @@ async function slice(plateIdx = plate.plates.active, quiet = false) {
     if (quiet) return job.id;
     await preview.refreshJobs(job.id);
     showView('preview');
+    const sh = $('#view-preview .sheet'); (sh.scrollHeight > sh.clientHeight ? sh : $('#view-preview')).scrollTop = 0;   // neue Druckzeit zuerst
     return job.id;
   } catch (e) {
     showError(st, e, { arrange: () => plate.arrange(), slice: () => slice(plateIdx) });

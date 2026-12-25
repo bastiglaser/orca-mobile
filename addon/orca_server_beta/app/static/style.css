@@ -358,6 +358,8 @@ body.zoning #zone-bar { right: 8px; }
 .chip { font-style: normal; font-size: 11px; background: rgba(240,160,32,.15); color: var(--warn); border-radius: 8px; padding: 1px 6px; }
 #bottomnav button.dot span { position: relative; }
 #bottomnav button.dot span::after { content: ''; position: absolute; top: -2px; right: -6px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+#dev-clear:not(.hidden), #fold-notes [data-act=q-reference] { margin-top: 10px; }
+.modal-box > .row.space:first-child { position: sticky; top: -14px; z-index: 2; background: var(--panel); margin: -14px 0 0; padding: 14px 0 6px; }   /* ✕ bleibt beim Scrollen da */
 #set-groups.simple .lbl .k { display: none; }
 .opt .lbl .t { hyphens: auto; }
 #set-type button.dot::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--warn); }

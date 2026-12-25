@@ -1,5 +1,5 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { rateHtml } from './rate.js';
+import { rateHtml, suggest } from './rate.js';
 import { $, $$, api, enc, S, toast, emit, on, dialog, saveState } from './core.js';
 import { printHints } from './check.js';
 import { loadSpools, shortSpool, spoolAction } from './spools.js';
@@ -91,6 +91,13 @@ export function initJobs() {
   }));
 }
 
+/** Ist der Vorschlag schon eingestellt? */
+function taken(s) {
+  if (!s?.t) return false;
+  if (s.t === 'brim') return !['profile', 'off', 'none', undefined].includes(S.state.quick?.brim) || /^(outer|brim_ears|inner)/.test(S.edits.process.brim_type || '');
+  return [S.edits[s.t], ...(s.t === 'filament' ? (S.state.slots || []).map(x => x.set) : [])].some(e => e && s.key in e && Math.abs(parseFloat([].concat(e[s.key])[0]) - s.to) < 1e-6);
+}
+
 /** Bewertung eines Drucks: „gut“, „schlecht“, ein Problem oder leer (zurücknehmen). */
 async function rate(b) {
   const v = b.dataset.v;
@@ -128,10 +135,10 @@ export async function refreshQueue() {
   badge.textContent = alert ? '!' : waiting;
   for (const banner of [$('#q-banner'), $('#dev-clear')]) {
     banner.classList.toggle('hidden', !q.awaiting_clear && !q.rate);
-    const text = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '', key = (text || q.rate) && text + JSON.stringify(q.rate || '');
+    const text = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '', key = (text || q.rate) && text + JSON.stringify(q.rate || '') + (q.rate?.rating?.problem ? taken(suggest(q.rate.rating.problem, q.rate.rating.used)) : '');
     if (banner.dataset.t === key) continue;
     banner.dataset.t = key;
-    banner.innerHTML = (text ? `${escH(text)}<div class="row"><button class="small-btn" data-act="q-cleared">✓ Platte ist leer</button></div>` : q.rate ? escH(`Letzter Druck: „${q.rate.name}“`) : '') + rateHtml(q.rate);
+    banner.innerHTML = (text ? `${escH(text)}<div class="row"><button class="small-btn" data-act="q-cleared">✓ Platte ist leer</button></div>` : q.rate ? escH(`Letzter Druck: „${q.rate.name}“`) : '') + rateHtml(q.rate, false, taken);
   }
   $('#q-next').disabled = !waiting;
   for (const id of ['#q-next', '#q-note']) $(id).classList.toggle('hidden', !waiting);
@@ -203,13 +210,14 @@ export async function loadSlices() {
     const [list, q] = await Promise.all([api('jobs'), api('queue')]);
     const queued = new Set(q.items.filter(i => ['wartet', 'startet', 'druckt'].includes(i.status)).map(i => i.job));
     $('#sl-sum').textContent = list.length ? `${list.length} Slice${list.length === 1 ? '' : 's'}` : '';
+    const names = new Set(), old = j => { const o = names.has(j.name); names.add(j.name); return o; };   // gleicher Name: nur der neueste ohne Zusatz
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${escH(j.id)}">
-        <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
+        <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${old(j) ? 'ältere Fassung vom ' : ''}${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
         · ${j.status === 'fertig' ? escH((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
         ${j.reopenable && j.status === 'fertig' ? '<button class="ghost" data-reopen title="Neu bearbeiten: Platte und Einstellungen wieder laden">↩️</button>' : ''}<button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {
-        if (!(await dialog(`Slice „${el.querySelector('b').textContent}“ vom ${el.querySelector('small').textContent.split('·')[0].trim()} löschen?`, { okText: 'Löschen', danger: true }))) return;
+        if (!(await dialog(`Slice „${el.querySelector('b').textContent}“ vom ${el.querySelector('small').textContent.split('·')[0].replace('ältere Fassung vom', '').trim()} löschen?`, { okText: 'Löschen', danger: true }))) return;
         try { await api('jobs/' + el.dataset.id, { method: 'DELETE' }); el.remove(); toast('Slice gelöscht'); emit('jobs-changed'); loadStorage(); loadSlices(); } catch (e) { toast(e.message, true); }
       });
       el.querySelector('[data-open]')?.addEventListener('click', () => emit('show-job', el.dataset.id));
