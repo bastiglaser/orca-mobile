@@ -6,6 +6,12 @@ const num = v => parseFloat(Array.isArray(v) ? v[0] : v);
 export const plainFil = n => String(n || '').split('@')[0].trim();
 const de = v => String(Math.round(v * 100) / 100).replace('.', ',');
 
+/** So schnell fährt die Außenwand wirklich: Der Materialfluss des Filaments bremst sie oft unter den eingestellten Wert. */
+function realSpeed(u) {
+  const v = num(u.outer_wall_speed), flow = num(u.filament_max_volumetric_speed), h = num(u.layer_height), w = String(u.outer_wall_line_width ?? '').includes('%') ? 0 : num(u.outer_wall_line_width) || 0;
+  return flow > 0 && h > 0 ? Math.min(v, flow / (h * ((w || 0.42) - h * 0.215))) : v;
+}
+
 // t: Prozess oder Filament, dir: in welche Richtung es hilft, to: neuer Wert (null = hier ist nichts mehr zu holen), tip: was sonst hilft
 export const PROBLEMS = {
   faeden: { l: 'Fäden', t: 'filament', key: 'nozzle_temperature', what: 'Düse', u: ' °C', dir: -1,
@@ -15,7 +21,7 @@ export const PROBLEMS = {
     to: (u, m) => (num(u.bed) + 5 <= (m ? m.bed[1] : 60) ? num(u.bed) + 5 : null),
     tip: () => 'Platte vorher mit Spülmittel und warmem Wasser waschen, nicht mehr mit den Fingern anfassen.' },
   rau: { l: 'Außen rau oder wellig', t: 'process', key: 'outer_wall_speed', what: 'Tempo der Außenwand', u: ' mm/s', dir: -1,
-    to: u => (num(u.outer_wall_speed) > 30 ? Math.max(30, Math.round(num(u.outer_wall_speed) * 0.7 / 5) * 5) : null),
+    to: u => { const v = realSpeed(u); return v > 30 ? Math.max(30, Math.round(v * 0.7 / 5) * 5) : null; },
     tip: () => 'Der Drucker muss fest stehen und darf nicht wackeln.' },
   luecken: { l: 'Löcher oder dünne Linien', t: 'filament', key: 'filament_max_volumetric_speed', what: 'Materialfluss höchstens', u: ' mm³/s', dir: -1,
     to: u => (num(u.filament_max_volumetric_speed) > 3 ? Math.round(num(u.filament_max_volumetric_speed) * 8) / 10 : null),
@@ -79,6 +85,6 @@ export function rateHtml(d, short = false, taken = null) {
   const which = !short && PROBLEMS[r.problem]?.t === 'filament' && r.fils?.length > 1
     ? `<div class="row wrap"><span class="small">Bei welchem Filament?</span>${r.fils.map(([i, n]) => b(r.problem, `${n === r.used?.filament_name ? '✓ ' : ''}${esc(plainFil(n))}`, 'small-btn', i)).join('')}</div>` : '';
   return `<div class="rate">👎 ${esc(PROBLEMS[r.problem]?.l || r.problem)} ${b('schlecht', 'ändern', 'linkish')}${which}`
-    + (short ? '' : s?.text ? `<div class="small"><b>Vorschlag: ${esc(s.text)}</b>. ${taken?.(s) ? '✓ Übernommen, gilt für den nächsten Slice.</div>' : `Beim nächsten Slice mit ${type} bietet dir Orca das mit einem Knopf an.</div>`}` : r.problem === 'anders' ? '<div class="small">Gemerkt, steht im Verlauf.</div>' : '')
+    + (short ? '' : s?.text ? `<div class="small"><b>Vorschlag: ${esc(s.text)}</b>. ${taken?.(s, r.used) ? '✓ Übernommen, gilt für den nächsten Slice.</div>' : `Beim nächsten Slice mit ${type} bietet dir Orca das mit einem Knopf an.</div>`}` : r.problem === 'anders' ? '<div class="small">Gemerkt, steht im Verlauf.</div>' : '')
     + (s?.tip && !short ? `<div class="small">${esc(s.tip)}</div>` : '') + '</div>';
 }

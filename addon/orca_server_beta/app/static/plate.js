@@ -1238,13 +1238,16 @@ async function applySnap(js) {
   plates.count = Math.max(1, snap.plates || 1);
   for (const [uid, p] of want) {
     const o = objects.find(x => x.uid === uid);
-    if (o) { for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o); }
+    if (o) {
+      if (o.id !== p.id) try { o.mesh.geometry = await geometry(p.id); o.id = p.id; } catch (_) { /* Modell gelöscht: Netz bleibt */ }   // z. B. nach „Netz reparieren“ oder „Vereinfachen“
+      for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o);
+    }
     else { try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ } }
   }
   plates.active = Math.max(0, Math.min(snap.plate_active || 0, plates.count - 1));
   showPlate();
   if (selected) fillPanel();
-  hist.cur = js;
+  hist.cur = JSON.stringify(plateSnapshot());   // so, wie es jetzt wirklich ist: sonst zählte jede Abweichung als neuer Schritt
   histButtons();
   persist();
 }

@@ -92,10 +92,12 @@ export function initJobs() {
 }
 
 /** Ist der Vorschlag schon eingestellt? */
-function taken(s) {
+function taken(s, used) {
   if (!s?.t) return false;
   if (s.t === 'brim') return !['profile', 'off', 'none', undefined].includes(S.state.quick?.brim) || /^(outer|brim_ears|inner)/.test(S.edits.process.brim_type || '');
-  return [S.edits[s.t], ...(s.t === 'filament' ? (S.state.slots || []).map(x => x.set) : [])].some(e => e && s.key in e && Math.abs(parseFloat([].concat(e[s.key])[0]) - s.to) < 1e-6);
+  const fil = used?.filament_name;   // bei mehreren Filamenten zählt nur das, um das es ging
+  const sets = s.t !== 'filament' ? [S.edits[s.t]] : S.state.filament === fil ? [S.edits.filament] : (S.state.slots || []).filter(x => x.name === fil).map(x => x.set);
+  return sets.some(e => e && s.key in e && Math.abs(parseFloat([].concat(e[s.key])[0]) - s.to) < 1e-6);
 }
 
 /** Bewertung eines Drucks: „gut“, „schlecht“, ein Problem oder leer (zurücknehmen). */
@@ -135,7 +137,7 @@ export async function refreshQueue() {
   badge.textContent = alert ? '!' : waiting;
   for (const banner of [$('#q-banner'), $('#dev-clear')]) {
     banner.classList.toggle('hidden', !q.awaiting_clear && !q.rate);
-    const text = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '', key = (text || q.rate) && text + JSON.stringify(q.rate || '') + (q.rate?.rating?.problem ? taken(suggest(q.rate.rating.problem, q.rate.rating.used)) : '');
+    const text = q.awaiting_clear ? `🧹 ${q.note || 'Druck beendet.'}` : '', key = (text || q.rate) && text + JSON.stringify(q.rate || '') + (q.rate?.rating?.problem ? taken(suggest(q.rate.rating.problem, q.rate.rating.used), q.rate.rating.used) : '');
     if (banner.dataset.t === key) continue;
     banner.dataset.t = key;
     banner.innerHTML = (text ? `${escH(text)}<div class="row"><button class="small-btn" data-act="q-cleared">✓ Platte ist leer</button></div>` : q.rate ? escH(`Letzter Druck: „${q.rate.name}“`) : '') + rateHtml(q.rate, false, taken);
@@ -297,7 +299,7 @@ export async function loadStats() {
   try {
     const s = await api('stats');
     $('#st-sum').textContent = `${s.prints} ${s.prints === 1 ? 'Druck' : 'Drucke'}${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
-    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${Math.round(s.grams)} g` : `${(s.grams / 1000).toFixed(2).replace('.', ',')} kg`}</b></div>` +
+    $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${String(Math.round(s.grams * 10) / 10).replace('.', ',')} g` : `${(s.grams / 1000).toFixed(2).replace('.', ',')} kg`}</b></div>` +
       `<div><span>Kosten</span><b>${euro(s.cost)}</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +
       (s.kwh != null ? `<div><span>Strom</span><b>${s.kwh.toFixed(1).replace('.', ',')} kWh</b></div><div><span>Stromkosten</span><b>${euro(s.kwh_cost || 0)}</b></div>` : '');
     $('#st-fil').innerHTML = s.per_filament.map(f => `<div class="item"><span class="grow">${escH(f.name)}</span><b>${String(f.grams).replace('.', ',')} g</b></div>`).join('');

@@ -77,6 +77,7 @@ q.cleared(); assert q.state()["rate"] is None, "bewertet und abgehakt: weg"
 printed("m"); q.cleared(); assert q.state()["rate"]["rating"] is None, "erst abgehakt: Bewerten geht noch"
 q.rate(None, q.state()["rate"]["id"], False, "faeden"); assert q.state()["rate"]["rating"]["problem"] == "faeden", "Vorschlag bleibt kurz stehen"
 q.ps(None)["cleared_at"] -= 3 * 3600; assert q.state()["rate"] is None, "nach zwei Stunden weg"
+q.renamed("m", "Neuer Name"); assert q.history[-1]["name"] == "Neuer Name", "Umbenennen gilt auch im Verlauf"
 q.history[:] = before
 
 print("2) Je Filament und Drucker die letzte Bewertung, Lösung nach gutem Druck bleibt bekannt: OK")
@@ -101,6 +102,8 @@ const used = { filament_type: 'PETG', nozzle_temperature: '240', nozzle_temperat
   bed: '70', bed_key: 'textured_plate_temp', outer_wall_speed: '100', filament_max_volumetric_speed: '10', support_top_z_distance: '0.2', elefant_foot_compensation: '0', top_shell_layers: '3' };
 const val = {}; for (const k in PROBLEMS) val[k] = suggest(k, used);
 assert.deepEqual(['faeden', 'rau', 'luecken', 'bricht', 'stuetzen', 'oben', 'fuss'].map(k => val[k].to), [235, 70, 8, 245, 0.25, 5, 0.1]);
+// Materialfluss bremst die Außenwand: Vorschlag muss unter dem wirklichen Tempo liegen (12 / (0,28 × 0,36) = 119, davon 70 Prozent)
+assert.equal(suggest('rau', { outer_wall_speed: '200', filament_max_volumetric_speed: '12', layer_height: '0.28', outer_wall_line_width: '0.42' }).to, 85);
 assert.equal(val.loest.t, 'brim');
 assert.deepEqual([suggest('loest', { ...used, brim_type: 'outer_only' }).key, suggest('loest', { ...used, brim_type: 'outer_only' }).to], ['textured_plate_temp', 75]);
 for (const k in PROBLEMS) { assert.ok(!('to' in (suggest(k, {}) || {})), k); assert.ok(!suggest(k, undefined)?.key); }   // ohne Werte nur der Tipp

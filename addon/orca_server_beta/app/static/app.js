@@ -610,6 +610,15 @@ function bindSliceName() {
     t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
   });
   document.addEventListener('plate-shown', show);
+  // Platte geleert: Der Name gehörte zum alten Teil
+  let had = plate.plates.active + ':' + plate.partInfo().length;
+  on('plate-changed', () => {
+    const n = plate.partInfo().length, [p, k] = had.split(':');
+    had = plate.plates.active + ':' + n;
+    if (n || !+k || +p !== plate.plates.active || !(S.state.plate_names || {})[p]) return;
+    clearTimeout(t); inp.value = ''; mark();
+    saveState({ plate_names: { ...S.state.plate_names, [p]: '' } });
+  });
   show();
 }
 

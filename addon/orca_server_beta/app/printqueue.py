@@ -38,7 +38,7 @@ log = logging.getLogger("orca")
 
 # Werte, an denen die Vorschläge nach einem misslungenen Druck drehen (static/rate.js)
 USED_FIL = ("filament_type", "nozzle_temperature", "nozzle_temperature_range_low", "nozzle_temperature_range_high", "filament_max_volumetric_speed")
-USED_PROC = ("brim_type", "outer_wall_speed", "support_top_z_distance", "elefant_foot_compensation", "top_shell_layers", "enable_support", "layer_height")
+USED_PROC = ("brim_type", "outer_wall_speed", "support_top_z_distance", "elefant_foot_compensation", "top_shell_layers", "enable_support", "layer_height", "outer_wall_line_width")
 
 
 PROBLEMS = ("", "faeden", "loest", "rau", "luecken", "bricht", "stuetzen", "oben", "fuss", "anders")
@@ -194,6 +194,13 @@ class PrintQueue:
             self.items.append({"id": uuid.uuid4().hex[:8], "job": jid, "name": j.name, "printer": self.pid(pid),
                                "plate": j.result.get("plate"), "quick": j.result.get("quick", ""), "warnings": len(j.result.get("warnings") or []),
                                "status": "wartet", "added": time.time()})
+        self._save()
+
+    def renamed(self, jid: str, name: str):
+        """Slice umbenannt: Warteschlange und Verlauf zeigen denselben Namen."""
+        for x in (*self.items, *self.history):
+            if x.get("job") == jid:
+                x["name"] = name
         self._save()
 
     def remove(self, qid: str):

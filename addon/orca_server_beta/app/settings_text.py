@@ -380,6 +380,8 @@ def parse_text(text: str, meta: dict) -> dict:
         if k not in meta["options"]:
             if "_" in k and not SECRET.search(k):
                 extra.append((cur, k, v))  # Orca-Schlüssel ohne Eingabefeld: nur melden, wenn er geändert wurde
+            elif cur in res and re.fullmatch(r"[a-z]{3,40}", k) and "=" in line:
+                unknown.append(k)   # vertippter oder erfundener Schlüssel
             continue
         if SECRET.search(k):
             secret.append(k)

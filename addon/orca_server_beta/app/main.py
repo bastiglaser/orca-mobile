@@ -1448,6 +1448,7 @@ def rename_job(jid: str, body: dict = Body(...)):
         raise HTTPException(400, "Name zu lang (max. 80 Zeichen)")
     j.name = name
     j.save()
+    queue.renamed(jid, name)
     return {**j.to_dict(), "file": _gcode_name(j)}
 
 
