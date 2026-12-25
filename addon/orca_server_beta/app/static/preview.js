@@ -160,7 +160,7 @@ export async function showJob(id) {
     ub.firstElementChild.innerHTML = '<b>Womit gesliced wurde</b><span class="small muted"></span>';
     ub.querySelector('span').textContent = u.text || `${j.result.process} · unverändert`;
     ub.lastElementChild.textContent = '';
-    for (const t of [`Drucker: ${j.result.machine}`, `Prozess: ${j.result.process}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
+    for (const t of [`Drucker: ${j.result.machine}`, `Prozess: ${j.result.process}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(j.result.bed_type ? [`Druckplatte: ${[...$('#sel-bed').options].find(o => o.value === j.result.bed_type)?.textContent || j.result.bed_type}`] : []), ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
       ub.lastElementChild.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t }));
   }
   emit('job-shown');
@@ -191,7 +191,7 @@ export async function showJob(id) {
     (j.result.quick
       ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span></div>`
       : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b></div>`) +
-    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
+    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(2).replace('.', ',') + ' g' : ''}</b></div>`).join('') +
     (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2).replace('.', ',')} €</b></div>` : '');
   forecast(time).then(f => {  // Strom-Prognose aus den gemessenen letzten Drucken (Energie & Steckdose)
     if (!f || S.currentJob !== id) return;
@@ -354,7 +354,7 @@ function applyRange() {
     t.line.geometry.setDrawRange(a * 2, Math.max(0, b - a) * 2);
   });
   const start = data.nl - (parseInt(raw.result.stats?.['total layers count'], 10) || data.nl) === 1 ? 1 : 0;   // Startcode vor der 1. Schicht nicht mitzählen
-  $('#layer-label').innerHTML = `${hi + 1 - start || 'Start'}<br>${(data.layerZ[hi] || 0).toFixed(2)}`;
+  $('#layer-label').innerHTML = `${hi + 1 - start || 'Start'}<br>${(data.layerZ[hi] || 0).toFixed(2).replace('.', ',')}`;
   if (m < n && m > 0) {
     const i = la + m - 1, s5 = i * 5;
     head.position.set(segs[s5 + 2], segs[s5 + 3], segs[s5 + 4]);

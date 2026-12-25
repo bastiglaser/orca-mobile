@@ -1242,6 +1242,7 @@ class Slicer:
         info["filaments"] = [{"name": x["name"], "color": x.get("color", ""),
                               "flow": round(ratio(d, "filament_flow_ratio") * ratio(process, "print_flow_ratio"), 4)} for x, d in zip(slots, prep["fil_dicts"])]
         info["plate"] = req.get("plate")
+        info["bed_type"] = str(req.get("bed_type") or "")
         info["quick"] = req.get("quick") or ""
         info["used"] = clean_used(req.get("used"))
         info["warnings"] = job.warnings[:20]

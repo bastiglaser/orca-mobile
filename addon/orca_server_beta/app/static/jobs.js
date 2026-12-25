@@ -187,12 +187,13 @@ export async function startNext() {
   refreshQueue();
 }
 
+const mb = v => String(v).replace('.', ',');
 export async function loadStorage() {
   try {
     const s = await api('storage');
-    $('#sto-total').textContent = `${s.total_mb} MB gesamt`;
-    $('#sto-boxes').innerHTML = `<div><span>Slices</span><b>${s.jobs}</b><small>${s.jobs_mb} MB</small></div>` +
-      `<div><span>Modelle</span><b>${s.models}</b><small>${s.models_mb} MB</small></div>`;
+    $('#sto-total').textContent = `${mb(s.total_mb)} MB gesamt`;
+    $('#sto-boxes').innerHTML = `<div><span>Slices</span><b>${s.jobs}</b><small>${mb(s.jobs_mb)} MB</small></div>` +
+      `<div><span>Modelle</span><b>${s.models}</b><small>${mb(s.models_mb)} MB</small></div>`;
     $('#sto-note').textContent = `Automatisch gelöscht werden Slices nach ${s.keep_days} Tagen (in Home Assistant beim Add-on Orca unter „Konfiguration“ einstellbar) und Modelle, die auf keiner Platte liegen und ${Math.max(7, s.keep_days)} Tage nicht benutzt wurden. Aufträge in der Warteschlange und die letzten drei bleiben immer erhalten.`;
   } catch (_) { /* ignore */ }
 }
@@ -212,10 +213,12 @@ export async function loadSlices() {
     const [list, q] = await Promise.all([api('jobs'), api('queue')]);
     const queued = new Set(q.items.filter(i => ['wartet', 'startet', 'druckt'].includes(i.status)).map(i => i.job));
     $('#sl-sum').textContent = list.length ? `${list.length} Slice${list.length === 1 ? '' : 's'}` : '';
+    const twice = j => list.filter(x => x.name === j.name).length > 1;   // gleicher Name: eigene Werte dazuschreiben, daran erkennt man sie
+    const what = j => { const u = j.result?.used; return !twice(j) || !u ? '' : [...(u.rows || []).slice(1, 4), ...(u.text || '').split(' · ').filter(t => /^(Stützen|Rand):/.test(t))].map(t => ' · ' + escH(t.replace(/(\d)\.(\d)/g, '$1,$2'))).join(''); };
     const names = new Set(), old = j => { const o = names.has(j.name); names.add(j.name); return o; };   // gleicher Name: nur der neueste ohne Zusatz
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${escH(j.id)}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${old(j) ? 'ältere Fassung vom ' : ''}${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
-        · ${j.status === 'fertig' ? escH((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}</small></span>
+        · ${j.status === 'fertig' ? escH((j.result?.stats || {})['estimated printing time (normal mode)'] || 'fertig') : escH(j.status)}${j.result?.quick ? ' · ⚡ ' + escH(j.result.quick.split(' · ')[0]) : ''}${queued.has(j.id) ? ' · in Warteschlange' : ''}${what(j)}</small></span>
         ${j.reopenable && j.status === 'fertig' ? '<button class="ghost" data-reopen title="Neu bearbeiten: Platte und Einstellungen wieder laden">↩️</button>' : ''}<button class="ghost" data-ren title="Umbenennen">✏️</button>${queued.has(j.id) ? '' : '<button class="ghost danger" data-del>🗑</button>'}</div>`).join('') || '<div class="muted">Keine Slices gespeichert.</div>';
     $('#sl-list').querySelectorAll('.item').forEach(el => {
       el.querySelector('[data-del]')?.addEventListener('click', async () => {

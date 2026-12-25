@@ -353,6 +353,10 @@ async function loadDependent(changed = false) {   // changed: der Bediener hat g
     const lost = old.filter((x, i) => i && !twin(x.name)).map(x => plain(x.name));
     if (lost.length) toast(`Für diesen Drucker gibt es kein Profil „${lost[0]}“. Es gilt „${plain(main)}“.`, true);
   }
+  if (changed && patch.process) {   // eigene Werte wandern mit; was der andere Drucker schon so hat, gilt beim Zurückwechseln wieder
+    if (Object.keys(S.edits.process).length) left['process' + S.state.process] = { ...S.edits.process };
+    S.edits.process = { ...left['process' + patch.process], ...S.edits.process };
+  }
   if (Object.keys(patch).length) await saveState(patch);
   fillSelect($('#sel-machine'), S.presets.machine, S.state.machine);
   fillSelect($('#sel-process'), S.presets.process, S.state.process);
@@ -829,7 +833,7 @@ async function exportPlate(kind) {
 async function deleteCurrentJob() {
   const id = S.currentJob;
   if (!id) return;
-  if (!(await dialog(`Slice „${$('#pv-name').textContent}“ löschen?`, { okText: 'Löschen', danger: true }))) return;
+  if (!(await dialog(`Slice „${$('#pv-name').textContent}“ ${$('#pv-job').selectedOptions[0]?.textContent.match(/\d+\.\d+\.\d+, \d+:\d+/)?.[0].replace(/^/, 'vom ') || ''} löschen?`, { okText: 'Löschen', danger: true }))) return;
   try {
     await api('jobs/' + id, { method: 'DELETE' });
     S.currentJob = null;

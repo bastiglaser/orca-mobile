@@ -14,7 +14,11 @@ export const optName = k => { const m = S.meta?.options?.[k]; return (m && (m.la
 const PLAIN = { wall_loops: 'Wände', sparse_infill_density: 'Füllung innen', top_shell_layers: 'Deckschichten oben', bottom_shell_layers: 'Bodenschichten unten',
   sparse_infill_pattern: 'Füllmuster', brim_type: 'Rand (Brim)', brim_width: 'Randbreite',
   nozzle_temperature: 'Düsentemperatur', nozzle_temperature_initial_layer: 'Düse, erste Schicht', textured_plate_temp: 'Betttemperatur', hot_plate_temp: 'Betttemperatur', cool_plate_temp: 'Betttemperatur', eng_plate_temp: 'Betttemperatur',
-  outer_wall_speed: 'Tempo der Außenwand', filament_max_volumetric_speed: 'Materialfluss höchstens', support_top_z_distance: 'Abstand zur Stütze', elefant_foot_compensation: 'Unterste Schicht schmaler' };
+  outer_wall_speed: 'Tempo der Außenwand', filament_max_volumetric_speed: 'Materialfluss höchstens', support_top_z_distance: 'Abstand zur Stütze', elefant_foot_compensation: 'Unterste Schicht schmaler',
+  // im Reiter stehen diese Namen unter einer Überschrift, einzeln sagen sie nichts („Aktivieren“, „Erste Schicht“)
+  enable_prime_tower: 'Reinigungsturm', support_type: 'Stützenart', inner_wall_speed: 'Tempo der Innenwand', sparse_infill_speed: 'Tempo der Füllung', internal_solid_infill_speed: 'Tempo der massiven Füllung',
+  top_surface_speed: 'Tempo der Oberseite', initial_layer_speed: 'Tempo der ersten Schicht', textured_plate_temp_initial_layer: 'Bett, erste Schicht', hot_plate_temp_initial_layer: 'Bett, erste Schicht',
+  cool_plate_temp_initial_layer: 'Bett, erste Schicht', eng_plate_temp_initial_layer: 'Bett, erste Schicht' };
 export const plainName = k => PLAIN[k] || optName(k);
 const name = plainName;
 const where = r => [PLAIN[r.key] && optName(r.key) !== PLAIN[r.key] ? `„${optName(r.key)}“` : '', place(r.key) || TYPES[r.type]].filter(Boolean).join(' · ');
