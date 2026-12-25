@@ -1,7 +1,7 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
 import { esc, $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
 import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, quickState, saveQuickCustom } from './quick.js';
-import { baseValues } from './slicecard.js';
+import { baseValues, plainName } from './slicecard.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
 // Orcas eigene Stufe „Einfach“ lässt sogar Schichthöhe und Füllung weg. Das hier gehört für Einsteiger dazu:
@@ -221,7 +221,7 @@ function render() {
         if (focus) return focus.keys.has(o.key);
         if (!q && rank(o.key, m) > mode) { if (rank(o.key, m) === mode + 1) more++; return false; }
         if (q) {
-          const hay = `${o.key} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
+          const hay = `${o.key} ${plainName(o.key)} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -259,7 +259,7 @@ function render() {
   const has = (t, hit) => t !== type && (S.meta.layouts[t === 'machine' ? 'printer' : t] || []).some(p => p.groups.some(g => g.options.some(o => S.meta.options[o.key] && hit(o.key, label(S.meta.options[o.key], o.key)))));
   const kinds = Object.entries({ process: 'Prozess', filament: 'Filament', machine: 'Drucker' });
   const exact = q ? kinds.filter(([t]) => has(t, k => k === q)) : [];
-  const others = exact.length || !q ? exact : kinds.filter(([t]) => has(t, (k, l) => `${k} ${l}`.toLowerCase().includes(q)));
+  const others = exact.length || !q ? exact : kinds.filter(([t]) => has(t, (k, l) => `${k} ${plainName(k)} ${l}`.toLowerCase().includes(q)));
   const links = others.map(([t, l]) => `„${l}“ <button class="linkish" data-go="${t}">Dort suchen</button>`).join(' oder ');
   if (count && links) box.insertAdjacentHTML('beforeend', `<div class="sheet small">Weitere Treffer unter ${links}</div>`);
   if (!count && !more) {

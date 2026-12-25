@@ -214,7 +214,7 @@ export async function loadSlices() {
     const queued = new Set(q.items.filter(i => ['wartet', 'startet', 'druckt'].includes(i.status)).map(i => i.job));
     $('#sl-sum').textContent = list.length ? `${list.length} Slice${list.length === 1 ? '' : 's'}` : '';
     const twice = j => list.filter(x => x.name === j.name).length > 1;   // gleicher Name: eigene Werte dazuschreiben, daran erkennt man sie
-    const what = j => { const u = j.result?.used; return !twice(j) || !u ? '' : [...(u.rows || []).slice(1, 4), ...(u.text || '').split(' · ').filter(t => /^(Stützen|Rand):/.test(t))].map(t => ' · ' + escH(t.replace(/(\d)\.(\d)/g, '$1,$2'))).join(''); };
+    const what = j => { const u = j.result?.used; return !twice(j) || !u ? '' : [...new Set([...(u.rows || []).slice(1, 4), ...(u.text || '').split(' · ').filter(t => /^(Stützen|Rand):/.test(t))])].map(t => ' · ' + escH(t.replace(/(\d)\.(\d)/g, '$1,$2'))).join(''); };
     const names = new Set(), old = j => { const o = names.has(j.name); names.add(j.name); return o; };   // gleicher Name: nur der neueste ohne Zusatz
     $('#sl-list').innerHTML = list.map(j => `<div class="item" data-id="${escH(j.id)}">
         <span class="grow tap" data-open><b>${escH(j.name)}</b><br><small class="muted">${old(j) ? 'ältere Fassung vom ' : ''}${new Date(j.created * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}

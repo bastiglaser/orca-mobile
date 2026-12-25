@@ -16,6 +16,8 @@
 - Bambu Lab und Prusa: Druckdateien werden stückweise gesendet. Ein 150 MB großer Druck braucht dabei etwa 17 statt 260 MB
 
 **Besser**
+- „Netz reparieren“ schließt jetzt auch größere ebene Löcher, zum Beispiel einen fehlenden Boden oder Deckel
+- Die Suche in den Einstellungen findet auch die einfachen Namen wie „Materialfluss“ oder „Düsentemperatur“ und zeigt, in welchem Bereich es steht
 - Eigene Änderungen bleiben erhalten: beim Neuladen der App, beim Wechsel von Profil, Schnellwahl und Reiter und beim Druckerwechsel mit mehreren Filamenten
 - Druckerwechsel nimmt das gleichartige Druckprofil des neuen Druckers und der eigenen Düse
 - Zurück-Taste und Escape schließen das offene Fenster, statt die App zu verlassen

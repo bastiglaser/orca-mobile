@@ -109,7 +109,8 @@ assert.deepEqual(['faeden', 'rau', 'luecken', 'bricht', 'stuetzen', 'oben', 'fus
 // Materialfluss bremst die Außenwand: Vorschlag muss unter dem wirklichen Tempo liegen (12 / (0,28 × 0,36) = 119, davon 70 Prozent)
 assert.equal(suggest('rau', { outer_wall_speed: '200', filament_max_volumetric_speed: '12', layer_height: '0.28', outer_wall_line_width: '0.42' }).to, 85);
 // Grenze, die der Druck nie erreicht: Vorschlag vom wirklichen Fluss aus; „statt“ nennt den Wert, der jetzt gilt
-assert.equal(suggest('luecken', { filament_max_volumetric_speed: '20', flow_peak: '6.1' }).to, 4.9);
+assert.equal(suggest('luecken', { filament_max_volumetric_speed: '20', flow_peak: '15' }).to, 12);
+const low = suggest('luecken', { filament_max_volumetric_speed: '20', flow_peak: '6.1' }); assert.ok(!('to' in low) && /Am Tempo lag es kaum/.test(low.tip));
 assert.match(lastHint({ problem: 'rau', used }, { value: () => 120 }).text, /70 mm.s statt 120 mm/);
 assert.equal(val.loest.t, 'brim');
 assert.deepEqual([suggest('loest', { ...used, brim_type: 'outer_only' }).key, suggest('loest', { ...used, brim_type: 'outer_only' }).to], ['textured_plate_temp', 75]);
@@ -129,3 +130,22 @@ f = T / "t.mjs"
 f.write_text(js)
 subprocess.run(["node", str(f)], check=True)
 print("4) Vorschläge: Richtung, Grenzen, Erledigt-Erkennung, Schadtext: OK")
+
+import numpy as np  # noqa: E402
+import manifold3d as m3  # noqa: E402
+from app import mesh_ops  # noqa: E402
+from app.meshes import Mesh  # noqa: E402
+
+
+def without(man, gone):
+    m = mesh_ops.from_manifold(man, "x")
+    return mesh_ops.repair(Mesh("x", m.vertices, m.faces[~gone(m.vertices[m.faces])], None, 1))[1]["after"]
+
+
+top = lambda c: (c[:, :, 2] > 9.99).all(1)  # noqa: E731
+tube = m3.Manifold.cylinder(10, 8, 8, 48) - m3.Manifold.cylinder(30, 4, 4, 48).translate((0, 0, -5))
+assert without(m3.Manifold.cube((10, 10, 10)), top)["closed"], "fehlender Deckel"
+r = without(tube, top)
+assert r["closed"] and abs(r.get("volume_cm3", 0) * 1000 - tube.volume()) < 20, r   # der Ring wird gefüllt, nicht das Rohr verschlossen
+assert not without(m3.Manifold.sphere(10, 32), lambda c: np.arange(len(c)) % 97 < 3)["closed"], "gewölbte Löcher bleiben offen"
+print("5) Netz reparieren: ebene Löcher geschlossen, gewölbte unangetastet: OK")

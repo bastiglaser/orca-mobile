@@ -220,6 +220,45 @@ def simplify(mesh: Mesh, tolerance: float = 0.05) -> Mesh:
     return out
 
 
+def fill_flat(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Ebene Löcher schließen, z. B. einen fehlenden Boden oder Deckel. Andere bleiben offen: Ihre Form wäre geraten."""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    n_v = len(v)
+    edge = e[~np.isin(e[:, 0] * n_v + e[:, 1], e[:, 1] * n_v + e[:, 0])]   # Kanten ohne Nachbarfläche
+    nxt: dict[int, int] = {}
+    for a, b in edge.tolist():
+        if b in nxt:
+            return f   # Ränder berühren sich in einem Punkt: nicht eindeutig
+        nxt[b] = a     # Gegenrichtung: So läuft der Rand der fehlenden Fläche
+    groups: list[tuple] = []   # (Normale, Abstand, Ränder): Ring um ein Loch gehört zusammen
+    while nxt:
+        a, loop = next(iter(nxt)), []
+        while a in nxt:
+            loop.append(a)
+            a = nxt.pop(a)
+        if a != loop[0] or len(loop) < 3:
+            continue
+        p = v[loop]
+        n = np.cross(p - p[0], np.roll(p, -1, axis=0) - p[0]).sum(axis=0)
+        size, area = float(np.ptp(p, axis=0).max()), float(np.linalg.norm(n))
+        if area < 1e-9 or np.abs((p - p[0]) @ (n / area)).max() > max(0.01, size * 1e-3):
+            continue
+        groups.append((n / area, area, loop))
+    groups.sort(key=lambda g: -g[1])
+    new = [f]
+    while groups:
+        n, _, first = groups.pop(0)
+        same = [g for g in groups if abs(g[0] @ n) > 0.9999 and abs((v[g[2][0]] - v[first[0]]) @ n) < 0.01]
+        groups = [g for g in groups if not any(g is s for s in same)]
+        x = np.cross(n, np.eye(3)[int(np.abs(n).argmin())])
+        x /= np.linalg.norm(x)
+        loops = [first, *(g[2] for g in same)]
+        tri = np.asarray(m3.triangulate([np.c_[v[q] @ x, v[q] @ np.cross(n, x)] for q in loops]))
+        if len(tri):
+            new.append(np.concatenate(loops)[tri])
+    return np.concatenate(new).astype(np.int64)
+
+
 def repair(mesh: Mesh) -> tuple[Mesh, dict]:
     """Doppelte Punkte/Dreiecke und entartete Dreiecke entfernen, Netz schließen soweit möglich."""
     before = mesh_info(mesh)
@@ -228,6 +267,9 @@ def repair(mesh: Mesh) -> tuple[Mesh, dict]:
     try:  # über manifold: Ausrichtung der Dreiecke vereinheitlichen und kleine Fehler schließen
         rep = from_manifold(to_manifold(rep), mesh.name, mesh.extruder)
     except Exception:  # noqa: BLE001
-        pass
+        try:   # offen: ebene Löcher füllen, danach muss das Netz wirklich geschlossen sein
+            rep = from_manifold(to_manifold(Mesh(mesh.name, v, fill_flat(v, f), None, mesh.extruder)), mesh.name, mesh.extruder)
+        except Exception:  # noqa: BLE001
+            pass
     after = mesh_info(rep)
     return rep, {"before": before, "after": after}

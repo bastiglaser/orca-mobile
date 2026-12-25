@@ -12,6 +12,9 @@ function realSpeed(u) {
   return flow > 0 && h > 0 ? Math.min(v, flow / (h * ((w || 0.42) - h * 0.215))) : v;
 }
 
+/** Druck lief weit unter dem höchsten Materialfluss: Dann hilft langsamer drucken nicht, es klemmt woanders. */
+const slow = u => num(u?.flow_peak) < num(u?.filament_max_volumetric_speed) * 0.6;
+
 // t: Prozess oder Filament, dir: in welche Richtung es hilft, to: neuer Wert (null = hier ist nichts mehr zu holen), tip: was sonst hilft
 export const PROBLEMS = {
   faeden: { l: 'Fäden', t: 'filament', key: 'nozzle_temperature', what: 'Düse', u: ' °C', dir: -1,
@@ -24,9 +27,8 @@ export const PROBLEMS = {
     to: u => { const v = realSpeed(u); return v > 30 ? Math.max(30, Math.round(v * 0.7 / 5) * 5) : null; },
     tip: () => 'Der Drucker muss fest stehen und darf nicht wackeln.' },
   luecken: { l: 'Löcher oder dünne Linien', t: 'filament', key: 'filament_max_volumetric_speed', what: 'Materialfluss höchstens', u: ' mm³/s', dir: -1,
-    // vom wirklich erreichten Fluss aus: Eine Grenze, an die der Druck nie herankommt, ändert nichts
-    to: u => { const v = Math.min(num(u.filament_max_volumetric_speed), num(u.flow_peak) || Infinity); return v > 3 ? Math.round(v * 8) / 10 : null; },
-    tip: () => 'Prüfen, ob die Spule frei läuft und die Düse nicht verstopft ist.' },
+    to: u => { const v = Math.min(num(u.filament_max_volumetric_speed), num(u.flow_peak) || Infinity); return v > 3 && !slow(u) ? Math.round(v * 8) / 10 : null; },
+    tip: (_, u) => (slow(u) ? 'Am Tempo lag es kaum, der Druck war weit unter der Grenze des Filaments. ' : '') + 'Prüfen, ob die Spule frei läuft und die Düse nicht verstopft ist.' },
   bricht: { l: 'Bricht zwischen den Schichten', t: 'filament', key: 'nozzle_temperature', what: 'Düse', u: ' °C', dir: 1,
     to: u => (num(u.nozzle_temperature) + 5 <= (num(u.nozzle_temperature_range_high) || 0) ? num(u.nozzle_temperature) + 5 : null),
     tip: () => 'Liegend gedruckt hält ein Teil mehr aus als stehend.' },
@@ -45,7 +47,7 @@ export const PROBLEMS = {
 /** Vorschlag zu einem Problem aus den Werten des Drucks: {t, key, from, to, text, short, dir} oder nur {tip}. */
 export function suggest(problem, used) {
   const p = PROBLEMS[problem]; if (!p) return null;
-  const m = material(used?.filament_type), tip = p.tip(m);
+  const m = material(used?.filament_type), tip = p.tip(m, used);
   if (p.brim && /^(no_brim|auto_brim|)$/.test(used?.brim_type ?? '')) return { t: 'brim', text: 'Rand (Brim) 5 mm außen', short: 'Rand an', tip };
   if (!p.key || !used) return { tip };
   const from = num(used[p.key]), to = Number.isFinite(from) ? p.to(used, m) : null;
