@@ -79,6 +79,8 @@ ch = {c["key"]: c for c in r["changes"]}
 assert ch["wall_loops"]["new"] == "3" and ch["wall_loops"]["old"] == "4"
 assert ch["sparse_infill_density"]["value"] == "20%"
 assert ch["layer_height"]["value"] == "0.16"
+thick = st.diff(st.parse_text("[prozess]\nlayer_height = 9\n", META), {**cur, "machine": {"nozzle_diameter": ["0.4"]}}, META)
+assert not thick["changes"] and "0.32" in thick["errors"][0]["reason"], thick
 assert ch["enable_support"]["value"] == "1"
 assert ch["nozzle_temperature"]["type"] == "filament" and ch["nozzle_temperature"]["value"] == ["215"]
 errs = {e["key"]: e["reason"] for e in r["errors"]}

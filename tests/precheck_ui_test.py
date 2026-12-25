@@ -132,7 +132,7 @@ try:
         pg.on("request", lambda r: sent.append(r.post_data_json) if r.url.endswith("/api/slice") else None)
 
         def job():
-            if pg.locator("#dlg").is_visible(): pg.click("#dlg button[value=cancel]")
+            if pg.locator("#dlg").is_visible(): pg.click("#dlg button[value=extra]")
             pg.wait_for_selector("#view-preview.active", timeout=30000); wait(500); pg.click("#bottomnav [data-view=prepare]"); wait(300); return sent[-1]
         load("kegel45", "wuerfel"); pg.click("#quick-mode [data-mode=quality]"); wait(1200)
         ev("document.querySelector('#slice-card').open = true"); wait(200)

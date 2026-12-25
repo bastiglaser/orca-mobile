@@ -96,7 +96,8 @@ export function toast(msg, err = false) {
   toastT = setTimeout(() => (t.className = ''), err ? 5000 : 2600);
 }
 
-export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrechen', danger = false } = {}) {
+/** Liefert true (oder den Text), null bei Abbrechen und 'extra' beim dritten Knopf. */
+export function dialog(text, { extraText = '', input = null, okText = 'OK', cancelText = 'Abbrechen', danger = false } = {}) {
   return new Promise(res => {
     const d = $('#dlg');
     $('#dlg-text').textContent = text;
@@ -107,7 +108,9 @@ export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrec
     ok.textContent = okText;
     ok.classList.toggle('danger', danger);
     d.querySelector('button[value=cancel]').textContent = cancelText;
-    d.onclose = () => res(d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
+    const third = d.querySelector('button[value=extra]');
+    third.textContent = extraText; third.classList.toggle('hidden', !extraText);
+    d.onclose = () => res(d.returnValue === 'extra' ? 'extra' : d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
     // Eingabetaste im Textfeld heißt „OK“, nicht der erste Knopf (Abbrechen)
     inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.close('ok'); } };
     d.returnValue = '';   // Escape/Zurück-Taste zählt nie als vorige Antwort

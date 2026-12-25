@@ -406,7 +406,7 @@ def parse_text(text: str, meta: dict) -> dict:
     return {"values": res, "parts": parts, "unknown": sorted(set(unknown)), "secret": sorted(set(secret)), "head": head, "extra": extra}
 
 
-def _changes(t: str, vals: dict, cur: dict, meta: dict, out: dict, scalar: bool = False):
+def _changes(t: str, vals: dict, cur: dict, meta: dict, out: dict, scalar: bool = False, nozzle: float = 0):
     for k, raw in vals.items():
         m = meta["options"][k]
         if k in cur and fmt(cur[k], m.get("type", "")) == raw.strip():
@@ -414,6 +414,8 @@ def _changes(t: str, vals: dict, cur: dict, meta: dict, out: dict, scalar: bool 
             continue
         try:
             nv = check_value(m, raw)
+            if k == "layer_height" and nozzle and float(nv) > nozzle * 0.8 + 0.001:   # Orca hat dafür keine feste Grenze
+                raise ValueError(f"zu hoch für die {nozzle:g}-mm-Düse (höchstens etwa {nozzle * 0.8:.2f} mm)")
         except ValueError as ex:
             out["errors"].append({"type": t, "key": k, "label": _label(meta, k), "value": raw[:120], "reason": str(ex)})
             continue
@@ -444,6 +446,11 @@ def _changes(t: str, vals: dict, cur: dict, meta: dict, out: dict, scalar: bool 
 def diff(parsed: dict, current: dict, meta: dict) -> dict:
     """Unterschiede zum aktuellen Stand (current: {typ: aufgelöste Werte inkl. ungespeicherter Änderungen})."""
     out = {"changes": [], "errors": [], "same": 0}
+    nd = (current.get("machine") or {}).get("nozzle_diameter")
+    try:
+        nozzle = float(nd[0] if isinstance(nd, list) else nd)
+    except (TypeError, ValueError, IndexError):
+        nozzle = 0.0
     for t, k, raw in parsed.get("extra", []):
         cur = current.get(t) if t in current else {}
         if k in (cur or {}) and fmt(cur[k]) == raw:
@@ -451,7 +458,7 @@ def diff(parsed: dict, current: dict, meta: dict) -> dict:
         else:
             parsed["unknown"] = sorted({*parsed["unknown"], k})
     for t, vals in parsed["values"].items():
-        for c in _changes(t, vals, current.get(t) or {}, meta, out):
+        for c in _changes(t, vals, current.get(t) or {}, meta, out, nozzle=nozzle):
             out["changes"].append(c)
     plist = current.get("parts") or []
     for n, vals in sorted((parsed.get("parts") or {}).items()):
@@ -461,6 +468,6 @@ def diff(parsed: dict, current: dict, meta: dict) -> dict:
             continue
         p = plist[n - 1]
         cur = {**(current.get("process") or {}), **(p.get("settings") or {})}
-        for c in _changes("process", vals, cur, meta, out, scalar=True):
+        for c in _changes("process", vals, cur, meta, out, scalar=True, nozzle=nozzle):
             out["changes"].append({**c, "type": "part", "part": n, "part_name": p.get("name", ""), "uid": p.get("uid")})
     return out

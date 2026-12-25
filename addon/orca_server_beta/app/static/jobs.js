@@ -1,11 +1,11 @@
 // Aufträge: Warteschlange (nie Autostart), Kamera-Prüfung „Platte leer?“, Verbrauch/Kosten, Kalibrierung
-import { rateHtml, suggest } from './rate.js';
+import { PROBLEMS, rateHtml, suggest } from './rate.js';
 import { $, $$, api, enc, S, toast, emit, on, dialog, saveState } from './core.js';
 import { printHints } from './check.js';
 import { loadSpools, shortSpool, spoolAction } from './spools.js';
 
 // ---------------------------------------------------------------- Prüfdialog „Ist die Platte leer?“
-let checkResolve = null;
+let checkResolve = null, hist = [];
 let nextJob = null;  // Auftrag, den „nächsten Druck starten“ startet
 
 export function confirmPlateEmpty(title = 'Ist die Druckplatte leer?', opts = {}) {
@@ -83,8 +83,9 @@ export function initJobs() {
     const el = $('#send-status');
     if (el.dataset.busy && [0, 8, 9].includes(st?.state_code)) { el.textContent = ''; delete el.dataset.busy; }
   });
+  on('again-ask', l => printAgain(l.job, l.bad));
   document.addEventListener('click', e => { const b = e.target.closest('[data-rate]'); if (b) rate(b); });
-  $('#st-hist').addEventListener('click', e => { const b = e.target.closest('[data-again]'); if (b) emit('print-again', b.dataset.again); });
+  $('#st-hist').addEventListener('click', e => { const b = e.target.closest('[data-again]'); if (b) printAgain(b.dataset.again, hist.find(h => h.job === b.dataset.again && h.rating)?.rating); });
   $$('#cal-kind button').forEach(b => b.addEventListener('click', () => {
     $$('#cal-kind button').forEach(x => x.classList.toggle('on', x === b));
     showCalInfo(b.dataset.kind);
@@ -147,7 +148,7 @@ export async function refreshQueue() {
   $('#q-next').textContent = `▶ Platte prüfen & nächsten Druck starten (${waiting} wartend)`;
   for (const again of [$('#q-again'), $('#dev-again')]) {
     again.classList.toggle('hidden', !q.again);
-    if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => emit('print-again', q.again.job); }
+    if (q.again) { again.textContent = `↻ „${q.again.name}“ nochmal drucken`; again.onclick = () => printAgain(q.again.job, q.again.bad); }
   }
   for (const id of ['#first-layer', '#dev-badge']) $(id).classList.toggle('hidden', !q.first_layer);
   if (q.first_layer && $('#view-device').classList.contains('active')) emit('first-layer', q.first_layer.at);
@@ -296,11 +297,23 @@ async function clearHistory() {
   loadStats();
 }
 
+/** „Nochmal drucken“ nach einem Fehldruck: Der alte Slice enthält den Vorschlag nicht, das würde den Fehler wiederholen. */
+async function printAgain(id, bad) {
+  const s = bad && suggest(bad.problem, bad.used);
+  if (s?.text) {
+    const a = await dialog(`Beim letzten Mal: „${PROBLEMS[bad.problem].l}“.\nIn diesem Slice steckt der Vorschlag noch nicht: ${s.text}.`, { okText: 'Neu slicen', extraText: 'Unverändert drucken' });
+    if (!a) return;
+    if (a !== 'extra') return void $('#bottomnav [data-view=prepare]').click();
+  }
+  emit('print-again', id);
+}
+
 export async function loadStats() {
   loadStorage();
   loadSlices();
   try {
     const s = await api('stats');
+    hist = s.history;
     $('#st-sum').textContent = `${s.prints} ${s.prints === 1 ? 'Druck' : 'Drucke'}${s.failed ? `, ${s.failed} abgebrochen` : ''}`;
     $('#st-boxes').innerHTML = `<div><span>Filament</span><b>${s.grams < 1000 ? `${String(Math.round(s.grams * 10) / 10).replace('.', ',')} g` : `${(s.grams / 1000).toFixed(2).replace('.', ',')} kg`}</b></div>` +
       `<div><span>Kosten</span><b>${euro(s.cost)}</b></div><div><span>Drucke</span><b>${s.prints}</b></div>` +

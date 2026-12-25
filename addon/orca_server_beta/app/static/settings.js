@@ -186,7 +186,7 @@ function setMode(m) {
   $('#set-mode').value = m || (Object.values(S.presets || {}).flat().some(p => p && p.system === false) ? 'advanced' : 'simple');
 }
 
-const SYNONYMS = { 'bügeln': 'ironing', 'infill': 'füllung', 'retraction': 'retract' };   // geläufige Wörter, die im Namen nicht vorkommen
+const SYNONYMS = { 'bügeln': 'ironing', 'infill': 'füllung', 'retraction': 'retract', 'z-hop': 'z_hop', 'z hop': 'z_hop', 'zhop': 'z_hop' };   // geläufige Wörter, die im Namen nicht vorkommen
 
 function render() {
   if (!modeSet) setMode(null);

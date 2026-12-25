@@ -199,7 +199,9 @@ class PrintQueue:
         """Letzter Druck dieses Druckers, wenn sein Slice noch da ist (für „Nochmal drucken“)."""
         h = next((h for h in reversed(self.history) if (h.get("printer") or self.pid(pid)) == self.pid(pid) and not (only_orca and h.get("source") == DISPLAY)), None)
         j = h and self.slicer.jobs.get(h.get("job"))
-        return {"job": j.id, "name": j.name} if j and j.status == "fertig" else None
+        r = (h or {}).get("rating")
+        bad = {"problem": str(r.get("problem")), "used": r["used"]} if isinstance(r, dict) and not r.get("ok") and r.get("problem") and isinstance(r.get("used"), dict) else None
+        return {"job": j.id, "name": j.name, "bad": bad} if j and j.status == "fertig" else None
 
     # ------------------------------------------------------------ Bedienung
     def add(self, job_ids: list[str], pid: str | None = None):

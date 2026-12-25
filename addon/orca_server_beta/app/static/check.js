@@ -261,7 +261,7 @@ export async function renderChecks() {
   // Das Wichtigste zu heiklem Material steht immer in der Kopfzeile, ohne eigene Meldung
   const care = [...new Set((info?.mats || []).filter(x => x.m.brief).map(x => `${x.t}: ${x.m.brief}`))].join(' · ');
   $('#pre-check-sum').innerHTML = (top === 'ok'
-    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
+    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b><span class="small muted">Schichthöhe, Wände, Füllung … ändern</span>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
     : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
     + (care ? `<span class="small">📦 ${esc(care)}</span>` : '');
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
@@ -399,9 +399,9 @@ export async function beforeSlice() {
   if (!bad.length) return true;
   const text = bad.slice(0, 3).map(c => `🔴 ${c.title}`).join('\n'), can = fixable(bad);
   if (!can.length) return !!(await dialog(`${text}\n\n${bad[0].why}`, { okText: 'Trotzdem slicen' }));
-  const pick = await dialog(`Das geht beim Druck sehr wahrscheinlich schief:\n${text}\n\nVorschlag: ${can.map(c => c.fixText).join(', ')}.`, { okText: 'Beheben und slicen', cancelText: 'So slicen' });
-  if (!pick && $('#dlg').returnValue !== 'cancel') return false;   // Zurück-Taste: gar nicht slicen
-  if (pick) { for (const c of can) await solve(c); await renderChecks(); }
+  const pick = await dialog(`Das geht beim Druck sehr wahrscheinlich schief:\n${text}\n\nVorschlag: ${can.map(c => c.fixText).join(', ')}.`, { okText: 'Beheben und slicen', extraText: 'So slicen' });
+  if (!pick) return false;
+  if (pick !== 'extra') { for (const c of can) await solve(c); await renderChecks(); }
   return true;
 }
 async function solve(c) { const msg = await c.fix(); toast(typeof msg === 'string' ? msg : `Erledigt: ${c.done || c.fixText}`); }

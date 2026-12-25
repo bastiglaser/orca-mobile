@@ -39,6 +39,6 @@ function render() {
 
 export function todayAction(act) {
   const to = act.slice(6);
-  if (to === 'again') { if (queue?.last) emit('print-again', queue.last.job); return; }
+  if (to === 'again') { if (queue?.last) emit('again-ask', queue.last); return; }
   emit('goto', to);
 }
