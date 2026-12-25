@@ -12,6 +12,18 @@ BASE = f"http://127.0.0.1:{PORT}"
 STL, SHOTS = Path(tempfile.mkdtemp()), Path(os.environ.get("SHOTS", tempfile.mkdtemp()))
 SHOTS.mkdir(exist_ok=True)
 subprocess.run(["node", str(ROOT / "tests/analyze_test.mjs"), "--stl", str(STL)], check=True, stdout=subprocess.DEVNULL)
+def vase(name, wall):
+    """Offener Becher, oben 32 mm: nur Außenhaut (wall=0) oder mit Wandstärke"""
+    import math, struct
+    P = lambda r, z, i: (r * math.cos(i * math.pi / 32), r * math.sin(i * math.pi / 32), z)  # noqa: E731
+    t = [f for i in range(64) for f in ((P(12, 0, i), P(12, 0, i + 1), P(16, 20, i)), (P(16, 20, i), P(12, 0, i + 1), P(16, 20, i + 1)), ((0, 0, 0), P(12, 0, i + 1), P(12, 0, i)))]
+    for i in range(64) if wall else ():
+        a, b, c, d = P(12 - wall, wall, i), P(12 - wall, wall, i + 1), P(16 - wall, 20, i), P(16 - wall, 20, i + 1)
+        t += [(a, c, b), (c, d, b), ((0, 0, wall), a, b), (P(16, 20, i), P(16, 20, i + 1), c), (c, P(16, 20, i + 1), d)]
+    (STL / f"{name}.stl").write_bytes(bytes(80) + struct.pack("<I", len(t)) + b"".join(struct.pack("<12fH", 0, 0, 0, *[x for v in f for x in v], 0) for f in t))
+
+
+vase("vase", 0); vase("becher", 2)
 srv = subprocess.Popen([sys.executable, str(ROOT / "tests/slicecard_ui_test.py"), "--keep", str(PORT)], start_new_session=True)
 fails, errors = [], []
 
@@ -148,6 +160,26 @@ try:
         check("Reserve gegen Unterextrusion" in pg.inner_text("#slice-card-body"), "Karte nennt die Reserve")
         pg.click("#btn-slice"); wait(500); r = job()
         check(r["flow"] == .8 and all(not o["variable_layer"] for o in r["objects"]), "Speed: 80 % Materialfluss, feste Schichthöhe", str(r["flow"]))
+        # --- Vase nur aus Außenhaut: nie still schließen, offen bleibt sie im Vasenmodus
+        dlg = lambda: pg.locator("#dlg").is_visible()  # noqa: E731
+        fix = lambda: (ev("[...document.querySelectorAll('#pre-check-body [data-fix]')].find(x => /Netz/.test(x.textContent)).click()"), wait(900))  # noqa: E731
+        ids = lambda: ev("window.__om.plate.objects.map(o => o.id)")  # noqa: E731
+        load("vase"); was = ids(); check("Löcher" in body(), "Vase aus Außenhaut: Hinweis", body()[:200])
+        fix(); t = pg.inner_text("#dlg-text"); check(dlg() and "oben offen" in t and "32 mm" in t, "Rückfrage nennt die Öffnung", t)
+        pg.screenshot(path=str(SHOTS / "vase.png")); pg.click("#dlg button[value=cancel]"); wait(700)
+        check(ids() == was and "spiral_mode" not in ev("window.__om.S.edits.process"), "Abbrechen ändert nichts")
+        ev("window.__om.S.state.check_auto = true"); pg.click("#btn-slice"); wait(600); r = job()
+        check(r["objects"][0]["id"] == was[0], "Automatisches Übernehmen schließt sie nicht"); ev("window.__om.S.state.check_auto = false")
+        load("vase"); fix(); pg.click("#dlg button[value=ok]"); wait(1200)
+        check(ev("window.__om.S.edits.process.spiral_mode") == "1" and "Löcher" not in body(), "Vasenmodus an, Hinweis weg", body()[:200])
+        pg.click("#btn-slice"); wait(600); r = job()
+        check(str(r["overrides"]["process"].get("spiral_mode")) == "1", "Slice bekommt den Vasenmodus", str(r["overrides"]["process"]))
+        check("Vasenmodus ist an" in body() and pg.locator("#go-line").is_hidden(), "Vasenmodus: stiller Tipp zum Ausschalten", body()[:200])
+        ev("[...document.querySelectorAll('#pre-check-body [data-fix]')].find(x => /Ausschalten/.test(x.textContent)).click()"); wait(900)
+        check("spiral_mode" not in ev("window.__om.S.edits.process") and "Löcher" in body(), "Ausgeschaltet, Hinweis auf das Loch ist wieder da")
+        load("vase"); fix(); pg.click("#dlg button[value=extra]"); wait(1500); check(ids() != was and "Löcher" not in body(), "Oben schließen repariert", body()[:200])
+        load("vase", "wuerfel"); fix(); check(dlg() and "allein auf der Platte" in pg.inner_text("#dlg-text") and not pg.locator("#dlg button[value=extra]").is_visible(), "Mehrere Teile: kein Vasenmodus angeboten"); pg.click("#dlg button[value=cancel]"); wait(400)
+        load("becher"); check("Löcher" not in body(), "Becher mit 2 mm Wand: gewollte Öffnung, kein Hinweis", body()[:200])
         ms = ev("""() => { const P = window.__om.plate, o = P.objects[0]; o._deep = null; const t = performance.now(); P.measure(o.uid); return performance.now() - t; }""")
         check(ms < 300, f"Vermessen {ms:.0f} ms"); check(not errors, "keine JS-Fehler", str(errors))
         b.close()

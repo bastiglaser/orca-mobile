@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.2
+**Besser**
+- „Netz reparieren“ fragt nach, wenn ein Modell ohne Wandstärke oben offen ist, z. B. eine Vase: offen lassen (Vasenmodus) oder schließen. Von allein wird so eine Öffnung nie geschlossen
+- Modelle mit Wandstärke und gewollten Löchern bleiben unangetastet
+- Ist der Vasenmodus an, zeigt der Vorab-Check das als Tipp mit „Ausschalten“
+
 ## 0.9.3-beta.1
 **Neu: Wie ist der Druck geworden?**
 - Nach dem Druck reicht ein Tipp: 👍 oder 👎. Die Frage steht in der Zeile „Bitte Platte abräumen“, es kommt keine zusätzliche Meldung

@@ -71,11 +71,15 @@ export async function runChecks() {
   for (const p of use) { p.a = hooks.measure(p.uid); if (use.length > 3) await new Promise(r => setTimeout(r, 0)); }   // je Lage nur einmal gerechnet
 
   // --- Löcher im Netz: Orca schließt sie nach eigenem Ermessen. Auflage und Überhänge lassen sich dann nicht sicher messen.
-  const holes = [];
+  const holes = [], vase = on(proc.spiral_mode) && use.length === 1;   // Vasenmodus: Die Öffnung oben ist gewollt
   for (const p of use.filter(x => !x.a)) { const m = await hooks.meshCheck(p.uid); if (m?.open_edges > 0) holes.push(p); }
-  if (holes.length) out.push({ id: 'mesh', level: 'warn', title: `${names(holes)} ${holes.length > 1 ? 'haben' : 'hat'} Löcher im Modell`,
+  if (holes.length && !vase) out.push({ id: 'mesh', ask: true, level: 'warn', title: `${names(holes)} ${holes.length > 1 ? 'haben' : 'hat'} Löcher im Modell`,
     why: 'Orca füllt sie selbst. Schau nach dem Slicen in der Vorschau, ob das Teil so aussieht, wie es soll.',
     ...(holes.every(p => hooks.repaired(p.uid)) ? {} : { fixText: 'Netz reparieren', short: 'Reparieren', fix: async () => { let t = ''; for (const p of holes) t = await hooks.repairPart(p.uid); return t; } }) });
+
+  // --- Vasenmodus gilt für die ganze Platte und bleibt an: beim nächsten Teil leicht vergessen
+  if (use.length && on(proc.spiral_mode)) out.push({ id: 'vase', level: 'info', optional: true, title: 'Vasenmodus ist an', why: 'Alles auf der Platte bekommt nur eine Wand und bleibt oben offen.',
+    fixText: 'Ausschalten', short: 'Ausschalten', done: 'Vasenmodus ist aus', fix: () => { if ('spiral_mode' in S.edits.process) delete S.edits.process.spiral_mode; else S.edits.process.spiral_mode = '0'; emit('edits-changed'); } });
 
   // --- Teil steht auf Kante oder Spitze: hinlegen hilft, ein Rand nicht. Geht das nicht (Kugel), helfen Stützen.
   const held = p => on(val(p, 'enable_support')) || num(val(p, 'raft_layers')) > 0;
@@ -377,7 +381,7 @@ function measuredHtml() {
 /** Offene Hinweise als Text: gehen mit dem Slice mit und stehen vor dem Druckstart noch einmal da. */
 export async function checkTexts() { await renderChecks(); return last.filter(c => c.level !== 'info').map(c => c.title); }
 
-const fixable = (l = last) => l.filter(c => c.fix && !c.optional && c.id !== 'big');   // Verkleinern ändert das Maß: nur einzeln und bewusst
+const fixable = (l = last) => l.filter(c => c.fix && !c.optional && !c.ask && c.id !== 'big');   // Verkleinern ändert das Maß, bei Löchern kommt eine Rückfrage: nur einzeln und bewusst
 /** Alles beheben, was eine Lösung hat: eins nach dem anderen und jedes Mal neu geprüft, denn eine neue Lage ändert die übrigen Hinweise. */
 export async function solveAll() {
   const done = [], count = {}, off = S.state.check_off || [];
@@ -408,7 +412,7 @@ export async function beforeSlice() {
   if (pick !== 'extra') { for (const c of can) await solve(c); await renderChecks(); }
   return true;
 }
-async function solve(c) { const msg = await c.fix(); toast(typeof msg === 'string' ? msg : `Erledigt: ${c.done || c.fixText}`); }
+async function solve(c) { const msg = await c.fix(); if (msg !== '') toast(typeof msg === 'string' ? msg : `Erledigt: ${c.done || c.fixText}`); }
 
 export function initChecks(h) {
   hooks = h;

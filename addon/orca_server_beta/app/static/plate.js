@@ -887,6 +887,8 @@ export async function objectAction(act) {
   }
   if (act === 'simplify' || act === 'repair') {
     try {
+      const how = act === 'repair' ? await askOpening(o) : 'close';
+      if (how !== 'close') { if (how) toast(vaseMode()); return; }
       toast(act === 'simplify' ? 'Vereinfache …' : 'Prüfe und repariere …');
       const info = act === 'simplify'
         ? await api(`models/${o.id}/simplify`, { method: 'POST', json: { tolerance: +$('#obj-simp').value } })
@@ -1578,9 +1580,31 @@ export async function meshCheck(uid) {
   if (!meshInfo.has(o.id)) try { meshInfo.set(o.id, await api(`models/${o.id}/check`)); } catch (_) { return null; }
   return meshInfo.get(o.id);
 }
-/** Netz reparieren (Vorab-Check). Liefert die Meldung für den Bediener. */
+/** Oben offen, z. B. eine Vase nur aus Außenhaut? Liefert die Größe der Öffnung in mm, sonst 0. Zählt so, wie das Teil gerade liegt. */
+async function openTop(o) {
+  const list = (await meshCheck(o.uid))?.openings || [], h = o.bbox.max.z - o.bbox.min.z, m = o.mesh.matrixWorld;
+  if (h < 5) return 0;
+  const hit = list.find(x => x.size >= 5 && Math.abs(new THREE.Vector3(...x.n).transformDirection(m).z) > 0.7
+    && new THREE.Vector3(...x.p).applyMatrix4(m).z > o.bbox.max.z - h * 0.15);
+  return hit ? Math.round(hit.size) : 0;
+}
+/** Vor dem Reparieren: Soll die Öffnung oben bleiben? 'close' = Netz schließen, 'vase' = Vasenmodus, null = nichts tun. */
+async function askOpening(o) {
+  const mm = await openTop(o);
+  if (!mm) return 'close';
+  // Ohne Wandstärke füllt Orca das Teil beim Slicen immer aus. Offen bleibt es nur im Vasenmodus, und der gilt für die ganze Platte.
+  const text = `„${o.name}“ ist oben offen (etwa ${mm} mm) und besteht nur aus einer Außenhaut ohne Wandstärke. So druckt Orca es gefüllt und oben zu.`;
+  if (objects.filter(x => x.plate === o.plate).length > 1)
+    return await dialog(`${text}\n\nOffen bleibt es nur im Vasenmodus. Dafür muss es allein auf der Platte liegen.`, { okText: 'Oben schließen' }) ? 'close' : null;
+  const a = await dialog(`${text}\n\nIst es eine Vase oder ein Behälter? Im Vasenmodus bleibt es oben offen und bekommt eine einzige Wand.`, { okText: 'Offen lassen (Vasenmodus)', extraText: 'Oben schließen' });
+  return a === 'extra' ? 'close' : a ? 'vase' : null;
+}
+function vaseMode() { S.edits.process.spiral_mode = '1'; emit('edits-changed'); return 'Vasenmodus ist an: eine Wand, oben offen'; }
+/** Netz reparieren (Vorab-Check). Liefert die Meldung für den Bediener, '' = abgebrochen. */
 export async function repairPart(uid) {
-  const o = objects.find(x => x.uid === uid), info = await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
+  const o = objects.find(x => x.uid === uid), how = await askOpening(o);
+  if (how !== 'close') return how ? vaseMode() : '';
+  const info = await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
   o.id = info.id; o.mesh.geometry = await geometry(info.id);
   updateObject(o); meshInfo.set(info.id, info.report.after); fixed(info.id); persist(); redraw();
   return info.report.after.open_edges ? 'Netz geprüft, größere Löcher füllt Orca beim Slicen' : 'Löcher sind geschlossen';

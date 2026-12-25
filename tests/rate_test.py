@@ -149,4 +149,15 @@ assert without(m3.Manifold.cube((10, 10, 10)), top)["closed"], "fehlender Deckel
 r = without(tube, top)
 assert r["closed"] and abs(r.get("volume_cm3", 0) * 1000 - tube.volume()) < 20, r   # der Ring wird gefüllt, nicht das Rohr verschlossen
 assert not without(m3.Manifold.sphere(10, 32), lambda c: np.arange(len(c)) % 97 < 3)["closed"], "gewölbte Löcher bleiben offen"
+# Behälter mit Wandstärke: Die Öffnung ist gewollt. Auch wenn woanders ein Dreieck fehlt, wird nur das ergänzt.
+cup = m3.Manifold.cylinder(20, 12, 16, 64) - m3.Manifold.cylinder(20, 10, 14, 64).translate((0, 0, 2))
+m = mesh_ops.from_manifold(cup, "x")
+side = int(np.argmax(np.ptp(m.vertices[m.faces][:, :, 2], axis=1)))
+broken = Mesh("x", m.vertices, np.delete(m.faces, side, axis=0), None, 1)
+assert mesh_ops.openings(m) == [] and len(mesh_ops.openings(broken)) == 1
+r = mesh_ops.repair(broken)[1]["after"]
+assert r["closed"] and abs(r["volume_cm3"] * 1000 - cup.volume()) < 20, r
+skin = Mesh("x", *(lambda c: (c.vertices, c.faces[~(c.vertices[c.faces][:, :, 2] > 19.99).all(1)]))(mesh_ops.from_manifold(m3.Manifold.cylinder(20, 12, 16, 64), "x")), None, 1)
+o = mesh_ops.openings(skin)
+assert len(o) == 1 and o[0]["size"] == 32 and abs(o[0]["n"][2]) > 0.99 and o[0]["p"][2] == 20, o
 print("5) Netz reparieren: ebene Löcher geschlossen, gewölbte unangetastet: OK")

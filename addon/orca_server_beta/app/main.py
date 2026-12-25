@@ -986,7 +986,8 @@ def model_check(mid: str):
     m = models.get(mid)
     if not m:
         raise HTTPException(404, "Modell fehlt")
-    return mesh_ops.mesh_info(m)
+    info = mesh_ops.mesh_info(m)
+    return info | ({"openings": mesh_ops.openings(m)} if info["open_edges"] else {})
 
 
 @app.post("/api/models/{mid}/split")
