@@ -220,24 +220,44 @@ def simplify(mesh: Mesh, tolerance: float = 0.05) -> Mesh:
     return out
 
 
-def fill_flat(v: np.ndarray, f: np.ndarray) -> np.ndarray:
-    """Ebene Löcher schließen, z. B. einen fehlenden Boden oder Deckel. Andere bleiben offen: Ihre Form wäre geraten."""
+def _loops(v: np.ndarray, f: np.ndarray) -> list[list[int]] | None:
+    """Ränder der Löcher, jeder in der Richtung der fehlenden Fläche. None = nicht eindeutig."""
     e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
     n_v = len(v)
     edge = e[~np.isin(e[:, 0] * n_v + e[:, 1], e[:, 1] * n_v + e[:, 0])]   # Kanten ohne Nachbarfläche
     nxt: dict[int, int] = {}
     for a, b in edge.tolist():
         if b in nxt:
-            return f   # Ränder berühren sich in einem Punkt: nicht eindeutig
+            return None   # Ränder berühren sich in einem Punkt: nicht eindeutig
         nxt[b] = a     # Gegenrichtung: So läuft der Rand der fehlenden Fläche
-    groups: list[tuple] = []   # (Normale, Abstand, Ränder): Ring um ein Loch gehört zusammen
+    out = []
     while nxt:
         a, loop = next(iter(nxt)), []
         while a in nxt:
             loop.append(a)
             a = nxt.pop(a)
-        if a != loop[0] or len(loop) < 3:
-            continue
+        if a == loop[0] and len(loop) >= 3:
+            out.append(loop)
+    return out
+
+
+def openings(mesh: Mesh) -> list[dict]:
+    """Öffnungen im Netz für die Nachfrage „Soll das offen bleiben?“ (Vase nur aus Außenhaut): Mitte, Richtung, Größe. Größte zuerst."""
+    v, f = _clean(mesh.vertices, mesh.faces)
+    out = []
+    for loop in _loops(v, f) or []:
+        p = v[loop]
+        n = np.cross(p - p[0], np.roll(p, -1, axis=0) - p[0]).sum(axis=0)
+        area = float(np.linalg.norm(n))
+        if area > 1e-9:
+            out.append({"p": [round(float(x), 3) for x in p.mean(axis=0)], "n": [round(float(x), 4) for x in n / area], "size": round(float(np.ptp(p, axis=0).max()), 1)})
+    return sorted(out, key=lambda o: -o["size"])[:20]
+
+
+def fill_flat(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Ebene Löcher schließen, z. B. einen fehlenden Boden oder Deckel. Andere bleiben offen: Ihre Form wäre geraten."""
+    groups: list[tuple] = []   # (Normale, Abstand, Ränder): Ring um ein Loch gehört zusammen
+    for loop in _loops(v, f) or []:
         p = v[loop]
         n = np.cross(p - p[0], np.roll(p, -1, axis=0) - p[0]).sum(axis=0)
         size, area = float(np.ptp(p, axis=0).max()), float(np.linalg.norm(n))
