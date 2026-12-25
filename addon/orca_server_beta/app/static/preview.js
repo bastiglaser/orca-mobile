@@ -183,11 +183,11 @@ export async function showJob(id) {
   $('#pv-stats').innerHTML =
     (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${esc(w)}</div>`).join('')}</div>` : '') +
     `<div><span>Druckzeit</span><b>${esc(time)}</b></div>` +
-    `<div><span>Filament</span><b>${esc(grams)} g</b></div>` +
+    `<div><span>Filament</span><b>${esc(String(grams).replace(/\./g, ','))} g</b></div>` +
     `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2).replace('.', ',') + ' m'}</b></div>` +
     `<div><span>Schichten</span><b>${esc(st['total layers count'] || j.result.layers)}</b></div>` +
-    `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
-    `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
+    `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2).replace('.', ',')} mm</b></div>` +
+    `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1).replace('.', ',')} MB</b></div>` +
     (j.result.quick
       ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span></div>`
       : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b></div>`) +

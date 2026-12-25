@@ -26,6 +26,7 @@ from .slicer import PLATE_KEYS
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
 FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
 PRINTING = 13
+START_LOST = 120   # so lange nach dem Startbefehl darf der Drucker noch „bereit“ melden (s)
 RUNNING = {5, 6, 7, 12, 13, 15, 16}   # sicher ein echter Druck (ohne Zwischenschritte, die auch beim Hochladen vorkommen können)
 START_LAG = 20   # s: so lange kann es dauern, bis der Drucker einen angenommenen Start selbst meldet
 DISPLAY = "am Drucker gestartet"
@@ -431,8 +432,8 @@ class PrintQueue:
                         self._on.setdefault(pid, {"at": time.time(), "spools": self.spools.ids(pid) if self.spools else {}})
                     if code == PRINTING and (d := self.part_done(s)) is not None:
                         self._done[pid] = d
-                    if prev is None and code in IDLE_CODES:
-                        await self._missed_end(pid, code, s)
+                    if code in IDLE_CODES and prev not in BUSY_CODES:
+                        await self._missed_end(pid, code, s, prev is None)
                     if prev is not None and code != prev:
                         if code == 9 and prev in BUSY_CODES:
                             await self._finished(True, s, pid)
@@ -454,16 +455,17 @@ class PrintQueue:
                         errs[pid] = repr(ex)
                         log.warning("Überwachung von %s: %r", pid, ex)
 
-    async def _missed_end(self, pid: str, code: int, s: dict):
+    async def _missed_end(self, pid: str, code: int, s: dict, boot: bool = True):
         """Nach einem Neustart des Add-ons: Ein Druck lief noch, der Drucker ist aber schon fertig. Sonst bliebe der Eintrag
-        für immer auf „druckt“ und ließe sich nicht löschen."""
+        für immer auf „druckt“ und ließe sich nicht löschen. boot=False: im laufenden Betrieb, wenn ein Druck so früh endete,
+        dass zwischen zwei Abfragen nie „druckt“ zu sehen war."""
         cur = self.ps(pid).get("current")
         h = next((h for h in reversed(self.history) if h.get("result") == "druckt" and (h.get("printer") or pid) == pid), None)
         item = next((i for i in self.items if i["id"] == cur), None) if cur else None
-        if not (h or item) or max((x or {}).get("started") or 0 for x in (h, item)) >= self._boot:
+        if not (h or item) or max((x or {}).get("started") or 0 for x in (h, item)) >= (self._boot if boot else time.time() - START_LOST):
             return
         plain = lambda f: re.sub(r"[\s_]+", "_", re.sub(r"(\.gcode)?(\.3mf)?$", "", base_name(f), flags=re.I))  # noqa: E731
-        if h and code in (8, 9) and h.get("file") and plain(h["file"]) == plain(s.get("filename")):
+        if h and (code == 8 or code == 9 and boot) and h.get("file") and plain(h["file"]) == plain(s.get("filename")):
             await self._finished(code == 9, s, pid)
             return
         if h:
@@ -489,7 +491,7 @@ class PrintQueue:
                 h["result"], h["finished"] = ("fertig" if ok else "abgebrochen"), time.time()
                 part = 1.0 if ok else self._done.get(pid, 0.0)   # vor der ersten Schicht gestoppt: fast nichts verbraucht
                 h["part"] = round(part, 3)
-                self.ps(pid)["rate"] = h["id"]
+                self.ps(pid)["rate"] = h.setdefault("id", uuid.uuid4().hex[:8])   # ganz alte Einträge haben keine Nummer
                 if self.spools:
                     self.spools.use(h.get("spools") or {}, h.get("grams") or [], part)
                 break

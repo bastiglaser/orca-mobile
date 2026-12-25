@@ -320,6 +320,14 @@ async def inside():
         check(f"Druckende während des Neustarts ({code}, „{file}“) → {want}", q.history[0]["result"] == want and q.items[0]["status"] == want
               and q.items[1]["status"] == "wartet" and q.pst["p"]["current"] is None, (q.history, q.items))
 
+    # Im Betrieb: Druck endete so früh, dass nie „druckt“ zu sehen war. Kurz nach dem Start gilt „bereit“ noch als normal.
+    for age, code, want in ((10, 8, "druckt"), (300, 8, "abgebrochen"), (300, 9, "Ende nicht gesehen"), (300, 0, "Ende nicht gesehen")):
+        q = printqueue.PrintQueue(Path(tempfile.mkdtemp()), m.printer, m.slicer, m.OPTIONS_FILE)
+        q.notify, q._boot = quiet, time.time() - 9999
+        q.history = [{"job": "j", "name": "T", "printer": "p", "started": time.time() - age, "result": "druckt", "file": "Teil.gcode"}]
+        await q._missed_end("p", code, {**Dev.s, "state_code": code, "filename": "Teil.gcode"}, False)
+        check(f"Verpasstes Druckende nach {age} s ({code}) → {want}", q.history[0]["result"] == want, q.history)
+
 
 if __name__ == "__main__":
     bad = [(n, b) for n in ("state.json", "queue.json", "history.json", "preheat.json", "orca_cloud.json", "energy.json", "spools.json") for b in ("", '{"a":', "null")]

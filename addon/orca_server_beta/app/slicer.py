@@ -1175,6 +1175,9 @@ class Slicer:
             job.code = rc - 256 if rc > 127 else rc
             msg = cli_error(rc)
             detail = orca_de(str(res.get("error_string") or ""))
+            if "prime tower is only supported if all objects have the same" in job.log:
+                msg, detail = ("Mehrere Filamente und unterschiedliche Schichthöhen (Höhenbereich oder variable Schichthöhe) gehen nicht zusammen mit "
+                               "dem Reinigungsturm. Entweder allen Teilen dieselben Schichthöhen geben oder den Reinigungsturm ausschalten."), ""
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
             # Bei ungültigen Werten (-18) nennt Orca die betroffenen Einstellungen nur im Protokoll – hier mit anzeigen

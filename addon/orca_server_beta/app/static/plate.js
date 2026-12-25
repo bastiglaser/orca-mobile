@@ -1479,7 +1479,7 @@ export function partInfo(idx = plates.active) {
     faces(o);
     const s = o.settings || {};
     const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
-    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, ranges: o.ranges || [], varLayer: autoLayer(o, idx) ? [autoLayer(o, idx), o.id] : null, settings: s, extruder: o.extruder || 1,
       height: o.bbox.max.z - o.bbox.min.z,
       edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
       length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };

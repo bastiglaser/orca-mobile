@@ -55,7 +55,9 @@ async function collect() {
     rows.push({ type: 'process', key: k, from: bases.process[k], to: v });
   }
   for (const t of Object.keys(TYPES)) for (const [k, v] of Object.entries(S.edits[t] || {})) {
-    rows.push({ type: t, key: k, from: t === 'process' && k in qv ? qv[k] : bases[t][k], to: v, edit: true });
+    const from = t === 'process' && k in qv ? qv[k] : bases[t][k];
+    if (from !== undefined && same(from, v) && document.activeElement?.closest('#set-groups') === null) { delete S.edits[t][k]; continue; }   // wieder wie im Profil: keine Änderung mehr
+    rows.push({ type: t, key: k, from, to: v, edit: true });
   }
   return rows;
 }

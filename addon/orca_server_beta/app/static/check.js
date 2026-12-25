@@ -196,6 +196,11 @@ export async function runChecks() {
   if (kinds.length > 1) out.push({ id: 'bond', level: 'warn', title: `${kinds.join(' und ')} haften kaum aneinander`, why: 'Verschiedene Materialien in einem Druck trennen sich leicht. Als Stütze ist das gewollt, sonst besser ein Material nehmen.' });
   info = { mats, parts: use, proc, layer: num(proc.layer_height) || 0.2, nozzle: nd, fil0: fils[0] || {}, typeOf: p => typ(fil(p)) };
 
+  // Reinigungsturm verlangt überall dieselben Schichthöhen (sonst Code -51)
+  const steps = p => JSON.stringify([(p.ranges || []).filter(r => r.settings?.layer_height).map(r => [r.min_z, r.max_z, r.settings.layer_height]), p.varLayer || null]);
+  if (usedIdx.length > 1 && on(proc.enable_prime_tower) && new Set(use.map(steps)).size > 1) out.push({ id: 'tower', level: 'bad', title: 'Reinigungsturm und verschiedene Schichthöhen gehen nicht zusammen',
+    why: 'Orca lehnt das ab. Ohne Turm mischen sich die Farben kurz nach jedem Wechsel. Oder allen Teilen dieselben Höhenbereiche geben.',
+    fixText: 'Reinigungsturm ausschalten', short: 'Turm aus', done: 'Reinigungsturm ist aus', fix: () => { S.edits.process.enable_prime_tower = '0'; emit('edits-changed'); } });
   // Orca lehnt den Druck ab (Code -62), wenn die Temperatur eines Filaments nicht im Bereich eines anderen liegt
   const T = usedIdx.map(i => ({ i, t: typ(fils[i]) || `Filament ${i + 1}`, v: num(fils[i].nozzle_temperature), lo: num(fils[i].nozzle_temperature_range_low), hi: num(fils[i].nozzle_temperature_range_high) }));
   const no = T.flatMap(a => T.filter(b => a !== b && a.v && b.lo && b.hi && (a.v < b.lo || a.v > b.hi)).map(b => [a, b]))[0];

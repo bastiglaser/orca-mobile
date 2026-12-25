@@ -265,7 +265,7 @@ function profileSum() {
   $('#quick-supports option[value=profile]').textContent = n ? `An (${n === 1 ? '1 Teil' : n + ' Teile'})` : 'wie Profil';
   const b = $('#sel-bed').selectedOptions[0]?.textContent || '';
   const lh = S.edits.process.layer_height;
-  $('#profiles-sum').textContent = [quickBase().replace(/ @.*/, ''), lh && `Schicht ${String(lh).replace('.', ',')} mm`, b, S.state.machine.replace(/ nozzle$/, ' mm')].filter(Boolean).join(' · ');
+  $('#profiles-sum').textContent = [(quickBase() || '').replace(/ @.*/, ''), lh && `Schicht ${String(lh).replace('.', ',')} mm`, b, (S.state.machine || '').replace(/ nozzle$/, ' mm')].filter(Boolean).join(' · ');
   $('#orient-all').classList.toggle('hidden', plate.partInfo().length < 2);
 }
 
@@ -349,7 +349,7 @@ async function loadDependent(changed = false) {   // changed: der Bediener hat g
     const main = patch.filament || S.state.filament;
     patch.slots = old.map((x, i) => { const n = i ? twin(x.name) || main : main; if (n === x.name) return x;
       if (i && x.set) left['filament' + x.name] = x.set;   // eigene Werte bleiben beim Profil und gelten beim Zurückwechseln wieder
-      const set = i && n !== main && left['filament' + n]; return { color: x.color, name: n, ...(set ? { set: { ...set } } : {}) }; });
+      const set = i && n !== main && (left['filament' + n] || (twin(x.name) && x.set)); return { color: x.color, name: n, ...(set ? { set: { ...set } } : {}) }; });
     const lost = old.filter((x, i) => i && !twin(x.name)).map(x => plain(x.name));
     if (lost.length) toast(`Für diesen Drucker gibt es kein Profil „${lost[0]}“. Es gilt „${plain(main)}“.`, true);
   }
