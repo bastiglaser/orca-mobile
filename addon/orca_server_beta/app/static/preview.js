@@ -181,6 +181,7 @@ export async function showJob(id) {
   if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
   lv.closest('label').title = curKeepout ? 'Bei Sperrzone aus: die Nivellierung tastet die ganze Platte ab' : '';
   const changed = (u?.rows || []).filter(r => r.includes(' → ')).map(r => r.replace(/: .* → /, ' '));   // „Schichthöhe: 0.2 → 0.16 mm“ kurz
+  const edits = changed.length ? `<span style="font-size:11px;display:block">geändert: ${esc(changed.slice(0, 3).join(' · ').replace(/(\d)\.(\d)/g, '$1,$2'))}${changed.length > 3 ? ' …' : ''}</span>` : '';
   $('#pv-stats').innerHTML =
     (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${esc(w)}</div>`).join('')}</div>` : '') +
     `<div><span>Druckzeit</span><b>${esc(time)}</b></div>` +
@@ -190,8 +191,8 @@ export async function showJob(id) {
     `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2).replace('.', ',')} mm</b></div>` +
     `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1).replace('.', ',')} MB</b></div>` +
     (j.result.quick
-      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span></div>`
-      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b>${changed.length ? `<span style="font-size:11px">geändert: ${esc(changed.slice(0, 3).join(' · ').replace(/(\d)\.(\d)/g, '$1,$2'))}${changed.length > 3 ? ' …' : ''}</span>` : ''}</div>`) +
+      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span>${edits}</div>`
+      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b>${edits}</div>`) +
     (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(2).replace('.', ',') + ' g' : ''}</b></div>`).join('') +
     (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2).replace('.', ',')} €</b></div>` : '');
   forecast(time).then(f => {  // Strom-Prognose aus den gemessenen letzten Drucken (Energie & Steckdose)

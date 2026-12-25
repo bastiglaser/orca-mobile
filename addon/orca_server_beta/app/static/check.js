@@ -338,7 +338,7 @@ function valuesHtml() {
     const list = m.enum_values || [];
     return `<label class="${mine ? 'mine' : ''}"><span>${esc(SHORT[k] || plainName(key))}${u ? ` <small class="muted">${esc(u)}</small>` : ''}</span>`
       + (list.length ? `<select data-val="${k}">${list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(choice(key, x))}</option>`).join('')}</select>`
-        : `<input data-val="${k}" type="number" inputmode="decimal" step="any" min="${m.min ?? 0}" ${m.max !== undefined ? `max="${m.max}"` : ''} value="${esc(v.replace('%', ''))}">`) + '</label>';
+        : `<input data-val="${k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(v.replace('%', '').replace('.', ','))}">`) + '</label>';
   };
   return `<details class="tipbox" data-box="values" ${openBox.values ? 'open' : ''}><summary>✏️ Wichtigste Werte ändern <span class="small muted">${n ? `· ${n} von dir geändert` : ''}</span></summary>
     <div class="val-grid">${VALUES.map(cell).join('')}</div>
