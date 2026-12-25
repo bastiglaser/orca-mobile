@@ -250,11 +250,11 @@ function bindUi() {
       const moved = n - here();
       return moved > 0 ? `Platte war voll, ${moved === 1 ? '1 Teil liegt' : moved + ' Teile liegen'} jetzt auf Platte ${plate.plates.active + 2}` : null;
     } });
-  on('slice-card', () => { keepEdits(); if (!quickParts.length) quickNote([]); updateStale(); profileSum(); });
+  on('slice-card', () => { keepEdits(); quickNote(quickParts); updateStale(); profileSum(); });
   $('#sel-bed').addEventListener('change', profileSum);
   on('job-shown', updateStale);
   on('add-printer', () => psetup.startWizard());
-  on('edits-changed', () => { updateDirtyNote(); if (!quickParts.length) quickNote([]); updateClearance(); });
+  on('edits-changed', () => { updateDirtyNote(); quickNote(quickParts); updateClearance(); });
   on('quick-changed', () => { renderQuick(); updateClearance(); });
   on('save-state', p => saveState(p));
 }
@@ -414,7 +414,7 @@ function renderSlots() {
   });
   $('#add-slot-btn');
   document.querySelector('[data-act=slot-add]').classList.toggle('hidden', sl.length >= 4);
-  const mm = /elegoo/i.test(S.state.machine || '') ? 'Canvas' : /bambu/i.test(S.state.machine || '') ? 'AMS' : /prusa/i.test(S.state.machine || '') ? 'MMU' : 'Mehrfarbig';
+  const mm = /elegoo centauri/i.test(S.state.machine || '') ? 'Canvas' : /bambu/i.test(S.state.machine || '') ? 'AMS' : /prusa/i.test(S.state.machine || '') ? 'MMU' : 'Mehrfarbig';
   $('#slots-hint').textContent = sl.length > 1 ? `· ${sl.length} Farben – ${mm}` : '';
   $('#flush-row').classList.toggle('hidden', sl.length < 2);
   $('#flush-factor').value = String(S.state.flush_factor || 1);
@@ -614,6 +614,14 @@ function bindSliceName() {
     t = setTimeout(() => saveState({ plate_names: { ...(S.state.plate_names || {}), [plate.plates.active]: inp.value.trim() } }), 400);
   });
   document.addEventListener('plate-shown', show);
+  // Slice umbenannt: Die Platte hieß genauso, also soll der nächste Slice auch den neuen Namen bekommen
+  on('job-renamed', ({ from, to }) => {
+    const names = Object.fromEntries(Object.entries(S.state.plate_names || {}).map(([i, n]) => [i, n && n === from ? to : n]));
+    if (JSON.stringify(names) === JSON.stringify(S.state.plate_names || {})) return;
+    clearTimeout(t); saveState({ plate_names: names }).then(show);
+    const tab = document.querySelector('#plate-tabs button.on small.pname');
+    if (tab && names[plate.plates.active]) tab.textContent = names[plate.plates.active];
+  });
   // Platte geleert: Der Name gehörte zum alten Teil
   let had = plate.plates.active + ':' + plate.partInfo().length;
   on('plate-changed', () => {

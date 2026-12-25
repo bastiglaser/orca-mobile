@@ -368,6 +368,7 @@ body.zoning #zone-bar { right: 8px; }
 @media (max-width: 700px) { .plate-empty { left: 10px; transform: translateY(-50%); width: calc(100% - 150px); max-width: 300px; min-width: 0; } }
 #pre-check.check-warn { border-color: rgba(240,160,32,.6); }
 #pre-check.check-bad { border-color: var(--danger); }
+.slice-card summary [data-values] { align-self: flex-start; margin-bottom: 6px; }
 .slice-card summary b { color: var(--text); font-size: 14px; }
 .slice-card summary { list-style: none; position: relative; padding-right: 22px; margin-top: 0; }
 .slice-card summary::-webkit-details-marker { display: none; }

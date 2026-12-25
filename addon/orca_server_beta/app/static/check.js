@@ -173,6 +173,10 @@ export async function runChecks() {
     if (temp && lo && hi && (temp < lo || temp > hi)) out.push({ id: 'temp' + i, level: 'warn', title: `Düse ${temp} °C liegt außerhalb des Bereichs für ${t}`,
       why: `Das Profil nennt ${lo}–${hi} °C.`, ...(i === 0 && 'nozzle_temperature' in S.edits.filament ? { fixText: 'Profilwert nehmen', short: 'Profilwert', done: 'Es gilt wieder der Profilwert', fix: () => { delete S.edits.filament.nozzle_temperature; emit('edits-changed'); } } : {}) });
   }
+  // --- Mehrere Filamente an einem Drucker ohne Wechsler: Orca schreibt dann bei jedem Wechsel eine Pause (M600)
+  if (usedIdx.length > 1 && String(first(mach.manual_filament_change) ?? '') === '1') out.push({ id: 'm600', level: 'warn', title: 'Filament wird von Hand gewechselt',
+    why: 'Dieser Drucker hält bei jedem Farbwechsel an und wartet auf dich, oft in jeder Schicht. Die Druckzeit zählt das Warten nicht mit.' });
+
   // --- Besonderheiten des Materials (materials.js)
   const smooth = S.state.bed_type === 'High Temp Plate', nozzle = String(first(mach.nozzle_type) || '');
   const mats = usedIdx.map(i => ({ i, t: typ(fils[i]), m: material(typ(fils[i])), f: fils[i] })).filter(x => x.m);
@@ -261,9 +265,9 @@ export async function renderChecks() {
   // Das Wichtigste zu heiklem Material steht immer in der Kopfzeile, ohne eigene Meldung
   const care = [...new Set((info?.mats || []).filter(x => x.m.brief).map(x => `${x.t}: ${x.m.brief}`))].join(' · ');
   $('#pre-check-sum').innerHTML = (top === 'ok'
-    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b><span class="small muted">Schichthöhe, Wände, Füllung … ändern</span>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
+    ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
     : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
-    + (care ? `<span class="small">📦 ${esc(care)}</span>` : '');
+    + (care ? `<span class="small">📦 ${esc(care)}</span>` : '') + '<button class="linkish small" data-values>✏️ Schichthöhe, Wände, Füllung … ändern</button>';
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
     + `<span class="row wrap">${c.fix ? `<button class="primary small-btn" data-fix="${i}">${esc(c.fixText)}</button>` : ''}`
     + `${c.level !== 'bad' ? `<button class="ghost small-btn" data-mute="${i}">Nicht mehr zeigen</button>` : ''}</span></span></div>`;
@@ -273,7 +277,7 @@ export async function renderChecks() {
     + (last.length ? '' : '<div class="small muted">Geprüft: Lage und Standfestigkeit, Haftung und Rand, Überhänge und Brücken, dünne Wände, Temperaturen, Druckplatte und Schichthöhe.</div>')
     + (fixable().length > 1 ? `<div class="row"><button class="primary" data-all>✨ Alle ${fixable().length} beheben</button></div>` : '')
     + `<label class="check small"><input type="checkbox" data-auto ${S.state.check_auto ? 'checked' : ''}> Vorschläge vor dem Slicen automatisch übernehmen</label>`
-    + (muted.length ? `<button class="linkish" data-unmute>Ausgeblendete Hinweise wieder zeigen (${muted.length})</button>` : '') + adviceHtml() + valuesHtml() + measuredHtml() + careHtml();
+    + (muted.length ? `<button class="linkish" data-unmute>Ausgeblendete Hinweise wieder zeigen (${muted.length})</button>` : '') + valuesHtml() + adviceHtml() + measuredHtml() + careHtml();
 }
 
 async function setCooldown(min) { await saveState({ cooldown: min }); emit('edits-changed'); }
@@ -409,6 +413,14 @@ async function solve(c) { const msg = await c.fix(); toast(typeof msg === 'strin
 export function initChecks(h) {
   hooks = h;
   const el = $('#pre-check');
+  // Direkt zu Schichthöhe & Co., ohne erst im Vorab-Check zu suchen
+  $('#pre-check-sum').addEventListener('click', e => {
+    if (!e.target.closest('[data-values]')) return;
+    e.preventDefault(); el.open = openBox.values = true;
+    const box = () => el.querySelector('[data-box=values]');
+    if (box()) box().open = true;
+    setTimeout(() => box()?.scrollIntoView({ block: 'start' }), 80);   // erst nach dem Aufklappen, der Inhalt kann inzwischen neu gezeichnet sein
+  });
   // Kurzzeile über „Platte slicen“ führt zum Vorab-Check
   $('#go-check').onclick = () => { $('[data-act=deselect]').click(); el.open = true; seen = last.map(c => c.id); $('#go-line').classList.add('hidden'); requestAnimationFrame(() => el.scrollIntoView({ block: 'start' })); };
   $('#go-fix').onclick = async e => { const c = last.find(x => !x.optional); if (!c?.fix) return; e.target.disabled = true; await solve(c); renderChecks(); };
