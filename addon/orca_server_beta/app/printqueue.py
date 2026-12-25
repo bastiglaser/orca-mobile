@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
 import io
 import json
 import logging
@@ -14,11 +15,13 @@ import os
 import re
 import time
 import uuid
+import zlib
 from pathlib import Path
 
 import httpx
 
 from . import safefile
+from .slicer import PLATE_KEYS
 
 IDLE_CODES = {0, 8, 9}          # Bereit, Gestoppt, Fertig
 FIRST_LAYER = range(2, 9)       # sobald eine dieser Schichten läuft, ist die erste fertig
@@ -30,6 +33,32 @@ BUSY_CODES = {1, 2, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22}
 
 
 log = logging.getLogger("orca")
+
+
+# Werte, an denen die Vorschläge nach einem misslungenen Druck drehen (static/rate.js)
+USED_FIL = ("filament_type", "nozzle_temperature", "nozzle_temperature_range_low", "nozzle_temperature_range_high", "filament_max_volumetric_speed")
+USED_PROC = ("brim_type", "outer_wall_speed", "support_top_z_distance", "elefant_foot_compensation", "top_shell_layers", "enable_support", "layer_height")
+
+
+PROBLEMS = ("", "faeden", "loest", "rau", "luecken", "bricht", "stuetzen", "oben", "fuss", "anders")
+
+
+def used_values(folder, grams, fil_i: int | None = None) -> dict:
+    """Mit welchen Werten wurde dieser Auftrag gedruckt? Aus dem gemerkten Stand des Slice; {} = nicht mehr da.
+    fil_i: welches Filament das Problem hatte (sonst das, aus dem das meiste gedruckt ist)."""
+    try:
+        with gzip.open(folder / "settings.json.gz") as f:
+            v = json.load(f)
+        g = [float(x or 0) for x in grams or []]
+        i = fil_i if fil_i is not None and 0 <= fil_i < len(g) and g[fil_i] > 0 else g.index(max(g)) if g else 0
+        one = lambda x: str((x[0] if x else "") if isinstance(x, list) else x)  # noqa: E731
+        fil = v["values"]["filaments"][min(i, len(v["values"]["filaments"]) - 1)]
+        names = v["sel"].get("filaments") or [{}]
+        out = {"filament_name": str(names[min(i, len(names) - 1)].get("name") or "")} | {k: one(fil[k]) for k in USED_FIL if k in fil} | {k: one(v["values"]["process"][k]) for k in USED_PROC if k in v["values"]["process"]}
+        bed = PLATE_KEYS.get(v["sel"].get("bed_type"))
+        return out | ({"bed_key": bed, "bed": one(fil[bed])} if bed and bed in fil else {}) | {"filament_type": out.get("filament_type", "").upper()}
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, EOFError, zlib.error):
+        return {}
 
 
 def base_name(f: str | None) -> str:
@@ -144,8 +173,8 @@ class PrintQueue:
         p = self.ps(pid)
         return {"items": [i for i in self.items if self._mine(i, pid)], "awaiting_clear": p["awaiting_clear"],
                 "current": p["current"], "note": p["note"], "has_reference": self.ref_file(pid).exists(),
-                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] else None, "last": self.again(pid, True),
-                "printer": self.pid(pid),
+                "first_layer": p.get("first_layer"), "again": self.again(pid) if p["awaiting_clear"] or self._just_cleared(pid) else None, "last": self.again(pid, True),
+                "rate": self.rate_state(pid), "rated": self.rated(pid), "printer": self.pid(pid),
                 "others": {k: len([i for i in self.items if i.get("printer") == k and i["status"] == "wartet"])
                            for k in self.printer.devices if k != self.pid(pid)}}
 
@@ -232,19 +261,25 @@ class PrintQueue:
                              "spools": self.spools.ids(self.pid(pid)) if self.spools else {}})
         self._done.pop(self.pid(pid), None)
         self.ps(pid)["awaiting_clear"] = False
+        self.ps(pid).pop("rate", None)
+        self.ps(pid).pop("cleared_at", None)
         self._save()
 
     def stats(self) -> dict:
         per = {}
         total_g = total_c = 0.0
         done = [h for h in self.history if h.get("result") in ("fertig", "druckt")]
-        for h in done:
+        for h in self.history:
+            if h.get("result") not in ("fertig", "druckt", "abgebrochen"):
+                continue
+            part = 1.0 if h["result"] != "abgebrochen" else h["part"] if isinstance(h.get("part"), (int, float)) else 0.0   # Abbruch: nur das Gedruckte
             for k, g in enumerate(h.get("grams") or []):
+                g = float(g) * part
                 fl = (h.get("filaments") or [{}])[min(k, len(h.get("filaments") or [{}]) - 1)] if h.get("filaments") else {}
                 name = fl.get("name", "?")
                 per[name] = per.get(name, 0) + float(g)
                 total_g += float(g)
-            total_c += float(h.get("cost") or 0)
+            total_c += float(h.get("cost") or 0) * part
         kwh = [h for h in self.history if h.get("kwh") is not None]
         return {"kwh": round(sum(h["kwh"] for h in kwh), 2) if kwh else None,
                 "kwh_cost": round(sum(h.get("kwh_cost") or 0 for h in kwh), 2) if kwh else None,
@@ -303,8 +338,63 @@ class PrintQueue:
 
     def cleared(self, pid: str | None = None):
         """„Platte ist leer“: nur die Erinnerung abhaken. Vor dem nächsten Druck wird trotzdem gefragt."""
+        if self.ps(pid)["awaiting_clear"]:
+            self.ps(pid)["cleared_at"] = time.time()
         self.ps(pid)["awaiting_clear"] = False
         self._save()
+
+    def _just_cleared(self, pid: str | None = None) -> bool:
+        """Platte vor Kurzem abgehakt und seitdem nichts gedruckt: Bewerten und „Nochmal drucken“ bleiben noch erreichbar."""
+        at = self.ps(pid).get("cleared_at")
+        return isinstance(at, (int, float)) and time.time() - at < 2 * 3600
+
+    # ------------------------------------------------------------ Bewertung „Wie ist der Druck geworden?“
+    def rate(self, pid: str | None, hid: str, ok: bool | None, problem: str = "", fil: int | None = None):
+        """Bewertung am Verlaufseintrag merken. Dazu die Werte, mit denen gedruckt wurde: Daraus macht die App den Vorschlag
+        für den nächsten Slice. ok=None nimmt die Bewertung zurück."""
+        h = next((h for h in reversed(self.history) if h.get("id") == hid and (h.get("printer") or self.pid(pid)) == self.pid(pid)
+                  and h.get("result") in ("fertig", "abgebrochen")), None)
+        if not h:
+            raise ValueError("Diesen Druck gibt es im Verlauf nicht mehr")
+        if ok is None:
+            h.pop("rating", None)
+        else:
+            folder, g = self.slicer.jobs_dir / str(h.get("job")), h.get("grams") or []
+            h["rating"] = {"ok": ok, "problem": "" if ok else problem, "at": time.time(), "used": used_values(folder, g, fil)
+                           or (h.get("rating") or {}).get("used") or {}}
+            if problem and not ok:   # mehrere Filamente: Die App lässt wählen, welches das Problem hatte
+                names = {used_values(folder, g, i).get("filament_name"): i for i in reversed(range(len(g))) if isinstance(g[i], (int, float)) and g[i] > 0}
+                if len(names) > 1:
+                    h["rating"]["fils"] = sorted(([i, n] for n, i in names.items() if n), key=lambda x: x[0])
+        self._save()
+
+    def rated(self, pid: str | None = None) -> list[dict]:
+        """Je Filament die letzte Bewertung an diesem Drucker: ein offenes Problem oder das, was dagegen geholfen hat."""
+        out: dict[str, dict] = {}
+        for h in reversed(self.history):
+            r = h.get("rating")
+            if not isinstance(r, dict) or not isinstance(r.get("used"), dict) or (h.get("printer") or self.pid(pid)) != self.pid(pid):
+                continue
+            kind = str(r["used"].get("filament_name") or "")
+            if not kind or (kind in out and "problem" in out[kind]):
+                continue
+            if r.get("ok"):
+                out.setdefault(kind, {"filament": kind, "good": r["used"]})
+            else:   # nach einem guten Druck: das Problem davor, damit die Lösung nicht wieder verloren geht
+                out.setdefault(kind, {"filament": kind})
+                out[kind] |= {"problem": str(r.get("problem") or ""), "name": str(h.get("name") or ""), "used": r["used"]}
+        return [x for x in out.values() if x.get("problem")]
+
+    def rate_state(self, pid: str | None = None) -> dict | None:
+        """Der gerade beendete Druck: bis die Platte abgehakt ist, unbewertet noch zwei Stunden danach."""
+        hid = self.ps(pid).get("rate")
+        h = next((h for h in reversed(self.history) if h.get("id") == hid), None) if hid and (self.ps(pid)["awaiting_clear"] or self._just_cleared(pid)) else None
+        r = (h or {}).get("rating")
+        if h and not self.ps(pid)["awaiting_clear"] and isinstance(r, dict):   # erst nach dem Abhaken bewertet: Vorschlag kurz stehen lassen
+            at = r.get("at") if isinstance(r.get("at"), (int, float)) else 0
+            if at < self.ps(pid)["cleared_at"] or time.time() - at > 300:
+                return None
+        return {"id": hid, "name": h.get("name"), "result": h.get("result"), "rating": r if isinstance(r, dict) else None} if h else None
 
     def first_layer_seen(self, pid: str | None = None):
         self.ps(pid).pop("first_layer", None)
@@ -399,6 +489,7 @@ class PrintQueue:
                 h["result"], h["finished"] = ("fertig" if ok else "abgebrochen"), time.time()
                 part = 1.0 if ok else self._done.get(pid, 0.0)   # vor der ersten Schicht gestoppt: fast nichts verbraucht
                 h["part"] = round(part, 3)
+                self.ps(pid)["rate"] = h["id"]
                 if self.spools:
                     self.spools.use(h.get("spools") or {}, h.get("grams") or [], part)
                 break

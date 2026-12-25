@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "addon/orca_server_beta"))
-from app.slicer import cli_safe  # noqa: E402
+from app.slicer import cli_safe, fill_missing  # noqa: E402
 
 w = []
 m = cli_safe({"retraction_distances_when_cut": ["0"], "extruder_printable_height": "2100", "wall_loops": "3"}, w, ["0.4"])
@@ -18,4 +18,6 @@ assert p["bridge_line_width"] == "0.4", p
 p2 = cli_safe({"layer_height": "0.2"}, [], ["0.4", "0.4"])
 assert "bridge_line_width" not in p2, p2
 assert any("korrigiert" in x for x in w), w
+fils = [{"filament_type": ["PETG"]}, {"filament_type": ["PLA"], "additional_cooling_fan_speed": ["70"]}]
+assert fill_missing(fils) == [0] and fils[0]["additional_cooling_fan_speed"] == ["0"] and fils[1]["additional_cooling_fan_speed"] == ["70"], fils
 print("cli_safe ok:", w)

@@ -10,7 +10,7 @@ let timer = null, camOn = false, light = false, lastS = null;
 export function initDevice() {
   $('#dry-mat')?.addEventListener('change', dryPick);
   const p = activePrinter();
-  $('#dev-conninfo').textContent = p ? `${p.machine || p.vendor || ''} · ${TYPE_NAME[p.type] || p.type}${p.host ? ' · ' + p.host : ''}${p.source === 'ha' ? ' · aus HA-Konfiguration' : ''}`
+  $('#dev-conninfo').textContent = p ? [p.machine || p.vendor, TYPE_NAME[p.type] || p.type, p.host, p.source === 'ha' && 'aus HA-Konfiguration'].filter(Boolean).join(' · ')
     : 'Noch kein Drucker eingerichtet – tippe auf „＋ Drucker“.';
   if (p) $('#dev-name').textContent = p.name;
   poll();

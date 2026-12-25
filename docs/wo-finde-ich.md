@@ -13,13 +13,14 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Anordnen** (automatisch verteilen) | Vorbereiten → ▦ (rechts) | immer |
 | **Anleitung** (dieses Handbuch) | Gerät → ganz unten „Anleitung“ | immer |
 | **Auf flache Seite legen** | Objektfenster → Auf flache Seite legen | Teil gewählt |
-| **Auf andere Platte verschieben** | Objektfenster → ▸ Objekt-Einstellungen → Auf Platte | Teil gewählt |
-| **Platzsparend drehen** (alle Teile drehen und anordnen) | Vorbereiten → ⟳ Platzsparend drehen (unter den Profilen) | immer |
+| **Auf andere Platte verschieben** | Objektfenster → ▸ Einstellungen nur für dieses Teil → Auf Platte | Teil gewählt |
+| **Platzsparend drehen** (alle Teile drehen und anordnen) | Vorbereiten → ⟳ Teile platzsparend drehen (unter den Profilen) | ab zwei Teilen |
 | **Beste Lage** (ein Teil) | Objektfenster → 🧭 Beste Lage | Teil gewählt |
 | **Bemalen** (Farbe) | Objektfenster → 🎨 Malen → 🎨 Farbe | Teil gewählt; Farben ab 2 Filamenten |
 | **Bett nivellieren** beim Start | Vorschau → ☐ Bett nivellieren | Slice vorhanden |
-| **Boolesch** (Vereinigen, Abziehen, Schnittmenge) | Objektfenster → ▸ Werkzeuge | Teil gewählt, zweites Teil auf der Platte |
-| **Druckplatte** (Plattentyp) | Vorbereiten → Druckplatte | immer |
+| **Boolesch** (Vereinigen, Abziehen, Schnittmenge) | Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge | Teil gewählt, zweites Teil auf der Platte |
+| **Druck bewerten** (👍/👎, Vorschlag für den nächsten Slice) | Aufträge oder Gerät → Zeile „🧹 Platte abräumen“, später Aufträge → Frühere Drucke | nach einem Druck aus Orca |
+| **Druckplatte** (Plattentyp) | Vorbereiten → ▾ Drucker, Profil und Druckplatte | immer |
 | **Drucken** | Vorschau → ▶ Drucken | Slice vorhanden |
 | **Drucker hinzufügen** | Druckerstatus oben rechts → ＋ Drucker hinzufügen · oder Gerät → ▸ Drucker wechseln, Verbindung … → ＋ Drucker | immer |
 | **Drucker wechseln** | Druckerstatus oben rechts → Wählen · oder Gerät → ▸ Drucker wechseln, Verbindung … → ⇄ Drucker wechseln | immer |
@@ -27,7 +28,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Drucker-Verbindung ändern** (IP, Schlüssel) | Gerät → ▸ Drucker wechseln, Verbindung … → ✎ Verbindung | immer (Drucker aus HA-Konfiguration nur dort) |
 | **Druckerprofil** | Vorbereiten → Drucker · Einstellungen → Drucker | immer |
 | **Dateien auf dem Drucker** | Gerät → Dateien auf dem Drucker (▶ / 🗑 / ↻) | Drucker verbunden |
-| **Druckername / Dateiname am Drucker** | Vorbereiten → Name am Drucker (vor dem Slicen) · Vorschau → ✏️ · Aufträge → Geslicte Dateien → ✏️ | immer |
+| **Druckername / Dateiname am Drucker** | Vorbereiten → Name am Drucker (vor dem Slicen) · Vorschau → 📄 Datei → ✏️ · Aufträge → Geslicte Dateien → ✏️ | immer |
 | **Duplizieren** | Objektfenster → Duplizieren | Teil gewählt |
 | **Eigenes Profil speichern** | Einstellungen → Wert ändern → Speichern | immer |
 | **Einstellung suchen** | Einstellungen → Feld „Einstellung suchen …“ | immer, findet auch ausgeblendete |
@@ -37,12 +38,12 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Filament pro Teil** | Objektfenster → Filament (Farbchips) | ab 2 Filamenten |
 | **Filament-Einstellungen** | Vorbereiten → ⚙ Filament · Einstellungen → Filament | immer |
 | **Form einfügen** (Würfel, Zylinder …) | Vorbereiten → ＋ → ⬚ Form oder Text | immer |
-| **Eigenes Teil bauen** (Orca CAD) | Vorbereiten → ＋ → 🧱 Bauen · Teil im CAD ändern: Objektfenster → ▸ Werkzeuge → 🧱 Im CAD bearbeiten. Anleitung: [Orca CAD](cad.md) | Add-on Orca CAD installiert |
-| **G-Code herunterladen** | Vorschau → G-Code laden | Slice vorhanden |
+| **Eigenes Teil bauen** (Orca CAD) | Vorbereiten → ＋ → 🧱 Bauen · Teil im CAD ändern: Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → 🧱 Im CAD bearbeiten. Anleitung: [Orca CAD](cad.md) | Add-on Orca CAD installiert |
+| **G-Code herunterladen** | Vorschau → 📄 Datei → G-Code herunterladen | Slice vorhanden |
 | **Glätten** (Ironing) | Vorbereiten → Schnellwahl → ☐ Glätten | immer |
 | **Größe in mm** | Objektfenster → ▸ Größe & Spiegeln | Teil gewählt |
-| **Höhenbereiche** (ab Höhe X andere Werte) | Objektfenster → ▸ Schichthöhe & Höhenbereiche → ＋ Höhenbereich | Teil gewählt |
-| **In Teile trennen** | Objektfenster → ▸ Werkzeuge → ⧉ In Teile trennen | Teil gewählt |
+| **Höhenbereiche** (ab Höhe X andere Werte) | Objektfenster → ▸ Für Fortgeschrittene → Schichthöhe & Höhenbereiche → ＋ Höhenbereich | Teil gewählt |
+| **In Teile trennen** | Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → ⧉ In Teile trennen | Teil gewählt |
 | **Kalibrierung** (Temperatur, Fluss, PA, Rückzug, Max. Fluss) | Vorbereiten → 🧪 (rechts) · oder 💡 Tipps → Test › | immer |
 | **Kamera live** | Gerät → 📷 Kamera an | Drucker mit Kamera |
 | **Kamerabild „leere Platte“ speichern** | Aufträge → Meldung & Kamera-Prüfung → 📷 Aktuelles Bild … speichern | Drucker mit Kamera |
@@ -52,14 +53,14 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Lüfter, Geschwindigkeitsstufe, Temperaturen** während des Drucks | Gerät → ⚙ Drucker-Details → Steuerung · Temperatur auch: auf Düse oder Bett tippen | je nach [Drucker](drucker.md) |
 | **Löschen** (Teil) | Objektfenster → Löschen | Teil gewählt |
 | **Mehrere Platten** | Vorbereiten → Kacheln oben links → ＋ | immer |
-| **Modifier** (Bereich mit anderen Einstellungen) | Objektfenster → ▸ Modifier → ＋ Modifier | Teil gewählt |
+| **Modifier** (Bereich mit anderen Einstellungen) | Objektfenster → ▸ Für Fortgeschrittene → Modifier → ＋ Modifier | Teil gewählt |
 | **Naht malen** | Objektfenster → 🎨 Malen → 🧵 Naht | Teil gewählt |
 | **NAS / Netzwerkspeicher** (Dateien laden) | Vorbereiten → ＋ → 🗄️ Vom NAS, Einrichtung: [NAS](nas.md) | immer |
 | **Aufs NAS speichern** (3MF, STL) | ＋ → 📁 Projekte & Export → Ziel 🗄️ NAS | immer |
 | **G-Code aufs NAS** | Vorschau → 🗄️ Aufs NAS | Slice vorhanden |
-| **Netz reparieren** | Objektfenster → ▸ Werkzeuge → 🔧 Netz prüfen & reparieren | Teil gewählt |
-| **Nur hochladen** (ohne Start) | Vorschau → Nur hochladen | Slice vorhanden |
-| **Objekt-Einstellungen** (Wände, Füllung … nur für ein Teil) | Objektfenster → ▸ Objekt-Einstellungen | Teil gewählt |
+| **Netz reparieren** | Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → 🔧 Netz prüfen & reparieren | Teil gewählt |
+| **Nur hochladen** (ohne Start) | Vorschau → 📄 Datei → Nur hochladen | Slice vorhanden |
+| **Objekt-Einstellungen** (Wände, Füllung … nur für ein Teil) | Objektfenster → ▸ Einstellungen nur für dieses Teil | Teil gewählt |
 | **Orca Cloud** (Beta) | Einstellungen → ⇅ PC/Cloud → ☁️ Orca Cloud | immer |
 | **Pause / Weiter / Stopp** | Gerät → ⏸ / ▶ / ■ | Drucker verbunden |
 | **Platte entfernen** | Vorbereiten → Kacheln oben links → 🗑 | aktive Platte leer, mehr als 1 Platte |
@@ -68,29 +69,29 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Profile vom PC übernehmen** | Einstellungen → ⇅ PC/Cloud → 📦 Datei übernehmen | immer |
 | **Profile zum PC exportieren** | Einstellungen → ⇅ PC/Cloud → 📦 → „alle eigenen Profile als ZIP“ | immer |
 | **Projekt speichern / öffnen** | Vorbereiten → ＋ → 📁 Projekte & Export | immer |
-| **Prozessprofil** | Vorbereiten → Prozess · Einstellungen → Prozess | immer (grau bei aktiver Schnellwahl) |
-| **Rand (Brim)** | Vorbereiten → Schnellwahl → Rand · für ein Teil: Objektfenster → ▸ Objekt-Einstellungen | immer |
+| **Prozessprofil** | Vorbereiten → ▾ Drucker, Profil und Druckplatte · Einstellungen → Prozess | immer (grau bei aktiver Schnellwahl) |
+| **Rand (Brim)** | Vorbereiten → Schnellwahl → Rand · für ein Teil: Objektfenster → ▸ Einstellungen nur für dieses Teil | immer |
 | **Schneiden** | Objektfenster → ▸ Schneiden | Teil gewählt |
 | **Schnellwahl** (Max. Qualität / Speed / Stabil) | Vorbereiten → vier Knöpfe unten | immer |
 | **Server-Adresse ändern** | Android-App → Logo oben links | nur Android-App |
-| **Slice löschen / umbenennen** | Vorschau → 🗑 Löschen / ✏️ Name · Aufträge → Geslicte Dateien | immer |
+| **Slice löschen / umbenennen** | Vorschau → 📄 Datei → 🗑 Löschen / ✏️ Name · Aufträge → Geslicte Dateien | immer |
 | **Slicen** | Vorbereiten → Platte slicen | immer |
 | **Speicher aufräumen** | Aufträge → Speicher → 🧹 | immer |
 | **Spiegeln** | Objektfenster → ▸ Größe & Spiegeln → ⇋ | Teil gewählt |
 | **Spulen** (Restmenge, eingelegt) | Gerät → 🧵 Spulen | immer |
 | **Spülmenge** (Farbwechsel) | Vorbereiten → Filamente → Spülmenge | ab 2 Filamenten |
 | **STL exportieren** | Vorbereiten → ＋ → 📁 Projekte & Export → ⬇ STL | immer |
-| **Stützen** an/aus | Vorbereiten → Schnellwahl → Stützen · für ein Teil: Objektfenster → ▸ Objekt-Einstellungen | immer |
+| **Stützen** an/aus | Vorbereiten → Schnellwahl → Stützen · für ein Teil: Objektfenster → ▸ Einstellungen nur für dieses Teil | immer |
 | **Stützen malen** | Objektfenster → 🎨 Malen → 🛟 Stützen | Teil gewählt |
-| **Text einfügen / einprägen** | Vorbereiten → ＋ → ⬚ Form oder Text → Aa · dann Objektfenster → ▸ Werkzeuge → − Abziehen | immer |
+| **Text einfügen / einprägen** | Vorbereiten → ＋ → ⬚ Form oder Text → Aa · dann Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → − Abziehen | immer |
 | **Tipps** (Problem → Einstellung) | Vorbereiten → 💡 Tipps (unter Schnellwahl) · Einstellungen → 💡 | immer |
-| **Vereinfachen** (weniger Dreiecke) | Objektfenster → ▸ Werkzeuge → 📉 Vereinfachen | Teil gewählt |
-| **Variable Schichthöhe** | Objektfenster → ▸ Schichthöhe & Höhenbereiche | Teil gewählt |
+| **Vereinfachen** (weniger Dreiecke) | Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → 📉 Vereinfachen | Teil gewählt |
+| **Variable Schichthöhe** | Objektfenster → ▸ Für Fortgeschrittene → Schichthöhe & Höhenbereiche | Teil gewählt |
 | **Meldung nach der ersten Schicht ein/aus** | An der Meldung → Nicht mehr melden · Einstellungen → 🔔 · Aufträge → Meldung & Kamera-Prüfung | Drucker meldet Schichten |
 | **Nochmal drucken** | Gerät oder Aufträge → ↻ Nochmal drucken (nach dem Druck) · Aufträge → ▸ Frühere Drucke → ↻ Nochmal | Slice noch gespeichert |
 | **Verlauf leeren** | Aufträge → ▸ Frühere Drucke | immer |
-| **Vorschau nach Geschwindigkeit, Temperatur …** | Vorschau → Farbe nach | Slice vorhanden |
-| **Vorschau Linie für Linie** | Vorschau → Bewegung | Slice vorhanden |
+| **Vorschau nach Geschwindigkeit, Temperatur …** | Vorschau → 🔍 Genauer ansehen → Farbe nach | Slice vorhanden |
+| **Vorschau Linie für Linie** | Vorschau → 🔍 Genauer ansehen → Bewegung | Slice vorhanden |
 | **Warteschlange** | Vorschau → ＋ Warteschlange · verwalten unter Aufträge | immer |
 | **Zeitraffer** | Vorschau → ☐ Zeitraffer | Slice vorhanden (je nach Drucker) |
 
@@ -98,12 +99,12 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 
 | Modus | Zeigt im Reiter Einstellungen |
 |---|---|
-| **Einfach** | nur die wichtigsten Optionen |
-| **Erweitert** (Standard) | fast alles für den Alltag |
+| **Einfach** (Standard) | das Wichtigste: Schichthöhe, Wände, Füllung, Tempo, Stützen, Rand, Temperaturen |
+| **Erweitert** | fast alles für den Alltag |
 | **Experte** | alle Optionen für Fortgeschrittene |
 | **Entwickler** | wirklich jede Option |
 
-Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gefunden? Suche benutzen oder auf **Experte** stellen.
+Die Einteilung kommt aus OrcaSlicer, nur „Einfach“ haben wir um die wichtigsten Werte ergänzt. Nicht gefunden? Suche benutzen oder am Ende der Seite **＋ … weitere Einstellungen zeigen**.
 
 ## Neu in der Beta 0.9.2
 
@@ -116,7 +117,7 @@ Die Einteilung kommt direkt aus OrcaSlicer und ist dieselbe wie am PC. Nicht gef
 | Wände, Füllung, Temperaturen schnell ändern | *Vorab-Check* → **✏️ Wichtigste Werte ändern** | Teil auf der Platte |
 | Teil für draußen, warme Orte oder genaue Passung | *Vorab-Check* → **🎯 Empfehlung** → **☀️ / 📐** | Teil auf der Platte |
 | Überhang, Brücke, dünnste Wand ansehen | *Vorab-Check* → **🔍 Am Teil gemessen** | Teil auf der Platte |
-| Feinere Schichten an Rundungen abschalten | Teil antippen → ▸ Schichthöhe & Höhenbereiche → **immer gleich hoch** | bei Max. Qualität |
+| Feinere Schichten an Rundungen abschalten | Teil antippen → ▸ Für Fortgeschrittene → Schichthöhe & Höhenbereiche → **immer gleich hoch** | bei Max. Qualität |
 | Empfehlung für Wände, Füllung, Rand | *Vorab-Check* → **🎯 Empfehlung passend zum Bauteil** | Teil auf der Platte |
 | Materialtipps (Vorheizen, Umgebung, Trocknen) | *Vorab-Check* → **📦 … Das ist zu beachten** | Teil auf der Platte |
 | Bett nach dem Druck langsam abkühlen | *Vorab-Check* → **📦** → Auswahl unten | ABS, ASA, PA, PC |

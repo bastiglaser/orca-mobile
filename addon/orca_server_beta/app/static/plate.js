@@ -898,7 +898,7 @@ export async function objectAction(act) {
       if (act === 'simplify') toast(`Vereinfacht: ${info.before.toLocaleString('de-DE')} → ${info.triangles.toLocaleString('de-DE')} Dreiecke (Bemalung entfernt)`);
       else {
         const b = info.report.before, a = info.report.after;
-        toast(`Netz: ${b.open_edges + b.non_manifold_edges} Fehler vorher → ${a.open_edges + a.non_manifold_edges} nachher${a.closed ? ' – geschlossen ✓' : ''}`);
+        toast(`Netz: ${b.open_edges + b.non_manifold_edges} Fehler vorher → ${a.open_edges + a.non_manifold_edges} nachher${a.closed ? ' – geschlossen ✓' : '. Größere Löcher lassen sich hier nicht schließen. Oft druckt es trotzdem richtig: Vorschau ansehen oder das Modell neu exportieren.'}`, !a.closed);
       }
       fillPanel();
     } catch (e) { toast(e.message, true); }
@@ -1556,6 +1556,33 @@ function columns(o, x0, y0, dx, dy) {
   }
   return out;
 }
+/** Gibt es für dieses Teil eine Lage mit richtiger Auflage? (Kugel: nein) Je Teil gemerkt, dreht nichts. */
+export function canLay(uid) {
+  const o = objects.find(x => x.uid === uid); if (!o) return false;
+  const key = lage(o);
+  if (o._lay?.key === key) return o._lay.ok;
+  const copy = { ...o, _pi: null, mesh: new THREE.Mesh(o.mesh.geometry, o.mesh.material.clone()) };
+  copy.mesh.updateMatrixWorld();
+  const ok = !!autoOrient(copy, false, 3000) && scanFaces(copy).contact >= 5;
+  copy.mesh.material.dispose();
+  o._lay = { key, ok };
+  return ok;
+}
+/** Löcher im Netz? {open} vom Server, je Modell nur einmal gefragt. null = unbekannt */
+export async function meshCheck(uid) {
+  const o = objects.find(x => x.uid === uid); if (!o) return null;
+  if (!meshInfo.has(o.id)) try { meshInfo.set(o.id, await api(`models/${o.id}/check`)); } catch (_) { return null; }
+  return meshInfo.get(o.id);
+}
+/** Netz reparieren (Vorab-Check). Liefert die Meldung für den Bediener. */
+export async function repairPart(uid) {
+  const o = objects.find(x => x.uid === uid), info = await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
+  o.id = info.id; o.mesh.geometry = await geometry(info.id);
+  updateObject(o); meshInfo.set(info.id, info.report.after); noFix.add(info.id); persist(); redraw();
+  return info.report.after.open_edges ? 'Netz geprüft, größere Löcher füllt Orca beim Slicen' : 'Löcher sind geschlossen';
+}
+const noFix = new Set();
+export const repaired = uid => noFix.has(objects.find(x => x.uid === uid)?.id);
 /** „Beste Lage“ für mehrere Teile (Vorab-Check). Liefert die uids, für die es keine Lage mit richtiger Auflage gibt, z. B. Kugeln. */
 export function orientParts(uids) {
   const left = [];

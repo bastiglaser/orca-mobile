@@ -126,3 +126,17 @@ export function fmtTime(sec) {
 export function label(o, key) {
   return (o && (o.label_de || o.full_label_de || o.label)) || key;
 }
+
+/** Zugeklappte Bereiche rund um ein Element öffnen, bevor dorthin gesprungen wird. */
+export function reveal(el) { for (let d = el?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return el; }
+
+/** Bereiche mit data-keep bleiben auf diesem Gerät so auf- oder zugeklappt, wie man sie verlässt. */
+export function keepFolds() {
+  const KEY = 'om_folds';
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { /* ohne Speicher */ }
+  $$('details[data-keep]').forEach(d => {
+    if (st[d.id]) d.open = true;
+    d.querySelector('summary').addEventListener('click', () => { st[d.id] = d.open ? 0 : 1; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* egal */ } });
+  });
+}

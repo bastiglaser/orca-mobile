@@ -31,7 +31,7 @@ Die Zugangsdaten verwaltet Home Assistant. Orca Mobile bekommt sie nie zu sehen.
 | Was | Wo |
 |---|---|
 | **3MF-Projekt** (für OrcaSlicer am PC) oder **STL** der aktuellen Platte | ＋ → 📁 Projekte & Export → Ziel **🗄️ NAS** → ⬇ 3MF bzw. ⬇ STL |
-| **G-Code** eines fertigen Slices | Vorschau → **🗄️ Aufs NAS** |
+| **G-Code** eines fertigen Slices | Vorschau → 📄 Datei → **🗄️ Aufs NAS** |
 
 Danach öffnet sich derselbe Dateibrowser: Ordner wählen (oder **📁＋ Neuer Ordner**) und **💾 Hier speichern**. Der Dateiname ist der Projektname bzw. der Plattenname. Gibt es die Datei dort schon, fragt die App, ob sie überschrieben werden soll.
 

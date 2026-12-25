@@ -34,7 +34,7 @@ from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, safefile,
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_control, check_move, check_temps, parse_coord
 from .energy import Energy, humidity_entities, humidity_history, humidity_overview
-from .printqueue import PrintQueue
+from .printqueue import PROBLEMS, PrintQueue
 from .spools import Spools
 from .profiles import TYPES, ProfileStore
 from .shape import no_nan
@@ -135,6 +135,7 @@ STATE_SHAPE = {
                                             for p in v for k in ("id", "name", "type", "host", "vendor", "machine")),
     "plate": lambda v: _dicts(v) and all(isinstance(o.get("id"), (str, type(None))) for o in v),
     "printer_sel": _dicts,
+    "slots": lambda v: _dicts(v) and all(isinstance(x.get("name"), (str, type(None))) and isinstance(x.get("set") or {}, dict) for x in v),
     "humidity": lambda v: isinstance(v.get("boxes") or [], list) and _dicts(v.get("boxes") or []),
     "energy": lambda v: isinstance(v.get("printers") or {}, dict) and _dicts(v.get("printers") or {}),
 }
@@ -2449,6 +2450,20 @@ def queue_state():
 def queue_cleared(body: dict = Body(default={})):
     """Erinnerung „Bitte Platte abräumen“ abhaken. Startet nichts, vor jedem Druck wird weiter gefragt."""
     queue.cleared(_queue_printer(body))
+    return queue.state()
+
+
+@app.post("/api/queue/rate")
+def queue_rate(body: dict = Body(...)):
+    """„Wie ist der Druck geworden?“ {id, ok: true|false|null, problem}. Ändert keine Einstellungen."""
+    ok, problem, fil = body.get("ok"), body.get("problem") or "", body.get("fil")
+    if not isinstance(ok, (bool, type(None))) or problem not in PROBLEMS or type(fil) not in (int, type(None)):
+        raise HTTPException(400, "Bewertung unverständlich")
+    pid = _queue_printer(body)
+    try:
+        queue.rate(pid, str(body.get("id")), ok, problem, fil)
+    except ValueError as ex:
+        raise HTTPException(404, str(ex)) from ex
     return queue.state()
 
 

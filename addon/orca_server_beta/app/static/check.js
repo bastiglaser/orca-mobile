@@ -4,6 +4,7 @@ import { spoolHints } from './spools.js';
 import { $, api, S, on, saveState, emit, toast, dialog } from './core.js';
 import { baseValues, plainName, choice, unit } from './slicecard.js';
 import { material, recommend, PURPOSES, bridgeMax, outdoor } from './materials.js';
+import { lastHint, plainFil, PROBLEMS } from './rate.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const first = v => (Array.isArray(v) ? v[0] : v);
@@ -17,6 +18,7 @@ const ICON = { bad: '🔴', warn: '🟡', info: '🔵' };
 let hooks = null, seq = 0, timer = null, last = [];
 const noLay = new Set();              // Teile ohne flache Seite (nach „Beste Lage“)
 let seen = [];                        // Hinweise, die in der offenen Karte schon zu sehen sind
+let rated = [];                       // Bewertungen früherer Drucke vom Server, je Material die letzte
 let info = null;                      // Material und Teile der letzten Prüfung (für Empfehlung und Materialtipps)
 let purpose = null, advice = [];        // purpose: null = passend zur Schnellwahl
 const need = { warm: false, fit: false };   // freiwillige Angaben zum Einsatz: „draußen oder warm“, „muss genau passen“
@@ -45,7 +47,7 @@ export async function runChecks() {
   const proc = { ...await baseValues('process', hooks.base()), ...hooks.overrides() };
   const mach = { ...await baseValues('machine', S.state.machine), ...S.edits.machine };
   const slots = hooks.slots();
-  const fils = await Promise.all(slots.map(async (s, i) => ({ ...await baseValues('filament', s.name), ...(i === 0 ? S.edits.filament : {}) })));
+  const fils = await Promise.all(slots.map(async (s, i) => ({ ...await baseValues('filament', s.name), ...(s.name === slots[0].name ? S.edits.filament : s.set || {}) })));
   const fil = p => fils[Math.min(p.extruder, fils.length) - 1] || fils[0] || {};
   const typ = f => String(first(f.filament_type) || '').toUpperCase();
   const val = (p, k) => p.settings[k] ?? proc[k];
@@ -68,10 +70,17 @@ export async function runChecks() {
   const use = parts.filter(p => p.inside);
   for (const p of use) { p.a = hooks.measure(p.uid); if (use.length > 3) await new Promise(r => setTimeout(r, 0)); }   // je Lage nur einmal gerechnet
 
+  // --- Löcher im Netz: Orca schließt sie nach eigenem Ermessen. Auflage und Überhänge lassen sich dann nicht sicher messen.
+  const holes = [];
+  for (const p of use.filter(x => !x.a)) { const m = await hooks.meshCheck(p.uid); if (m?.open_edges > 0) holes.push(p); }
+  if (holes.length) out.push({ id: 'mesh', level: 'warn', title: `${names(holes)} ${holes.length > 1 ? 'haben' : 'hat'} Löcher im Modell`,
+    why: 'Orca füllt sie selbst. Schau nach dem Slicen in der Vorschau, ob das Teil so aussieht, wie es soll.',
+    ...(holes.every(p => hooks.repaired(p.uid)) ? {} : { fixText: 'Netz reparieren', short: 'Reparieren', fix: async () => { let t = ''; for (const p of holes) t = await hooks.repairPart(p.uid); return t; } }) });
+
   // --- Teil steht auf Kante oder Spitze: hinlegen hilft, ein Rand nicht. Geht das nicht (Kugel), helfen Stützen.
   const held = p => on(val(p, 'enable_support')) || num(val(p, 'raft_layers')) > 0;
-  const edge = use.filter(p => p.contact < 5 && !held(p)), round = edge.filter(p => noLay.has(p.uid));
-  const tip = edge.filter(p => !noLay.has(p.uid));
+  const edge = use.filter(p => p.contact < 5 && !held(p) && !holes.includes(p)), round = edge.filter(p => noLay.has(p.uid) || !hooks.canLay(p.uid));
+  const tip = edge.filter(p => !round.includes(p));
   if (tip.length) out.push({ id: 'stand', level: 'bad', title: `${names(tip)} ${tip.length > 1 ? 'stehen' : 'steht'} nur auf einer Kante oder Spitze`, why: 'So kippt das Teil beim Druck um.',
     fixText: 'Beste Lage wählen', short: 'Hinlegen', done: 'Teil hingelegt', fix: () => hooks.orient(tip.map(p => p.uid)).forEach(u => noLay.add(u)) });
   if (round.length) out.push({ id: 'stand', level: 'bad', title: `${names(round)} ${round.length > 1 ? 'haben' : 'hat'} keine flache Seite zum Stehen`, why: 'Ohne Stützen löst sich das Teil beim Druck.',
@@ -187,9 +196,31 @@ export async function runChecks() {
   if (kinds.length > 1) out.push({ id: 'bond', level: 'warn', title: `${kinds.join(' und ')} haften kaum aneinander`, why: 'Verschiedene Materialien in einem Druck trennen sich leicht. Als Stütze ist das gewollt, sonst besser ein Material nehmen.' });
   info = { mats, parts: use, proc, layer: num(proc.layer_height) || 0.2, nozzle: nd, fil0: fils[0] || {}, typeOf: p => typ(fil(p)) };
 
-  const temps = usedIdx.map(i => num(fils[i].nozzle_temperature)).filter(Boolean);
-  if (temps.length > 1 && Math.max(...temps) - Math.min(...temps) > 30) out.push({ id: 'mix', level: 'warn', title: 'Die Filamente brauchen sehr verschiedene Temperaturen',
-    why: `${Math.min(...temps)} und ${Math.max(...temps)} °C in einem Druck: Das verstopft leicht die Düse und die Farben haften schlecht aneinander.` });
+  // Orca lehnt den Druck ab (Code -62), wenn die Temperatur eines Filaments nicht im Bereich eines anderen liegt
+  const T = usedIdx.map(i => ({ i, t: typ(fils[i]) || `Filament ${i + 1}`, v: num(fils[i].nozzle_temperature), lo: num(fils[i].nozzle_temperature_range_low), hi: num(fils[i].nozzle_temperature_range_high) }));
+  const no = T.flatMap(a => T.filter(b => a !== b && a.v && b.lo && b.hi && (a.v < b.lo || a.v > b.hi)).map(b => [a, b]))[0];
+  if (no) out.push({ id: 'mix', level: 'bad', title: `${no[0].t} und ${no[1].t} lassen sich nicht zusammen drucken`,
+    why: `${no[0].t} druckt mit ${no[0].v} °C, ${no[1].t} braucht ${no[1].lo}–${no[1].hi} °C. Orca lehnt das ab. Bitte allen Teilen Filamente mit ähnlicher Temperatur geben.` });
+
+  // --- Letzter Druck mit diesem Material: Problem gemeldet („Wie ist er geworden?“) → passende Änderung anbieten
+  for (const r of rated) {
+    const i = usedIdx.find(x => slots[x].name === r.filament); if (i === undefined) continue;
+    const mine = slots[i].name === slots[0].name, fil = plainFil(r.filament), set = mine ? S.edits.filament : slots[i].set || {};
+    const s = lastHint(r, { brim: use.every(p => !/^(no_brim|auto_brim|)$/.test(String(val(p, 'brim_type') ?? ''))),
+      value: (t, k) => (t === 'filament' ? num(fils[i][k]) * (k === 'filament_max_volumetric_speed' && !(k in set) ? hooks.flow() : 1) : num(proc[k])) });
+    if (!s) continue;
+    const what = PROBLEMS[r.problem].l;
+    out.push({ id: s.helped ? 'helped' : 'last', level: s.helped ? 'info' : 'warn', title: s.helped ? `Gegen „${what}“ hat geholfen: ${s.text}` : `Letzter Druck mit ${fil}: „${what}“`,
+      why: s.helped ? `So wurde dein letzter Druck mit ${fil} gut. Dauerhaft wird es, wenn du es unter „Einstellungen“ speicherst.` : `${s.text ? `Vorschlag: ${s.text}. ` : ''}${s.tip}`,
+      ...(s.text ? { fixText: s.text, short: s.short, done: s.text, fix: async () => {
+        if (s.t === 'brim') { use.filter(p => p.settings.brim_type).forEach(p => hooks.setPart(p.uid, 'brim_type', '')); return void await hooks.setQuick({ brim: 'outer' }); }
+        const old = s.t === 'filament' ? fils[i][s.key] : proc[s.key];
+        if (s.t === 'process') use.filter(p => p.settings[s.key] !== undefined).forEach(p => hooks.setPart(p.uid, s.key, ''));
+        const v = Array.isArray(old) ? [String(s.to), ...old.slice(1)] : String(s.to);
+        if (s.t === 'filament' && !mine) return void await hooks.setSlot(i, s.key, v);
+        S.edits[s.t][s.key] = v; emit('edits-changed');
+      } } : {}) });
+  }
 
   // --- Schichthöhe zur Düse
   const lh = num(proc.layer_height);
@@ -385,7 +416,7 @@ export function initChecks(h) {
   });
   el.addEventListener('toggle', () => { seen = el.open ? last.map(c => c.id) : []; $('#go-line').classList.toggle('hidden', el.open || !last.some(c => !c.optional)); });
   // Hinweis in der Vorschau: führt zur Lösung in „Vorbereiten“
-  $('#pv-checks').addEventListener('click', e => { if (e.target.closest('button')) { $('[data-act=go-prepare]').click(); $('#go-check').click(); } });
+  $('#pv-checks').addEventListener('click', e => { if (e.target.closest('button')) { $('#bottomnav [data-view=prepare]').click(); $('#go-check').click(); } });
   el.addEventListener('toggle', e => { const k = e.target.dataset?.box; if (k) openBox[k] = e.target.open; }, true);
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -411,6 +442,7 @@ export function initChecks(h) {
     await renderChecks();
     if ('advice' in b.dataset || 'unadvice' in b.dataset) el.querySelector('[data-box=advice]')?.scrollIntoView({ block: 'nearest' });
   });
+  on('queue-state', q => { if (JSON.stringify(q.rated || []) !== JSON.stringify(rated)) { rated = q.rated || []; renderChecks(); } });
   on('slice-card', () => { clearTimeout(timer); timer = setTimeout(renderChecks, 50); });
 }
 

@@ -28,7 +28,7 @@ Unten hat die App fünf Reiter. Sie entsprechen der Reihenfolge, in der du arbei
 | Reiter | Wofür | Wichtigste Knöpfe |
 |---|---|---|
 | **▣ Vorbereiten** | Modelle laden, anordnen, bearbeiten, Qualität wählen, slicen | ＋ Hinzufügen · ▦ Anordnen · 🧪 Kalibrieren · **Platte slicen** |
-| **≋ Vorschau** | Ergebnis Schicht für Schicht ansehen, drucken | ▶ Drucken · ＋ Warteschlange · G-Code laden |
+| **≋ Vorschau** | Ergebnis Schicht für Schicht ansehen, drucken | ▶ Drucken · ＋ Warteschlange · G-Code herunterladen |
 | **☰ Aufträge** | Warteschlange, Verbrauch, alte Slices, Speicher | ▶ Platte prüfen & nächsten Druck starten |
 | **⎙ Gerät** | Drucker überwachen und steuern, Kamera (Vollbild, Zoom), Dateien | ⏸ Pause · ■ Stopp · ⚙ Drucker-Details · ⇄ Drucker wechseln |
 | **⚙ Einstellungen** | alle 632 Orca-Einstellungen, eigene Profile | Modus Einfach … Entwickler · 🔍 Suche · 💡 Tipps · ⇅ PC/Cloud |
@@ -39,9 +39,9 @@ Oben rechts steht immer der **Druckerstatus**. Ein Tipp darauf wechselt den Druc
 
 Der Modus (Einfach / Erweitert / Experte / Entwickler) gilt **nur im Reiter Einstellungen**. Er blendet dort seltene Optionen aus. **Alle anderen Reiter zeigen immer alle Funktionen**, egal welcher Modus eingestellt ist.
 
-- Standard ist **Erweitert**.
+- Zum Start steht er auf **Einfach**, mit eigenen Profilen auf **Erweitert**. Deine Wahl bleibt auf dem Gerät gemerkt.
 - Die **Suche** findet jede Einstellung, auch wenn der Modus sie gerade ausblendet.
-- Steht dort „Keine Einstellungen gefunden“, den Modus auf **Experte** stellen.
+- **＋ … weitere Einstellungen zeigen** am Ende jeder Seite schaltet eine Stufe weiter.
 
 Manche Knöpfe erscheinen nur, wenn sie gerade Sinn ergeben, z. B. „Alle Platten“ erst ab zwei Platten oder „Spülmenge“ erst ab zwei Filamenten. Welche das sind, steht in der Spalte „Sichtbar“ unter [Wo finde ich …?](wo-finde-ich.md).
 

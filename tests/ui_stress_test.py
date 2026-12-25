@@ -287,6 +287,7 @@ with sync_playwright() as p:
             f = pg.inner_text("#pv-file")
             assert "Mein Teil fuer Test.gcode" in f, f
             pg.once("dialog", lambda d: d.accept())
+            pg.click("#fold-file > summary")
             pg.click("[data-act=pv-ren]")
             pg.fill("#dlg-input", "Umbenannt")
             pg.click("#dlg button[value=ok]")

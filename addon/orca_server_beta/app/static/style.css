@@ -90,6 +90,7 @@ details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
 
 /* ---------- Gerät ---------- */
 .cam-wrap { position: relative; background: #000; border-radius: 10px; aspect-ratio: 16/9; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+@media (min-width: 900px) { .cam-wrap:not(.full) { aspect-ratio: auto; height: min(56vw, 46vh); } }   /* PC: Status und Temperaturen bleiben ohne Scrollen sichtbar */
 .cam-wrap img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
 .cam-wrap button { position: relative; z-index: 1; }
 #cam-full { position: absolute; top: 6px; right: 52px; min-height: 32px; }
@@ -357,6 +358,9 @@ body.zoning #zone-bar { right: 8px; }
 .chip { font-style: normal; font-size: 11px; background: rgba(240,160,32,.15); color: var(--warn); border-radius: 8px; padding: 1px 6px; }
 #bottomnav button.dot span { position: relative; }
 #bottomnav button.dot span::after { content: ''; position: absolute; top: -2px; right: -6px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+#set-groups.simple .lbl .k { display: none; }
+.opt .lbl .t { hyphens: auto; }
+#set-type button.dot::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--warn); }
 /* Handy: „Diese Platte ist leer“ links halten, damit die Werkzeugspalte (🧪 …) rechts frei bleibt */
 @media (max-width: 700px) { .plate-empty { left: 10px; transform: translateY(-50%); width: calc(100% - 150px); max-width: 300px; min-width: 0; } }
 #pre-check.check-warn { border-color: rgba(240,160,32,.6); }
@@ -440,6 +444,10 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* �
 #modal-spool { z-index: 210; }  /* auch aus dem Prüffenster heraus */
 #dev-mgr summary { font-size: 13px; cursor: pointer; padding: 4px 0; }
 .banner .row { margin-top: 6px; }
+.rate { margin-top: 8px; font-size: 13px; }
+#st-hist .grow { white-space: normal; }
+.rate .linkish { display: inline; padding: 0 0 0 6px; text-decoration: underline; color: inherit; opacity: .8; }
+.banner .rate { border-top: 1px solid #7a5a14; padding-top: 6px; }
 /* Leere Platte: nur Werkzeuge, die jetzt etwas bewirken */
 #tools-prep.no-parts :is([data-act=arrange], [data-act=view-top], [data-act=view-iso], [data-act=undo]:disabled, [data-act=redo]:disabled) { display: none; }
 #view-prepare { scroll-padding-bottom: 130px; }  /* angesprungene Felder nicht unter der Knopfleiste */
@@ -449,3 +457,12 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* �
 .val-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 8px; align-items: end; }
 .val-grid label { margin: 0; min-width: 0; }
 .val-grid label.mine span { color: var(--warn); }
+
+/* Zugeklappte Bereiche: eine Zeile mit dem, was gilt */
+.fold > summary { color: var(--text); }
+.folds .fold + .fold { border-top: 1px solid var(--line); }
+.folds .fold > summary { margin-top: 0; padding: 12px 0; }
+.folds .fold[open] { padding-bottom: 12px; }
+.obj-sub { padding-left: 10px; border-left: 2px solid var(--line); }
+.wide-btn { display: block; width: calc(100% - 16px); margin: 8px auto; }
+.quick .note:empty { display: none; }

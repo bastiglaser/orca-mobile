@@ -4,7 +4,7 @@
 
 | Funktion | Elegoo Centauri Carbon | Klipper / Moonraker | OctoPrint | PrusaLink | Bambu Lab im LAN | Bambu-Cloud | nur slicen |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Slicen, Vorschau, G-Code laden | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Slicen, Vorschau, G-Code herunterladen | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Senden, starten, Warteschlange (immer erst nach „Platte ist leer“) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | – |
 | Nur hochladen, Dateien am Drucker | ✔ | ✔ | ✔ | ✔ | ✔ | – | – |
 | Status, Fortschritt, Temperaturen, Pause, Weiter, Stopp | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | – |

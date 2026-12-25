@@ -193,8 +193,9 @@ def export_text(store, meta: dict, sel: dict, version: str = "", sections: list 
             line.append(f"Druckzeit {tm}")
         if result.get("grams"):
             line.append(f"Filament {sum(result['grams']):.1f} g")
-        if result.get("layers"):
-            line.append(f"{result['layers']} Schichten")
+        layers = st.get("total layers count") or result.get("layers")   # Orcas Zahl, ohne den Startcode
+        if layers:
+            line.append(f"{layers} Schichten")
         if result.get("max_z"):
             line.append(f"Höhe {float(result['max_z']):.2f} mm")
         L += ["## Ergebnis des Slice", "- " + " · ".join(line) if line else "- –"]

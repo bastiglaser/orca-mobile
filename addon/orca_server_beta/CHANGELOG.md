@@ -1,5 +1,20 @@
 # Änderungen
 
+## 0.9.3-beta.1
+**Neu: Wie ist der Druck geworden?**
+- Nach dem Druck reicht ein Tipp: 👍 oder 👎. Die Frage steht in der Zeile „Bitte Platte abräumen“, es kommt keine zusätzliche Meldung
+- Bei 👎 das Problem antippen, z. B. Fäden, hat sich gelöst, außen rau. Orca schlägt für den nächsten Slice mit diesem Material eine Änderung vor, z. B. „Düse 235 °C statt 240 °C“
+- Hat es geholfen, erinnert Orca später daran, falls der Wert wieder fehlt
+
+**Aufgeräumt** (es fällt nichts weg)
+- Vorbereiten: Drucker, Profil und Druckplatte sind eine Zeile, antippen öffnet die Auswahl
+- Vorschau: „Genauer ansehen“ (Schichten, Farben, Legende) und „Datei“ (Name, hochladen, laden, NAS, löschen) zum Aufklappen
+- Aufträge und Gerät: Listen, Verbrauch und Speicher sind zugeklappt. Was du aufklappst, bleibt auf deinem Gerät offen
+- Einstellungen: „Einfach“ zeigt jetzt wirklich das Wichtigste (Schichthöhe, Wände, Füllung …), „＋ weitere Einstellungen zeigen“ holt den Rest
+
+**Weniger Arbeitsspeicher**
+- Bambu Lab und Prusa: Druckdateien werden stückweise gesendet. Ein 150 MB großer Druck braucht dabei etwa 17 statt 260 MB
+
 ## 0.9.2-beta.17
 - Gleicher Stand wie die stabile Version 0.9.2
 

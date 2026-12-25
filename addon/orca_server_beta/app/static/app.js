@@ -1,5 +1,5 @@
 // Orca Mobile – Hauptlogik: Navigation, Profilauswahl, Slicen
-import { $, $$, api, enc, S, on, emit, saveState, toast, dialog } from './core.js';
+import { $, $$, api, enc, S, on, emit, saveState, toast, dialog, reveal, keepFolds } from './core.js';
 import * as plate from './plate.js';
 import * as preview from './preview.js';
 import * as device from './device.js';
@@ -31,6 +31,7 @@ async function boot() {
     document.body.innerHTML = `<div class="sheet"><b>Server nicht erreichbar</b><p class="note err">${esc(e.message)}</p></div>`;
     return;
   }
+  keepFolds();
   plate.initPlate();
   $('#zone-h').addEventListener('change', e => plate.setZoneHeight(e.target.value));
   preview.initPreview();
@@ -57,6 +58,7 @@ async function boot() {
   await loadPresets(true);
   renderQuick();
   renderSlots();
+  restoreEdits();
   jobs.applyReopenEdits();
   await plate.restorePlate(S.state.plate, S.state.plates, S.state.plate_active);
   plate.showPlate();
@@ -126,9 +128,9 @@ function bindUi() {
     else if (a === 'add-file') { $('#modal-add').classList.add('hidden'); $('#file-input').click(); }
     else if (a === 'tools-toggle') { const c = $('#tools-prep').classList.toggle('collapsed'); localStorage.setItem('toolsCollapsed', c ? '1' : ''); }
     else if (a === 'arrange') plate.arrange();
-    else if (a === 'go-prepare') showView('prepare');
+    else if (a === 're-slice') { showView('prepare'); $('[data-act=slice]').click(); }
     else if (a === 'go-device') { showView('device'); $('#view-device').scrollTop = 0; }
-    else if (a === 'go-notes') { showView('jobs'); $('#opt-first-layer').scrollIntoView({ block: 'center' }); }
+    else if (a === 'go-notes') { showView('jobs'); reveal($('#opt-first-layer')).scrollIntoView({ block: 'center' }); }
     else if (a === 'zones') { $('#modal-add').classList.add('hidden'); plate.startZones(); }
     else if (a === 'zone-done') plate.stopZones();
     else if (a === 'zone-clear') plate.clearZones();
@@ -238,8 +240,8 @@ function bindUi() {
   on('jobs-changed', () => preview.refreshJobs().catch(() => {}));
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   plate.setAutoLayer(() => quickState().mode === 'quality');
-  initSliceCard({ flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
-  initChecks({ parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+  initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     shrink: plate.shrinkToFit, bed: plate.bedSize,
     arrange: () => {
       const here = () => plate.partInfo().length, n = here();
@@ -247,7 +249,8 @@ function bindUi() {
       const moved = n - here();
       return moved > 0 ? `Platte war voll, ${moved === 1 ? '1 Teil liegt' : moved + ' Teile liegen'} jetzt auf Platte ${plate.plates.active + 2}` : null;
     } });
-  on('slice-card', updateStale);
+  on('slice-card', () => { keepEdits(); if (!quickParts.length) quickNote([]); updateStale(); profileSum(); });
+  $('#sel-bed').addEventListener('change', profileSum);
   on('job-shown', updateStale);
   on('add-printer', () => psetup.startWizard());
   on('edits-changed', () => { updateDirtyNote(); if (!quickParts.length) quickNote([]); updateClearance(); });
@@ -255,11 +258,38 @@ function bindUi() {
   on('save-state', p => saveState(p));
 }
 
+/** Zugeklappt steht da, was gilt: Prozess, Platte, Drucker. */
+function profileSum() {
+  const b = $('#sel-bed').selectedOptions[0]?.textContent || '';
+  $('#profiles-sum').textContent = [quickBase().replace(/ @.*/, ''), b, S.state.machine.replace(/ nozzle$/, ' mm')].filter(Boolean).join(' · ');
+  $('#orient-all').classList.toggle('hidden', plate.partInfo().length < 2);
+}
+
+// Eigene Änderungen überstehen das Neuladen der App (nur auf diesem Gerät), solange dieselben Profile gewählt sind
+const EDITS = 'om_edits';
+let editsReady = false;
+function keepEdits() {
+  if (!editsReady) return;
+  const names = Object.fromEntries(Object.keys(S.edits).map(t => [t, S.state[t]]));
+  try { localStorage.setItem(EDITS, JSON.stringify({ names, edits: S.edits, left, droppedIn })); } catch (_) { /* ohne Speicher: wie früher */ }
+}
+function restoreEdits() {
+  try {
+    const d = JSON.parse(localStorage.getItem(EDITS)) || {};
+    for (const t of Object.keys(S.edits)) if (d.names?.[t] === S.state[t] && d.edits?.[t] && typeof d.edits[t] === 'object') S.edits[t] = d.edits[t];
+    const maps = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v)));
+    Object.assign(left, maps(d.left)); Object.assign(droppedIn, maps(d.droppedIn));
+  } catch (_) { /* nichts gemerkt */ }
+  editsReady = true;
+  window.addEventListener('pagehide', keepEdits);
+  if (Object.values(S.edits).some(e => Object.keys(e).length)) emit('edits-changed');
+}
+
 let quickParts = [];
 function quickNote(parts) {
   quickParts = parts;
   const n = Object.values(S.edits).reduce((a, e) => a + Object.keys(e || {}).length, 0);
-  $('#quick-note').textContent = parts.length ? parts.join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : 'Es gilt dein gewähltes Profil.';
+  $('#quick-note').textContent = parts.length ? parts.join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : '';
 }
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;
@@ -290,11 +320,24 @@ async function loadDependent() {
   S.presets.process = await api(`presets/process?machine=${enc(mach)}`);
   S.presets.filament = await api(`presets/filament?machine=${enc(mach)}`);
   const patch = {};
-  if (!S.presets.process.some(p => p.name === S.state.process))
-    patch.process = S.presets.process.find(p => p.name === md.values.default_print_profile)?.name || S.presets.process[0]?.name || '';
+  const plain = n => String(n).split('@')[0].trim();
+  if (!S.presets.process.some(p => p.name === S.state.process)) {   // gleichnamiges Profil des neuen Druckers, sonst dessen Standard
+    patch.process = S.presets.process.find(p => plain(p.name) === plain(S.state.process))?.name || S.presets.process.find(p => p.name === md.values.default_print_profile)?.name || S.presets.process[0]?.name || '';
+    if (S.state.process && patch.process && plain(patch.process) !== plain(S.state.process)) toast(`Für diesen Drucker gibt es kein „${plain(S.state.process)}“. Es gilt „${plain(patch.process)}“.`);
+  }
   if (!S.presets.filament.some(p => p.name === S.state.filament)) {
     const df = [].concat(md.values.default_filament_profile || [])[0];
     patch.filament = S.presets.filament.find(p => p.name === df)?.name || S.presets.filament[0]?.name || '';
+  }
+  // Anderer Drucker: Jedes Filament bekommt sein Gegenstück dort, sonst würde mit dem Profil des alten Druckers gesliced
+  const known = n => S.presets.filament.some(p => p.name === n), old = S.state.slots || [];
+  if (S.presets.filament.length && old.some(x => !known(x.name))) {
+    const twin = n => (known(n) ? n : S.presets.filament.find(p => plain(p.name) === plain(n))?.name);
+    if (patch.filament) patch.filament = twin(S.state.filament) || patch.filament;
+    const main = patch.filament || S.state.filament;
+    patch.slots = old.map((x, i) => { const n = i ? twin(x.name) || main : main; return n === x.name ? x : { color: x.color, name: n }; });
+    const lost = old.filter((x, i) => i && !twin(x.name)).map(x => plain(x.name));
+    if (lost.length) toast(`Für diesen Drucker gibt es kein Profil „${lost[0]}“. Es gilt „${plain(main)}“.`, true);
   }
   if (Object.keys(patch).length) await saveState(patch);
   fillSelect($('#sel-machine'), S.presets.machine, S.state.machine);
@@ -315,6 +358,15 @@ function slots() {
   return sl;
 }
 
+/** Wert nur für ein weiteres Filament (2–4) setzen, null = wieder der Profilwert. Wird mit der Platte gemerkt. */
+async function setSlot(i, k, v) {
+  const sl = slots(), set = { ...(sl[i].set || {}) };
+  if (v === null) delete set[k]; else set[k] = v;
+  sl[i].set = set;
+  await saveState({ slots: sl });
+  emit('edits-changed');
+}
+
 function renderSlots() {
   const sl = slots();
   const box = $('#slots');
@@ -331,7 +383,9 @@ function renderSlots() {
     sel.value = x.name;
     sel.addEventListener('change', async () => {
       if (i === 0) return selectPreset('filament', sel.value);
-      const s2 = slots(); s2[i].name = sel.value; await saveState({ slots: s2 }); renderSlots();
+      const s2 = slots(); s2[i].name = sel.value; delete s2[i].set;
+      if (i && sel.value !== S.state.filament && left['filament' + sel.value]) s2[i].set = { ...left['filament' + sel.value] };   // eigene Werte zu diesem Filament gelten auch hier
+      await saveState({ slots: s2 }); renderSlots();
     });
     el.querySelector('input').addEventListener('change', async e => {
       const s2 = slots(); s2[i].color = e.target.value; await saveState({ slots: s2 }); renderSlots();
@@ -410,15 +464,27 @@ async function updateClearance() {
   } catch (_) { /* ignore */ }
 }
 
+const left = {};   // Profil → eigene Änderungen, die beim Wechsel zurückblieben
 async function selectPreset(type, name) {
   if (!name) return;
   if (type === 'filament') {
-    const sl = slots();
+    const sl = slots(), was = S.state.filament;
     sl[0] = { ...sl[0], name };
+    // Liegt das bisherige Filament auch auf einem anderen Platz, gelten seine eigenen Werte dort weiter (und umgekehrt)
+    for (const x of sl.slice(1)) {
+      if (x.name === was && was !== name && Object.keys(S.edits.filament).length) x.set = { ...S.edits.filament };
+      if (x.name === name) { if (x.set) left['filament' + name] = x.set; delete x.set; }
+    }
     await saveState({ slots: sl });
   }
-  if (S.state[type] !== name) S.edits[type] = {};
-  if (type !== 'filament') S.dropped = null;
+  if (S.state[type] !== name) {   // eigene Werte gehören zum Profil: beim Zurückwechseln gelten sie wieder
+    const n = Object.keys(S.edits[type]).length, back = left[type + name];
+    if (n) left[type + S.state[type]] = S.edits[type];
+    S.edits[type] = back || {};
+    if (back) toast(Object.keys(back).length === 1 ? 'Deine eigene Änderung zu diesem Profil gilt wieder' : `Deine ${Object.keys(back).length} eigenen Änderungen zu diesem Profil gelten wieder`);
+    else if (n) toast(`${n === 1 ? 'Deine Änderung gehört' : `Deine ${n} Änderungen gehören`} zum vorigen Profil und ${n === 1 ? 'gilt' : 'gelten'} dort beim Zurückwechseln wieder`);
+  }
+  if (type !== 'filament') { S.dropped = null; droppedIn = {}; }
   await saveState({ [type]: name });
   if (type === 'machine') { S.edits.machine = {}; await loadDependent(); }
   else fillSelect($('#sel-' + type), S.presets[type], name);
@@ -478,19 +544,24 @@ function renderQuick() {
   renderSliceCard();
 }
 
+let droppedIn = {};   // je Schnellwahl die eigenen Werte, die beim Verlassen ersetzt wurden
 async function setQuick(patch) {
   // Die letzte Auswahl zählt: eigene Prozess-Änderungen an Werten, die diese Schnellwahl (alt oder neu) setzt, fallen weg
-  // („Profil“ setzt selbst nichts: eigene Werte bleiben, vorher von einer Schnellwahl ersetzte kommen zurück)
+  // und gelten beim Zurückwechseln wieder. Werte, die keine der beiden setzt, bleiben.
+  const from = quickState().mode, mine = { ...S.edits.process }, before = quickOverrides();
   await saveState({ quick: { ...quickState(), ...patch } });
-  const drop = Object.keys(quickOverrides()).filter(k => k in S.edits.process);
+  const drop = Object.keys({ ...before, ...quickOverrides() }).filter(k => k in S.edits.process);
   if (drop.length) {
     S.dropped = Object.fromEntries(drop.map(k => [k, S.edits.process[k]]));  // in der Karte „Das gilt für diesen Slice“ zurückholbar
     drop.forEach(k => delete S.edits.process[k]);
     emit('edits-changed');
     toast(`Schnellwahl übernommen. Ersetzt: ${drop.slice(0, 2).map(plainName).join(', ')}${drop.length > 2 ? ` und ${drop.length - 2} weitere` : ''}`);
   }
-  if (quickState().mode === 'profile' && patch.mode && S.dropped) {
-    const back = Object.fromEntries(Object.entries(S.dropped).filter(([k]) => !(k in S.edits.process) && !(k in quickOverrides())));
+  const to = quickState().mode;
+  if (patch.mode && from !== to) droppedIn[from] = Object.fromEntries(drop.map(k => [k, mine[k]]));
+  if (patch.mode && from !== to && droppedIn[to]) {   // zurück zur vorigen Wahl: Was du dort eingestellt hattest, gilt wieder
+    const back = Object.fromEntries(Object.entries(droppedIn[to]).filter(([k]) => !(k in S.edits.process)));
+    delete droppedIn[to];
     S.dropped = null;
     if (Object.keys(back).length) { Object.assign(S.edits.process, back); emit('edits-changed'); toast(`Deine Werte gelten wieder: ${Object.keys(back).slice(0, 3).map(plainName).join(', ')}`); }
   }
@@ -546,7 +617,7 @@ function updateStale() {
   const x = slicedList()[plate.plates.active], stale = !!x && plateSig(plate.plates.active) !== x.sig;
   const st = $('#slice-status');
   // Die Zeile gilt immer für die gerade gewählte Platte (Fehler und laufendes Slicen bleiben stehen)
-  if ([SLICED, CHANGED].includes(st.textContent) || (!st.textContent && x && !stale)) { st.className = x && !stale ? 'note ok' : 'note'; st.textContent = !x ? '' : stale ? CHANGED : SLICED; }
+  if ([SLICED, CHANGED].includes(st.textContent) || (!st.textContent && x && (!stale || (S.currentJob === x.job && plate.plateForSlicing().length)))) { st.className = x && !stale ? 'note ok' : 'note'; st.textContent = !x ? '' : stale ? CHANGED : SLICED; }
   $('#pv-stale').classList.toggle('hidden', !(stale && S.currentJob === x.job));
 }
 
@@ -682,6 +753,7 @@ async function openProjects() {
     el.querySelector('[data-open]').onclick = async () => {
       if (plate.objects.length && !(await dialog('Projekt öffnen? Die aktuelle Platte wird ersetzt (vorher ggf. speichern).', { okText: 'Öffnen' }))) return;
       await api(`projects/${el.dataset.id}/open`, { method: 'POST', json: {} });
+      for (const t in S.edits) S.edits[t] = {};   // gehören zur alten Platte
       location.reload();
     };
     el.querySelector('[data-del]').onclick = async () => {
@@ -731,7 +803,7 @@ async function exportPlate(kind) {
 async function deleteCurrentJob() {
   const id = S.currentJob;
   if (!id) return;
-  if (!(await dialog('Diesen Slice löschen?', { okText: 'Löschen' }))) return;
+  if (!(await dialog(`Slice „${$('#pv-name').textContent}“ löschen?`, { okText: 'Löschen', danger: true }))) return;
   try {
     await api('jobs/' + id, { method: 'DELETE' });
     S.currentJob = null;
