@@ -12,7 +12,7 @@ Orca CAD ist ein **eigenes, optionales Add-on**. Wer es nicht braucht, installie
 2. **Orca CAD** installieren und starten. Der erste Build dauert ein paar Minuten.
 3. Fertig. Orca Mobile findet das CAD von selbst. Es erscheint:
    - unter **Vorbereiten → ＋ → 🧱 Bauen (Orca CAD)** (neues Teil) und
-   - im **Objektfenster → ▸ Werkzeuge → 🧱 Im CAD bearbeiten** (ein Teil aus dem CAD weiter bearbeiten).
+   - im **Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → 🧱 Im CAD bearbeiten** (ein Teil aus dem CAD weiter bearbeiten).
 
 ### Orca CAD Beta
 
@@ -201,7 +201,7 @@ Eine Vorlage ist eine **Gruppe**. Mit **⊖ Gruppe auflösen** kannst du sie dan
 <img src="bilder/cad-zurueck.jpg" width="260" align="right" alt="Zurück zu Orca">
 
 - **Neues Teil:** Orca → **＋ → 🧱 Bauen**. Im CAD bauen → **➜ An Orca**. Das Teil liegt auf der Platte und ist ausgewählt.
-- **Teil ändern:** Orca → Teil antippen → **▸ Werkzeuge → 🧱 Im CAD bearbeiten**. Nach dem Senden **ersetzt** das neue Teil das alte an derselben Stelle.
+- **Teil ändern:** Orca → Teil antippen → **▸ Für Fortgeschrittene → Werkzeuge → 🧱 Im CAD bearbeiten**. Nach dem Senden **ersetzt** das neue Teil das alte an derselben Stelle.
 - **← Orca** oder die **Zurück-Taste** am Handy fragen:
 
 | Auswahl | Was passiert |

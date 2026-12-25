@@ -17,12 +17,14 @@ from __future__ import annotations
 import asyncio
 import ftplib
 import hashlib
-import io
 import json
+import os
 import re
 import socket
 import ssl
 import struct
+import tempfile
+import time
 import uuid
 import zipfile
 
@@ -68,15 +70,16 @@ def threemf_name(filename: str) -> str:
     return n if n.lower().endswith(".3mf") else n + ".3mf"
 
 
-def count_filaments(gcode: bytes) -> int:
-    """Wie viele Filamente (Werkzeuge T0, T1 …) der G-Code benutzt – mindestens 1."""
-    tools = {int(m) for m in re.findall(rb"^\s*T(\d+)\b", gcode, re.M) if int(m) < 64}
-    return max(tools) + 1 if tools else 1
+def _tools(gcode: bytes) -> set[int]:
+    return {int(m) for m in re.findall(rb"^\s*T(\d+)\b", gcode, re.M) if int(m) < 64}
 
 
-def wrap_gcode(gcode: bytes, plate_name: str = "") -> bytes:
-    """Schlanke .gcode.3mf mit einer Platte bauen (Metadata/plate_1.gcode + MD5)."""
-    md5 = hashlib.md5(gcode).hexdigest().upper()
+def wrap_file(path, block: int = 1 << 20):
+    """Schlanke .gcode.3mf mit einer Platte bauen (Metadata/plate_1.gcode + MD5), stückweise, damit große Drucke
+    nicht ganz im Speicher liegen. Liefert (offene Datei am Anfang, Größe, Anzahl Filamente); eine .3mf geht unverändert durch."""
+    if str(path).lower().endswith(".3mf"):
+        f = open(path, "rb")
+        return f, os.fstat(f.fileno()).st_size, 1
     ct = ('<?xml version="1.0" encoding="UTF-8"?>\n'
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -93,15 +96,35 @@ def wrap_gcode(gcode: bytes, plate_name: str = "") -> bytes:
             '    <metadata key="index" value="1"/>\n'
             '    <metadata key="printer_model_id" value=""/>\n    <metadata key="label_object_enabled" value="false"/>\n'
             '  </plate>\n</config>\n')
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", ct)
-        z.writestr("_rels/.rels", rels)
-        z.writestr("3D/3dmodel.model", model)
-        z.writestr("Metadata/plate_1.gcode", gcode)
-        z.writestr("Metadata/plate_1.gcode.md5", md5)
-        z.writestr("Metadata/slice_info.config", info)
-    return buf.getvalue()
+    out = tempfile.SpooledTemporaryFile(max_size=4 << 20)   # Kleines im Speicher, Großes als Zwischendatei
+    try:
+        md5, tools, rest = hashlib.md5(), set(), b""
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z, open(path, "rb") as src:
+            z.writestr("[Content_Types].xml", ct)
+            z.writestr("_rels/.rels", rels)
+            z.writestr("3D/3dmodel.model", model)
+            info_g = zipfile.ZipInfo("Metadata/plate_1.gcode", time.localtime()[:6])
+            info_g.compress_type, info_g.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+            info_g.file_size = os.fstat(src.fileno()).st_size
+            with z.open(info_g, "w") as dst:
+                while chunk := src.read(block):
+                    dst.write(chunk)
+                    md5.update(chunk)
+                    head, nl, tail = chunk.rpartition(b"\n")   # nur ganze Zeilen nach T0, T1 … durchsuchen
+                    if nl:
+                        tools |= _tools(rest + head)
+                        rest = tail
+                    else:
+                        rest += chunk
+            tools |= _tools(rest)
+            z.writestr("Metadata/plate_1.gcode.md5", md5.hexdigest().upper())
+            z.writestr("Metadata/slice_info.config", info)
+        size = out.tell()
+        out.seek(0)
+        return out, size, max(tools) + 1 if tools else 1
+    except BaseException:
+        out.close()
+        raise
 
 
 # ---------------------------------------------------------------- FTPS (implizites TLS)

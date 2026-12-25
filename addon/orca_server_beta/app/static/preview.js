@@ -38,6 +38,9 @@ const NUMERIC = {
 const BINS = 12;
 const binColor = i => `hsl(${240 - (i / (BINS - 1)) * 240}, 82%, ${i > BINS * 0.6 ? 55 : 52}%)`;
 
+/** mm³/s: Eine Bahn hat runde Seiten (Querschnitt wie in Orca), dazu kommt das Flussverhältnis des Filaments */
+const flowOf = (e, i) => e.speed[i] * e.height[i] * Math.max(0, e.width[i] - e.height[i] * (1 - Math.PI / 4)) * (raw.result.filaments?.[raw.tools[i]]?.flow || 1);
+
 function numericValues(m) {
   const { nseg, nl, starts, segs, ext } = raw;
   const v = new Float32Array(nseg);
@@ -49,7 +52,7 @@ function numericValues(m) {
       for (let i = a; i < b; i++) v[i] = t;
     }
   } else if (m === 'flow') {
-    for (let i = 0; i < nseg; i++) v[i] = ext.speed[i] * ext.width[i] * ext.height[i];
+    for (let i = 0; i < nseg; i++) v[i] = flowOf(ext, i);
   } else {
     const src = { speed: ext.speed, width: ext.width, lh: ext.height, fan: ext.fan, temp: ext.temp }[m];
     v.set(src);
@@ -149,7 +152,7 @@ export async function showJob(id) {
   // Bambu: die Orca-.gcode.3mf (mit Vorschau) statt rohem G-Code anbieten
   const dl = $('#pv-download');
   dl.href = `api/jobs/${id}/${S.currentGcode3mf ? 'gcode3mf' : 'gcode'}`;
-  dl.textContent = S.currentGcode3mf ? '.gcode.3mf laden' : 'G-Code laden';
+  dl.textContent = S.currentGcode3mf ? '⬇️ .gcode.3mf herunterladen' : '⬇️ G-Code herunterladen';
   dl.dataset.file = S.currentGcode3mf ? `${(j.file || 'Orca').replace(/\.gcode$/i, '')}.gcode.3mf` : '';
   const u = j.result.used, ub = $('#pv-used');  // womit gesliced wurde (Slices ab 0.9.2-beta.2)
   ub.classList.toggle('hidden', !u);
@@ -157,7 +160,7 @@ export async function showJob(id) {
     ub.firstElementChild.innerHTML = '<b>Womit gesliced wurde</b><span class="small muted"></span>';
     ub.querySelector('span').textContent = u.text || `${j.result.process} · unverändert`;
     ub.lastElementChild.textContent = '';
-    for (const t of [`Drucker: ${j.result.machine}`, `Prozess: ${j.result.process}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
+    for (const t of [`Drucker: ${j.result.machine}`, `Prozess: ${j.result.process}`, `Filament: ${(j.result.filaments || []).map(f => f.name).join(', ')}`, ...(j.result.bed_type ? [`Druckplatte: ${[...$('#sel-bed').options].find(o => o.value === j.result.bed_type)?.textContent || j.result.bed_type}`] : []), ...(u.rows || []), ...(u.checks || []).map(c => '⚠ ' + c)])
       ub.lastElementChild.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t }));
   }
   emit('job-shown');
@@ -168,7 +171,7 @@ export async function showJob(id) {
   const st = j.result.stats || {};
   const time = st['estimated printing time (normal mode)'] || st['total estimated time'] || st['model printing time'] || '–';
   const grams = st['total filament used [g]'] || st['filament used [g]'] || st['total filament weight [g]'] || '–';
-  const mm = parseFloat(st['filament used [mm]']);
+  const mm = String(st['filament used [mm]'] ?? '').split(',').reduce((a, x) => a + parseFloat(x), 0);   // je Filament ein Wert
   const warns = j.result.warnings || [];
   // Sperrzone: Auto-Nivellierung würde die ganze Platte abtasten und das liegende Teil treffen → aus
   curKeepout = (j.result.keepout || []).length;
@@ -177,22 +180,24 @@ export async function showJob(id) {
   lv.disabled = !!curKeepout;
   if (curKeepout) lv.checked = false; else lv.checked = !!S.state.leveling;
   lv.closest('label').title = curKeepout ? 'Bei Sperrzone aus: die Nivellierung tastet die ganze Platte ab' : '';
+  const changed = (u?.rows || []).filter(r => r.includes(' → ')).map(r => r.replace(/: .* → /, ' '));   // „Schichthöhe: 0.2 → 0.16 mm“ kurz
+  const edits = changed.length ? `<span style="font-size:11px;display:block">geändert: ${esc(changed.slice(0, 3).join(' · ').replace(/(\d)\.(\d)/g, '$1,$2'))}${changed.length > 3 ? ' …' : ''}</span>` : '';
   $('#pv-stats').innerHTML =
     (warns.length ? `<div class="pv-warn" style="grid-column: span 3"><b>⚠ ${warns.length === 1 ? 'Warnung' : warns.length + ' Warnungen'} beim Slicen</b>${warns.map(w => `<div>${esc(w)}</div>`).join('')}</div>` : '') +
     `<div><span>Druckzeit</span><b>${esc(time)}</b></div>` +
-    `<div><span>Filament</span><b>${esc(grams)} g</b></div>` +
-    `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2) + ' m'}</b></div>` +
-    `<div><span>Schichten</span><b>${esc(j.result.layers)}</b></div>` +
-    `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2)} mm</b></div>` +
-    `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1)} MB</b></div>` +
+    `<div><span>Filament</span><b>${esc(String(grams).replace(/\./g, ','))} g</b></div>` +
+    `<div><span>Länge</span><b>${isNaN(mm) ? '–' : (mm / 1000).toFixed(2).replace('.', ',') + ' m'}</b></div>` +
+    `<div><span>Schichten</span><b>${esc(st['total layers count'] || j.result.layers)}</b></div>` +
+    `<div><span>Höhe</span><b>${(j.result.max_z || 0).toFixed(2).replace('.', ',')} mm</b></div>` +
+    `<div><span>Datei</span><b>${(j.result.size / 1048576).toFixed(1).replace('.', ',')} MB</b></div>` +
     (j.result.quick
-      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span></div>`
-      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b></div>`) +
-    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(1) + ' g' : ''}</b></div>`).join('') +
-    (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2)} €</b></div>` : '');
+      ? `<div style="grid-column: span 3"><span>Schnellwahl</span><b style="color:var(--accent)">⚡ ${esc(j.result.quick)}</b><span style="font-size:11px">Basis: ${esc(j.result.process)}</span>${edits}</div>`
+      : `<div style="grid-column: span 3"><span>Profil</span><b style="font-size:12px">${esc(j.result.process)}</b>${edits}</div>`) +
+    (j.result.filaments || []).map((f, i) => `<div style="grid-column: span 3;text-align:left"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(f.color || '#888')}"></i> Filament ${i + 1}: ${esc(f.name)}</span><b>${j.result.grams ? (j.result.grams[i] || 0).toFixed(2).replace('.', ',') + ' g' : ''}</b></div>`).join('') +
+    (j.result.cost != null ? `<div style="grid-column: span 3"><span>Kosten (laut Filamentprofil)</span><b>${j.result.cost.toFixed(2).replace('.', ',')} €</b></div>` : '');
   forecast(time).then(f => {  // Strom-Prognose aus den gemessenen letzten Drucken (Energie & Steckdose)
     if (!f || S.currentJob !== id) return;
-    $('#pv-stats').insertAdjacentHTML('beforeend', `<div style="grid-column: span 3"><span>Strom (Prognose aus Ø ${f.avg_w} W der letzten ${f.samples} Drucke)</span><b>ca. ${f.kwh.toFixed(2)} kWh${f.cost != null ? ` · ${f.cost.toFixed(2)} €` : ''}</b></div>`);
+    $('#pv-stats').insertAdjacentHTML('beforeend', `<div style="grid-column: span 3"><span>Strom (Prognose aus Ø ${f.avg_w} W der letzten ${f.samples} Drucke)</span><b>ca. ${f.kwh.toFixed(2).replace('.', ',')} kWh${f.cost != null ? ` · ${f.cost.toFixed(2).replace('.', ',')} €` : ''}</b></div>`);
   });
   if (raw && raw.id === id) { wanted = null; return; }  // schon geladen (ein fertiger Slice ändert sich nicht)
   wanted = { id, result: j.result };
@@ -350,7 +355,8 @@ function applyRange() {
     const a = t.starts[lo], b = t.starts[hi] + partial[g];
     t.line.geometry.setDrawRange(a * 2, Math.max(0, b - a) * 2);
   });
-  $('#layer-label').innerHTML = `${hi + 1}<br>${(data.layerZ[hi] || 0).toFixed(2)}`;
+  const start = data.nl - (parseInt(raw.result.stats?.['total layers count'], 10) || data.nl) === 1 ? 1 : 0;   // Startcode vor der 1. Schicht nicht mitzählen
+  $('#layer-label').innerHTML = `${hi + 1 - start || 'Start'}<br>${(data.layerZ[hi] || 0).toFixed(2).replace('.', ',')}`;
   if (m < n && m > 0) {
     const i = la + m - 1, s5 = i * 5;
     head.position.set(segs[s5 + 2], segs[s5 + 3], segs[s5 + 4]);
@@ -359,7 +365,7 @@ function applyRange() {
     const typ = TYPE_DE[raw.result.types[raw.types[i]]] || raw.result.types[raw.types[i]];
     const de = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
     $('#move-info').textContent = `Bewegung ${m} / ${n} · ${typ}` + (e ? ` · ${Math.round(e.speed[i])} mm/s · Breite ${de(e.width[i], 2)} mm` +
-      ` · ${de(e.speed[i] * e.width[i] * e.height[i], 1)} mm³/s · Lüfter ${Math.round(e.fan[i])} % · ${Math.round(e.temp[i])} °C` : '');
+      ` · ${de(flowOf(e, i), 1)} mm³/s · Lüfter ${Math.round(e.fan[i])} % · ${Math.round(e.temp[i])} °C` : '');
   } else {
     head.visible = false;
     $('#move-info').textContent = '';
@@ -405,6 +411,6 @@ export async function sendToPrinter(start) {
     if (start) emit('print-started');
   } catch (e) {
     st.className = 'note err';
-    st.textContent = e.message;
+    st.textContent = e.message; if (/anderer Druck/.test(e.message)) st.dataset.busy = '1';
   } finally { clearInterval(timer); }
 }

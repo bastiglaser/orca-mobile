@@ -534,6 +534,24 @@ def _num(x: str) -> str:
     return ("%.4f" % x).rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
 
 
+def fill_missing(fils: list[dict]) -> list[int]:
+    """Mehrere Filamente: Fehlt einem Profil eine Ganzzahl, die ein anderes setzt, trägt die Orca-CLI dafür „nil“ ein und lehnt
+    ihren eigenen Wert dann ab („additional_cooling_fan_speed: 32765 not in range“, Code 238/-18, z. B. PETG vor PLA).
+    Deshalb überall Orcas Standardwert einsetzen. Liefert, welche Profile ergänzt wurden."""
+    done = set()
+    for k in {k for fd in fils for k in fd}:
+        od = _options().get(k) or {}
+        dflt = od.get("default")
+        dflt = dflt[0] if isinstance(dflt, list) and dflt else dflt
+        if od.get("type") not in ("int", "ints") or dflt in (None, "", []):
+            continue
+        for i, fd in enumerate(fils):
+            if k not in fd:
+                fd[k] = [str(dflt).split(",")[0]]
+                done.add(i)
+    return sorted(done)
+
+
 def cli_safe(cfg: dict, warnings: list, nozzles: list | None = None, collect: list | None = None) -> dict:
     """Werte, die die Orca-CLI vor dem Slicen ablehnt („Invalid parameter value(s) included in the 3mf file“, Code 238/-18),
     in den erlaubten Bereich holen – wie OrcaSlicers Prüfung (PrintConfig.cpp validate / ConfigOptionDef::is_value_valid).
@@ -951,10 +969,11 @@ class Slicer:
                         pass
                 if vl["max"] - vl["min"] > 0.005 or not o["variable_layer"].get("auto"):
                     prt["variable_layer"] = vl
-                    # Organische Baumstützen (Orcas Standard) lehnt Orca bei wechselnder Schichthöhe ab (Code -51) → Hybrid
-                    pick = lambda k, d="": str(first(prt["settings"].get(k, process.get(k))) or d)
-                    if pick("support_type").startswith("tree") and pick("support_style", "default") in ("default", "organic"):
-                        prt["settings"] = {**prt["settings"], "support_style": "tree_hybrid"}
+            if prt.get("variable_layer") or any("layer_height" in (r.get("settings") or {}) for r in prt["ranges"]):
+                # Organische Baumstützen (Orcas Standard) lehnt Orca bei wechselnder Schichthöhe ab (Code -51) → Hybrid
+                pick = lambda k, d="": str(first(prt["settings"].get(k, process.get(k))) or d)
+                if pick("support_type").startswith("tree") and pick("support_style", "default") in ("default", "organic"):
+                    prt["settings"] = {**prt["settings"], "support_style": "tree_hybrid"}
             parts.append(prt)
         zones = keepout_zones(req)
         if zones:
@@ -1003,7 +1022,7 @@ class Slicer:
             prt["extruder"] = e
         fil_files, fil_dicts = [], []
         for k, slot in enumerate(slots):
-            fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else {}
+            fo = dict(ov.get("filament") or {}) if slot["name"] == req.get("filament") else dict(slot["set"]) if isinstance(slot.get("set"), dict) else {}
             if slot.get("color"):
                 fo["filament_colour"] = [slot["color"]]
             fd = self.store.flattened("filament", slot["name"], fo)
@@ -1038,6 +1057,7 @@ class Slicer:
         noz = noz if isinstance(noz, list) else str(noz or "").split(",")
         before = [json.dumps(fd, sort_keys=True) for fd in fil_dicts]
         fixed: list = repair_profiles(machine, process, fil_dicts)
+        fill_missing(fil_dicts)
         for d in (machine, process):
             cli_safe(d, warnings, noz, fixed)
         for fd, p, was in zip(fil_dicts, fil_files, before):
@@ -1155,6 +1175,9 @@ class Slicer:
             job.code = rc - 256 if rc > 127 else rc
             msg = cli_error(rc)
             detail = orca_de(str(res.get("error_string") or ""))
+            if "prime tower is only supported if all objects have the same" in job.log:
+                msg, detail = ("Mehrere Filamente und unterschiedliche Schichthöhen (Höhenbereich oder variable Schichthöhe) gehen nicht zusammen mit "
+                               "dem Reinigungsturm. Entweder allen Teilen dieselben Schichthöhen geben oder den Reinigungsturm ausschalten."), ""
             if detail and detail not in msg:
                 msg += f"\nOrca: {detail}"
             # Bei ungültigen Werten (-18) nennt Orca die betroffenen Einstellungen nur im Protokoll – hier mit anzeigen
@@ -1210,8 +1233,16 @@ class Slicer:
         info["size"] = gpath.stat().st_size
         info["gcode3mf"] = (f / "result.gcode.3mf").is_file()
         info["machine"], info["process"], info["filament"] = req["machine"], req["process"], req["filament"]
-        info["filaments"] = [{"name": x["name"], "color": x.get("color", "")} for x in slots]
+        def ratio(d, k):   # Flussverhältnis für „Volumenstrom“ in der Vorschau
+            v = d.get(k)
+            try:
+                return float((v[0] if v else 1) if isinstance(v, list) else v or 1)
+            except (TypeError, ValueError):
+                return 1.0
+        info["filaments"] = [{"name": x["name"], "color": x.get("color", ""),
+                              "flow": round(ratio(d, "filament_flow_ratio") * ratio(process, "print_flow_ratio"), 4)} for x, d in zip(slots, prep["fil_dicts"])]
         info["plate"] = req.get("plate")
+        info["bed_type"] = str(req.get("bed_type") or "")
         info["quick"] = req.get("quick") or ""
         info["used"] = clean_used(req.get("used"))
         info["warnings"] = job.warnings[:20]
@@ -1231,5 +1262,6 @@ class Slicer:
             pass
         info["bed_type"] = req.get("bed_type", "")
         if req.get("_auto_name") and not req.get("calib"):
-            job.name = auto_name(job.name, slots, info.get("stats") or {}, self.store)
+            used = [x for k, x in enumerate(slots) if (info.get("grams") or [1])[min(k, len(info.get("grams") or [1]) - 1)] > 0] or slots[:1]   # nur was wirklich gedruckt wird
+            job.name = auto_name(job.name, used, info.get("stats") or {}, self.store)
         job.result = info

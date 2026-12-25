@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """UI-Test Leistung am PC: Die 3D-Ansicht zeichnet nur bei Änderungen, und jede Änderung wird auch sichtbar.
 python3 tests/perf_ui_test.py http://127.0.0.1:8766   (nur lokaler Testserver: leert die Platte)"""
+import io
 import os, struct, sys, tempfile
+import numpy as np
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
@@ -67,7 +70,8 @@ with sync_playwright() as p:
         pg.click("#bottomnav [data-view=settings]"); pg.wait_for_timeout(300)
         pg.click("#bottomnav [data-view=prepare]"); pg.wait_for_timeout(700)
     tabs(); s = shot(); tabs()  # erste Runde: Mauszeiger/Fokus liegen danach gleich
-    check(shot() == s, "Reiter-Wechsel: Bild ist wieder da")
+    a, b2 = (np.asarray(Image.open(io.BytesIO(x)).convert("RGB")).astype(int) for x in (s, shot()))
+    check(a.shape == b2.shape and abs(a - b2).max() <= 2, "Reiter-Wechsel: Bild ist wieder da")   # Kantenglättung rundet um 1 von 255
     idle("Platte am Ende")
     if [j for j in pg.request.get(BASE + "/api/jobs").json() if j["status"] == "fertig"]:
         pg.click("#bottomnav [data-view=preview]"); pg.wait_for_timeout(4000)
@@ -76,7 +80,7 @@ with sync_playwright() as p:
         s = ps()
         pg.evaluate("(()=>{const e=document.querySelector('#layer-max');e.value=Math.floor(e.max/3);e.dispatchEvent(new Event('input'))})()"); pg.wait_for_timeout(500)
         check(ps() != s, "Schichtregler: Bild aktualisiert")
-        s = ps(); pg.select_option("#pv-mode", "tool"); pg.wait_for_timeout(1500)
+        pg.click("#fold-look > summary"); s = ps(); pg.select_option("#pv-mode", "tool"); pg.wait_for_timeout(1500)
         check(ps() != s, "Vorschau nach Filament")
         s = ps(); pg.locator("#pv-legend input").first.uncheck(); pg.wait_for_timeout(500)
         check(ps() != s, "Legende: Filament ausblenden")

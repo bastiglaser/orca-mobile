@@ -1,9 +1,17 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
 import { esc, $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
 import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, quickState, saveQuickCustom } from './quick.js';
-import { baseValues } from './slicecard.js';
+import { baseValues, plainName } from './slicecard.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
+// Orcas eigene Stufe „Einfach“ lässt sogar Schichthöhe und Füllung weg. Das hier gehört für Einsteiger dazu:
+const BASIC = new Set(`layer_height initial_layer_print_height seam_position ironing_type wall_loops top_shell_layers bottom_shell_layers sparse_infill_density
+  sparse_infill_pattern initial_layer_speed outer_wall_speed inner_wall_speed sparse_infill_speed enable_support support_type support_on_build_plate_only
+  support_threshold_angle support_top_z_distance brim_type brim_width enable_prime_tower print_sequence spiral_mode elefant_foot_compensation
+  filament_type filament_vendor filament_diameter filament_density filament_cost filament_flow_ratio nozzle_temperature_initial_layer nozzle_temperature
+  textured_plate_temp textured_plate_temp_initial_layer hot_plate_temp hot_plate_temp_initial_layer cool_plate_temp eng_plate_temp filament_max_volumetric_speed
+  fan_min_speed fan_max_speed nozzle_diameter printable_height`.split(/\s+/));
+const rank = (k, m) => (BASIC.has(k) ? 0 : MODE_RANK[m.mode || 'advanced']);
 const MODE_RANK = { simple: 0, advanced: 1, expert: 2, develop: 3 };
 let type = 'process';
 let page = 0;
@@ -41,7 +49,7 @@ export async function focusKeys(t, keys, title) {
 
 export function initSettings() {
   $$('#set-type button').forEach(b => b.addEventListener('click', async () => {
-    if (!(await confirmDiscard())) return;
+    if (qmode && !(await confirmDiscard())) return;   // Änderungen je Reiter bleiben, nur eine offene Vorlage fragt nach
     type = b.dataset.type; page = 0; focus = null; qmode = null;
     $$('#set-type button').forEach(x => x.classList.toggle('on', x === b));
     await loadPresetList();
@@ -54,7 +62,11 @@ export function initSettings() {
     emit('select-preset', { type, name: v });
   });
   $('#set-search').addEventListener('input', () => { focus = null; render(); });
-  $('#set-mode').addEventListener('change', render);
+  // Einsteiger sehen zuerst nur das Wichtigste. Wer schon eigene Profile hat, behält „Erweitert“; die Wahl bleibt gemerkt.
+  let mode = null;
+  try { mode = localStorage.getItem('om_set_mode'); } catch (_) { /* ohne Speicher */ }
+  setMode(mode in MODE_RANK ? mode : null);
+  $('#set-mode').addEventListener('change', e => { setMode(e.target.value); render(); });
 }
 
 export async function openSettings(t) {
@@ -168,10 +180,19 @@ function renderQuickNote() {
   }
 }
 
+let modeSet = false;
+function setMode(m) {
+  if (m) { modeSet = true; try { localStorage.setItem('om_set_mode', m); } catch (_) { /* egal */ } }
+  $('#set-mode').value = m || (Object.values(S.presets || {}).flat().some(p => p && p.system === false) ? 'advanced' : 'simple');
+}
+
+const SYNONYMS = { 'bügeln': 'ironing', 'infill': 'füllung', 'retraction': 'retract', 'volumenstrom': 'volumetric', 'z-hop': 'z_hop', 'z hop': 'z_hop', 'zhop': 'z_hop' };   // geläufige Wörter, die im Namen nicht vorkommen
+
 function render() {
+  if (!modeSet) setMode(null);
   if (!detail) return;
   renderQuickNote();
-  const q = $('#set-search').value.trim().toLowerCase();
+  const typed = $('#set-search').value.trim().toLowerCase(), q = SYNONYMS[typed] || typed;
   const mode = MODE_RANK[$('#set-mode').value];
   const pages = layout();
   const tabs = $('#set-pages');
@@ -180,6 +201,7 @@ function render() {
   const act = tabs.querySelector('.on');
   if (act) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
   const box = $('#set-groups');
+  box.classList.toggle('simple', mode === 0);   // „Einfach“ ohne Orcas interne Namen
   box.innerHTML = '';
   if (focus) {
     const ban = document.createElement('div');
@@ -190,16 +212,16 @@ function render() {
     box.appendChild(ban);
   }
   const shown = q || focus ? pages : [pages[page]];
-  let count = 0;
+  let count = 0, more = 0;
   for (const p of shown) {
     for (const g of p.groups) {
       const opts = g.options.filter(o => {
         const m = S.meta.options[o.key];
         if (!m) return false;
         if (focus) return focus.keys.has(o.key);
-        if (!q && MODE_RANK[m.mode || 'advanced'] > mode) return false;
+        if (!q && rank(o.key, m) > mode) { if (rank(o.key, m) === mode + 1) more++; return false; }
         if (q) {
-          const hay = `${o.key} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
+          const hay = `${o.key} ${plainName(o.key)} ${label(m, o.key)} ${m.label || ''} ${o.line_de || ''} ${m.tooltip_de || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -229,12 +251,25 @@ function render() {
       box.append(el);
     }
   }
-  if (!count) {
+  if (more) {   // nichts verschwindet: Die nächste Stufe ist einen Tipp entfernt
+    const b = Object.assign(document.createElement('button'), { className: 'ghost wide-btn', textContent: more === 1 ? '＋ 1 weitere Einstellung zeigen' : `＋ ${more} weitere Einstellungen zeigen` });
+    b.onclick = () => { setMode(Object.keys(MODE_RANK).find(k => MODE_RANK[k] === mode + 1)); render(); };
+    box.append(b);
+  }
+  const has = (t, hit) => t !== type && (S.meta.layouts[t === 'machine' ? 'printer' : t] || []).some(p => p.groups.some(g => g.options.some(o => S.meta.options[o.key] && hit(o.key, label(S.meta.options[o.key], o.key)))));
+  const kinds = Object.entries({ process: 'Prozess', filament: 'Filament', machine: 'Drucker' });
+  const exact = q ? kinds.filter(([t]) => has(t, k => k === q)) : [];
+  const others = exact.length || !q ? exact : kinds.filter(([t]) => has(t, (k, l) => `${k} ${plainName(k)} ${l}`.toLowerCase().includes(q)));
+  const links = others.map(([t, l]) => `„${l}“ <button class="linkish" data-go="${t}">Dort suchen</button>`).join(' oder ');
+  if (count && links) box.insertAdjacentHTML('beforeend', `<div class="sheet small">Weitere Treffer unter ${links}</div>`);
+  if (!count && !more) {
     // Hier stehen nur Druckprofile. Wer nach Meldungen sucht, kommt mit einem Tipp zum richtigen Schalter.
     const notes = /meld|nachricht|kamera|erste schicht/i.test($('#set-search').value);
-    box.innerHTML = notes ? '<div class="sheet">Meldungen und Kamera stellst du unter „Aufträge“ ein. <button class="linkish" data-act="go-notes">Dorthin</button></div>'
-      : '<div class="sheet muted">Keine Einstellungen gefunden. Tipp: Modus auf „Experte“ stellen.</div>';
+    // Die Suche gilt für den gewählten Reiter: Steht es in einem anderen, dorthin führen
+    box.innerHTML = links ? `<div class="sheet">Das steht unter ${links}</div>` : notes ? '<div class="sheet">Meldungen und Kamera stellst du unter „Aufträge“ ein. <button class="linkish" data-act="go-notes">Dorthin</button></div>'
+      : '<div class="sheet muted">Keine Einstellungen gefunden. Vielleicht heißt sie anders: 💡 zeigt, welche Einstellung wofür gut ist.</div>';
   }
+  box.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => $(`#set-type [data-type=${b.dataset.go}]`).click()));
   if (openGroups.size === 0) box.querySelectorAll('.group').forEach((g, i) => { if (i > 1 && !q) g.classList.add('closed'); });
   updateSavebar();
 }

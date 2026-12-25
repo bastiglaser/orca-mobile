@@ -128,6 +128,18 @@ TYPES = {
 }
 
 
+class _FileBody:
+    """Datei stückweise senden. Lässt sich mehrmals lesen: Lehnt der Drucker die Anmeldung zuerst ab, geht sie noch einmal raus."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    async def __aiter__(self):
+        with open(self.path, "rb") as f:
+            while chunk := await asyncio.to_thread(f.read, 1 << 18):
+                yield chunk
+
+
 def base_url(host: str, default_port: int | None = None) -> str:
     h = (host or "").strip().rstrip("/")
     if not h:
@@ -952,8 +964,8 @@ class PrusaLink(_HttpPrinter):
 
     async def upload(self, path: Path, filename: str, progress=None):
         async with self.client(timeout=300) as c:
-            r = await c.put(await self._files_url(c, filename), content=path.read_bytes(),
-                            headers={"Content-Type": "text/x.gcode", "Overwrite": "?1", "Print-After-Upload": "?0"})
+            r = await c.put(await self._files_url(c, filename), content=_FileBody(path),
+                            headers={"Content-Type": "text/x.gcode", "Content-Length": str(path.stat().st_size), "Overwrite": "?1", "Print-After-Upload": "?0"})
             _ok(r)
         if progress:
             progress(1.0)
@@ -1234,24 +1246,22 @@ class Bambu(_HttpPrinter):
         return ftp
 
     async def upload(self, path: Path, filename: str, progress=None):
-        gcode = path.read_bytes()
         name = bambu.threemf_name(filename)
-        # Schlanke Eigenverpackung (bambu.wrap_gcode) – das ist der Weg, der bei René nachweislich am
+        # Schlanke Eigenverpackung (bambu.wrap_file) – das ist der Weg, der bei René nachweislich am
         # Drucker ankam (0.8.7/beta.28). Orcas echte --export-3mf (seit beta.67 hier probeweise bevorzugt)
         # kam bei ihm NICHT an (nichts auf dem Drucker, trotz „erfolgreich gesendet“) – ungetestet und
         # darum wieder zurückgenommen für den Live-Druckweg. Die echte .gcode.3mf bleibt für „Aufs NAS“/
         # Herunterladen weiter verfügbar (dort unkritisch, da kein Live-Upload zum Drucker).
-        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
-        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+        data, size, self._ams_count[name] = await asyncio.to_thread(bambu.wrap_file, path)
 
         legacy = (self.serial or "")[:3].upper() in bambu.LEGACY_SERIAL  # X1/P1/A1: MicroSD; H2/P2: USB-Stick
         medium = "MicroSD-Karte" if legacy else "USB-Stick (FAT32/exFAT)"
 
         def run():
-            import io
+            data.seek(0)
             ftp = self._ftp()
             try:
-                ftp.store(name, io.BytesIO(data), len(data), progress)
+                ftp.store(name, data, size, progress)
             except ftplib.error_perm as ex:
                 # 553/550: Drucker kann die Datei nicht ablegen – fast immer fehlt/klemmt der Speicher
                 if str(ex)[:3] in ("553", "550"):
@@ -1265,15 +1275,18 @@ class Bambu(_HttpPrinter):
                     ftp.quit()
                 except Exception:  # noqa: BLE001
                     ftp.close()
-        for again in (True, False):   # bricht die Leitung ab, einmal neu versuchen (überschreibt nur dieselbe Datei)
-            try:
-                await asyncio.to_thread(run)
-                break
-            except (EOFError, OSError) as ex:
-                log.warning("%s: Hochladen abgebrochen (%s: %s)", self.kind, type(ex).__name__, ex)
-                if not again:
-                    raise RuntimeError("Der Drucker hat die Verbindung beim Hochladen abgebrochen. "
-                                       "WLAN-Empfang und Speicher am Drucker prüfen, dann erneut senden.") from ex
+        try:
+            for again in (True, False):   # bricht die Leitung ab, einmal neu versuchen (überschreibt nur dieselbe Datei)
+                try:
+                    await asyncio.to_thread(run)
+                    break
+                except (EOFError, OSError) as ex:
+                    log.warning("%s: Hochladen abgebrochen (%s: %s)", self.kind, type(ex).__name__, ex)
+                    if not again:
+                        raise RuntimeError("Der Drucker hat die Verbindung beim Hochladen abgebrochen. "
+                                           "WLAN-Empfang und Speicher am Drucker prüfen, dann erneut senden.") from ex
+        finally:
+            data.close()
         if progress:
             progress(1.0)
 
@@ -1536,13 +1549,13 @@ class BambuCloud(Bambu):
 
     async def upload(self, path: Path, filename: str, progress=None):
         """G-Code als schlanke .3mf verpacken und in die Bambu-Cloud laden (kein Entwicklermodus nötig)."""
-        gcode = path.read_bytes()
         name = bambu.threemf_name(filename)
-        data = gcode if path.suffix.lower() == ".3mf" else bambu.wrap_gcode(gcode)
-        self._ams_count[name] = bambu.count_filaments(gcode) if path.suffix.lower() != ".3mf" else 1
+        data, _, self._ams_count[name] = await asyncio.to_thread(bambu.wrap_file, path)
         if progress:
             progress(0.1)
-        self._cloud_file = await self._cloud_client().upload(name, data)
+        with data:   # verpackt nur noch ein Bruchteil des G-Codes, die Cloud bekommt sie am Stück
+            packed = await asyncio.to_thread(data.read)
+        self._cloud_file = await self._cloud_client().upload(name, packed)
         if progress:
             progress(1.0)
 

@@ -12,7 +12,13 @@ let last = null;           // Stand der Karte: wird beim Slicen mitgeschickt und
 export const optName = k => { const m = S.meta?.options?.[k]; return (m && (m.label_de || m.full_label_de || m.label)) || k; };
 // Einfache Wörter für die häufigsten Werte, überall gleich (Karte, Empfehlung, Vorschau, Meldungen). Der Name aus „Einstellungen“ steht klein daneben.
 const PLAIN = { wall_loops: 'Wände', sparse_infill_density: 'Füllung innen', top_shell_layers: 'Deckschichten oben', bottom_shell_layers: 'Bodenschichten unten',
-  sparse_infill_pattern: 'Füllmuster', brim_type: 'Rand (Brim)', brim_width: 'Randbreite' };
+  sparse_infill_pattern: 'Füllmuster', brim_type: 'Rand (Brim)', brim_width: 'Randbreite',
+  nozzle_temperature: 'Düsentemperatur', nozzle_temperature_initial_layer: 'Düse, erste Schicht', textured_plate_temp: 'Betttemperatur', hot_plate_temp: 'Betttemperatur', cool_plate_temp: 'Betttemperatur', eng_plate_temp: 'Betttemperatur',
+  outer_wall_speed: 'Tempo der Außenwand', filament_max_volumetric_speed: 'Materialfluss höchstens', support_top_z_distance: 'Abstand zur Stütze', elefant_foot_compensation: 'Unterste Schicht schmaler',
+  // im Reiter stehen diese Namen unter einer Überschrift, einzeln sagen sie nichts („Aktivieren“, „Erste Schicht“)
+  enable_prime_tower: 'Reinigungsturm', support_type: 'Stützenart', inner_wall_speed: 'Tempo der Innenwand', sparse_infill_speed: 'Tempo der Füllung', internal_solid_infill_speed: 'Tempo der massiven Füllung',
+  top_surface_speed: 'Tempo der Oberseite', initial_layer_speed: 'Tempo der ersten Schicht', textured_plate_temp_initial_layer: 'Bett, erste Schicht', hot_plate_temp_initial_layer: 'Bett, erste Schicht',
+  cool_plate_temp_initial_layer: 'Bett, erste Schicht', eng_plate_temp_initial_layer: 'Bett, erste Schicht' };
 export const plainName = k => PLAIN[k] || optName(k);
 const name = plainName;
 const where = r => [PLAIN[r.key] && optName(r.key) !== PLAIN[r.key] ? `„${optName(r.key)}“` : '', place(r.key) || TYPES[r.type]].filter(Boolean).join(' · ');
@@ -53,7 +59,9 @@ async function collect() {
     rows.push({ type: 'process', key: k, from: bases.process[k], to: v });
   }
   for (const t of Object.keys(TYPES)) for (const [k, v] of Object.entries(S.edits[t] || {})) {
-    rows.push({ type: t, key: k, from: t === 'process' && k in qv ? qv[k] : bases[t][k], to: v, edit: true });
+    const from = t === 'process' && k in qv ? qv[k] : bases[t][k];
+    if (from !== undefined && same(from, v) && document.activeElement?.closest('#set-groups') === null) { delete S.edits[t][k]; continue; }   // wieder wie im Profil: keine Änderung mehr
+    rows.push({ type: t, key: k, from, to: v, edit: true });
   }
   return rows;
 }
@@ -75,6 +83,7 @@ export async function render() {
   const objs = objectRows();
   const dirty = Object.values(S.edits).reduce((a, e) => a + Object.keys(e).length, 0);
   $('#bottomnav [data-view="settings"]')?.classList.toggle('dot', dirty > 0);
+  document.querySelectorAll('#set-type button').forEach(b => b.classList.toggle('dot', Object.keys(S.edits[b.dataset.type] || {}).length > 0));   // in welchem Reiter die Änderung steckt
   const qv = hooks.quickValues(), base = await baseValues('process', hooks.base());
   if (my !== seq) return;
   const cool = await hooks.cooldown();
@@ -85,11 +94,16 @@ export async function render() {
   const own = rows.filter(r => r.edit), quick = rows.filter(r => !r.edit);
   if (own.length) parts.push(`${own.length} ${own.length === 1 ? 'eigene Änderung' : 'eigene Änderungen'}`);
   if (objs.length) parts.push(`${objs.length} Teil${objs.length === 1 ? '' : 'e'} mit eigenen Werten`);
-  const plain = !ql && !own.length && !objs.length;
+  const extra = [];   // Änderungen an weiteren Filamenten (z. B. aus „Wie ist der Druck geworden?“)
+  for (const [i, s] of hooks.slots().entries()) if (i) for (const [k, v] of Object.entries(s.set || {})) extra.push({ i, name: s.name, k, v, from: (await baseValues('filament', s.name))[k] });
+  if (my !== seq) return;
+  if (extra.length) parts.push(`${extra.length} an weiteren Filamenten`);
+  const plain = !ql && !own.length && !objs.length && !extra.length;
   const was = k => S.edits.process[k] ?? qv[k] ?? base[k] ?? S.meta?.options?.[k]?.default;
   const key = ['layer_height', 'wall_loops', 'sparse_infill_density'].map(k => `${name(k)} ${fmt(was(k))}${unit(k)}`).join(' · ');
   last = { text: plain ? '' : parts.slice(1).join(' · '),
     rows: [key, ...(cool ? [`Bett kühlt nach dem Druck über ${cool} Minuten langsam ab`] : []), ...(fine.length ? [`Feinere Schichten an Rundungen: ${fine.join(', ')}`] : []), ...(flow ? [flow] : []), ...own.map(r => `${name(r.key)}: ${fmt(choice(r.key, r.from))} → ${fmt(choice(r.key, r.to))}${unit(r.key)}`), 
+      ...extra.map(x => `Filament ${x.i + 1}, ${name(x.k)}: ${fmt(x.from)} → ${fmt(x.v)}${unit(x.k)}`),
       ...objs.flatMap(o => [...Object.entries(o.set).map(([k, v]) => `${o.name}: ${name(k)} ${fmt(choice(k, v))}${unit(k)}`), ...(o.m + o.r ? [`${o.name}: ${o.m} Modifier, ${o.r} Höhenbereiche`] : [])])].slice(0, 40) };
   $('#slice-card-sum').innerHTML = `<b>Das gilt für diesen Slice</b><span class="small muted">${esc(plain ? parts[0] + ' · unverändert' : last.text)}</span>`;
   emit('slice-card', last);
@@ -99,9 +113,10 @@ export async function render() {
     + `<small>${r.from === undefined ? '' : esc(fmt(choice(r.key, r.from))) + ' → '}<b>${esc(fmt(choice(r.key, r.to)))}</b>${esc(unit(r.key))}</small>${r.edit ? ' <i class="chip">von dir geändert · nicht gespeichert</i>' : ''}</span>`
     + (r.edit ? `<button class="ghost small-btn" data-sc="reset" data-i="${i}" title="Zurück auf den Wert davor">↺</button>` : '') + '</div>';
   own.forEach((r, i) => body.push(row(r, i)));
+  extra.forEach((x, i) => body.push(`<div class="sc-row"><span><b>Filament ${x.i + 1}: ${esc(name(x.k))}</b> <small class="muted">${esc(x.name)}</small><br><small>${esc(fmt(x.from))} → <b>${esc(fmt(x.v))}</b>${esc(unit(x.k))}</small></span><button class="ghost small-btn" data-sc="slot" data-i="${i}" title="Zurück auf den Wert davor">↺</button></div>`));
   if (ql) body.push(`<div class="sc-row"><span>⚡ <b>${esc(ql)}</b><br><small class="muted">${S.state.quick?.mode && S.state.quick.mode !== 'profile' ? 'Schnellwahl' : 'Oben von dir gewählt'}${quick.length ? `, setzt ${quick.length} Wert${quick.length === 1 ? '' : 'e'}` : ''}</small></span><button class="ghost small-btn" data-sc="quick-off">Ausschalten</button></div>`
     + (quick.length ? `<details class="sc-quick"><summary class="small">Diese Werte zeigen</summary>${quick.map(row).join('')}</details>` : ''));
-  if (fine.length) body.push(`<div class="sc-row"><span>〰️ <b>Feinere Schichten an Rundungen</b><br><small class="muted">${esc(fine.join(', '))} · abschaltbar: Teil antippen, „Schichthöhe & Höhenbereiche“</small></span></div>`);
+  if (fine.length) body.push(`<div class="sc-row"><span>〰️ <b>Feinere Schichten an Rundungen</b><br><small class="muted">${esc(fine.join(', '))} · abschaltbar: Teil antippen, „Für Fortgeschrittene“, „Schichthöhe & Höhenbereiche“</small></span></div>`);
   if (flow) body.push(`<div class="sc-row"><span>💧 <b>Reserve gegen Unterextrusion</b><br><small class="muted">${flow}</small></span></div>`);
   // Objektfenster: leere Felder zeigen, was ohne eigenen Wert gilt
   document.querySelectorAll('input[data-oset]').forEach(f => { f.placeholder = 'Platte: ' + fmt(was(f.dataset.oset)); });
@@ -121,6 +136,7 @@ export async function render() {
     const b = e.target.closest('[data-sc]'); if (!b) return;
     if (b.dataset.sc === 'quick-off') hooks.quickOff();
     else if (b.dataset.sc === 'reset') { const r = own[+b.dataset.i]; delete S.edits[r.type][r.key]; emit('edits-changed'); }
+    else if (b.dataset.sc === 'slot') { const x = extra[+b.dataset.i]; await hooks.setSlot(x.i, x.k, null); }
     else if (b.dataset.sc === 'cool-off') { await saveState({ cooldown: 0 }); render(); }
     else if (b.dataset.sc === 'part') hooks.setPart(b.dataset.uid, b.dataset.k, '');
     else if (b.dataset.sc === 'undrop') { Object.assign(S.edits.process, Object.fromEntries(dropped)); S.dropped = null; emit('edits-changed'); }

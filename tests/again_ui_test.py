@@ -146,6 +146,7 @@ with sync_playwright() as p:
     pg.click("#bottomnav [data-view=jobs]")
     check(not pg.locator("#opt-first-layer").is_checked(), "Schalter folgt")
     check(pg.request.get(BASE + "/api/state").json()["first_layer"] is False, "Meldung abschaltbar")
+    pg.click("#fold-notes > summary")
     pg.locator("#opt-first-layer").check()
     pg.click("#bottomnav [data-view=settings]")
     pg.click("#view-settings [data-act=go-notes]")

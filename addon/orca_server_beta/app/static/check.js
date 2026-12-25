@@ -4,6 +4,7 @@ import { spoolHints } from './spools.js';
 import { $, api, S, on, saveState, emit, toast, dialog } from './core.js';
 import { baseValues, plainName, choice, unit } from './slicecard.js';
 import { material, recommend, PURPOSES, bridgeMax, outdoor } from './materials.js';
+import { lastHint, plainFil, PROBLEMS } from './rate.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const first = v => (Array.isArray(v) ? v[0] : v);
@@ -17,6 +18,7 @@ const ICON = { bad: '🔴', warn: '🟡', info: '🔵' };
 let hooks = null, seq = 0, timer = null, last = [];
 const noLay = new Set();              // Teile ohne flache Seite (nach „Beste Lage“)
 let seen = [];                        // Hinweise, die in der offenen Karte schon zu sehen sind
+let rated = [];                       // Bewertungen früherer Drucke vom Server, je Material die letzte
 let info = null;                      // Material und Teile der letzten Prüfung (für Empfehlung und Materialtipps)
 let purpose = null, advice = [];        // purpose: null = passend zur Schnellwahl
 const need = { warm: false, fit: false };   // freiwillige Angaben zum Einsatz: „draußen oder warm“, „muss genau passen“
@@ -45,7 +47,7 @@ export async function runChecks() {
   const proc = { ...await baseValues('process', hooks.base()), ...hooks.overrides() };
   const mach = { ...await baseValues('machine', S.state.machine), ...S.edits.machine };
   const slots = hooks.slots();
-  const fils = await Promise.all(slots.map(async (s, i) => ({ ...await baseValues('filament', s.name), ...(i === 0 ? S.edits.filament : {}) })));
+  const fils = await Promise.all(slots.map(async (s, i) => ({ ...await baseValues('filament', s.name), ...(s.name === slots[0].name ? S.edits.filament : s.set || {}) })));
   const fil = p => fils[Math.min(p.extruder, fils.length) - 1] || fils[0] || {};
   const typ = f => String(first(f.filament_type) || '').toUpperCase();
   const val = (p, k) => p.settings[k] ?? proc[k];
@@ -68,10 +70,17 @@ export async function runChecks() {
   const use = parts.filter(p => p.inside);
   for (const p of use) { p.a = hooks.measure(p.uid); if (use.length > 3) await new Promise(r => setTimeout(r, 0)); }   // je Lage nur einmal gerechnet
 
+  // --- Löcher im Netz: Orca schließt sie nach eigenem Ermessen. Auflage und Überhänge lassen sich dann nicht sicher messen.
+  const holes = [];
+  for (const p of use.filter(x => !x.a)) { const m = await hooks.meshCheck(p.uid); if (m?.open_edges > 0) holes.push(p); }
+  if (holes.length) out.push({ id: 'mesh', level: 'warn', title: `${names(holes)} ${holes.length > 1 ? 'haben' : 'hat'} Löcher im Modell`,
+    why: 'Orca füllt sie selbst. Schau nach dem Slicen in der Vorschau, ob das Teil so aussieht, wie es soll.',
+    ...(holes.every(p => hooks.repaired(p.uid)) ? {} : { fixText: 'Netz reparieren', short: 'Reparieren', fix: async () => { let t = ''; for (const p of holes) t = await hooks.repairPart(p.uid); return t; } }) });
+
   // --- Teil steht auf Kante oder Spitze: hinlegen hilft, ein Rand nicht. Geht das nicht (Kugel), helfen Stützen.
   const held = p => on(val(p, 'enable_support')) || num(val(p, 'raft_layers')) > 0;
-  const edge = use.filter(p => p.contact < 5 && !held(p)), round = edge.filter(p => noLay.has(p.uid));
-  const tip = edge.filter(p => !noLay.has(p.uid));
+  const edge = use.filter(p => p.contact < 5 && !held(p) && !holes.includes(p)), round = edge.filter(p => noLay.has(p.uid) || !hooks.canLay(p.uid));
+  const tip = edge.filter(p => !round.includes(p));
   if (tip.length) out.push({ id: 'stand', level: 'bad', title: `${names(tip)} ${tip.length > 1 ? 'stehen' : 'steht'} nur auf einer Kante oder Spitze`, why: 'So kippt das Teil beim Druck um.',
     fixText: 'Beste Lage wählen', short: 'Hinlegen', done: 'Teil hingelegt', fix: () => hooks.orient(tip.map(p => p.uid)).forEach(u => noLay.add(u)) });
   if (round.length) out.push({ id: 'stand', level: 'bad', title: `${names(round)} ${round.length > 1 ? 'haben' : 'hat'} keine flache Seite zum Stehen`, why: 'Ohne Stützen löst sich das Teil beim Druck.',
@@ -164,6 +173,10 @@ export async function runChecks() {
     if (temp && lo && hi && (temp < lo || temp > hi)) out.push({ id: 'temp' + i, level: 'warn', title: `Düse ${temp} °C liegt außerhalb des Bereichs für ${t}`,
       why: `Das Profil nennt ${lo}–${hi} °C.`, ...(i === 0 && 'nozzle_temperature' in S.edits.filament ? { fixText: 'Profilwert nehmen', short: 'Profilwert', done: 'Es gilt wieder der Profilwert', fix: () => { delete S.edits.filament.nozzle_temperature; emit('edits-changed'); } } : {}) });
   }
+  // --- Mehrere Filamente an einem Drucker ohne Wechsler: Orca schreibt dann bei jedem Wechsel eine Pause (M600)
+  if (usedIdx.length > 1 && String(first(mach.manual_filament_change) ?? '') === '1') out.push({ id: 'm600', level: 'warn', title: 'Filament wird von Hand gewechselt',
+    why: 'Dieser Drucker hält bei jedem Farbwechsel an und wartet auf dich, oft in jeder Schicht. Die Druckzeit zählt das Warten nicht mit.' });
+
   // --- Besonderheiten des Materials (materials.js)
   const smooth = S.state.bed_type === 'High Temp Plate', nozzle = String(first(mach.nozzle_type) || '');
   const mats = usedIdx.map(i => ({ i, t: typ(fils[i]), m: material(typ(fils[i])), f: fils[i] })).filter(x => x.m);
@@ -187,15 +200,42 @@ export async function runChecks() {
   if (kinds.length > 1) out.push({ id: 'bond', level: 'warn', title: `${kinds.join(' und ')} haften kaum aneinander`, why: 'Verschiedene Materialien in einem Druck trennen sich leicht. Als Stütze ist das gewollt, sonst besser ein Material nehmen.' });
   info = { mats, parts: use, proc, layer: num(proc.layer_height) || 0.2, nozzle: nd, fil0: fils[0] || {}, typeOf: p => typ(fil(p)) };
 
-  const temps = usedIdx.map(i => num(fils[i].nozzle_temperature)).filter(Boolean);
-  if (temps.length > 1 && Math.max(...temps) - Math.min(...temps) > 30) out.push({ id: 'mix', level: 'warn', title: 'Die Filamente brauchen sehr verschiedene Temperaturen',
-    why: `${Math.min(...temps)} und ${Math.max(...temps)} °C in einem Druck: Das verstopft leicht die Düse und die Farben haften schlecht aneinander.` });
+  // Reinigungsturm verlangt überall dieselben Schichthöhen (sonst Code -51)
+  const steps = p => JSON.stringify([(p.ranges || []).filter(r => r.settings?.layer_height).map(r => [r.min_z, r.max_z, r.settings.layer_height]), p.varLayer || null]);
+  if (usedIdx.length > 1 && on(proc.enable_prime_tower) && new Set(use.map(steps)).size > 1) out.push({ id: 'tower', level: 'bad', title: 'Reinigungsturm und verschiedene Schichthöhen gehen nicht zusammen',
+    why: 'Orca lehnt das ab. Ohne Turm mischen sich die Farben kurz nach jedem Wechsel. Oder allen Teilen dieselben Höhenbereiche geben.',
+    fixText: 'Reinigungsturm ausschalten', short: 'Turm aus', done: 'Reinigungsturm ist aus', fix: () => { S.edits.process.enable_prime_tower = '0'; emit('edits-changed'); } });
+  // Orca lehnt den Druck ab (Code -62), wenn die Temperatur eines Filaments nicht im Bereich eines anderen liegt
+  const T = usedIdx.map(i => ({ i, t: typ(fils[i]) || `Filament ${i + 1}`, v: num(fils[i].nozzle_temperature), lo: num(fils[i].nozzle_temperature_range_low), hi: num(fils[i].nozzle_temperature_range_high) }));
+  const no = T.flatMap(a => T.filter(b => a !== b && a.v && b.lo && b.hi && (a.v < b.lo || a.v > b.hi)).map(b => [a, b]))[0];
+  if (no) out.push({ id: 'mix', level: 'bad', title: `${no[0].t} und ${no[1].t} lassen sich nicht zusammen drucken`,
+    why: `${no[0].t} druckt mit ${no[0].v} °C, ${no[1].t} braucht ${no[1].lo}–${no[1].hi} °C. Orca lehnt das ab. Bitte allen Teilen Filamente mit ähnlicher Temperatur geben.` });
+
+  // --- Letzter Druck mit diesem Material: Problem gemeldet („Wie ist er geworden?“) → passende Änderung anbieten
+  for (const r of rated) {
+    const i = usedIdx.find(x => slots[x].name === r.filament); if (i === undefined) continue;
+    const mine = slots[i].name === slots[0].name, fil = plainFil(r.filament), set = mine ? S.edits.filament : slots[i].set || {};
+    const s = lastHint(r, { brim: use.every(p => !/^(no_brim|auto_brim|)$/.test(String(val(p, 'brim_type') ?? ''))),
+      value: (t, k) => (t === 'filament' ? num(fils[i][k]) * (k === 'filament_max_volumetric_speed' && !(k in set) ? hooks.flow() : 1) : num(proc[k])) });
+    if (!s) continue;
+    const what = PROBLEMS[r.problem].l;
+    out.push({ id: s.helped ? 'helped' : 'last', level: s.helped ? 'info' : 'warn', title: s.helped ? `Gegen „${what}“ hat geholfen: ${s.text}` : `Letzter Druck mit ${fil}: „${what}“`,
+      why: s.helped ? `So wurde dein letzter Druck mit ${fil} gut. Dauerhaft wird es, wenn du es unter „Einstellungen“ speicherst.` : `${s.text ? `Vorschlag: ${s.text}. ` : ''}${s.tip}`,
+      ...(s.text ? { fixText: s.text, short: s.short, done: s.text, fix: async () => {
+        if (s.t === 'brim') { use.filter(p => p.settings.brim_type).forEach(p => hooks.setPart(p.uid, 'brim_type', '')); return void await hooks.setQuick({ brim: 'outer' }); }
+        const old = s.t === 'filament' ? fils[i][s.key] : proc[s.key];
+        if (s.t === 'process') use.filter(p => p.settings[s.key] !== undefined).forEach(p => hooks.setPart(p.uid, s.key, ''));
+        const v = Array.isArray(old) ? [String(s.to), ...old.slice(1)] : String(s.to);
+        if (s.t === 'filament' && !mine) return void await hooks.setSlot(i, s.key, v);
+        S.edits[s.t][s.key] = v; emit('edits-changed');
+      } } : {}) });
+  }
 
   // --- Schichthöhe zur Düse
   const lh = num(proc.layer_height);
   if (lh && nd && lh > nd * 0.8 + 0.001) out.push({ id: 'layer', level: 'bad', title: `Schichthöhe ${lh} mm ist zu groß für die ${nd}-mm-Düse`, why: `Höchstens etwa ${(nd * 0.8).toFixed(2)} mm, sonst halten die Schichten nicht.`,
     ...('layer_height' in S.edits.process ? { fixText: 'Profilwert nehmen', short: 'Profilwert', done: 'Es gilt wieder der Profilwert', fix: () => { delete S.edits.process.layer_height; emit('edits-changed'); } } : {}) });
-  return out.sort((a, b) => RANK[a.level] - RANK[b.level]);
+  return out.sort((a, b) => RANK[a.level] - RANK[b.level] || (b.id === 'last') - (a.id === 'last'));   // was beim letzten Druck schiefging, zuerst
 }
 
 export async function renderChecks() {
@@ -227,7 +267,7 @@ export async function renderChecks() {
   $('#pre-check-sum').innerHTML = (top === 'ok'
     ? `<b>🟢 Vorab-Check: ${last.length ? 'keine Probleme' : 'alles gut'}</b>${last.length ? `<span class="small muted">${last.length === 1 ? '1 Tipp' : last.length + ' Tipps'}</span>` : ''}${muted.length ? `<span class="small muted">${muted.length === 1 ? '1 Hinweis' : muted.length + ' Hinweise'} ausgeblendet</span>` : ''}`
     : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
-    + (care ? `<span class="small">📦 ${esc(care)}</span>` : '');
+    + (care ? `<span class="small">📦 ${esc(care)}</span>` : '') + '<button class="linkish small" data-values>✏️ Schichthöhe, Wände, Füllung … ändern</button>';
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
     + `<span class="row wrap">${c.fix ? `<button class="primary small-btn" data-fix="${i}">${esc(c.fixText)}</button>` : ''}`
     + `${c.level !== 'bad' ? `<button class="ghost small-btn" data-mute="${i}">Nicht mehr zeigen</button>` : ''}</span></span></div>`;
@@ -237,7 +277,7 @@ export async function renderChecks() {
     + (last.length ? '' : '<div class="small muted">Geprüft: Lage und Standfestigkeit, Haftung und Rand, Überhänge und Brücken, dünne Wände, Temperaturen, Druckplatte und Schichthöhe.</div>')
     + (fixable().length > 1 ? `<div class="row"><button class="primary" data-all>✨ Alle ${fixable().length} beheben</button></div>` : '')
     + `<label class="check small"><input type="checkbox" data-auto ${S.state.check_auto ? 'checked' : ''}> Vorschläge vor dem Slicen automatisch übernehmen</label>`
-    + (muted.length ? `<button class="linkish" data-unmute>Ausgeblendete Hinweise wieder zeigen (${muted.length})</button>` : '') + adviceHtml() + valuesHtml() + measuredHtml() + careHtml();
+    + (muted.length ? `<button class="linkish" data-unmute>Ausgeblendete Hinweise wieder zeigen (${muted.length})</button>` : '') + valuesHtml() + adviceHtml() + measuredHtml() + careHtml();
 }
 
 async function setCooldown(min) { await saveState({ cooldown: min }); emit('edits-changed'); }
@@ -298,7 +338,7 @@ function valuesHtml() {
     const list = m.enum_values || [];
     return `<label class="${mine ? 'mine' : ''}"><span>${esc(SHORT[k] || plainName(key))}${u ? ` <small class="muted">${esc(u)}</small>` : ''}</span>`
       + (list.length ? `<select data-val="${k}">${list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(choice(key, x))}</option>`).join('')}</select>`
-        : `<input data-val="${k}" type="number" inputmode="decimal" step="any" min="${m.min ?? 0}" ${m.max !== undefined ? `max="${m.max}"` : ''} value="${esc(v.replace('%', ''))}">`) + '</label>';
+        : `<input data-val="${k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(v.replace('%', '').replace('.', ','))}">`) + '</label>';
   };
   return `<details class="tipbox" data-box="values" ${openBox.values ? 'open' : ''}><summary>✏️ Wichtigste Werte ändern <span class="small muted">${n ? `· ${n} von dir geändert` : ''}</span></summary>
     <div class="val-grid">${VALUES.map(cell).join('')}</div>
@@ -363,16 +403,24 @@ export async function beforeSlice() {
   if (!bad.length) return true;
   const text = bad.slice(0, 3).map(c => `🔴 ${c.title}`).join('\n'), can = fixable(bad);
   if (!can.length) return !!(await dialog(`${text}\n\n${bad[0].why}`, { okText: 'Trotzdem slicen' }));
-  const pick = await dialog(`Das geht beim Druck sehr wahrscheinlich schief:\n${text}\n\nVorschlag: ${can.map(c => c.fixText).join(', ')}.`, { okText: 'Beheben und slicen', cancelText: 'So slicen' });
-  if (!pick && $('#dlg').returnValue !== 'cancel') return false;   // Zurück-Taste: gar nicht slicen
-  if (pick) { for (const c of can) await solve(c); await renderChecks(); }
+  const pick = await dialog(`Das geht beim Druck sehr wahrscheinlich schief:\n${text}\n\nVorschlag: ${can.map(c => c.fixText).join(', ')}.`, { okText: 'Beheben und slicen', extraText: 'So slicen' });
+  if (!pick) return false;
+  if (pick !== 'extra') { for (const c of can) await solve(c); await renderChecks(); }
   return true;
 }
-async function solve(c) { const msg = await c.fix(); toast(`Erledigt: ${typeof msg === 'string' ? msg : c.done || c.fixText}`); }
+async function solve(c) { const msg = await c.fix(); toast(typeof msg === 'string' ? msg : `Erledigt: ${c.done || c.fixText}`); }
 
 export function initChecks(h) {
   hooks = h;
   const el = $('#pre-check');
+  // Direkt zu Schichthöhe & Co., ohne erst im Vorab-Check zu suchen
+  $('#pre-check-sum').addEventListener('click', e => {
+    if (!e.target.closest('[data-values]')) return;
+    e.preventDefault(); el.open = openBox.values = true;
+    const box = () => el.querySelector('[data-box=values]');
+    if (box()) box().open = true;
+    setTimeout(() => box()?.scrollIntoView({ block: 'start' }), 80);   // erst nach dem Aufklappen, der Inhalt kann inzwischen neu gezeichnet sein
+  });
   // Kurzzeile über „Platte slicen“ führt zum Vorab-Check
   $('#go-check').onclick = () => { $('[data-act=deselect]').click(); el.open = true; seen = last.map(c => c.id); $('#go-line').classList.add('hidden'); requestAnimationFrame(() => el.scrollIntoView({ block: 'start' })); };
   $('#go-fix').onclick = async e => { const c = last.find(x => !x.optional); if (!c?.fix) return; e.target.disabled = true; await solve(c); renderChecks(); };
@@ -385,7 +433,7 @@ export function initChecks(h) {
   });
   el.addEventListener('toggle', () => { seen = el.open ? last.map(c => c.id) : []; $('#go-line').classList.toggle('hidden', el.open || !last.some(c => !c.optional)); });
   // Hinweis in der Vorschau: führt zur Lösung in „Vorbereiten“
-  $('#pv-checks').addEventListener('click', e => { if (e.target.closest('button')) { $('[data-act=go-prepare]').click(); $('#go-check').click(); } });
+  $('#pv-checks').addEventListener('click', e => { if (e.target.closest('button')) { $('#bottomnav [data-view=prepare]').click(); $('#go-check').click(); } });
   el.addEventListener('toggle', e => { const k = e.target.dataset?.box; if (k) openBox[k] = e.target.open; }, true);
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -411,6 +459,7 @@ export function initChecks(h) {
     await renderChecks();
     if ('advice' in b.dataset || 'unadvice' in b.dataset) el.querySelector('[data-box=advice]')?.scrollIntoView({ block: 'nearest' });
   });
+  on('queue-state', q => { if (JSON.stringify(q.rated || []) !== JSON.stringify(rated)) { rated = q.rated || []; renderChecks(); } });
   on('slice-card', () => { clearTimeout(timer); timer = setTimeout(renderChecks, 50); });
 }
 

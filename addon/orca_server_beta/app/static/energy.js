@@ -5,7 +5,7 @@ import { activePrinter } from './printersetup.js';
 let ov = null, chartAt = 0, chartPid = null;
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pid = () => activePrinter()?.id || null;
-const kwhTxt = (k, c) => k == null ? '–' : `${k < 10 ? k.toFixed(2) : k.toFixed(1)} kWh${c ? ` · ${c.toFixed(2)} €` : ''}`;
+const kwhTxt = (k, c) => k == null ? '–' : `${k < 10 ? k.toFixed(2) : k.toFixed(1)} kWh${c ? ` · ${c.toFixed(2)} €` : ''}`.replaceAll('.', ',');
 const hm = t => new Date(t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
 export function initEnergy() {
@@ -29,11 +29,8 @@ function render() {
   const off = !!o.ha && !!o.cfg?.switch && lv.switch !== 'on' && !$('#dev-conn').classList.contains('on');
   $('#dev-poweron').classList.toggle('hidden', !off);
   const recentOpen = !!box.querySelector('#en-recent')?.open;
-  if (!o.ha) {
-    sub.textContent = '';
-    box.innerHTML = '<div class="note">Nur verfügbar, wenn Orca als Home-Assistant-Add-on läuft.</div>';
-    return;
-  }
+  $('#en-sheet').classList.toggle('hidden', !o.ha);   // ohne Home Assistant gibt es hier nichts einzustellen
+  if (!o.ha) return;
   if (!o.configured) {
     sub.textContent = 'nicht eingerichtet';
     box.innerHTML = `<div class="note">Mit einer Steckdose aus Home Assistant (Zigbee oder WLAN, am besten mit Leistungsmessung) zeigt Orca hier Verbrauch und Verlauf, schaltet den Drucker ein und nach dem Druck automatisch aus.</div>

@@ -6,6 +6,7 @@ Druckstart mit AMS-Zuordnung, Pause/Weiter/Stopp, Licht, Dateiliste/Löschen, Fe
 und dass ohne Entwicklermodus eine verständliche Fehlermeldung kommt.
 """
 import asyncio
+import hashlib
 import io
 import sys
 import tempfile
@@ -44,7 +45,16 @@ async def main():
     # Hilfsfunktionen
     assert bambu.print_url("01P123", "a.gcode.3mf") == "file:///sdcard/a.gcode.3mf"
     assert bambu.print_url("094123", "a.gcode.3mf") == "ftp:///a.gcode.3mf"
-    assert bambu.count_filaments(b"G28\nT0\nG1 X1\nT2\n") == 3 and bambu.count_filaments(b"G28\n") == 1
+    with tempfile.TemporaryDirectory() as d:   # stückweise verpacken: gleicher Inhalt, auch wenn „T2“ auf einer Blockgrenze liegt
+        for text, n in ((b"G28\nT0\nG1 X1\nT2\n", 3), (b"G28\n", 1), (b"G1 X1 E.2\n" * 90 + b"T3", 4), (b"", 1)):
+            for block in (1, 7, 1 << 20):
+                g = Path(d) / "a.gcode"
+                g.write_bytes(text)
+                f, size, count = bambu.wrap_file(g, block)
+                with f, zipfile.ZipFile(f) as z:
+                    assert z.testzip() is None and z.read("Metadata/plate_1.gcode") == text and count == n, (text[:20], block, count)
+                    assert z.read("Metadata/plate_1.gcode.md5").decode() == hashlib.md5(text).hexdigest().upper()
+                    assert size == f.seek(0, 2)
     print("0) Hilfsfunktionen: OK")
 
     # 1) Verbindung testen

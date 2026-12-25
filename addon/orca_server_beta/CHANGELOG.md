@@ -1,5 +1,39 @@
 # Änderungen
 
+## 0.9.3-beta.1
+**Neu: Wie ist der Druck geworden?**
+- Nach dem Druck reicht ein Tipp: 👍 oder 👎. Die Frage steht in der Zeile „Bitte Platte abräumen“, es kommt keine zusätzliche Meldung
+- Bei 👎 das Problem antippen, z. B. Fäden, hat sich gelöst, außen rau. Orca schlägt für den nächsten Slice mit diesem Material eine Änderung vor, z. B. „Düse 235 °C statt 240 °C“
+- Hat es geholfen, erinnert Orca später daran, falls der Wert wieder fehlt
+
+**Aufgeräumt** (es fällt nichts weg)
+- Vorbereiten: Drucker, Profil und Druckplatte sind eine Zeile, antippen öffnet die Auswahl
+- Vorschau: „Genauer ansehen“ (Schichten, Farben, Legende) und „Datei“ (Name, hochladen, laden, NAS, löschen) zum Aufklappen
+- Aufträge und Gerät: Listen, Verbrauch und Speicher sind zugeklappt. Was du aufklappst, bleibt auf deinem Gerät offen
+- Einstellungen: „Einfach“ zeigt jetzt wirklich das Wichtigste (Schichthöhe, Wände, Füllung …), „＋ weitere Einstellungen zeigen“ holt den Rest
+
+**Weniger Arbeitsspeicher**
+- Bambu Lab und Prusa: Druckdateien werden stückweise gesendet. Ein 150 MB großer Druck braucht dabei etwa 17 statt 260 MB
+
+**Besser**
+- Der Vorab-Check sagt Bescheid, wenn ein Drucker ohne Wechsler das Filament von Hand gewechselt haben will
+- Nach einem Fehldruck weist „Nochmal drucken“ darauf hin, dass der alte Slice den Vorschlag noch nicht enthält
+- „Netz reparieren“ schließt jetzt auch größere ebene Löcher, zum Beispiel einen fehlenden Boden oder Deckel
+- Die Suche in den Einstellungen findet auch die einfachen Namen wie „Materialfluss“ oder „Düsentemperatur“ und zeigt, in welchem Bereich es steht
+- Eigene Änderungen bleiben erhalten: beim Neuladen der App, beim Wechsel von Profil, Schnellwahl und Reiter und beim Druckerwechsel mit mehreren Filamenten
+- Druckerwechsel nimmt das gleichartige Druckprofil des neuen Druckers und der eigenen Düse
+- Zurück-Taste und Escape schließen das offene Fenster, statt die App zu verlassen
+- Vorab-Check nennt Löcher im Modell, unverträgliche Filamente und Schichthöhen, die nicht zum Reinigungsturm passen
+- Abgebrochene Drucke zählen bei Verbrauch und Kosten nur mit dem gedruckten Anteil
+- Slices löschen fragt vorher nach
+
+**Behoben**
+- Die Liste „Geslicte Dateien“ blieb leer (auch in der stabilen 0.9.2)
+- Slicen brach mit Code 238 ab, wenn PETG oder ASA auf Platz 1 und PLA auf Platz 2 lag
+- Ein sehr früh abgebrochener Druck blieb auf „druckt“ stehen
+- Vorschau: Volumenstrom wurde etwas zu hoch angezeigt, die Länge zählte nur das erste Filament, eine Schicht zu viel
+- Höhenbereiche mit eigener Schichthöhe und Baumstützen ließen sich nicht slicen
+
 ## 0.9.2-beta.17
 - Gleicher Stand wie die stabile Version 0.9.2
 

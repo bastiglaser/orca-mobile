@@ -112,11 +112,11 @@ Darunter liegen **zuklappbare Bereiche** (▸ antippen):
 | Bereich | Was drin ist |
 |---|---|
 | **Größe & Spiegeln** | Maße X/Y/Z in mm, 🔒 gleichmäßig (proportional) oder jede Achse einzeln, **⇋ Spiegeln** X/Y/Z, **↺ 100 %** |
-| **Werkzeuge** | **⧉ In Teile trennen** (getrennte Stücke werden einzelne Teile) · **🔧 Netz prüfen & reparieren** · **📉 Vereinfachen** (leicht/mittel/stark) · **Boolesch** mit einem zweiten Teil: ∪ Vereinigen, − Abziehen, ∩ Schnittmenge; Lage des zweiten Teils oben/wie platziert/unten, Haken „behalten“ |
-| **Schichthöhe & Höhenbereiche** | **Variable Schichthöhe** (automatisch bei Max. Qualität / immer gleich hoch / fein / ausgewogen / schnell) und **＋ Höhenbereich**: ab einer Höhe andere Schichthöhe, Füllung oder Wände |
-| **Modifier** | **＋ Modifier**: unsichtbarer Quader, Zylinder oder Kugel mit eigenen Einstellungen, z. B. dichtere Füllung an einer Schraubstelle. Erscheint orange. |
-| **Objekt-Einstellungen (nur für dieses Teil)** | Wände, Füllung %, obere Schichten, Füllmuster, Stützen, Rand. Leer = wie im Profil. Außerdem **Auf Platte**. |
+| **Einstellungen nur für dieses Teil** | Wände, Füllung %, obere Schichten, Füllmuster, Stützen, Rand. Leer = wie im Profil. Außerdem **Auf Platte**. |
 | **Schneiden** | Höhe in mm eingeben → **✂ Schneiden**. Mit „Oberteil umdrehen“ liegt die Schnittfläche unten. Nur für geschlossene Modelle. |
+| **Für Fortgeschrittene → Werkzeuge** | **⧉ In Teile trennen** (getrennte Stücke werden einzelne Teile) · **🔧 Netz prüfen & reparieren** · **📉 Vereinfachen** (leicht/mittel/stark) · **Boolesch** mit einem zweiten Teil: ∪ Vereinigen, − Abziehen, ∩ Schnittmenge; Lage des zweiten Teils oben/wie platziert/unten, Haken „behalten“ |
+| **Für Fortgeschrittene → Schichthöhe & Höhenbereiche** | **Variable Schichthöhe** (automatisch bei Max. Qualität / immer gleich hoch / fein / ausgewogen / schnell) und **＋ Höhenbereich**: ab einer Höhe andere Schichthöhe, Füllung oder Wände |
+| **Für Fortgeschrittene → Modifier** | **＋ Modifier**: unsichtbarer Quader, Zylinder oder Kugel mit eigenen Einstellungen, z. B. dichtere Füllung an einer Schraubstelle. Erscheint orange. |
 
 **Text einprägen:** Text über *＋ → Form oder Text* anlegen, auf das Teil schieben, dann *Werkzeuge → Boolesch → − Abziehen* (eingeprägt) oder *∪ Vereinigen* (aufgesetzt). Oder den Text in einer zweiten Farbe drucken.
 
@@ -157,11 +157,13 @@ Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte),
   - **Spoolman beim Snapmaker U1:** Orca liest die Spule je Kopf aus `print_task_config` → `filament_spool_id`. Weise die Spule mit `SET_SPOOL_ID LANE=E0 SPOOL_ID=…` oder im Filament Manager der Extended Firmware zu. Über **HelixScreen** zugewiesene Spulen sieht Orca nicht (HelixScreen überträgt nur Farbe und Typ), dann fehlen Hersteller und Restgewicht.
 - **Spülmenge (Farbwechsel)** erscheint ab zwei Filamenten.
 
-### Drucker, Prozess, Druckplatte
+### Drucker, Profil und Druckplatte
+Zugeklappt siehst du in einer Zeile, was gilt. Antippen öffnet die Auswahl. Bereiche mit ▾ bleiben auf deinem Gerät so, wie du sie verlässt: Wer etwas oft braucht, klappt es einmal auf.
+
 - **Drucker**: Druckerprofil, z. B. „Elegoo Centauri Carbon 0.4 nozzle“.
 - **Prozess**: dein Prozessprofil (grau, wenn eine Schnellwahl aktiv ist).
 - **Druckplatte**: Plattentyp, z. B. „Texturierte PEI-Platte“. Danach richtet sich die Betttemperatur.
-- **⚙ Prozess / ⚙ Filament** springen direkt in die Einstellungen.
+- **⚙ Prozess bearbeiten / ⚙ Filament bearbeiten** springen direkt in die Einstellungen.
 - Eine Zeile „Ungespeicherte Änderungen: …“ zeigt, dass geänderte Einstellungen beim Slicen schon gelten.
 
 ---
@@ -208,14 +210,20 @@ Beim Tippen auf **Platte slicen** fragt die App nur nach, wenn noch etwas Rotes 
 
 <img src="bilder/vorschau-schichten.jpg" width="240" align="right" alt="Vorschau">
 
-- **Slice wählen**: Liste oben. Alle Slices bleiben gespeichert. **✏️ Name** benennt um, **📝 Als Text** gibt die Einstellungen für eine KI aus, **🗑 Löschen** entfernt ihn. Darunter steht der Dateiname am Drucker.
+- **Slice wählen**: Liste oben. Alle Slices bleiben gespeichert. Darunter steht der Dateiname am Drucker.
 - **Womit gesliced wurde**: Profil, Änderungen und offene Hinweise dieses Slice.
 - **Kennzahlen**: Druckzeit, Filament (g), Länge, Schichten, Höhe, Dateigröße, Verbrauch je Filament, Kosten (aus „Filamentkosten“ im Filamentprofil).
-- **Schieberegler links**: oberste Schicht. **Unterste Schicht**: Untergrenze.
+- **Schieberegler links**: oberste Schicht.
+
+Unter **🔍 Genauer ansehen**:
+- **Unterste Schicht**: Untergrenze.
 - **Bewegung**: geht die oberste Schicht Linie für Linie durch. Ein weißer Punkt zeigt die Düse, darunter stehen Linientyp, Geschwindigkeit, Breite, Volumenstrom, Lüfter und Temperatur.
 - **Farbe nach**: Linientyp, Filament, Höhe, Geschwindigkeit, Volumenstrom, Linienbreite, Schichthöhe, Lüfter, Temperatur, Schichtzeit. Bei Zahlenwerten zeigt eine Skala blau (wenig) bis rot (viel).
-- **▸ Legende**: einzelne Linientypen ein- und ausblenden.
-- **⬒ / ◈**: Draufsicht / 3D.
+- **Legende**: einzelne Linientypen ein- und ausblenden.
+
+Unter **📄 Datei**: **✏️ Name** benennt um, **Nur hochladen**, **G-Code herunterladen**, **🗄️ Aufs NAS**, **📝 Als Text** (für eine KI) und **🗑 Löschen**.
+
+**⬒ / ◈** im Bild: Draufsicht / 3D.
 
 ---
 
@@ -226,9 +234,9 @@ Unten in der *Vorschau*:
 | Knopf | Funktion |
 |---|---|
 | **▶ Drucken** | Kamera-Prüfung → hochladen → starten |
-| **Nur hochladen** | Datei auf den Drucker, ohne Start |
+| 📄 Datei → **Nur hochladen** | Datei auf den Drucker, ohne Start |
 | **＋ Warteschlange** | für später einreihen |
-| **G-Code laden** | Datei aufs Handy, z. B. für USB-Stick oder „nur slicen“-Drucker |
+| 📄 Datei → **G-Code herunterladen** | Datei aufs Handy, z. B. für USB-Stick oder „nur slicen“-Drucker |
 | ☐ **Bett nivellieren**, ☐ **Zeitraffer** | was der Drucker beim Start macht |
 
 <img src="bilder/platte-pruefen.jpg" width="240" align="right" alt="Platte prüfen">
@@ -247,10 +255,21 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 | Bereich | Funktion |
 |---|---|
 | **Warteschlange** | Aufträge mit Status (wartet / druckt / fertig / abgebrochen). ▲▼ Reihenfolge, ✕ entfernen, ↻ aktualisieren. **▶ Platte prüfen & nächsten Druck starten** startet den nächsten (mit Kamera-Prüfung). Ein gelber Hinweis „🧹 Platte abräumen“ erscheint, wenn ein Druck fertig ist. Darunter: **↻ Nochmal drucken** (öffnet den Slice, danach wie „Drucken“ mit Platten-Prüfung). |
-| **Verbrauch** | Filament (kg), Kosten, Anzahl Drucke, je Filament. ▸ **Verlauf** mit „Verlauf und Verbrauch leeren“. |
 | **Geslicte Dateien** | alle Slices. Antippen öffnet die Vorschau, ↩️ holt Platte und Einstellungen zum Neu-Bearbeiten zurück (nur Slices ab 0.9.0; Name wird hochgezählt, die aktuelle Platte vorher als Projekt gesichert), ✏️ umbenennen, 🗑 löschen. „Alle Slices löschen“ lässt die Warteschlange in Ruhe. |
+| **Frühere Drucke** | Verlauf mit Bewertung 👍/👎 und **↻ Nochmal**. Hier auch „Verlauf und Verbrauch leeren“. |
+| **Verbrauch** | Filament (kg), Kosten, Anzahl Drucke, je Filament. |
 | **Meldung & Kamera-Prüfung** | **📷 Aktuelles Bild als „leere Platte“ speichern** – Vergleichsbild für die Prüfung vor dem Start |
 | **Speicher** | Belegung; **🧹 Alte Aufträge aufräumen**, „Alles außer Warteschlange löschen“ |
+
+### Wie ist der Druck geworden? 👍 👎
+Nach dem Druck steht in der Zeile „🧹 Platte abräumen“ die Frage **Wie ist er geworden?** Antworten ist freiwillig.
+
+- **👍 Gut**: fertig.
+- **👎 Nicht gut**: Problem antippen (Fäden, hat sich gelöst, außen rau, Löcher, bricht, Stützen gehen schwer ab, Oberseite hat Löcher, unten zu breit). Orca nennt dir eine Änderung mit Zahlen, z. B. „Düse 235 °C statt 240 °C“, und was sonst hilft, z. B. Filament trocknen.
+- **Beim nächsten Slice** mit demselben Material steht die Änderung über „Platte slicen“ als Knopf bereit. Geändert wird nur, wenn du tippst (oder „Vorschläge automatisch übernehmen“ eingeschaltet hast).
+- War der nächste Druck 👍, merkt sich Orca, was geholfen hat, und erinnert dich im Vorab-Check, falls der Wert wieder fehlt. Für immer: in den Einstellungen als eigenes Profil speichern.
+
+Gefragt wird bei Drucken, die du aus Orca gestartet hast. Bewerten geht auch später unter **Frühere Drucke** (letzter Druck). Die Vorschläge sind Richtwerte in kleinen Schritten.
 
 ---
 
@@ -275,7 +294,7 @@ Ohne diesen Haken startet nie ein Druck, auch nicht aus der Warteschlange. Der S
 - **🎬 Zeitraffer speichern** erscheint nach dem Druck (Elegoo), wenn er mit ☐ Zeitraffer gestartet wurde und das Video am Drucker fertig ist. Ältere Videos: ⚙ Drucker-Details → Verlauf.
 - **🧵 Spulen**: Jede Spule einmal anlegen (Name, Gramm, eingelegt oder im Regal). Nach jedem Druck wird der Verbrauch von der eingelegten Spule abgezogen, bei Abbruch nach gedruckten Schichten geschätzt. Bei Elegoo zählen auch Drucke, die du am Drucker startest (von USB nicht), sonst nur Drucke aus Orca. Spule gewechselt? **Neue Rolle (1 kg) eingelegt** oder **In den Drucker einlegen** tippen; „eingelegt seit“ wird dabei gesetzt. Reicht der Rest nicht, steht es vor dem Druckstart im Prüffenster, mit dem Knopf „Rest auf der Spule berichtigen“.
 - **✓ Platte ist leer** hakt nach dem Druck nur die Erinnerung ab. Vor dem nächsten Start fragt Orca trotzdem.
-- **Dateien auf dem Drucker**: ▶ drucken (mit Kamera-Prüfung), 🗑 löschen, ↻ neu laden.
+- **📁 Dateien auf dem Drucker** (aufklappen): ▶ drucken (mit Kamera-Prüfung), 🗑 löschen, ↻ neu laden.
 
 Welche dieser Funktionen dein Drucker unterstützt, steht unter [Welcher Drucker kann was?](drucker.md). Was nicht geht, blendet die App aus. Läuft schon ein Druck, lehnt der Server einen zweiten Start ab.
 
@@ -288,7 +307,7 @@ Welche dieser Funktionen dein Drucker unterstützt, steht unter [Welcher Drucker
 Alle Orca-Einstellungen. Ausführlich: [Einstellungen & Profile](einstellungen.md).
 
 - Oben: **Prozess / Filament / Drucker**, darunter das **Profil** und **⇅ PC/Cloud**.
-- **🔍 Suche** über alle Seiten (findet auch ausgeblendete Optionen), **💡** Tipps, **Modus**: Einfach / Erweitert / Experte / Entwickler.
+- **🔍 Suche** über alle Seiten (findet auch ausgeblendete Optionen), **💡** Tipps, **Modus**: Einfach / Erweitert / Experte / Entwickler. **＋ … weitere Einstellungen zeigen** am Ende der Seite schaltet eine Stufe weiter.
 - **Seiten-Reiter** und aufklappbare **Gruppen**. **ⓘ** zeigt den Orca-Hilfetext.
 - **•** = ungespeicherte Änderung (gilt schon beim Slicen), **orange** = weicht vom Elternprofil ab, **↺** = zurücksetzen.
 - Unten: **Verwerfen**, **Speichern** (aus einem Systemprofil wird ein eigenes Profil), **Löschen** (nur eigene Profile).

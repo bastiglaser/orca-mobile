@@ -95,7 +95,7 @@ try:
         check(pg.evaluate("window.__om.S.state.quick.brim") == "outer", "Rand steht in der Schnellwahl")
         check("Rand" in txt("#slice-card-sum"), "Karte nennt den Rand", txt("#slice-card-sum"))
         pg.select_option("#quick-brim", "profile"); wait(1200)
-        pg.select_option("#sel-bed", "Cool Plate"); wait(1500)
+        pg.click("#fold-profiles > summary"); pg.select_option("#sel-bed", "Cool Plate"); wait(1500)
         check("🔴" in pg.text_content("#pre-check-sum") and "Druckplatte" in pg.text_content("#pre-check-sum"), "PETG auf kalter Platte: rot", pg.text_content("#pre-check-sum"))
         pg.select_option("#sel-bed", "Textured PEI Plate"); wait(1500)
         if not pg.evaluate("document.querySelector('#pre-check').open"): pg.click("#pre-check-sum")
@@ -138,7 +138,7 @@ try:
         check(pg.locator("#pv-stale").is_hidden(), "Slice aktuell: kein Hinweis")
         pg.evaluate("window.__om.plate.setObjectSetting(window.__om.plate.objects[0].uid, 'wall_loops', '6')"); wait()
         check(pg.locator("#pv-stale").is_visible(), "Teil geändert: „neu slicen“ in der Vorschau")
-        pg.click("[data-act=go-prepare]"); wait()
+        check(pg.locator("[data-act=re-slice]").is_visible(), "„jetzt neu slicen“ steht dabei"); pg.click("#bottomnav [data-view=prepare]"); wait()
         check("neu slicen" in txt("#slice-status"), "… und beim Vorbereiten", txt("#slice-status"))
         if not pg.evaluate("document.querySelector('#slice-card').open"): pg.click("#slice-card-sum")
         check("box40x30x20: Wände" in txt("#slice-card-body") and "→ 6" in txt("#slice-card-body"), "Karte nennt den Wert des Teils", txt("#slice-card-body"))
@@ -291,7 +291,7 @@ try:
         if pg.locator("[data-box=more]").count() and not pg.evaluate("document.querySelector('[data-box=more]').open"): pg.click("[data-box=more] > summary"); wait(200)
         b_ = pg.locator("#pre-check-body [data-fix]", has_text="30 min einschalten"); check(b_.count() == 1, "ABS: langsames Abkühlen vorgeschlagen"); b_.click(); wait(); wait()
         check("langsam ab" in pg.locator("#slice-card-body").text_content(), "Karte nennt das Abkühlen")
-        pg.click("#btn-slice"); wait(); pg.locator("#dlg").is_visible() and pg.click("#dlg button[value=cancel]"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
+        pg.click("#btn-slice"); wait(); pg.locator("#dlg").is_visible() and pg.click("#dlg button[value=extra]"); pg.wait_for_selector("#view-preview.active", timeout=60000); wait()
         job = pg.evaluate("window.__om.S.currentJob"); mj = pg.request.get(f"{BASE}/api/jobs/{job}/gcode").text()
         import re
         steps = [int(x) for x in re.findall(r"^M140 S(\d+)", mj, re.M)]

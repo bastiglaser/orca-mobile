@@ -3,7 +3,7 @@
 ## Bedienung
 
 **Ich finde eine Funktion nicht.**
-Schau in [Wo finde ich …?](wo-finde-ich.md). Viele Funktionen für ein einzelnes Teil stecken im **Objektfenster** (Teil antippen) in den zuklappbaren Bereichen ▸ Größe & Spiegeln, ▸ Werkzeuge, ▸ Schneiden usw.
+Schau in [Wo finde ich …?](wo-finde-ich.md). Viele Funktionen für ein einzelnes Teil stecken im **Objektfenster** (Teil antippen) in den zuklappbaren Bereichen ▸ Größe & Spiegeln, ▸ Schneiden, ▸ Für Fortgeschrittene usw.
 
 **Was ändert „Einfach“ oder „Experte“?**
 Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vorschau, Aufträge und Gerät zeigen immer alles. Die Suche in den Einstellungen findet jede Option, auch im Modus „Einfach“.
@@ -12,7 +12,7 @@ Nur, wie viele Optionen im Reiter *Einstellungen* zu sehen sind. Vorbereiten, Vo
 Öffne in *Vorbereiten* die Karte **Das gilt für diesen Slice**. Sie zeigt jeden Wert, der wirklich gilt, und woher er kommt. Tippst du nach deiner Änderung eine Schnellwahl (*Max. Qualität*, *Max. Speed*, *Stabil*) an, ersetzt sie dieselben Werte; **Zurückholen** stellt sie wieder her. Nach einer Änderung immer neu slicen.
 
 **Warum dauert „Max. Qualität“ bei runden Teilen länger?**
-Die App druckt Rundungen und flache Schrägen dort mit feineren Schichten (bis zum Minimum des Druckers, meist 0,08 mm), damit keine Treppen zu sehen sind. Abschalten: Teil antippen → *Schichthöhe & Höhenbereiche* → **immer gleich hoch**. Bei mehreren Teilen mit mehreren Filamenten bleibt es von selbst aus, weil sich sonst die Zahl der Filamentwechsel etwa verdoppelt.
+Die App druckt Rundungen und flache Schrägen dort mit feineren Schichten (bis zum Minimum des Druckers, meist 0,08 mm), damit keine Treppen zu sehen sind. Abschalten: Teil antippen → *Für Fortgeschrittene → Schichthöhe & Höhenbereiche* → **immer gleich hoch**. Bei mehreren Teilen mit mehreren Filamenten bleibt es von selbst aus, weil sich sonst die Zahl der Filamentwechsel etwa verdoppelt.
 
 **Muss ich nach einer Änderung „Speichern“ tippen?**
 Nein. Geänderte Werte (mit •) gelten sofort beim nächsten Slicen. Speichern brauchst du nur, um sie dauerhaft als eigenes Profil zu behalten.
@@ -24,7 +24,7 @@ Manche Knöpfe erscheinen erst, wenn sie Sinn ergeben: „Alle Platten“ ab zwe
 *Vorbereiten → Filamente → ＋ Filament* (bis 4), dann Teil antippen und Filament wählen oder **🎨 Malen**. Siehe [Canvas & Mehrfarbdruck](canvas-mehrfarbig.md).
 
 **Wie präge ich Text in ein Teil?**
-*＋ → ⬚ Form oder Text → Aa*, Text auf das Teil schieben, Teil antippen → *▸ Werkzeuge → Boolesch → − Abziehen*.
+*＋ → ⬚ Form oder Text → Aa*, Text auf das Teil schieben, Teil antippen → *▸ Für Fortgeschrittene → Werkzeuge → Boolesch → − Abziehen*.
 
 **Welche Einstellung hilft gegen Fäden, Warping, schlechte Überhänge …?**
 **💡 Tipps** unter der Schnellwahl. Die Kachel nennt die Einstellungen, und „Prozess ›“ springt direkt hin.
@@ -47,7 +47,7 @@ In der Vorschau jeweils **＋ Warteschlange**, oder nach **Alle Platten** alle e
 So, wie im Feld **Name am Drucker** steht. Leer ergibt einen automatischen Namen wie `Halter_PLA_1h23m`. Umbenennen geht auch später mit ✏️.
 
 **Mein Drucker wird nicht direkt unterstützt.**
-Beim Einrichten „nur slicen“ wählen und in der Vorschau **G-Code laden**. Was mit welchem Drucker geht, steht unter [Welcher Drucker kann was?](drucker.md).
+Beim Einrichten „nur slicen“ wählen und in der Vorschau unter **📄 Datei → G-Code herunterladen**. Was mit welchem Drucker geht, steht unter [Welcher Drucker kann was?](drucker.md).
 
 **Muss ich die Spulen anlegen?**
 Nein. Ohne angelegte Spule druckst du wie bisher, es fehlt nur der Hinweis „Filament reicht nicht“. Meldet dein Drucker die Restmenge selbst (z. B. Bambu AMS oder Spoolman), kommt der Hinweis auch ohne.

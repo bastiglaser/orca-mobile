@@ -774,7 +774,7 @@ function fillPanel() {
   const bs = $('#obj-bool-b');
   if (bs) bs.innerHTML = objects.filter(x => x !== o && x.plate === o.plate).map(x => `<option value="${x.uid}">${esc(x.name)}</option>`).join('') || '<option value="">– kein weiteres Teil –</option>';
   const mi = meshInfo.get(o.id);
-  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – „Netz reparieren“`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
+  if (mi) $('#obj-mesh').textContent = `Netz: ${mi.triangles.toLocaleString('de-DE')} Dreiecke · ${mi.closed ? 'geschlossen ✓' : `⚠ ${mi.open_edges + mi.non_manifold_edges} offene/fehlerhafte Kanten – ${noFix.has(o.id) ? 'Orca füllt sie beim Slicen, bitte Vorschau ansehen' : '„Netz reparieren“'}`} · ${(Math.round(mi.volume_cm3 * Math.abs(o.mesh.scale.x * o.mesh.scale.y * o.mesh.scale.z) * 100) / 100).toLocaleString('de-DE')} cm³`;
   else {
     $('#obj-mesh').textContent = '';
     api(`models/${o.id}/check`).then(r => { meshInfo.set(o.id, r); if (selected === o) fillPanel(); }).catch(() => {});
@@ -895,10 +895,11 @@ export async function objectAction(act) {
       o.mesh.geometry = await geometry(info.id);
       updateObject(o);
       meshInfo.delete(info.id);
+      if (act === 'repair') fixed(info.id);
       if (act === 'simplify') toast(`Vereinfacht: ${info.before.toLocaleString('de-DE')} → ${info.triangles.toLocaleString('de-DE')} Dreiecke (Bemalung entfernt)`);
       else {
         const b = info.report.before, a = info.report.after;
-        toast(`Netz: ${b.open_edges + b.non_manifold_edges} Fehler vorher → ${a.open_edges + a.non_manifold_edges} nachher${a.closed ? ' – geschlossen ✓' : ''}`);
+        toast(`Netz: ${b.open_edges + b.non_manifold_edges} Fehler vorher → ${a.open_edges + a.non_manifold_edges} nachher${a.closed ? ' – geschlossen ✓' : '. Größere Löcher lassen sich hier nicht schließen. Oft druckt es trotzdem richtig: Vorschau ansehen oder das Modell neu exportieren.'}`, !a.closed);
       }
       fillPanel();
     } catch (e) { toast(e.message, true); }
@@ -1237,13 +1238,16 @@ async function applySnap(js) {
   plates.count = Math.max(1, snap.plates || 1);
   for (const [uid, p] of want) {
     const o = objects.find(x => x.uid === uid);
-    if (o) { for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o); }
+    if (o) {
+      if (o.id !== p.id) try { o.mesh.geometry = await geometry(p.id); o.id = p.id; } catch (_) { /* Modell gelöscht: Netz bleibt */ }   // z. B. nach „Netz reparieren“ oder „Vereinfachen“
+      for (const k of SNAP_KEYS) o[k] = p[k]; updateObject(o);
+    }
     else { try { await addObject({ id: p.id, name: p.name }, p); } catch (_) { /* Modell gelöscht */ } }
   }
   plates.active = Math.max(0, Math.min(snap.plate_active || 0, plates.count - 1));
   showPlate();
   if (selected) fillPanel();
-  hist.cur = js;
+  hist.cur = JSON.stringify(plateSnapshot());   // so, wie es jetzt wirklich ist: sonst zählte jede Abweichung als neuer Schritt
   histButtons();
   persist();
 }
@@ -1478,7 +1482,7 @@ export function partInfo(idx = plates.active) {
     faces(o);
     const s = o.settings || {};
     const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
-    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, settings: s, extruder: o.extruder || 1,
+    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, ranges: o.ranges || [], varLayer: autoLayer(o, idx) ? [autoLayer(o, idx), o.id] : null, settings: s, extruder: o.extruder || 1,
       height: o.bbox.max.z - o.bbox.min.z,
       edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
       length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };
@@ -1556,6 +1560,38 @@ function columns(o, x0, y0, dx, dy) {
   }
   return out;
 }
+/** Gibt es für dieses Teil eine Lage mit richtiger Auflage? (Kugel: nein) Je Teil gemerkt, dreht nichts. */
+export function canLay(uid) {
+  const o = objects.find(x => x.uid === uid); if (!o) return false;
+  const key = lage(o);
+  if (o._lay?.key === key) return o._lay.ok;
+  const copy = { ...o, _pi: null, mesh: new THREE.Mesh(o.mesh.geometry, o.mesh.material.clone()) };
+  copy.mesh.updateMatrixWorld();
+  const ok = !!autoOrient(copy, false, 3000) && scanFaces(copy).contact >= 5;
+  copy.mesh.material.dispose();
+  o._lay = { key, ok };
+  return ok;
+}
+/** Löcher im Netz? {open} vom Server, je Modell nur einmal gefragt. null = unbekannt */
+export async function meshCheck(uid) {
+  const o = objects.find(x => x.uid === uid); if (!o) return null;
+  if (!meshInfo.has(o.id)) try { meshInfo.set(o.id, await api(`models/${o.id}/check`)); } catch (_) { return null; }
+  return meshInfo.get(o.id);
+}
+/** Netz reparieren (Vorab-Check). Liefert die Meldung für den Bediener. */
+export async function repairPart(uid) {
+  const o = objects.find(x => x.uid === uid), info = await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
+  o.id = info.id; o.mesh.geometry = await geometry(info.id);
+  updateObject(o); meshInfo.set(info.id, info.report.after); fixed(info.id); persist(); redraw();
+  return info.report.after.open_edges ? 'Netz geprüft, größere Löcher füllt Orca beim Slicen' : 'Löcher sind geschlossen';
+}
+const FIXED = 'om_fixed', noFix = new Set();   // schon repariert: nicht noch einmal anbieten, auch nach dem Neuladen
+try { for (const id of JSON.parse(localStorage.getItem(FIXED)) || []) noFix.add(id); } catch (_) { /* nichts gemerkt */ }
+function fixed(id) {
+  noFix.add(id);
+  try { localStorage.setItem(FIXED, JSON.stringify([...noFix].slice(-50))); } catch (_) { /* Speicher voll oder gesperrt */ }
+}
+export const repaired = uid => noFix.has(objects.find(x => x.uid === uid)?.id);
 /** „Beste Lage“ für mehrere Teile (Vorab-Check). Liefert die uids, für die es keine Lage mit richtiger Auflage gibt, z. B. Kugeln. */
 export function orientParts(uids) {
   const left = [];

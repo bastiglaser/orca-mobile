@@ -96,7 +96,8 @@ export function toast(msg, err = false) {
   toastT = setTimeout(() => (t.className = ''), err ? 5000 : 2600);
 }
 
-export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrechen', danger = false } = {}) {
+/** Liefert true (oder den Text), null bei Abbrechen und 'extra' beim dritten Knopf. */
+export function dialog(text, { extraText = '', input = null, okText = 'OK', cancelText = 'Abbrechen', danger = false } = {}) {
   return new Promise(res => {
     const d = $('#dlg');
     $('#dlg-text').textContent = text;
@@ -107,13 +108,39 @@ export function dialog(text, { input = null, okText = 'OK', cancelText = 'Abbrec
     ok.textContent = okText;
     ok.classList.toggle('danger', danger);
     d.querySelector('button[value=cancel]').textContent = cancelText;
-    d.onclose = () => res(d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
+    const third = d.querySelector('button[value=extra]');
+    third.textContent = extraText; third.classList.toggle('hidden', !extraText);
+    d.onclose = () => res(d.returnValue === 'extra' ? 'extra' : d.returnValue === 'ok' ? (input === null ? true : inp.value.trim()) : null);
     // Eingabetaste im Textfeld heißt „OK“, nicht der erste Knopf (Abbrechen)
     inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.close('ok'); } };
     d.returnValue = '';   // Escape/Zurück-Taste zählt nie als vorige Antwort
     d.showModal();
     if (input !== null) setTimeout(() => inp.select(), 50);
   });
+}
+
+/** Zurück-Taste und Escape schließen das offene Fenster, statt die App zu verlassen. */
+export function initBack() {
+  const open = () => [...document.querySelectorAll('.modal:not(.hidden), #dlg[open]')].pop();
+  const shut = m => {
+    if (m.id === 'dlg') return m.close();
+    const b = m.querySelector('[data-act$=-close], [data-act$=-cancel], [data-x], [data-skip], .row.end .ghost');
+    if (b) b.click(); else m.classList.add('hidden');
+  };
+  let own = false;   // das Zurück kam von uns (Fenster wurde per Knopf geschlossen)
+  const sync = () => {
+    const m = open(), here = !!history.state?.omWindow;
+    if (m && !here && !own) history.pushState({ omWindow: true }, '');
+    else if (!m && here && !own) { own = true; history.back(); }
+  };
+  window.addEventListener('popstate', () => {
+    if (own) own = false; else { const m = open(); if (m) shut(m); }
+    setTimeout(sync, 0);
+  });
+  document.addEventListener('keydown', e => { const m = open(); if (e.key === 'Escape' && !e.defaultPrevented && m && m.id !== 'dlg') shut(m); });
+  const seen = new MutationObserver(sync);
+  document.querySelectorAll('.modal, #dlg').forEach(m => seen.observe(m, { attributes: true, attributeFilter: ['class', 'open'] }));
+  sync();
 }
 
 export function fmtTime(sec) {
@@ -125,4 +152,18 @@ export function fmtTime(sec) {
 
 export function label(o, key) {
   return (o && (o.label_de || o.full_label_de || o.label)) || key;
+}
+
+/** Zugeklappte Bereiche rund um ein Element öffnen, bevor dorthin gesprungen wird. */
+export function reveal(el) { for (let d = el?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return el; }
+
+/** Bereiche mit data-keep bleiben auf diesem Gerät so auf- oder zugeklappt, wie man sie verlässt. */
+export function keepFolds() {
+  const KEY = 'om_folds';
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { /* ohne Speicher */ }
+  $$('details[data-keep]').forEach(d => {
+    if (st[d.id]) d.open = true;
+    d.querySelector('summary').addEventListener('click', () => { st[d.id] = d.open ? 0 : 1; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* egal */ } });
+  });
 }
