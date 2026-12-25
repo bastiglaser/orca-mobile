@@ -296,7 +296,8 @@ with sync_playwright() as p:
             pg.reload()
             pg.wait_for_selector("#sel-process option", state="attached", timeout=30000)
             time.sleep(1)
-            assert pg.input_value("#slice-name") == "Mein Teil für Test", "Name nach Neuladen weg"
+            # Umbenannter Slice: Die Platte übernimmt den Namen, der nächste Slice heißt dann auch so
+            assert pg.input_value("#slice-name") == "Umbenannt", "Name nach Neuladen weg: " + pg.input_value("#slice-name")
             pg.fill("#slice-name", "")
             time.sleep(0.8)
 

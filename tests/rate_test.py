@@ -53,6 +53,7 @@ q.rate(None, r["id"], False)
 assert q.rated() == [], "ohne Problem kein Vorschlag"
 q.rate(None, r["id"], False, "faeden")
 x = q.rated()
+assert q.state()["again"]["bad"]["problem"] == "faeden", "„Nochmal drucken“ kennt den Fehldruck"
 assert len(x) == 1 and x[0]["filament"] == "PETG" and x[0]["problem"] == "faeden" and x[0]["used"]["nozzle_temperature"] == "240" and x[0]["used"]["bed"] == "70", x
 q = new()
 assert q.rated() == x and q.state()["rate"]["rating"]["problem"] == "faeden", "übersteht einen Neustart"

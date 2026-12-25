@@ -201,7 +201,7 @@ class PrintQueue:
         j = h and self.slicer.jobs.get(h.get("job"))
         r = (h or {}).get("rating")
         bad = {"problem": str(r.get("problem")), "used": r["used"]} if isinstance(r, dict) and not r.get("ok") and r.get("problem") and isinstance(r.get("used"), dict) else None
-        return {"job": j.id, "name": j.name, "bad": bad} if j and j.status == "fertig" else None
+        return {"job": j.id, "name": j.name} | ({"bad": bad} if bad else {}) if j and j.status == "fertig" else None
 
     # ------------------------------------------------------------ Bedienung
     def add(self, job_ids: list[str], pid: str | None = None):
