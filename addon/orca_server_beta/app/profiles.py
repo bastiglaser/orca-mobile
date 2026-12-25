@@ -212,7 +212,11 @@ class ProfileStore:
                 elif base_machine and base_machine not in chain:
                     # Nur in eine Richtung: gewählter Drucker ist _machine oder erbt davon
                     continue
-            res.append({"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")})
+            row = {"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")}
+            # Eigene Naht im Profil: Die App lässt sie dann in Ruhe. Schrägnaht ohne Länge wirkt nicht und zählt deshalb nicht.
+            if t == "process" and any(k.startswith("seam_") for k in d) and ("seam_slope_min_length" in d or d.get("seam_slope_type", "none") == "none"):
+                row["seam"] = True
+            res.append(row)
         return res
 
     def _inherited(self, t: str, d: dict, key: str):

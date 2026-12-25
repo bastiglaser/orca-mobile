@@ -81,7 +81,7 @@ jobs:
       - name: Oberfläche ohne unbekannte Namen
         run: npx --yes eslint@9.39.5 -c tests/eslint.config.mjs addon/orca_server_beta/app/static addon/orca_cad_beta/app/static
       - name: Eigene Profile nur beim passenden Drucker (wie OrcaSlicer)
-        run: python3 tests/profile_compat_test.py && pip install numpy pillow manifold3d==3.5.5 && python3 tests/precheck_test.py && node tests/analyze_test.mjs && python3 tests/vendor_profiles_test.py && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/rate_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
+        run: python3 tests/profile_compat_test.py && pip install numpy pillow manifold3d==3.5.5 && python3 tests/precheck_test.py && node tests/analyze_test.mjs && python3 tests/vendor_profiles_test.py && python3 tests/cli_safe_test.py && python3 tests/settings_text_test.py && python3 tests/keepout_test.py && python3 tests/gcode_fast_test.py && python3 tests/firstlayer_test.py && python3 tests/rate_test.py && python3 tests/seam_profile_test.py && python3 tests/spools_test.py && python3 tests/heatoff_test.py && python3 tests/camstream_test.py
       - name: Energie & Steckdose (Auto-Aus, kWh pro Auftrag) gegen simuliertes Home Assistant
         run: timeout 120 python3 tests/energy_test.py
       - name: Belastung, Fehlbedienung, Profil-Import und Orca Cloud (Simulator)

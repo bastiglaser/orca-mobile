@@ -141,6 +141,8 @@ Beim **Elegoo Centauri Carbon** sind alle drei Vorlagen zusätzlich gebremst (Au
 
 Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand (Brim)** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Darunter steht, was gerade gilt.
 
+**Naht verstecken** (ab Beta 0.9.3, von Haus aus an): Die Naht liegt hinten in einer Linie und läuft an Rundungen schräg aus, statt einen Wulst zu bilden. Eigene Naht-Einstellungen und eigene Profile mit eingestellter Naht gehen vor.
+
 > **Wichtig:** Ist nicht „Profil“ gewählt, bestimmt die Schnellwahl das Prozessprofil. Das Feld „Prozess“ ist dann grau. Einzelne Werte, die du in *Einstellungen → Prozess* änderst, gelten trotzdem, denn die letzte Änderung gewinnt. Was gerade gilt, zeigt immer die Karte [Das gilt für diesen Slice](#das-gilt-für-diesen-slice).
 
 **Vorlage für den eigenen Drucker anpassen:** Ist eine Vorlage gewählt, erscheint darunter **✎ Diese Vorlage für meinen Drucker anpassen** (alternativ *Einstellungen → Prozess*, in der Profilauswahl unten „⚡ Schnellvorlagen anpassen“). Dort alle Orca-Einstellungen der Vorlage ändern, z. B. Geschwindigkeit, Wände, Füllung, und **Speichern**. Die eigenen Werte gelten nur für dieses Druckerprofil und kommen beim Slicen obendrauf. **Standard** löscht sie wieder, dann gilt die Vorlage wie ausgeliefert. Angepasste Vorlagen tragen ein ✎, im Auftrag steht „(angepasst)“.
@@ -178,7 +180,9 @@ Vermisst jedes Teil in seiner Lage, noch bevor gesliced wird, und vergleicht es 
 
 | Geprüft wird | Lösung per Tipp |
 |---|---|
-| Frei schwebende Bereiche, weite Überstände, zu lange Brücken (Grenze je Material, z. B. PLA 30 mm, PETG 15 mm) | Baumstützen, nur an den betroffenen Teilen und möglichst nur ab der Druckplatte |
+| Frei schwebende Bereiche, weite Überstände, zu lange Brücken (Grenze je Material, z. B. PLA 30 mm, PETG 15 mm) | Anders hinlegen, wenn das Teil dann ohne Stützen auskommt. Sonst Baumstützen, nur an den betroffenen Teilen und möglichst nur ab der Druckplatte |
+| Schräge Überhänge bis 70° zur Senkrechten (ab Beta 0.9.3) | Mehr Kühlung und langsameres Tempo an diesen Stellen statt Stützen |
+| Stützen an, obwohl nichts sie braucht | Ausschalten, spart Zeit und Material |
 | Schwerpunkt neben der Standfläche, Teil auf Kante oder Spitze, hoch und schmal | Hinlegen |
 | Kleine Auflage, einzelne kleine Füße, Material mit Verzug | Rand |
 | Wände schmaler als die Düse. Der Wandgenerator „Klassisch“ lässt sie ohne Warnung weg | Dünne Wände mitdrucken |

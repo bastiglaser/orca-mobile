@@ -45,6 +45,8 @@ export function material(type) {
 // Wie weit eine Brücke frei gespannt gelingt (mm)
 const SPAN = { PLA: 30, PETG: 15, ABS: 20, ASA: 20, PA: 15, PC: 15, TPU: 8, PVA: 15 };
 export const bridgeMax = type => SPAN[material(type)?.key] || 15;
+/** Lüfter an Überhängen (%): PLA voll, heikles Material nur wenig, sonst reißen die Schichten */
+export const overhangFan = type => ({ PLA: 100, PVA: 100, PETG: 80, TPU: 80, ABS: 40, ASA: 40, PA: 30, PC: 30 }[material(type)?.key] || 60);
 /** Verträgt Sonne, Auto und Wärme? 0 = nein, 1 = Wärme ja, Dauersonne eher nicht, 2 = ja, undefined = unbekannt */
 export const outdoor = type => ({ PLA: 0, PVA: 0, PETG: 1, ABS: 1, TPU: 1, PA: 1, PC: 1, ASA: 2 }[material(type)?.key]);
 

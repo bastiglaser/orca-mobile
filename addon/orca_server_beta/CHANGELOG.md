@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.9.3-beta.3
+**Neu: Naht verstecken**
+- Die Naht liegt jetzt bei jedem Slice hinten in einer Linie und läuft an Rundungen schräg aus, statt einen Wulst zu bilden. An scharfen Ecken bleibt die normale Naht, dort fällt sie kaum auf
+- Abschaltbar unter Vorbereiten mit dem Häkchen „Naht verstecken“. Eigene Naht-Einstellungen und eigene Profile mit eingestellter Naht gehen immer vor
+- Behoben: Bei „Max. Qualität“ war die Schrägnaht am Centauri Carbon zwar gewählt, wirkte aber nicht, weil ihre Länge im Profil auf 0 steht
+
+**Besser: Stützen nur noch, wenn es nicht anders geht**
+- Überhänge bis 70° zur Senkrechten: Der Vorab-Check bietet zuerst mehr Kühlung und langsameres Tempo an diesen Stellen an. Bei einem Testteil mit 70° rechnet Orca mit 21 statt 38 Minuten und 11 statt 17 g
+- Kommt ein Teil anders hingelegt ohne Stützen aus, steht das an erster Stelle. „Baumstützen einschalten“ gibt es daneben weiter
+- Sind Stützen an, obwohl das Teil sie nicht braucht, kommt ein Tipp zum Ausschalten
+- Schaltet der Vorab-Check Stützen ein, stehen sie nur noch dort, wo es steiler als 70° wird
+- Am echten Drucker noch nicht geprüft, die Werte kommen aus der Orca-Anleitung und aus dem Slicen
+
 ## 0.9.3-beta.2
 **Besser**
 - „Netz reparieren“ fragt nach, wenn ein Modell ohne Wandstärke oben offen ist, z. B. eine Vase: offen lassen (Vasenmodus) oder schließen. Von allein wird so eine Öffnung nie geschlossen

@@ -80,6 +80,16 @@ const BRIM = {
   outer: { brim_type: 'outer_only', brim_width: '5' }, ears: { brim_type: 'brim_ears' },
 };
 
+// Versteckte Naht für jeden Slice: hinten in einer Linie, an Rundungen schräg auslaufend (Scarf) statt als Wulst.
+// Viele Herstellerprofile lassen die Länge auf 0, dann wirkt die Schrägnaht nicht. An scharfen Ecken bleibt die normale Naht (dort sieht man sie kaum).
+const SEAM = { seam_position: 'aligned_back', seam_slope_type: 'external', seam_slope_conditional: '1', seam_slope_min_length: '20',
+  seam_slope_steps: '10', seam_slope_inner_walls: '0', scarf_joint_speed: '100' };
+/** Gilt unter Schnellwahl und eigenen Änderungen. Ein eigenes Profil mit eingestellter Naht bleibt, wie es ist. */
+export function seamOverrides() {
+  const own = S.presets?.process?.find(p => p.name === quickBase());
+  return S.state.hide_seam === false || own?.seam ? {} : { ...SEAM };
+}
+
 export function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, ...(S.state.quick || {}) }; }
 
 export function quickBase() {

@@ -108,6 +108,7 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "bed_type": "Textured PEI Plate", "printer_ip": "", "plate": [],
                  "leveling": True, "timelapse": False,
                  "quick": {"mode": "profile", "supports": "profile", "brim": "profile", "ironing": False},
+                 "hide_seam": True,   # Naht verstecken (static/quick.js, SEAM)
                  "slots": [], "flush_factor": 1.0, "plates": 1, "plate_active": 0,
                  "vendors": ["Elegoo"], "connection": None, "setup_done": False,
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},

@@ -20,6 +20,8 @@ export const SHAPES = {
   galgen: [...box(0, 0, 0, 10, 20, 30), ...box(0, 0, 30, 40, 20, 4)],
   insel: [...box(0, 0, 0, 8, 20, 30), ...box(8, 0, 25, 20, 20, 5), ...box(20, 5, 15, 6, 10, 10)],
   kegel45: lathe([[0, 0], [5, 0], [25, 20], [0, 20]]),
+  ...Object.fromEntries([55, 65, 70, 78].map(a => { const r = 8 + 8 * Math.tan(a * Math.PI / 180); return ['kegel' + a, lathe([[0, 0], [8, 0], [r, 8], [r, 14], [0, 14]])]; })),
+  schraege68: prism([[0, 0], [20, 0], [20 + 10 * Math.tan(68 * Math.PI / 180), 10], [20 + 10 * Math.tan(68 * Math.PI / 180), 16], [0, 16]], 0, 30),
   pilz: lathe([[0, 0], [5, 0], [5, 20], [20, 22], [0, 25]]),
   kugel: ball(15),
   duenn: [...box(0, 0, 0, 40, 40, 2), ...box(10, 10, 2, 0.3, 20, 20)],
@@ -49,8 +51,12 @@ ck(Math.abs(A.galgen.overhang?.reach - 30) < 2 && !A.galgen.floating, 'Galgen: 3
 ck(A.galgen.com.out < 3 && A.galgen.com.out > 0 || A.galgen.com.out <= 0, 'Galgen: Schwerpunkt berechnet', A.galgen.com);
 ck(A.insel.floating && Math.abs(A.insel.floating.z - 15) < 0.1 && Math.abs(A.insel.floating.area - 60) < 12, 'Insel beginnt in 15 mm Höhe in der Luft', A.insel);
 ck(calm(A.kegel45), 'Kegel mit 45° druckt ohne Stützen', A.kegel45);
+for (const a of [55, 65, 70]) ck(calm(A['kegel' + a]) && Math.abs(A['kegel' + a].steep?.angle - a) <= 1 && A['kegel' + a].steep.area > 100, `Kegel mit ${a}°: hält ohne Stützen, Winkel gemessen`, A['kegel' + a]);
+ck(calm(A.schraege68) && Math.abs(A.schraege68.steep?.angle - 68) <= 1, 'Ebene Schräge mit 68° ebenso', A.schraege68);
+ck(A.kegel78.overhang?.reach > 10, 'Kegel mit 78° braucht Stützen', A.kegel78);
+ck(!A.wuerfel.steep && !A.galgen.steep && !A.kegel45.steep, 'Gerade Wände, waagrechte Unterseiten und 45° zählen nicht als steiler Überhang', A.kegel45.steep);
 ck(A.pilz.overhang?.reach > 10, 'Flacher Pilzhut steht über', A.pilz);
-ck(!A.kugel.floating && A.kugel.overhang?.reach > 2.5, 'Kugel: Unterseite steht über', A.kugel);
+ck(!A.kugel.floating && A.kugel.steep.angle >= 68 && A.kugel.steep.area > 100, 'Kugel: schräge Unterseite gemessen, nichts schwebt', A.kugel);
 ck(Math.abs(A.duenn.thin?.t - 0.3) < 0.02, '0,3-mm-Wand gemessen', A.duenn.thin);
 ck(Math.abs(A.duenn_schraeg.thin?.t - 0.3) < 0.03, '… auch schräg stehend', A.duenn_schraeg.thin);
 ck(Math.abs(A.wand08.thin?.t - 0.8) < 0.02, '0,8-mm-Wand wird nicht zu dünn geschätzt', A.wand08.thin);

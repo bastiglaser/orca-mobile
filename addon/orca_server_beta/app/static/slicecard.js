@@ -47,7 +47,7 @@ export async function baseValues(type, nm) {
 async function collect() {
   const rows = [];
   const bases = {
-    process: await baseValues('process', hooks.base()),
+    process: { ...await baseValues('process', hooks.base()), ...hooks.seam() },
     filament: await baseValues('filament', S.state.filament),
     machine: await baseValues('machine', S.state.machine),
   };
@@ -84,7 +84,7 @@ export async function render() {
   const dirty = Object.values(S.edits).reduce((a, e) => a + Object.keys(e).length, 0);
   $('#bottomnav [data-view="settings"]')?.classList.toggle('dot', dirty > 0);
   document.querySelectorAll('#set-type button').forEach(b => b.classList.toggle('dot', Object.keys(S.edits[b.dataset.type] || {}).length > 0));   // in welchem Reiter die Änderung steckt
-  const qv = hooks.quickValues(), base = await baseValues('process', hooks.base());
+  const qv = hooks.quickValues(), base = { ...await baseValues('process', hooks.base()), ...hooks.seam() };
   if (my !== seq) return;
   const cool = await hooks.cooldown();
   if (my !== seq) return;
@@ -117,6 +117,8 @@ export async function render() {
   if (ql) body.push(`<div class="sc-row"><span>⚡ <b>${esc(ql)}</b><br><small class="muted">${S.state.quick?.mode && S.state.quick.mode !== 'profile' ? 'Schnellwahl' : 'Oben von dir gewählt'}${quick.length ? `, setzt ${quick.length} Wert${quick.length === 1 ? '' : 'e'}` : ''}</small></span><button class="ghost small-btn" data-sc="quick-off">Ausschalten</button></div>`
     + (quick.length ? `<details class="sc-quick"><summary class="small">Diese Werte zeigen</summary>${quick.map(row).join('')}</details>` : ''));
   if (fine.length) body.push(`<div class="sc-row"><span>〰️ <b>Feinere Schichten an Rundungen</b><br><small class="muted">${esc(fine.join(', '))} · abschaltbar: Teil antippen, „Für Fortgeschrittene“, „Schichthöhe & Höhenbereiche“</small></span></div>`);
+  const seam = 'seam_position' in hooks.seam() && !Object.keys(S.edits.process).some(k => /^(seam_|scarf_)/.test(k)) && !['1', 'true'].includes(String(was('spiral_mode')));
+  if (seam) body.push(`<div class="sc-row"><span>🧵 <b>Naht versteckt</b><br><small class="muted">hinten in einer Linie, an Rundungen schräg auslaufend</small></span><button class="ghost small-btn" data-sc="seam-off">Aus</button></div>`);
   if (flow) body.push(`<div class="sc-row"><span>💧 <b>Reserve gegen Unterextrusion</b><br><small class="muted">${flow}</small></span></div>`);
   // Objektfenster: leere Felder zeigen, was ohne eigenen Wert gilt
   document.querySelectorAll('input[data-oset]').forEach(f => { f.placeholder = 'Platte: ' + fmt(was(f.dataset.oset)); });
@@ -137,6 +139,7 @@ export async function render() {
     if (b.dataset.sc === 'quick-off') hooks.quickOff();
     else if (b.dataset.sc === 'reset') { const r = own[+b.dataset.i]; delete S.edits[r.type][r.key]; emit('edits-changed'); }
     else if (b.dataset.sc === 'slot') { const x = extra[+b.dataset.i]; await hooks.setSlot(x.i, x.k, null); }
+    else if (b.dataset.sc === 'seam-off') { await saveState({ hide_seam: false }); emit('edits-changed'); emit('quick-changed'); }
     else if (b.dataset.sc === 'cool-off') { await saveState({ cooldown: 0 }); render(); }
     else if (b.dataset.sc === 'part') hooks.setPart(b.dataset.uid, b.dataset.k, '');
     else if (b.dataset.sc === 'undrop') { Object.assign(S.edits.process, Object.fromEntries(dropped)); S.dropped = null; emit('edits-changed'); }

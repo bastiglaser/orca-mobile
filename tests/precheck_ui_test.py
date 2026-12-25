@@ -67,8 +67,28 @@ try:
         load("wuerfel"); check("alles gut" in summ(), "Würfel: nichts zu beanstanden", summ())
         load("insel"); check("🔴" in summ() and "frei in der Luft" in summ(), "Schwebende Insel: rot", summ())
         load("galgen"); check("🔴" in summ() and "30 mm frei heraus" in summ(), "Langer Ausleger: rot", summ())
+        check("Anders hingelegt" in body(), "… mit der günstigsten Lösung zuerst: hinlegen statt Stützen", body()[:300])
         pg.click("#go-fix"); wait(1200)
-        check(quick().get("supports") == "tree_plate" and "🔴" not in summ(), "Stützen an, nur auf der Druckplatte", str(quick()) + summ())
+        check(quick().get("supports") in (None, "profile") and "🔴" not in summ() and ev("window.__om.plate.objects.some(o => o.rx || o.ry)"), "Hingelegt, ohne Stützen", str(quick()) + summ())
+        load("galgen"); ev("document.querySelector('#pre-check').open = true"); wait(300); pg.click("[data-alt]"); wait(1200)
+        check(quick().get("supports") == "tree_plate" and "🔴" not in summ() and ev("window.__om.plate.partInfo()[0].height") > 30, "Auf Wunsch doch Stützen, nur auf der Druckplatte", str(quick()) + summ())
+        check(str(ev("window.__om.S.edits.process.support_threshold_angle")) == "20", "Stützen erst ab 70 Grad", str(ev("window.__om.S.edits.process")))
+        load("kegel65"); check("65°" in summ() and "ohne Stützen" in summ(), "Schräge mit 65 Grad: Kühlung und Tempo statt Stützen", summ())
+        pg.screenshot(path=str(SHOTS / "ueberhang.png")); pg.click("#go-fix"); wait(1200)
+        ed = ev("window.__om.S.edits")
+        check(ed["filament"].get("overhang_fan_threshold") in (["25%"], "25%") and ed["process"].get("slowdown_for_curled_perimeters") == "1" and quick().get("supports") in (None, "profile"), "Lüfter früher an, Schrägen langsamer, keine Stützen", str(ed))
+        check("65°" not in summ() and "Überhänge" not in summ(), "Hinweis ist danach weg", summ())
+        ev("document.querySelector('#quick-supports').value = 'tree'; document.querySelector('#quick-supports').dispatchEvent(new Event('change'))"); wait(1200)
+        check("nicht gebraucht" in body(), "Stützen an, aber unnötig: Hinweis zum Ausschalten", body()[:300])
+        # --- Versteckte Naht
+        load("wuerfel"); proc = lambda: ev("fetch('api/state').then(r => r.json()).then(s => s.hide_seam)")  # noqa: E731
+        card = lambda: pg.text_content("#slice-card-body")  # noqa: E731
+        check(proc() is True and pg.is_checked("#quick-seam") and "Naht versteckt" in card(), "Versteckte Naht ist von Haus aus an", card()[:300])
+        ev("document.querySelector('#slice-card').open = true"); pg.click("[data-sc=seam-off]"); wait(900)
+        check(proc() is False and not pg.is_checked("#quick-seam") and "Naht versteckt" not in card(), "… und abschaltbar", card()[:300])
+        pg.check("#quick-seam"); wait(900); check(proc() is True and "Naht versteckt" in card(), "… und wieder an")
+        ev("window.__om.S.edits.process.seam_position = 'random'; window.__om.S.bus.dispatchEvent(new CustomEvent('edits-changed'))"); wait(700)
+        check("Naht versteckt" not in card() and "Zufall" in card(), "Eigene Naht-Änderung gewinnt", card()[:400])
         load("pilz"); check("frei heraus" in summ(), "Pilz: Überstand gemeldet", summ())
         load("tisch"); check("Brücke" in summ() and "30 mm" in body(), "Lange Brücke mit Grenze für PLA", summ())
         load("kurze_bruecke"); check("alles gut" in summ(), "Kurze Brücke: kein Hinweis", summ())
@@ -82,13 +102,13 @@ try:
         check(ev("window.__om.S.edits.process.wall_generator") == "arachne" and "würde fehlen" not in summ(), "Dünne Wand gelöst")
 
         # --- Nur das betroffene Teil bekommt Stützen
-        load("wuerfel", "galgen"); check("„galgen“ ragt" in body(), "Zwei Teile: Hinweis nennt das richtige", summ())
+        load("wuerfel", "pilz"); check("„pilz“ ragt" in body(), "Zwei Teile: Hinweis nennt das richtige", summ())
         pg.click("#go-fix"); wait(1200)
         got = ev("window.__om.plate.objects.map(o => o.settings?.enable_support || '')")
         check(got == ["", "1"] and quick().get("supports") in (None, "profile"), "Stützen nur am Teil, das sie braucht", str(got))
 
         # --- Alle beheben
-        load("galgen"); pg.locator("#slots select").first.select_option("Elegoo ABS @ECC"); wait(1500)
+        load("pilz"); pg.locator("#slots select").first.select_option("Elegoo ABS @ECC"); wait(1500)
         ev("document.querySelector('#pre-check').open = true"); wait(400)
         check(pg.locator("[data-all]").count() == 1, "Knopf „Alle beheben“ bei mehreren Lösungen", body()[:300])
         pg.screenshot(path=str(SHOTS / "alle.png"))
@@ -98,7 +118,7 @@ try:
         ev("window.__om.S.state.cooldown = 0"); pg.locator("#slots select").first.select_option("Elegoo PLA @ECC"); wait(1000)
 
         # --- Vor dem Slicen: nachfragen, zurück, beheben
-        load("galgen"); pg.click("#btn-slice"); wait(900)
+        load("pilz"); pg.click("#btn-slice"); wait(900)
         check(pg.locator("#dlg").is_visible() and "schief" in pg.inner_text("#dlg-text"), "Sicherer Fehldruck: Rückfrage vor dem Slicen")
         pg.screenshot(path=str(SHOTS / "rueckfrage.png"))
         pg.keyboard.press("Escape"); wait(700)
@@ -106,7 +126,7 @@ try:
         pg.click("#btn-slice"); wait(700); pg.click("#dlg button[value=ok]"); pg.wait_for_selector("#view-preview.active", timeout=30000)
         check(quick().get("supports") == "tree_plate", "„Beheben und slicen“ schaltet Stützen ein")
         pg.click("#bottomnav [data-view=prepare]"); wait(400)
-        load("galgen"); box("values"); pg.check("[data-auto]"); wait(500)
+        load("pilz"); box("values"); pg.check("[data-auto]"); wait(500)
         pg.click("#btn-slice"); pg.wait_for_selector("#view-preview.active", timeout=30000)
         check(quick().get("supports") == "tree_plate" and not pg.locator("#dlg").is_visible(), "Automatisch übernehmen: ohne Rückfrage gelöst")
         pg.click("#bottomnav [data-view=prepare]"); wait(400); load("wuerfel"); box("values"); pg.uncheck("[data-auto]"); wait(400)
