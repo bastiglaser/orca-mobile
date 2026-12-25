@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 T = Path(tempfile.mkdtemp())
 os.environ["MEDIA_DIR"] = str(T / "media")
 sys.path.insert(0, str(ROOT / "addon/orca_server_beta"))
-from app.printqueue import PROBLEMS, PrintQueue  # noqa: E402
+from app.printqueue import PROBLEMS, PrintQueue, flow_peak  # noqa: E402
 
 
 def job(jid, kind="PETG", temp="240", two=False, grams=(3.2,), **proc):
@@ -27,6 +27,10 @@ def job(jid, kind="PETG", temp="240", two=False, grams=(3.2,), **proc):
         "filaments": fils, "process": {"brim_type": "no_brim", "outer_wall_speed": "100", **proc}}}).encode()))
     return NS(id=jid, name="Teil " + jid, status="fertig", result={"grams": list(grams)})
 
+
+assert flow_peak({"layer_height": "0.12", "outer_wall_speed": "60", "outer_wall_line_width": "0.42", "inner_wall_speed": "100", "inner_wall_line_width": "0.45", "internal_solid_infill_speed": "120",
+                  "internal_solid_infill_line_width": "105%", "top_surface_speed": "60", "sparse_infill_density": "15%", "sparse_infill_speed": "120", "sparse_infill_line_width": "0.45"}, 0.4) == 6.1
+assert flow_peak({"outer_wall_speed": "nil", "layer_height": "0.2"}, 0.4) is None and flow_peak({}, 0.4) is None
 
 jobs = {j.id: j for j in (job("a"), job("b", temp="235"), job("c", two=True, grams=(1, 9)), job("d", "PLA", "210"))}
 slicer = NS(jobs=jobs, jobs_dir=T / "jobs")
@@ -104,6 +108,9 @@ const val = {}; for (const k in PROBLEMS) val[k] = suggest(k, used);
 assert.deepEqual(['faeden', 'rau', 'luecken', 'bricht', 'stuetzen', 'oben', 'fuss'].map(k => val[k].to), [235, 70, 8, 245, 0.25, 5, 0.1]);
 // Materialfluss bremst die Außenwand: Vorschlag muss unter dem wirklichen Tempo liegen (12 / (0,28 × 0,36) = 119, davon 70 Prozent)
 assert.equal(suggest('rau', { outer_wall_speed: '200', filament_max_volumetric_speed: '12', layer_height: '0.28', outer_wall_line_width: '0.42' }).to, 85);
+// Grenze, die der Druck nie erreicht: Vorschlag vom wirklichen Fluss aus; „statt“ nennt den Wert, der jetzt gilt
+assert.equal(suggest('luecken', { filament_max_volumetric_speed: '20', flow_peak: '6.1' }).to, 4.9);
+assert.match(lastHint({ problem: 'rau', used }, { value: () => 120 }).text, /70 mm.s statt 120 mm/);
 assert.equal(val.loest.t, 'brim');
 assert.deepEqual([suggest('loest', { ...used, brim_type: 'outer_only' }).key, suggest('loest', { ...used, brim_type: 'outer_only' }).to], ['textured_plate_temp', 75]);
 for (const k in PROBLEMS) { assert.ok(!('to' in (suggest(k, {}) || {})), k); assert.ok(!suggest(k, undefined)?.key); }   // ohne Werte nur der Tipp

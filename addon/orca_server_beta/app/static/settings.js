@@ -258,16 +258,18 @@ function render() {
   }
   const has = (t, hit) => t !== type && (S.meta.layouts[t === 'machine' ? 'printer' : t] || []).some(p => p.groups.some(g => g.options.some(o => S.meta.options[o.key] && hit(o.key, label(S.meta.options[o.key], o.key)))));
   const kinds = Object.entries({ process: 'Prozess', filament: 'Filament', machine: 'Drucker' });
-  const other = q && (kinds.find(([t]) => has(t, k => k === q)) || kinds.find(([t]) => has(t, (k, l) => `${k} ${l}`.toLowerCase().includes(q))));
-  if (count && other) box.insertAdjacentHTML('beforeend', `<div class="sheet small">Weitere Treffer unter „${other[1]}“. <button class="linkish" data-go>Dort suchen</button></div>`);
+  const exact = q ? kinds.filter(([t]) => has(t, k => k === q)) : [];
+  const others = exact.length || !q ? exact : kinds.filter(([t]) => has(t, (k, l) => `${k} ${l}`.toLowerCase().includes(q)));
+  const links = others.map(([t, l]) => `„${l}“ <button class="linkish" data-go="${t}">Dort suchen</button>`).join(' oder ');
+  if (count && links) box.insertAdjacentHTML('beforeend', `<div class="sheet small">Weitere Treffer unter ${links}</div>`);
   if (!count && !more) {
     // Hier stehen nur Druckprofile. Wer nach Meldungen sucht, kommt mit einem Tipp zum richtigen Schalter.
     const notes = /meld|nachricht|kamera|erste schicht/i.test($('#set-search').value);
     // Die Suche gilt für den gewählten Reiter: Steht es in einem anderen, dorthin führen
-    box.innerHTML = other ? `<div class="sheet">Das steht unter „${other[1]}“. <button class="linkish" data-go>Dort suchen</button></div>` : notes ? '<div class="sheet">Meldungen und Kamera stellst du unter „Aufträge“ ein. <button class="linkish" data-act="go-notes">Dorthin</button></div>'
+    box.innerHTML = links ? `<div class="sheet">Das steht unter ${links}</div>` : notes ? '<div class="sheet">Meldungen und Kamera stellst du unter „Aufträge“ ein. <button class="linkish" data-act="go-notes">Dorthin</button></div>'
       : '<div class="sheet muted">Keine Einstellungen gefunden. Vielleicht heißt sie anders: 💡 zeigt, welche Einstellung wofür gut ist.</div>';
   }
-  box.querySelector('[data-go]')?.addEventListener('click', () => $(`#set-type [data-type=${other[0]}]`).click());
+  box.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => $(`#set-type [data-type=${b.dataset.go}]`).click()));
   if (openGroups.size === 0) box.querySelectorAll('.group').forEach((g, i) => { if (i > 1 && !q) g.classList.add('closed'); });
   updateSavebar();
 }

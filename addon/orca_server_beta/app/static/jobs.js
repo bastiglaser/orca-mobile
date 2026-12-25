@@ -126,8 +126,8 @@ export async function refreshQueue() {
   if (lastSig !== null && sig !== lastSig && $('#view-jobs').classList.contains('active')) loadStats();
   lastSig = sig;
   const sent = $('#send-status');
-  if (q.awaiting_clear && sent.textContent.startsWith('Druck gestartet')) sent.innerHTML = 'Druck beendet. <button class="linkish" data-act="go-device">Ansehen und bewerten</button>';
-  if (!q.awaiting_clear && sent.textContent.startsWith('Druck beendet')) sent.textContent = '';
+  if (q.awaiting_clear && sent.textContent.startsWith('Druck gestartet')) sent.innerHTML = `${q.rate?.result === 'abgebrochen' ? 'Druck abgebrochen' : 'Druck beendet'}. <button class="linkish" data-act="go-device">Ansehen und bewerten</button>`;
+  if (!q.awaiting_clear && /^Druck (beendet|abgebrochen)/.test(sent.textContent)) sent.textContent = '';
   const badge = $('#nav-badge');
   // „!“ nur, bis der Hinweis zum Abräumen einmal zu sehen war (er steht unter „Aufträge“ und „Gerät“)
   if (!q.awaiting_clear) seen = false;

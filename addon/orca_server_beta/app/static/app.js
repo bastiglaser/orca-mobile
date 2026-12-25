@@ -293,7 +293,7 @@ let quickParts = [];
 function quickNote(parts) {
   quickParts = parts;
   const n = Object.values(S.edits).reduce((a, e) => a + Object.keys(e || {}).length, 0);
-  $('#quick-note').textContent = parts.length ? parts.join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : '';
+  $('#quick-note').textContent = parts.length ? [...parts, ...(n ? [n === 1 ? '1 eigene Änderung' : n + ' eigene Änderungen'] : [])].join(' · ') : n ? `Es gilt dein Profil mit ${n === 1 ? 'einer eigenen Änderung' : n + ' eigenen Änderungen'}.` : '';
 }
 function fillBedTypes() {
   const m = S.meta.options.curr_bed_type;

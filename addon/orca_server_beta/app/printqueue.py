@@ -44,6 +44,20 @@ USED_PROC = ("brim_type", "outer_wall_speed", "support_top_z_distance", "elefant
 PROBLEMS = ("", "faeden", "loest", "rau", "luecken", "bricht", "stuetzen", "oben", "fuss", "anders")
 
 
+def flow_peak(proc: dict, nozzle: float) -> float | None:
+    """Größter Materialfluss (mm³/s), den die eingestellten Tempi überhaupt verlangen. Eine Grenze darüber bewirkt nichts."""
+    def val(k, whole=0.0):
+        x = proc.get(k)
+        s = str((x[0] if x else "") if isinstance(x, list) else x or 0)
+        return float(s[:-1]) / 100 * whole if s.endswith("%") else float(s)
+    try:
+        h, base = val("layer_height"), val("line_width", nozzle) or nozzle * 1.05
+        kinds = ["outer_wall", "inner_wall", "internal_solid_infill", "top_surface"] + ["sparse_infill"] * (val("sparse_infill_density", 1) > 0)
+        return round(max(val(k + "_speed") * h * ((val(k + "_line_width", nozzle) or base) - h * 0.215) for k in kinds), 1) or None
+    except ValueError:
+        return None
+
+
 def used_values(folder, grams, fil_i: int | None = None) -> dict:
     """Mit welchen Werten wurde dieser Auftrag gedruckt? Aus dem gemerkten Stand des Slice; {} = nicht mehr da.
     fil_i: welches Filament das Problem hatte (sonst das, aus dem das meiste gedruckt ist)."""
@@ -56,6 +70,8 @@ def used_values(folder, grams, fil_i: int | None = None) -> dict:
         fil = v["values"]["filaments"][min(i, len(v["values"]["filaments"]) - 1)]
         names = v["sel"].get("filaments") or [{}]
         out = {"filament_name": str(names[min(i, len(names) - 1)].get("name") or "")} | {k: one(fil[k]) for k in USED_FIL if k in fil} | {k: one(v["values"]["process"][k]) for k in USED_PROC if k in v["values"]["process"]}
+        peak = flow_peak(v["values"]["process"], float(one((v["values"].get("machine") or {}).get("nozzle_diameter") or "0.4")))
+        out |= {"flow_peak": str(peak)} if peak else {}
         bed = PLATE_KEYS.get(v["sel"].get("bed_type"))
         return out | ({"bed_key": bed, "bed": one(fil[bed])} if bed and bed in fil else {}) | {"filament_type": out.get("filament_type", "").upper()}
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, EOFError, zlib.error):

@@ -404,7 +404,7 @@ export async function beforeSlice() {
   if (pick) { for (const c of can) await solve(c); await renderChecks(); }
   return true;
 }
-async function solve(c) { const msg = await c.fix(); toast(`Erledigt: ${typeof msg === 'string' ? msg : c.done || c.fixText}`); }
+async function solve(c) { const msg = await c.fix(); toast(typeof msg === 'string' ? msg : `Erledigt: ${c.done || c.fixText}`); }
 
 export function initChecks(h) {
   hooks = h;

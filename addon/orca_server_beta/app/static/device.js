@@ -649,6 +649,7 @@ export async function deviceAction(act) {
         setPend('Wird gestoppt …', s => [0, 7, 8, 9].includes(s.state_code), 15000);
         pend.stop = true;
         try { await api('printer/action/stop', { method: 'POST', json: {} }); } catch (e) { pend = null; throw e; }
+        if ($('#send-status').textContent.startsWith('Druck gestartet')) $('#send-status').textContent = '';
         api('queue/first-layer-seen', { method: 'POST', json: {} }).catch(() => {});
       }
     } else if (act === 'dev-light') await api('printer/action/light', { method: 'POST', json: { on: !light } });

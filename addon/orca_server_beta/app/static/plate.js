@@ -895,7 +895,7 @@ export async function objectAction(act) {
       o.mesh.geometry = await geometry(info.id);
       updateObject(o);
       meshInfo.delete(info.id);
-      if (act === 'repair') noFix.add(info.id);
+      if (act === 'repair') fixed(info.id);
       if (act === 'simplify') toast(`Vereinfacht: ${info.before.toLocaleString('de-DE')} → ${info.triangles.toLocaleString('de-DE')} Dreiecke (Bemalung entfernt)`);
       else {
         const b = info.report.before, a = info.report.after;
@@ -1582,10 +1582,15 @@ export async function meshCheck(uid) {
 export async function repairPart(uid) {
   const o = objects.find(x => x.uid === uid), info = await api(`models/${o.id}/repair`, { method: 'POST', json: {} });
   o.id = info.id; o.mesh.geometry = await geometry(info.id);
-  updateObject(o); meshInfo.set(info.id, info.report.after); noFix.add(info.id); persist(); redraw();
+  updateObject(o); meshInfo.set(info.id, info.report.after); fixed(info.id); persist(); redraw();
   return info.report.after.open_edges ? 'Netz geprüft, größere Löcher füllt Orca beim Slicen' : 'Löcher sind geschlossen';
 }
-const noFix = new Set();
+const FIXED = 'om_fixed', noFix = new Set();   // schon repariert: nicht noch einmal anbieten, auch nach dem Neuladen
+try { for (const id of JSON.parse(localStorage.getItem(FIXED)) || []) noFix.add(id); } catch (_) { /* nichts gemerkt */ }
+function fixed(id) {
+  noFix.add(id);
+  try { localStorage.setItem(FIXED, JSON.stringify([...noFix].slice(-50))); } catch (_) { /* Speicher voll oder gesperrt */ }
+}
 export const repaired = uid => noFix.has(objects.find(x => x.uid === uid)?.id);
 /** „Beste Lage“ für mehrere Teile (Vorab-Check). Liefert die uids, für die es keine Lage mit richtiger Auflage gibt, z. B. Kugeln. */
 export function orientParts(uids) {

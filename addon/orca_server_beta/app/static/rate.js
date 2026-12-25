@@ -24,7 +24,8 @@ export const PROBLEMS = {
     to: u => { const v = realSpeed(u); return v > 30 ? Math.max(30, Math.round(v * 0.7 / 5) * 5) : null; },
     tip: () => 'Der Drucker muss fest stehen und darf nicht wackeln.' },
   luecken: { l: 'Löcher oder dünne Linien', t: 'filament', key: 'filament_max_volumetric_speed', what: 'Materialfluss höchstens', u: ' mm³/s', dir: -1,
-    to: u => (num(u.filament_max_volumetric_speed) > 3 ? Math.round(num(u.filament_max_volumetric_speed) * 8) / 10 : null),
+    // vom wirklich erreichten Fluss aus: Eine Grenze, an die der Druck nie herankommt, ändert nichts
+    to: u => { const v = Math.min(num(u.filament_max_volumetric_speed), num(u.flow_peak) || Infinity); return v > 3 ? Math.round(v * 8) / 10 : null; },
     tip: () => 'Prüfen, ob die Spule frei läuft und die Düse nicht verstopft ist.' },
   bricht: { l: 'Bricht zwischen den Schichten', t: 'filament', key: 'nozzle_temperature', what: 'Düse', u: ' °C', dir: 1,
     to: u => (num(u.nozzle_temperature) + 5 <= (num(u.nozzle_temperature_range_high) || 0) ? num(u.nozzle_temperature) + 5 : null),
@@ -69,7 +70,9 @@ export function lastHint(r, now) {
   if (s.t === 'brim') return now.brim ? null : s;
   if (!s.key) return s;
   const cur = now.value(s.t, s.key);
-  return Number.isFinite(cur) && (cur - s.to) * s.dir >= -1e-6 ? null : s;
+  if (!Number.isFinite(cur)) return s;
+  // „statt“ nennt den Wert, der jetzt gilt (andere Schnellvorlage), nicht den vom letzten Druck
+  return (cur - s.to) * s.dir >= -1e-6 ? null : { ...s, text: `${p.what} ${de(s.to)}${p.u} statt ${de(cur)}${p.u}` };
 }
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
