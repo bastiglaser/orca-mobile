@@ -1,6 +1,6 @@
 // Einstellungen: alle Orca-Optionen (Seiten/Gruppen 1:1 aus dem Orca-Quellcode), mobil aufbereitet
 import { esc, $, $$, api, enc, S, toast, dialog, emit, label, saveState } from './core.js';
-import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, quickState, saveQuickCustom } from './quick.js';
+import { QUICK, quickBase, quickBaseName, quickCustom, quickOverrides, quickSet, seamOverrides, quickState, saveQuickCustom } from './quick.js';
 import { baseValues, plainName } from './slicecard.js';
 
 const VEC = new Set(['bools', 'ints', 'floats', 'percents', 'floatsorpercents', 'strings', 'floatsornil']);
@@ -136,8 +136,8 @@ async function loadDetail(name) {
   if (!d.system && d.inherits) {
     try { par = (await api(`presets/${type}/${enc(d.inherits)}`)).values; } catch (_) { par = null; }
   }
-  const lv = type === 'process' && quickState().mode !== 'profile' ? { ...await baseValues('process', quickBase()), ...quickOverrides() }
-    : type === 'process' ? quickOverrides() : null;
+  const lv = type === 'process' && quickState().mode !== 'profile' ? { ...await baseValues('process', quickBase()), ...seamOverrides(), ...quickOverrides() }
+    : type === 'process' ? { ...seamOverrides(), ...quickOverrides() } : null;
   if (seq !== loadSeq || qmode) return;
   detail = d; parent = par; live = lv;
   render();
@@ -469,7 +469,7 @@ async function saveWithQuick(over, qm) {
   if (!name) return;
   try {
     const b = await api(`presets/process/${enc(base)}`);
-    await api(`presets/process/${enc(name)}`, { method: 'PUT', json: { inherits: b.system ? base : (b.inherits || ''), values: { ...b.values, ...over, ...S.edits.process }, machine: S.state.machine } });
+    await api(`presets/process/${enc(name)}`, { method: 'PUT', json: { inherits: b.system ? base : (b.inherits || ''), values: { ...b.values, ...seamOverrides(), ...over, ...S.edits.process }, machine: S.state.machine } });
     S.edits.process = {}; S.dropped = null;
     await saveState({ quick: { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false } });
     toast(`Gespeichert. „${name}“ gilt jetzt.`);
@@ -492,7 +492,8 @@ export async function settingsAction(act) {
     const name = await dialog(detail.system ? 'Systemprofile sind schreibgeschützt. Als eigenes Profil speichern unter:' : 'Profil speichern als:', { input: suggested, okText: 'Speichern' });
     if (!name) return;
     const inherits = detail.system ? detail.name : (name === detail.name ? detail.inherits : (detail.inherits || ''));
-    const values = { ...detail.values, ...S.edits[type] };
+    const seam = type === 'process' && Object.keys(S.edits.process).some(k => /^(seam_|scarf_)/.test(k));   // Naht selbst geändert: ganz ins Profil, dann gilt sie von dort
+    const values = { ...detail.values, ...(seam ? seamOverrides() : {}), ...S.edits[type] };
     try {
       await api(`presets/${type}/${enc(name)}`, { method: 'PUT', json: { inherits, values, machine: type === 'machine' ? null : S.state.machine } });
       S.edits[type] = {};

@@ -5,13 +5,13 @@
 //    Vergleich mit den Nachbarn, ob die Stelle schwebt, übersteht (nur eine Seite hält) oder eine Brücke ist (beide Seiten halten).
 // 2. Schnitte: In mehreren Höhen wird die Wandstärke entlang von Linien gemessen.
 
-const SLOPE = 0.577;       // Anstieg je mm zur Seite, ab dem eine Schräge ohne Stütze hält (60° zur Senkrechten)
+const SLOPE = 0.33;        // Anstieg je mm zur Seite, ab dem eine Schräge ohne Stütze hält (70° zur Senkrechten = 0,36, mit Luft fürs Raster)
 const GROUND = 0.6;        // darunter zählt Material als „auf der Platte“ (Fasen und Rundungen am Fuß)
 
 /**
  * pos: Float32/64Array mit x,y,z je Ecke (9 Werte je Dreieck, Plattenlage, mm).
  * → null, wenn das Netz offen/fehlerhaft ist, sonst
- *   { floating:{area,z}, overhang:{reach,area,z}, bridge:{span,z}, model:bool, feet:{count,smallest}, com:{out}, flatTop, thin:{t,len,z} }
+ *   { steep:{angle,area} = Unterseiten zwischen 45 und 70°, floating:{area,z}, overhang:{reach,area,z}, bridge:{span,z}, model:bool, feet:{count,smallest}, com:{out}, flatTop, thin:{t,len,z} }
  */
 export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
   const n = pos.length;
@@ -28,10 +28,15 @@ export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
   const ox = x0 + c * 0.5037, oy = y0 + c * 0.4971;
   const cols = new Array(W * D);
   let vol = 0, mx = 0, my = 0;
+  const lean = new Float64Array(72);                         // Fläche der schrägen Unterseiten je Grad zur Senkrechten
   for (let i = 0; i < n; i += 9) {
     const ax = pos[i], ay = pos[i + 1], az = pos[i + 2], bx = pos[i + 3], by = pos[i + 4], bz = pos[i + 5], gx = pos[i + 6], gy = pos[i + 7], gz = pos[i + 8];
     const nz = (bx - ax) * (gy - ay) - (by - ay) * (gx - ax);
     if (nz !== 0) {
+      if (nz < 0 && (az + bz + gz) / 3 - z0 > GROUND) {
+        const h = Math.hypot((by - ay) * (gz - az) - (bz - az) * (gy - ay), (bz - az) * (gx - ax) - (bx - ax) * (gz - az)), g = Math.round(Math.atan2(-nz, h) * 180 / Math.PI);
+        if (g > 45 && g < 72) lean[g] += Math.hypot(nz, h) / 2;
+      }
       // Schwerpunkt: Säulen unter dem Dreieck (Vorzeichen über nz)
       const h = (az + bz + gz) / 3 - z0, v = nz * h / 2;
       vol += v;
@@ -82,7 +87,8 @@ export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
     for (let i = 0; i < cols[k].length; i++) { const a = cols[k][i][0]; if (Math.abs(a - z) < thr) { const x = at.get(k * 64 + Math.min(i, 63)); return x === undefined ? null : start[x]; } }
     return null;
   };
-  for (const s of start) s.held = near(s.k).some(k => solidAt(k, s.z, thr));
+  const diag = k => { const q = k % W; return [k - W, k + W].flatMap(m => (m < 0 || m >= W * D ? [] : [q > 0 ? m - 1 : -1, q < W - 1 ? m + 1 : -1])); };
+  for (const s of start) s.held = near(s.k).some(k => solidAt(k, s.z, thr)) || diag(s.k).some(k => solidAt(k, s.z, thr * Math.SQRT2));
   // Abstand zur haltenden Stelle (Breitensuche) und zusammenhängende Flächen
   let front = start.filter(s => s.held);
   const seen = new Set(front);
@@ -91,7 +97,9 @@ export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
     for (const s of front) for (const k of near(s.k)) { const t = flat(k, s.z); if (t && !seen.has(t)) { seen.add(t); t.d = d; next.push(t); } }
     front = next;
   }
-  const res = { floating: null, overhang: null, bridge: null, model: false, feet: null, com: null, flatTop: 0, thin: null, volume: vol, cell: c };
+  let steep = null;                                          // Winkel: der steilste, der auf nennenswerter Fläche vorkommt
+  for (let g = 71, sum = 0; g > 45; g--) { sum += lean[g]; if (sum >= 25 && !steep) steep = { angle: Math.min(g, 70), area: 0 }; if (steep) steep.area = sum; }
+  const res = { steep, floating: null, overhang: null, bridge: null, model: false, feet: null, com: null, flatTop: 0, thin: null, volume: vol, cell: c };
   const cell2 = c * c, below = s => { if (s.i > 0) res.model = true; };
   const mark = new Set();
   for (const s of start) {                                  // schwebend: Fläche ganz ohne Halt

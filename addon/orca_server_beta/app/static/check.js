@@ -3,7 +3,7 @@
 import { spoolHints } from './spools.js';
 import { $, api, S, on, saveState, emit, toast, dialog } from './core.js';
 import { baseValues, plainName, choice, unit } from './slicecard.js';
-import { material, recommend, PURPOSES, bridgeMax, outdoor } from './materials.js';
+import { material, recommend, PURPOSES, bridgeMax, outdoor, overhangFan } from './materials.js';
 import { lastHint, plainFil, PROBLEMS } from './rate.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -29,11 +29,13 @@ const RANK = { bad: 0, warn: 1, info: 2 };
 const wanted = () => purpose || (S.state.quick?.mode === 'strong' ? 'last' : 'alltag');
 const isMore = (a, b) => parseFloat(first(a)) >= parseFloat(b);
 /** Baumstützen für die Teile, die sie brauchen. Nur ab Platte, wenn nirgends auf dem Teil gestützt werden muss (keine Spuren dort). */
-async function supports(l, all) {
-  const plate = l.every(p => p.a && !p.a.model), keys = { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: plate ? '1' : '0' };
+async function supports(l, all, angle) {
+  const plate = l.every(p => p.a && !p.a.model), keys = { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: plate ? '1' : '0', ...(angle > 20 ? { support_threshold_angle: '20' } : {}) };   // Schrägen bis 70° halten selbst: dort keine Stützen
   if (l.length < all.length) { for (const p of l) for (const [k, v] of Object.entries(keys)) hooks.setPart(p.uid, k, v); return; }
   for (const p of l) for (const k of Object.keys(keys)) if (p.settings[k] !== undefined) hooks.setPart(p.uid, k, '');
+  if (angle > 20) S.edits.process.support_threshold_angle = '20';
   await hooks.setQuick({ supports: plate ? 'tree_plate' : 'tree' });
+  if (angle > 20) emit('edits-changed');
 }
 const openBox = {};                   // aufgeklappte Bereiche über das Neuzeichnen hinweg merken
 
@@ -88,7 +90,7 @@ export async function runChecks() {
   if (tip.length) out.push({ id: 'stand', level: 'bad', title: `${names(tip)} ${tip.length > 1 ? 'stehen' : 'steht'} nur auf einer Kante oder Spitze`, why: 'So kippt das Teil beim Druck um.',
     fixText: 'Beste Lage wählen', short: 'Hinlegen', done: 'Teil hingelegt', fix: () => hooks.orient(tip.map(p => p.uid)).forEach(u => noLay.add(u)) });
   if (round.length) out.push({ id: 'stand', level: 'bad', title: `${names(round)} ${round.length > 1 ? 'haben' : 'hat'} keine flache Seite zum Stehen`, why: 'Ohne Stützen löst sich das Teil beim Druck.',
-    fixText: 'Baumstützen einschalten', short: 'Stützen an', done: 'Baumstützen sind an', fix: () => supports(round, use) });
+    fixText: 'Baumstützen einschalten', short: 'Stützen an', done: 'Baumstützen sind an', fix: () => supports(round, use, num(proc.support_threshold_angle ?? 30)) });
 
   // --- Hoch und schmal: liegend steht es sicherer. Wer es stehen lassen will, blendet den Hinweis aus und bekommt dafür den Rand angeboten.
   const slim = (p, x = 5) => p.height > x * Math.sqrt(Math.max(p.contact, 0.01));   // mit Rand erst ab dem 8-Fachen
@@ -100,7 +102,7 @@ export async function runChecks() {
   // --- Schwerpunkt neben der Standfläche: fällt schon beim Drucken um
   const lean = use.filter(p => !edge.includes(p) && !tall.includes(p) && !held(p) && !p.a?.floating && p.a?.com?.out > 1);
   if (lean.length) out.push({ id: 'lean', level: 'bad', title: `${names(lean)} ${lean.length > 1 ? 'kippen' : 'kippt'} beim Druck um`, why: `Der Schwerpunkt liegt ${mm(lean[0].a.com.out)} mm neben der Standfläche.`,
-    ...(noLay.has(lean[0].uid) ? { fixText: 'Baumstützen einschalten', short: 'Stützen an', done: 'Baumstützen sind an', fix: () => supports(lean, use) }
+    ...(noLay.has(lean[0].uid) ? { fixText: 'Baumstützen einschalten', short: 'Stützen an', done: 'Baumstützen sind an', fix: () => supports(lean, use, num(proc.support_threshold_angle ?? 30)) }
       : { fixText: 'Beste Lage wählen', short: 'Hinlegen', done: 'Teil hingelegt', fix: () => { hooks.orient(lean.map(p => p.uid)); lean.forEach(p => noLay.add(p.uid)); } }) });
 
   // --- Haftung: kein Rand bei heiklem Material oder kleiner Auflage
@@ -137,11 +139,51 @@ export async function runChecks() {
       : !a && p.ceiling > 150 ? ['info', 'hat Flächen, die in der Luft beginnen', 'Stützen sind aus. Kurze Brücken zwischen zwei Wänden gelingen meist, frei hängende Flächen nicht.'] : null;
     return x && { p, level: x[0], text: x[1], why: x[2] };
   }).filter(Boolean).sort((a, b) => RANK[a.level] - RANK[b.level]);
+  // Günstigste Lösung zuerst: anders hinlegen kostet nichts, Stützen kosten Zeit und Material
+  const free = (a, p) => !!a && !a.floating && !(a.overhang?.reach > 3) && !(a.bridge?.span > bridgeMax(typ(fil(p)))) && !(a.com?.out > 1);
+  const angle = num(proc.support_threshold_angle ?? 30);
+  const turn = air.length <= 6 && !(S.state.check_off || []).includes('turn') && air.every(x => x.p.a && !x.p.ranges.length && !on(val(x.p, 'enable_support')) && hooks.freeLay(x.p.uid, a => free(a, x.p)));
   if (air.length) {
-    const l = air.map(x => x.p), plate = l.every(p => p.a && !p.a.model);
-    out.push({ id: 'support', level: air[0].level, title: l.length > 1 ? `${names(l)} brauchen Stützen` : `„${l[0].name}“ ${air[0].text}`, why: (l.length > 1 ? `„${l[0].name}“ ${air[0].text}. ` : '') + air[0].why,
-      fixText: `Baumstützen einschalten${l.length < use.length ? ' (nur dort)' : ''}`, short: 'Stützen an', done: plate ? 'Baumstützen sind an, sie stehen nur auf der Druckplatte' : 'Baumstützen sind an', fix: () => supports(l, use) });
+    const l = air.map(x => x.p), plate = l.every(p => p.a && !p.a.model), many = l.length > 1;
+    const sup = { fixText: `Baumstützen einschalten${l.length < use.length ? ' (nur dort)' : ''}`, short: 'Stützen an', done: plate ? 'Baumstützen sind an, sie stehen nur auf der Druckplatte' : 'Baumstützen sind an', fix: () => supports(l, use, angle) };
+    const why = (many ? `„${l[0].name}“ ${air[0].text}. ` : '') + air[0].why, title = many ? `${names(l)} brauchen ${turn ? 'so ' : ''}Stützen` : `„${l[0].name}“ ${air[0].text}`;
+    out.push(turn ? { id: 'turn', level: air[0].level, title, why: `${why} Anders hingelegt geht es ohne Stützen, das spart Zeit und Material.`,
+      fixText: many ? 'Teile passend hinlegen' : 'Teil passend hinlegen', short: 'Hinlegen', done: many ? 'Teile hingelegt, Stützen sind nicht nötig' : 'Teil hingelegt, Stützen sind nicht nötig', fix: () => { hooks.orient(l.map(p => p.uid)); }, alt: sup }
+      : { id: 'support', level: air[0].level, title, why, ...sup });
   }
+  // --- Schräge Unterseiten bis 70° halten ohne Stützen, wenn der Drucker dort langsam fährt und gut kühlt
+  const steep = use.filter(p => p.a?.steep?.area > 100 && !on(val(p, 'enable_support')) && !edge.includes(p) && !lean.includes(p) && !air.some(x => x.p === p));
+  if (steep.length) {
+    const top = Math.max(...steep.map(p => p.a.steep.angle)), lw = num(proc.outer_wall_line_width) || (num(mach.nozzle_diameter) || 0.4) * 1.05, wall = num(proc.outer_wall_speed);
+    const set = {};
+    for (const k of ['enable_overhang_speed', 'detect_overhang_wall']) if (!on(proc[k])) set[k] = '1';
+    for (const [k, v] of [['overhang_2_4_speed', 50], ['overhang_3_4_speed', 30], ['overhang_4_4_speed', 10]]) {
+      const now = num(proc[k]) * (/%/.test(String(first(proc[k]))) ? wall / 100 : 1);
+      if (!(now > 0 && now <= v * 1.3) && !(wall <= v)) set[k] = String(v);
+    }
+    // Liegt die Linie zu drei Vierteln frei, rollt sich ihr Rand auf: dort noch langsamer
+    if ((num(proc.layer_height) || 0.2) * Math.tan(top * Math.PI / 180) / lw >= 0.75 && !on(proc.slowdown_for_curled_perimeters)) set.slowdown_for_curled_perimeters = '1';
+    const cool = [...new Set(steep.map(p => Math.min(p.extruder, fils.length) - 1))].map(i => {
+      const f = fils[i], t = typ(f), hot = WARP.test(t), c = {};
+      if (!on(f.enable_overhang_bridge_fan)) c.enable_overhang_bridge_fan = '1';
+      if (!(num(f.overhang_fan_speed) >= overhangFan(t))) c.overhang_fan_speed = String(overhangFan(t));
+      if (!hot && !(num(f.overhang_fan_threshold) <= 25)) c.overhang_fan_threshold = '25%';
+      return { i, f, c };
+    }).filter(x => x.i >= 0 && Object.keys(x.c).length);
+    if (Object.keys(set).length || cool.length) out.push({ id: 'steep', level: top > 60 ? 'warn' : 'info', title: `${names(steep)} ${steep.length > 1 ? 'haben' : 'hat'} Überhänge bis ${top}°: gut gekühlt geht es ohne Stützen`,
+      why: 'Dafür fährt der Drucker an diesen Stellen langsamer und kühlt dort stärker. Das ist schneller als mit Stützen und spart Material.',
+      fixText: 'Kühlung und Tempo anpassen', short: 'Anpassen', done: 'Überhänge werden langsamer und besser gekühlt gedruckt', fix: async () => {
+        Object.assign(S.edits.process, set);
+        for (const { i, f, c } of cool) for (const [k, v] of Object.entries(c)) {
+          const x = Array.isArray(f[k]) ? [v, ...f[k].slice(1)] : v;
+          if (slots[i].name === slots[0].name) S.edits.filament[k] = x; else await hooks.setSlot(i, k, x);
+        }
+        emit('edits-changed'); } });
+  }
+  // --- Stützen an, obwohl nichts sie braucht
+  if (use.length && use.every(p => on(val(p, 'enable_support')) && !p.supPaint && !edge.includes(p) && free(p.a, p)) && use.some(p => p.a.steep?.angle > 58 || p.a.overhang || p.a.bridge))
+    out.push({ id: 'nosup', level: 'info', optional: true, title: 'Stützen sind an, werden hier aber nicht gebraucht', why: 'Alle Schrägen und Brücken halten von selbst. Ohne Stützen geht der Druck schneller und braucht weniger Material.',
+      fixText: 'Stützen ausschalten', short: 'Stützen aus', done: 'Stützen sind aus', fix: async () => { use.filter(p => p.settings.enable_support !== undefined).forEach(p => hooks.setPart(p.uid, 'enable_support', '')); await hooks.setQuick({ supports: 'off' }); } });
 
   // --- Dünne Wände: der klassische Wandgenerator lässt sie ohne Warnung weg
   const nd = num(mach.nozzle_diameter) || 0.4, thin = use.filter(p => p.a?.thin && p.a.thin.t < nd);
@@ -273,7 +315,7 @@ export async function renderChecks() {
     : `<b>${ICON[top]} Vorab-Check: ${n === 1 ? '1 Hinweis' : n + ' Hinweise'}${last.length > n ? `, ${last.length - n === 1 ? '1 Tipp' : last.length - n + ' Tipps'}` : ''}</b><span class="small muted">${esc(last.find(c => c.level === top).title)}</span>`)
     + (care ? `<span class="small">📦 ${esc(care)}</span>` : '') + '<button class="linkish small" data-values>✏️ Schichthöhe, Wände, Füllung … ändern</button>';
   const row = (c, i) => `<div class="sc-row"><span>${ICON[c.level]} <b>${esc(c.title)}</b><br><small class="muted">${esc(c.why)}</small>`
-    + `<span class="row wrap">${c.fix ? `<button class="primary small-btn" data-fix="${i}">${esc(c.fixText)}</button>` : ''}`
+    + `<span class="row wrap">${c.fix ? `<button class="primary small-btn" data-fix="${i}">${esc(c.fixText)}</button>` : ''}${c.alt ? `<button class="ghost small-btn" data-alt="${i}">${esc(c.alt.fixText)}</button>` : ''}`
     + `${c.level !== 'bad' ? `<button class="ghost small-btn" data-mute="${i}">Nicht mehr zeigen</button>` : ''}</span></span></div>`;
   const rest = last.length - SHOW;
   $('#pre-check-body').innerHTML = last.slice(0, SHOW).map(row).join('')
@@ -443,6 +485,7 @@ export function initChecks(h) {
     const b = e.target.closest('button'); if (!b) return;
     const off = S.state.check_off || [];
     if (b.dataset.fix !== undefined) { const c = last[+b.dataset.fix]; b.disabled = true; await solve(c); }
+    if (b.dataset.alt !== undefined) { b.disabled = true; await solve(last[+b.dataset.alt].alt); }
     else if ('all' in b.dataset) { b.disabled = true; const done = await solveAll(); toast(`Erledigt: ${done.join(' · ')}`); }
     else if (b.dataset.purpose) purpose = b.dataset.purpose;
     else if (b.dataset.advice !== undefined) {

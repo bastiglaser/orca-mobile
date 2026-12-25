@@ -993,6 +993,20 @@ export function lyingHeight(uid) {
   return h;
 }
 
+/** Käme das Teil anders gelegt ohne Stützen aus? ok(Messung) entscheidet. Je Lage nur einmal gerechnet. */
+export function freeLay(uid, ok) {
+  const o = objects.find(x => x.uid === uid); if (!o) return false;
+  const key = [o.id, o.rx, o.ry, o.rz, o.s, o.sx, o.sy, o.sz].join();
+  if (o._free?.key === key) return o._free.yes;
+  const copy = { ...o, _deep: null, _pi: null, mesh: new THREE.Mesh(o.mesh.geometry, o.mesh.material.clone()) };
+  copy.mesh.updateMatrixWorld();
+  const sz = () => copy.bbox.getSize(new THREE.Vector3());
+  const yes = autoOrient(copy) && scanFaces(copy).contact > 100 && sz().z <= bed.h && sz().x <= bed.w - 12 && sz().y <= bed.d - 12 && ok(deep(copy));
+  copy.mesh.material.dispose();
+  o._free = { key, yes: !!yes };
+  return o._free.yes;
+}
+
 // keepTilt = true: Lage (stehend/liegend) bleibt, nur Drehung um die Hochachse → gleiche Oberflächen wie gewählt
 export function autoOrient(o, keepTilt = false, maxTri = 20000) {
   const tri = triangles(o, maxTri);
@@ -1463,6 +1477,9 @@ function faces(o) {
 /** Teil in seiner Lage genau vermessen (analyze.js): Überhänge, Brücken, dünne Wände, Standfestigkeit. null = keine Aussage möglich. */
 export function measure(uid) {
   const o = objects.find(x => x.uid === uid); if (!o) return null;
+  return deep(o);
+}
+function deep(o) {
   const key = lage(o);
   if (o._deep?.key === key) return o._deep.a;
   const pos = o.mesh.geometry.attributes.position, ix = o.mesh.geometry.index, e = o.mesh.matrixWorld.elements, n = ix ? ix.count : pos.count;

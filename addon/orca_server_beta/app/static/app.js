@@ -19,7 +19,7 @@ import { initCad, openCad, editInCad, refreshCad } from './cadlink.js';
 import { initSliceCard, render as renderSliceCard, clearProfileCache, sliceSummary, plainName } from './slicecard.js';
 import { showError } from './sliceerror.js';
 import { initChecks, checkTexts, cooldownFor, beforeSlice, solveAll } from './check.js';
-import { QUICK, quickCustom, quickState, quickBase, quickOverrides } from './quick.js';
+import { QUICK, quickCustom, quickState, quickBase, quickOverrides, seamOverrides } from './quick.js';
 
 // für automatische Tests (Belastungstest der Oberfläche)
 window.__om = { plate, S };
@@ -241,8 +241,8 @@ function bindUi() {
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   initBack();
   plate.setAutoLayer(() => quickState().mode === 'quality');
-  initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
-  initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
+  initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, seam: seamOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, freeLay: plate.freeLay, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     shrink: plate.shrinkToFit, bed: plate.bedSize,
     arrange: () => {
       const here = () => plate.partInfo().length, n = here();
@@ -520,7 +520,7 @@ function updateDirtyNote() { renderSliceCard(); }
 // Prozess-Werte fürs Slicen: Schnellwahl, darüber die ungespeicherten Änderungen (z. B. aus dem KI-Text-Import).
 // Eigene Änderungen gewinnen immer – auch bei aktiver Schnellwahl (vorher wurden sie dort still ignoriert).
 function procOverrides() {
-  return { ...quickOverrides(), ...S.edits.process };
+  return { ...seamOverrides(), ...quickOverrides(), ...S.edits.process };
 }
 /** „Max. Speed“ nutzt höchstens 80 % des Materialflusses, den das Filamentprofil erlaubt: Reserve gegen Unterextrusion. */
 const flowShare = () => (quickState().mode === 'speed' ? 0.8 : 1);
@@ -539,6 +539,7 @@ function renderQuick() {
   $('#quick-supports').value = q.supports;
   $('#quick-brim').value = q.brim;
   $('#quick-ironing').checked = !!q.ironing;
+  $('#quick-seam').checked = S.state.hide_seam !== false;
   const sp = $('#sel-process');
   sp.disabled = q.mode !== 'profile';
   $('#proc-lock').classList.toggle('hidden', !sp.disabled);
@@ -594,6 +595,7 @@ function bindQuick() {
   $('#quick-supports').addEventListener('change', e => setQuick({ supports: e.target.value }));
   $('#quick-brim').addEventListener('change', e => setQuick({ brim: e.target.value }));
   $('#quick-ironing').addEventListener('change', e => setQuick({ ironing: e.target.checked }));
+  $('#quick-seam').addEventListener('change', async e => { await saveState({ hide_seam: e.target.checked }); emit('edits-changed'); });
 }
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

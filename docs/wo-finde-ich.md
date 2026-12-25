@@ -41,6 +41,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Eigenes Teil bauen** (Orca CAD) | Vorbereiten → ＋ → 🧱 Bauen · Teil im CAD ändern: Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → 🧱 Im CAD bearbeiten. Anleitung: [Orca CAD](cad.md) | Add-on Orca CAD installiert |
 | **G-Code herunterladen** | Vorschau → 📄 Datei → G-Code herunterladen | Slice vorhanden |
 | **Glätten** (Ironing) | Vorbereiten → Schnellwahl → ☐ Glätten | immer |
+| **Naht verstecken** (ab Beta 0.9.3) | Vorbereiten → Schnellwahl → ☑ Naht verstecken | immer, von Haus aus an |
 | **Größe in mm** | Objektfenster → ▸ Größe & Spiegeln | Teil gewählt |
 | **Höhenbereiche** (ab Höhe X andere Werte) | Objektfenster → ▸ Für Fortgeschrittene → Schichthöhe & Höhenbereiche → ＋ Höhenbereich | Teil gewählt |
 | **In Teile trennen** | Objektfenster → ▸ Für Fortgeschrittene → Werkzeuge → ⧉ In Teile trennen | Teil gewählt |
