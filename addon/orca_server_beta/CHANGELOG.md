@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.9.3-beta.7
+**Diagnose: Pause direkt nach dem Nivellieren (Centauri Carbon)**
+- Die Pause-Zeile am Gerät nennt jetzt auch, nach welchem Schritt der Drucker pausiert hat (z. B. „davor: Nivellieren fertig“) und die Fehlernummer, falls er eine meldet. Das gleiche steht im Add-on-Protokoll
+- Die App selbst sendet nie von sich aus „Pause“ (nur der Knopf ⏸); die Pause kommt vom Drucker
+
 ## 0.9.3-beta.6
 **Neu: Warteschlange zeigt die genaue Reihenfolge**
 - Wartende Drucke sind von oben nach unten nummeriert (1., 2., 3. …). Oben wird zuerst gedruckt

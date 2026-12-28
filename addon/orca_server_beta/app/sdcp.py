@@ -261,7 +261,10 @@ class Printer:
         if st not in (5, 6) or prev in (5, 6):
             return
         self._pause = {"task": tid, "count": (self._pause or {}).get("count", 0) + 1, "at": time.time(),
-                       "layer": pi.get("CurrentLayer"), "reason": ""}
+                       "layer": pi.get("CurrentLayer"), "reason": "",
+                       # Diagnose: nach welchem Schritt (z. B. 19 = Nivellieren fertig) und mit welcher Fehlernummer pausiert wurde
+                       "after": PRINT_STATUS.get(prev, f"Status {prev}") if prev is not None else "", "errno": pi.get("ErrorNumber"),
+                       "current": list((self.status or {}).get("CurrentStatus") or [])}
         if self._pause_task:
             self._pause_task.cancel()
         self._pause_task = asyncio.create_task(self._fetch_pause_reason(self._pause))
@@ -276,7 +279,8 @@ class Printer:
                 log.debug("Pausengrund nicht lesbar: %s", ex)
             if pause["reason"]:
                 break
-        log.info("Druck pausiert (Schicht %s, %s. Pause): %s", pause["layer"], pause["count"], pause["reason"] or "kein Grund gemeldet")
+        log.info("Druck pausiert (Schicht %s, %s. Pause, davor: %s, Fehlernummer %s, Maschinenstatus %s): %s", pause["layer"], pause["count"],
+                 pause.get("after"), pause.get("errno"), pause.get("current"), pause["reason"] or "kein Grund gemeldet")
 
     async def _send_raw(self, cmd: int, data: dict, wait: bool = False, timeout: float = 15):
         if not self._ws:
@@ -673,7 +677,7 @@ class Printer:
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
                 "state_code": st, "current_status": s.get("CurrentStatus"), "hint": hint,
-                "pause": {k: self._pause[k] for k in ("count", "at", "layer", "reason")} if self._pause else None,
+                "pause": {k: self._pause[k] for k in ("count", "at", "layer", "reason", "after", "errno")} if self._pause else None,
                 "machine_busy": machine == 1,
                 "filename": pi.get("Filename"), "progress": pi.get("Progress"),
                 "layer": pi.get("CurrentLayer"), "layers": pi.get("TotalLayer"),
