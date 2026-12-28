@@ -30,12 +30,13 @@ const wanted = () => purpose || (S.state.quick?.mode === 'strong' ? 'last' : 'al
 const isMore = (a, b) => parseFloat(first(a)) >= parseFloat(b);
 /** Baumstützen für die Teile, die sie brauchen. Nur ab Platte, wenn nirgends auf dem Teil gestützt werden muss (keine Spuren dort). */
 async function supports(l, all, angle) {
-  const plate = l.every(p => p.a && !p.a.model), keys = { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: plate ? '1' : '0', ...(angle > 20 ? { support_threshold_angle: '20' } : {}) };   // Schrägen bis 70° halten selbst: dort keine Stützen
+  const set = angle !== 30 && !('support_threshold_angle' in S.edits.process);   // Orca zählt ab der Waagrechten: 30 = Stützen ab 60° zur Senkrechten
+  const plate = l.every(p => p.a && !p.a.model), keys = { enable_support: '1', support_type: 'tree(auto)', support_on_build_plate_only: plate ? '1' : '0', ...(set ? { support_threshold_angle: '30' } : {}) };
   if (l.length < all.length) { for (const p of l) for (const [k, v] of Object.entries(keys)) hooks.setPart(p.uid, k, v); return; }
   for (const p of l) for (const k of Object.keys(keys)) if (p.settings[k] !== undefined) hooks.setPart(p.uid, k, '');
-  if (angle > 20) S.edits.process.support_threshold_angle = '20';
+  if (set) S.edits.process.support_threshold_angle = '30';
   await hooks.setQuick({ supports: plate ? 'tree_plate' : 'tree' });
-  if (angle > 20) emit('edits-changed');
+  if (set) emit('edits-changed');
 }
 const openBox = {};                   // aufgeklappte Bereiche über das Neuzeichnen hinweg merken
 
@@ -151,28 +152,30 @@ export async function runChecks() {
       fixText: many ? 'Teile passend hinlegen' : 'Teil passend hinlegen', short: 'Hinlegen', done: many ? 'Teile hingelegt, Stützen sind nicht nötig' : 'Teil hingelegt, Stützen sind nicht nötig', fix: () => { hooks.orient(l.map(p => p.uid)); }, alt: sup }
       : { id: 'support', level: air[0].level, title, why, ...sup });
   }
-  // --- Schräge Unterseiten bis 70° halten ohne Stützen, wenn der Drucker dort langsam fährt und gut kühlt
-  const steep = use.filter(p => p.a?.steep?.area > 100 && !on(val(p, 'enable_support')) && !edge.includes(p) && !lean.includes(p) && !air.some(x => x.p === p));
+  // --- Schräge Unterseiten unter 60° halten ohne Stützen: ab 35° stärker kühlen, über 45° auch langsamer fahren
+  const steep = use.filter(p => p.a?.steep?.area > 100 && !edge.includes(p) && !lean.includes(p) && !air.some(x => x.p === p));
   if (steep.length) {
     const top = Math.max(...steep.map(p => p.a.steep.angle)), lw = num(proc.outer_wall_line_width) || (num(mach.nozzle_diameter) || 0.4) * 1.05, wall = num(proc.outer_wall_speed);
-    const set = {};
-    for (const k of ['enable_overhang_speed', 'detect_overhang_wall']) if (!on(proc[k])) set[k] = '1';
-    for (const [k, v] of [['overhang_2_4_speed', 50], ['overhang_3_4_speed', 30], ['overhang_4_4_speed', 10]]) {
+    const set = {}, held = steep.some(p => on(val(p, 'enable_support')));
+    // Wie weit liegt die Linie bei diesem Winkel frei? Bei feinen Schichten weniger, dort muss der Lüfter früher ran
+    const bare = deg => (num(proc.layer_height) || 0.2) * Math.tan(deg * Math.PI / 180) / lw * 100, from = [25, 10, 0].find(x => x <= bare(35));
+    if (top > 45) for (const k of ['enable_overhang_speed', 'detect_overhang_wall']) if (!on(proc[k])) set[k] = '1';
+    if (top > 45) for (const [k, v] of [['overhang_2_4_speed', 50], ['overhang_3_4_speed', 30], ['overhang_4_4_speed', 10]]) {
       const now = num(proc[k]) * (/%/.test(String(first(proc[k]))) ? wall / 100 : 1);
       if (!(now > 0 && now <= v * 1.3) && !(wall <= v)) set[k] = String(v);
     }
     // Liegt die Linie zu drei Vierteln frei, rollt sich ihr Rand auf: dort noch langsamer
-    if ((num(proc.layer_height) || 0.2) * Math.tan(top * Math.PI / 180) / lw >= 0.75 && !on(proc.slowdown_for_curled_perimeters)) set.slowdown_for_curled_perimeters = '1';
+    if (bare(top) >= 75 && !on(proc.slowdown_for_curled_perimeters)) set.slowdown_for_curled_perimeters = '1';
     const cool = [...new Set(steep.map(p => Math.min(p.extruder, fils.length) - 1))].map(i => {
       const f = fils[i], t = typ(f), hot = WARP.test(t), c = {};
       if (!on(f.enable_overhang_bridge_fan)) c.enable_overhang_bridge_fan = '1';
       if (!(num(f.overhang_fan_speed) >= overhangFan(t))) c.overhang_fan_speed = String(overhangFan(t));
-      if (!hot && !(num(f.overhang_fan_threshold) <= 25)) c.overhang_fan_threshold = '25%';
+      if (!hot && !(num(f.overhang_fan_threshold) <= from)) c.overhang_fan_threshold = `${from}%`;
       return { i, f, c };
     }).filter(x => x.i >= 0 && Object.keys(x.c).length);
-    if (Object.keys(set).length || cool.length) out.push({ id: 'steep', level: top > 60 ? 'warn' : 'info', title: `${names(steep)} ${steep.length > 1 ? 'haben' : 'hat'} Überhänge bis ${top}°: gut gekühlt geht es ohne Stützen`,
-      why: 'Dafür fährt der Drucker an diesen Stellen langsamer und kühlt dort stärker. Das ist schneller als mit Stützen und spart Material.',
-      fixText: 'Kühlung und Tempo anpassen', short: 'Anpassen', done: 'Überhänge werden langsamer und besser gekühlt gedruckt', fix: async () => {
+    if (Object.keys(set).length || cool.length) out.push({ id: 'steep', level: top > 55 ? 'warn' : 'info', title: `${names(steep)} ${steep.length > 1 ? 'haben' : 'hat'} Überhänge bis ${top}°: ${held ? 'mehr Kühlung macht sie sauberer' : 'gut gekühlt geht es ohne Stützen'}`,
+      why: `Der Drucker kühlt dann an diesen Stellen stärker${Object.keys(set).length ? ' und fährt dort langsamer' : ''}.${held ? '' : ' Das ist schneller als mit Stützen und spart Material.'}`,
+      fixText: Object.keys(set).length ? 'Kühlung und Tempo anpassen' : 'Stärker kühlen', short: 'Anpassen', done: Object.keys(set).length ? 'Überhänge werden langsamer und besser gekühlt gedruckt' : 'Überhänge werden stärker gekühlt', fix: async () => {
         Object.assign(S.edits.process, set);
         for (const { i, f, c } of cool) for (const [k, v] of Object.entries(c)) {
           const x = Array.isArray(f[k]) ? [v, ...f[k].slice(1)] : v;
@@ -181,7 +184,7 @@ export async function runChecks() {
         emit('edits-changed'); } });
   }
   // --- Stützen an, obwohl nichts sie braucht
-  if (use.length && use.every(p => on(val(p, 'enable_support')) && !p.supPaint && !edge.includes(p) && free(p.a, p)) && use.some(p => p.a.steep?.angle > 58 || p.a.overhang || p.a.bridge))
+  if (use.length && use.every(p => on(val(p, 'enable_support')) && !p.supPaint && !edge.includes(p) && free(p.a, p)) && use.some(p => p.a.steep?.angle > 90 - (angle || 30) || p.a.overhang || p.a.bridge))
     out.push({ id: 'nosup', level: 'info', optional: true, title: 'Stützen sind an, werden hier aber nicht gebraucht', why: 'Alle Schrägen und Brücken halten von selbst. Ohne Stützen geht der Druck schneller und braucht weniger Material.',
       fixText: 'Stützen ausschalten', short: 'Stützen aus', done: 'Stützen sind aus', fix: async () => { use.filter(p => p.settings.enable_support !== undefined).forEach(p => hooks.setPart(p.uid, 'enable_support', '')); await hooks.setQuick({ supports: 'off' }); } });
 

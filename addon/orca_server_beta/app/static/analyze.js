@@ -5,13 +5,13 @@
 //    Vergleich mit den Nachbarn, ob die Stelle schwebt, übersteht (nur eine Seite hält) oder eine Brücke ist (beide Seiten halten).
 // 2. Schnitte: In mehreren Höhen wird die Wandstärke entlang von Linien gemessen.
 
-const SLOPE = 0.33;        // Anstieg je mm zur Seite, ab dem eine Schräge ohne Stütze hält (70° zur Senkrechten = 0,36, mit Luft fürs Raster)
+const SLOPE = 0.58;        // Anstieg je mm zur Seite, ab dem eine Schräge ohne Stütze hält (Stützen ab 60° zur Senkrechten = 0,577)
 const GROUND = 0.6;        // darunter zählt Material als „auf der Platte“ (Fasen und Rundungen am Fuß)
 
 /**
  * pos: Float32/64Array mit x,y,z je Ecke (9 Werte je Dreieck, Plattenlage, mm).
  * → null, wenn das Netz offen/fehlerhaft ist, sonst
- *   { steep:{angle,area} = Unterseiten zwischen 45 und 70°, floating:{area,z}, overhang:{reach,area,z}, bridge:{span,z}, model:bool, feet:{count,smallest}, com:{out}, flatTop, thin:{t,len,z} }
+ *   { steep:{angle,area} = Unterseiten zwischen 35 und 60°, floating:{area,z}, overhang:{reach,area,z}, bridge:{span,z}, model:bool, feet:{count,smallest}, com:{out}, flatTop, thin:{t,len,z} }
  */
 export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
   const n = pos.length;
@@ -28,14 +28,14 @@ export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
   const ox = x0 + c * 0.5037, oy = y0 + c * 0.4971;
   const cols = new Array(W * D);
   let vol = 0, mx = 0, my = 0;
-  const lean = new Float64Array(72);                         // Fläche der schrägen Unterseiten je Grad zur Senkrechten
+  const lean = new Float64Array(62);                         // Fläche der schrägen Unterseiten je Grad zur Senkrechten
   for (let i = 0; i < n; i += 9) {
     const ax = pos[i], ay = pos[i + 1], az = pos[i + 2], bx = pos[i + 3], by = pos[i + 4], bz = pos[i + 5], gx = pos[i + 6], gy = pos[i + 7], gz = pos[i + 8];
     const nz = (bx - ax) * (gy - ay) - (by - ay) * (gx - ax);
     if (nz !== 0) {
       if (nz < 0 && (az + bz + gz) / 3 - z0 > GROUND) {
         const h = Math.hypot((by - ay) * (gz - az) - (bz - az) * (gy - ay), (bz - az) * (gx - ax) - (bx - ax) * (gz - az)), g = Math.round(Math.atan2(-nz, h) * 180 / Math.PI);
-        if (g > 45 && g < 72) lean[g] += Math.hypot(nz, h) / 2;
+        if (g >= 35 && g < 62) lean[g] += Math.hypot(nz, h) / 2;
       }
       // Schwerpunkt: Säulen unter dem Dreieck (Vorzeichen über nz)
       const h = (az + bz + gz) / 3 - z0, v = nz * h / 2;
@@ -98,7 +98,7 @@ export function analyze(pos, { cells = 220, minCell = 0.4 } = {}) {
     front = next;
   }
   let steep = null;                                          // Winkel: der steilste, der auf nennenswerter Fläche vorkommt
-  for (let g = 71, sum = 0; g > 45; g--) { sum += lean[g]; if (sum >= 25 && !steep) steep = { angle: Math.min(g, 70), area: 0 }; if (steep) steep.area = sum; }
+  for (let g = 61, sum = 0; g >= 35; g--) { sum += lean[g]; if (sum >= 25 && !steep) steep = { angle: Math.min(g, 60), area: 0 }; if (steep) steep.area = sum; }
   const res = { steep, floating: null, overhang: null, bridge: null, model: false, feet: null, com: null, flatTop: 0, thin: null, volume: vol, cell: c };
   const cell2 = c * c, below = s => { if (s.i > 0) res.model = true; };
   const mark = new Set();
