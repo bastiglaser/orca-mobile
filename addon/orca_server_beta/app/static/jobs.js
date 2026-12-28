@@ -154,10 +154,16 @@ export async function refreshQueue() {
   if (q.first_layer && $('#view-device').classList.contains('active')) emit('first-layer', q.first_layer.at);
   const box = $('#q-list');
   box.innerHTML = q.items.length ? '' : '<div class="muted">Leer. In der Vorschau legst du mit „＋ Warteschlange“ Drucke hier ab.</div>';
+  let pos = 0;   // Reihenfolge: oben = zuerst, nur wartende Einträge werden nummeriert
+  const total = waiting;
+  if (total > 1) box.insertAdjacentHTML('beforeend', '<div class="muted"><small>Reihenfolge: oben wird zuerst gedruckt, unten zuletzt.</small></div>');
   for (const i of q.items) {
     const el = document.createElement('div');
     el.className = 'item';
-    el.innerHTML = `<span class="grow">${escH(i.name)}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${escH(i.quick)}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}</span><span class="q-status ${i.status}">${i.status}</span>` +
+    const nr = i.status === 'wartet' ? ++pos : 0;
+    const tag = nr ? `<b title="Platz in der Reihenfolge">${nr}.</b> ` : '';
+    const hint = nr === 1 ? '<br><small class="muted">▶ kommt als nächstes</small>' : nr && nr === total ? '<br><small class="muted">⏹ kommt zuletzt</small>' : '';
+    el.innerHTML = `<span class="grow">${tag}${escH(i.name)}${i.plate != null && !String(i.name).startsWith('Platte') ? ` · Platte ${i.plate + 1}` : ''}${i.quick ? `<br><small class="muted">⚡ ${escH(i.quick)}</small>` : ''}${i.warnings ? `<br><small style="color:var(--warn)">⚠ ${i.warnings === 1 ? '1 Warnung' : i.warnings + ' Warnungen'} beim Slicen – in der Vorschau ansehen</small>` : ''}${hint}</span><span class="q-status ${i.status}">${i.status}</span>` +
       (i.status === 'wartet' ? '<button class="ghost">▲</button><button class="ghost">▼</button><button class="ghost danger">✕</button>' :
         (i.status !== 'druckt' ? '<button class="ghost danger">✕</button>' : ''));
     const btns = el.querySelectorAll('button');
