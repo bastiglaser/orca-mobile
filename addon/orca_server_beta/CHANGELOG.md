@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.9.3-beta.5
+**Behoben: Große Druckplatten am Centauri Carbon (z. B. 248 × 249 mm) ließen sich nicht slicen**
+- Die gesperrte Fläche der Platte (beim Centauri vorne rechts) wird jetzt gegen die echte Grundfläche des Teils geprüft, nicht mehr gegen das Rechteck um das Teil. Ein Teil mit abgeschnittener Ecke oder Lücken darf nah heran, solange es die Fläche nicht berührt. Echte Berührung bleibt ein Fehler, Server und Vorab-Check rechnen gleich
+- „In die Mitte legen“ verschiebt nur noch, es verkleinert nichts mehr (vorher stillschweigend auf etwa 98 %)
+- „Anordnen“: Passt ein einzelnes Teil nur ohne die 5 mm Abstand zum Rand, wird es mittig gelegt. Größe bleibt 100 %, gedreht wird nur, wenn es sonst nicht passt
+- Vorab-Check: rote Meldung schon vor dem Slicen, wenn ein Teil die gesperrte Fläche berührt, mit „Verschieben oder drehen“. Ragt nur der Rand (Brim) über Platte oder gesperrte Fläche und Anordnen hilft nicht, kommt „Rand ausschalten“
+- Vorab-Check: Ist ein Teil nicht auf 100 %, steht das als kleiner, ausblendbarer Tipp („Größe 97,8 %“) mit „Auf 100 %“
+- Von Hand gezeichnete Sperrzonen und ihre Abstände sind unverändert
+- Am echten Drucker noch nicht gedruckt. Mit der echten Orca-Version wurde ein 248 × 249-mm-Teil mit abgeschnittener Ecke geslict und im G-Code fährt nichts durch die Sperrfläche
+
 ## 0.9.3-beta.4
 **Geändert**
 - Der Vorab-Check schlägt Stützen jetzt schon ab 60° zur Senkrechten vor (beta.3: ab 70°). Darunter reichen mehr Kühlung und langsameres Tempo

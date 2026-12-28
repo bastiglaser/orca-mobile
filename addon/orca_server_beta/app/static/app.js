@@ -243,7 +243,7 @@ function bindUi() {
   plate.setAutoLayer(() => quickState().mode === 'quality');
   initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, seam: seamOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
   initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, freeLay: plate.freeLay, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
-    shrink: plate.shrinkToFit, bed: plate.bedSize,
+    shrink: plate.shrinkToFit, center: plate.centerPart, place: plate.placeAway, canPlace: plate.canPlace, resetScale: plate.resetScale, bed: plate.bedSize,
     arrange: () => {
       const here = () => plate.partInfo().length, n = here();
       plate.arrange();

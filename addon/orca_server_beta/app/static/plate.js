@@ -78,7 +78,12 @@ function areaRects(poly) {
       if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]));
     });
     xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 0.05) rects.push([xs[k], ys[i], xs[k + 1] - xs[k], ys[i + 1] - ys[i]]);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      if (xs[k + 1] - xs[k] <= 0.05) continue;
+      const up = rects.find(r => Math.abs(r[0] - xs[k]) < 1e-6 && Math.abs(r[0] + r[2] - xs[k + 1]) < 1e-6 && Math.abs(r[1] + r[3] - ys[i]) < 1e-6);
+      if (up) up[3] = ys[i + 1] - up[1];   // gleiche Spalte, direkt darüber: ein Rechteck (wie im Server)
+      else rects.push([xs[k], ys[i], xs[k + 1] - xs[k], ys[i + 1] - ys[i]]);
+    }
   }
   return rects;
 }
@@ -621,6 +626,137 @@ function supportExtra(o) {
   return 0.2 * (o.bbox.max.z - o.bbox.min.z);
 }
 
+// ---------------------------------------------------------------- Sperrfläche gegen die echte Grundfläche
+// Geprüft wird die konvexe Hülle der XY-Punkte (nach Drehung und Größe), nicht das Umriss-Rechteck: Ein Teil mit
+// abgeschnittener Ecke darf nah an eine Sperrfläche, solange es sie nicht berührt. Gleiche Rechnung wie in_area() im Server.
+const EXCL_TOL = 0.3;  // mm, so tief darf die Hülle hineinragen (wie im Server)
+
+function hullOf(o) {
+  if (o._hull?.key === o._box.key) return o._hull;
+  const pos = o.mesh.geometry.attributes.position, e = o.mesh.matrixWorld.elements, bb = o._box.bb;
+  const res = Math.max(0.05, (bb.max.x - bb.min.x) / 8000), nb = Math.ceil((bb.max.x - bb.min.x) / res) + 2;
+  const lo = new Float64Array(nb).fill(Infinity), hi = new Float64Array(nb).fill(-Infinity), xl = new Float64Array(nb), xh = new Float64Array(nb);
+  for (let i = 0; i < pos.count; i++) {   // Verschiebung weglassen (e[12], e[13]): die Hülle gilt für Position 0
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const x = e[0] * px + e[4] * py + e[8] * pz, y = e[1] * px + e[5] * py + e[9] * pz, b = Math.max(0, Math.min(nb - 1, Math.floor((x - bb.min.x) / res)));
+    if (y < lo[b]) { lo[b] = y; xl[b] = x; }
+    if (y > hi[b]) { hi[b] = y; xh[b] = x; }
+  }
+  const pts = [];
+  for (let b = 0; b < nb; b++) if (lo[b] <= hi[b]) { pts.push([xl[b], lo[b]]); if (hi[b] > lo[b]) pts.push([xh[b], hi[b]]); }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = seq => {
+    const h = [];
+    for (const p of seq) {
+      while (h.length >= 2 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop();
+      h.push(p);
+    }
+    return h.slice(0, -1);
+  };
+  const h = pts.length < 3 ? pts : [...half(pts), ...half(pts.slice().reverse())];
+  const xs = h.map(p => p[0]), ys = h.map(p => p[1]);
+  return (o._hull = { key: o._box.key, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+}
+
+/** Eindringtiefe der Hülle (um ox, oy verschoben) in ein Rechteck [x, y, w, h]: positiv = überlappt, negativ = Abstand (mindestens). */
+function hullDepth(H, ox, oy, [rx, ry, rw, rh], floor = -1e9) {
+  const rx1 = rx + rw, ry1 = ry + rh;
+  let d = Math.min(Math.min(H.x1 + ox, rx1) - Math.max(H.x0 + ox, rx), Math.min(H.y1 + oy, ry1) - Math.max(H.y0 + oy, ry));
+  if (d <= floor || H.h.length < 3) return d;
+  const cs = [[rx, ry], [rx1, ry], [rx1, ry1], [rx, ry1]];
+  for (let i = 0; i < H.h.length; i++) {
+    const [ax, ay] = H.h[i], [bx, by] = H.h[(i + 1) % H.h.length], n = Math.hypot(bx - ax, by - ay);
+    if (n < 1e-9) continue;
+    const nx = (by - ay) / n, ny = (ax - bx) / n;   // nach außen (Hülle gegen den Uhrzeigersinn)
+    d = Math.min(d, (nx * (ax + ox) + ny * (ay + oy)) - Math.min(...cs.map(c => nx * c[0] + ny * c[1])));
+    if (d <= floor) return d;
+  }
+  return d;
+}
+
+/** Tiefste Überlappung des Teils mit der gesperrten Fläche der Platte in mm (negativ = so viel Abstand; -Infinity = keine Sperrfläche). */
+export function exclDepth(o, dx = 0, dy = 0, floor = -1e9) {
+  let d = -Infinity;
+  if (!bed.exclude.length) return d;
+  const H = hullOf(o);
+  for (const r of bed.exclude) d = Math.max(d, hullDepth(H, o.x + dx, o.y + dy, r, floor));
+  return d;
+}
+
+/** Nächste Stelle, an der das Teil mit „margin“ mm Luft (Rand) auf der Platte liegt, die Sperrfläche nicht berührt, keine Sperrzone
+ *  und kein anderes Teil trifft. Gesucht wird in 2-mm-Schritten möglichst nah an „near“. Liefert die Verschiebung [dx, dy] oder null. */
+function findSpot(o, margin, near) {
+  const bx = bed.minx || 0, by = bed.miny || 0, c = o.bbox.getCenter(new THREE.Vector3()), s = o.bbox.getSize(new THREE.Vector3());
+  const hx = s.x / 2, hy = s.y / 2, [nx, ny] = near || [c.x, c.y];
+  const xa = bx + margin + hx, xb = bx + bed.w - margin - hx, ya = by + margin + hy, yb = by + bed.d - margin - hy;
+  if (xa > xb + 0.01 || ya > yb + 0.01 || s.z > bed.h) return null;
+  const axis = (a, b, n) => {
+    const v = new Set([Math.min(Math.max(n, a), Math.max(a, b))]);
+    for (let t = a; t < b; t += 2) v.add(t);
+    v.add(Math.max(a, b));
+    return [...v];
+  };
+  const others = objects.filter(p => p !== o && p.plate === o.plate && p.bbox).map(p => p.bbox), zones = zonesFor(o.plate);
+  const limit = margin > 0 ? -margin : EXCL_TOL;
+  const cands = [];
+  for (const y of axis(ya, yb, ny)) for (const x of axis(xa, xb, nx)) cands.push([x, y]);
+  cands.sort((p, q) => Math.hypot(p[0] - nx, p[1] - ny) - Math.hypot(q[0] - nx, q[1] - ny));
+  for (const [x, y] of cands) {
+    if (others.some(b => b.min.x < x + hx + 2 && b.max.x > x - hx - 2 && b.min.y < y + hy + 2 && b.max.y > y - hy - 2)) continue;
+    if (zones.some(z => x - hx < z.x1 + ZONE_MARGIN && x + hx > z.x0 - ZONE_MARGIN && y - hy < z.y1 + ZONE_MARGIN && y + hy > z.y0 - ZONE_MARGIN)) continue;
+    if (bed.exclude.length && exclDepth(o, x - c.x, y - c.y, limit) > limit) continue;
+    return [x - c.x, y - c.y];
+  }
+  return null;
+}
+
+/** Teil auf eine Stelle legen (zuerst so, wie es liegt, sonst um 90° gedreht), an der es „margin“ mm Luft hat. Mit apply = false
+ *  wird nur geprüft, ob das geht. near: Zielpunkt, sonst die jetzige Mitte. Skalierung bleibt immer. */
+function placeSpot(o, margin, apply, near = null) {
+  const was = { rx: o.rx, ry: o.ry, rz: o.rz, x: o.x, y: o.y };
+  for (const turn of [false, true]) {
+    if (turn) rotateWorldZ(o, 90);
+    const d = findSpot(o, margin, near);
+    if (d) {
+      if (apply) { o.x += d[0]; o.y += d[1]; updateObject(o); return true; }
+      Object.assign(o, was); updateObject(o);
+      return true;
+    }
+  }
+  Object.assign(o, was); updateObject(o);
+  return false;
+}
+export function placeAway(uid, margin = 0) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return false;
+  const ok = placeSpot(o, margin, true);
+  if (ok) { persist(); redraw(); }
+  return ok;
+}
+export function canPlace(uid, margin = 0) {
+  const o = objects.find(x => x.uid === uid);
+  return !!o && placeSpot(o, margin, false);
+}
+/** „In die Mitte legen“: nur verschieben, nie Größe oder Drehung ändern. */
+export function centerPart(uid) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return;
+  const c = o.bbox.getCenter(new THREE.Vector3());
+  o.x += (bed.minx || 0) + bed.w / 2 - c.x; o.y += (bed.miny || 0) + bed.d / 2 - c.y;
+  updateObject(o); persist(); redraw();
+}
+/** Auf 100 % zurück, die Mitte bleibt. */
+export function resetScale(uid) {
+  const o = objects.find(x => x.uid === uid);
+  if (!o) return;
+  const c = o.bbox.getCenter(new THREE.Vector3());
+  o.s = 100;
+  updateObject(o);
+  const c2 = o.bbox.getCenter(new THREE.Vector3());
+  o.x += c.x - c2.x; o.y += c.y - c2.y;
+  updateObject(o); persist(); redraw();
+}
+
 export function arrange() {
   if (!objects.length) return;
   const gap = clear.on ? clear.r + 2 : 4;
@@ -654,16 +790,20 @@ export function arrange() {
     let best = null;
     // Zusatzabstand (Stützen) vor und hinter dem Teil; am Plattenrand braucht es davor keinen
     const ex = it.ex;
-    for (const rot of [0, 1]) {
-      for (const f of free) {
-        const lx = f[0] <= bx + 0.01 ? 0 : ex, ly = f[1] <= by + 0.01 ? 0 : ex;
-        const sx = rot ? it.s.y : it.s.x, sy = rot ? it.s.x : it.s.y;
-        const w = lx + sx + gap + ex, h = ly + sy + gap + ex;
-        if (lx + sx <= f[2] + 0.01 && ly + sy <= f[3] + 0.01) {
-          const sc = Math.min(f[2] - w, f[3] - h);
-          if (!best || sc < best.sc) best = { sc, f, w, h, rot, lx, ly };
+    // Ein einzelnes Teil bleibt, wie es liegt; gedreht wird nur, wenn es sonst nicht passt (die Sperrfläche ist schon als Hindernis drin)
+    for (const rots of items.length === 1 ? [[0], [1]] : [[0, 1]]) {
+      for (const rot of rots) {
+        for (const f of free) {
+          const lx = f[0] <= bx + 0.01 ? 0 : ex, ly = f[1] <= by + 0.01 ? 0 : ex;
+          const sx = rot ? it.s.y : it.s.x, sy = rot ? it.s.x : it.s.y;
+          const w = lx + sx + gap + ex, h = ly + sy + gap + ex;
+          if (lx + sx <= f[2] + 0.01 && ly + sy <= f[3] + 0.01) {
+            const sc = Math.min(f[2] - w, f[3] - h);
+            if (!best || sc < best.sc) best = { sc, f, w, h, rot, lx, ly };
+          }
         }
       }
+      if (best) break;
     }
     if (!best) { rest.push(it); continue; }
     if (best.rot) rotateWorldZ(it.o, 90);
@@ -684,6 +824,13 @@ export function arrange() {
     if (!hit) for (const o of done) { o.x += dx; o.y += dy; updateObject(o); }
   }
   // was nicht passt: auf die nächste Platte (wird dort ebenfalls angeordnet)
+  // Ein einzelnes Teil, das nur ohne die 5 mm Abstand auf die Platte passt: mittig legen (Größe bleibt, gedreht wird nur wenn nötig;
+  // die Sperrfläche zählt mit ihrer echten Hülle, nicht mit dem Umriss-Rechteck)
+  if (items.length === 1 && rest.length === 1 && placeSpot(items[0].o, 0, true, [(bed.minx || 0) + bed.w / 2, (bed.miny || 0) + bed.d / 2])) {
+    showPlate(); persist();
+    if (!arguments[0]) toast('Teil mittig gelegt (ohne Randabstand, es passt nur so)');
+    return;
+  }
   const placed = items.length - rest.length;
   if (rest.length && placed === 0) {
     toast('Ein Teil ist größer als die Druckplatte', true);
@@ -1496,12 +1643,13 @@ function deep(o) {
   return a;
 }
 // Kennwerte der Teile für den Vorab-Check: Auflagefläche und flache Unterseiten (mm²), je Lage zwischengespeichert.
+const centerOff = o => { const c = o.bbox.getCenter(new THREE.Vector3()); return [c.x - ((bed.minx || 0) + bed.w / 2), c.y - ((bed.miny || 0) + bed.d / 2)]; };
 export function partInfo(idx = plates.active) {
   return objects.filter(o => o.plate === idx && o.bbox).map(o => {
     faces(o);
     const s = o.settings || {};
     const sz = o.bbox.getSize(new THREE.Vector3()), fit = m => ((sz.x <= bed.w - m && sz.y <= bed.d - m) || (sz.y <= bed.w - m && sz.x <= bed.d - m)) && sz.z <= bed.h;
-    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, ranges: o.ranges || [], varLayer: autoLayer(o, idx) ? [autoLayer(o, idx), o.id] : null, settings: s, extruder: o.extruder || 1,
+    return { uid: o.uid, name: o.name, fine: !!autoLayer(o)?.auto, big: !fit(0), tight: !fit(10) && Math.hypot(...centerOff(o)) > 1, scale: o.s, excl: exclDepth(o), size: [sz.x, sz.y, sz.z].map(Math.round), inside: o.inside, inZone: o.inZone, ranges: o.ranges || [], varLayer: autoLayer(o, idx) ? [autoLayer(o, idx), o.id] : null, settings: s, extruder: o.extruder || 1,
       height: o.bbox.max.z - o.bbox.min.z,
       edge: Math.min(o.bbox.min.x - (bed.minx || 0), o.bbox.min.y - (bed.miny || 0), (bed.minx || 0) + bed.w - o.bbox.max.x, (bed.miny || 0) + bed.d - o.bbox.max.y), contact: o._pi.contact, ceiling: o._pi.ceiling, volume: Math.abs(o._pi.volume), surface: o._pi.surface,
       length: Math.max(o.bbox.max.x - o.bbox.min.x, o.bbox.max.y - o.bbox.min.y, o.bbox.max.z - o.bbox.min.z), supPaint: !!o.mesh.geometry.userData.faceSup };

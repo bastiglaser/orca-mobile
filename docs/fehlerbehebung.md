@@ -62,6 +62,8 @@ Die App übersetzt die Fehlercodes der Orca-CLI. Häufige Meldungen:
 
 Manche Drucker haben eine Sperrfläche (beim Centauri Carbon vorne rechts, bei anderen ein Streifen oder der Rand, in der Ansicht rot). Teil verschieben oder „Anordnen“ tippen.
 
+Geprüft wird die echte Grundfläche des Teils (die Hülle um alle Punkte), nicht das Rechteck um das Teil. Bei sehr großen Teilen, die fast die ganze Platte füllen, hilft „Anordnen“ oft nicht (es lässt 5 mm Rand). Dann den Hinweis im Vorab-Check nutzen: „Verschieben oder drehen“ legt das Teil dorthin, wo es die Fläche nicht berührt. Gibt es keinen Platz, bleibt nur Verkleinern, Schneiden oder anders Hinlegen. Ein Rand (Brim), der über die Platte oder die gesperrte Fläche ragt, lässt sich mit „Rand ausschalten“ abstellen. „In die Mitte legen“ und „Anordnen“ ändern die Größe nie, nur „Passend verkleinern“.
+
 ## „Sperrzone wird nicht eingehalten – nicht gedruckt“
 
 Der fertige G-Code würde durch eine von dir gezeichnete Sperrzone fahren. Die Meldung nennt den Grund:
