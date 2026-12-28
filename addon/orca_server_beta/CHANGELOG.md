@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.4
+**Geändert**
+- Der Vorab-Check schlägt Stützen jetzt schon ab 60° zur Senkrechten vor (beta.3: ab 70°). Darunter reichen mehr Kühlung und langsameres Tempo
+- Stärkere Kühlung an Überhängen schon ab 35° (bisher ab 45°), auch wenn Stützen an sind. Bei feinen Schichten setzt der Lüfter entsprechend früher ein. ABS, ASA, PA und PC behalten ihre Schwelle, sonst reißen die Schichten
+- Kommt das Teil anders hingelegt ohne Stützen aus, steht das weiter an erster Stelle
+
 ## 0.9.3-beta.3
 **Neu: Naht verstecken**
 - Die Naht liegt jetzt bei jedem Slice hinten in einer Linie und läuft an Rundungen schräg aus, statt einen Wulst zu bilden. An scharfen Ecken bleibt die normale Naht, dort fällt sie kaum auf

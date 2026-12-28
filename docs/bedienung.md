@@ -181,7 +181,7 @@ Vermisst jedes Teil in seiner Lage, noch bevor gesliced wird, und vergleicht es 
 | Geprüft wird | Lösung per Tipp |
 |---|---|
 | Frei schwebende Bereiche, weite Überstände, zu lange Brücken (Grenze je Material, z. B. PLA 30 mm, PETG 15 mm) | Anders hinlegen, wenn das Teil dann ohne Stützen auskommt. Sonst Baumstützen, nur an den betroffenen Teilen und möglichst nur ab der Druckplatte |
-| Schräge Überhänge bis 70° zur Senkrechten (ab Beta 0.9.3) | Mehr Kühlung und langsameres Tempo an diesen Stellen statt Stützen |
+| Schräge Überhänge von 35 bis unter 60° zur Senkrechten (ab Beta 0.9.3) | Mehr Kühlung an diesen Stellen, über 45° auch langsameres Tempo, statt Stützen |
 | Stützen an, obwohl nichts sie braucht | Ausschalten, spart Zeit und Material |
 | Schwerpunkt neben der Standfläche, Teil auf Kante oder Spitze, hoch und schmal | Hinlegen |
 | Kleine Auflage, einzelne kleine Füße, Material mit Verzug | Rand |
