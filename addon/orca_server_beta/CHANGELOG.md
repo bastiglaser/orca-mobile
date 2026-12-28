@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.6
+**Neu: Warteschlange zeigt die genaue Reihenfolge**
+- Wartende Drucke sind von oben nach unten nummeriert (1., 2., 3. …). Oben wird zuerst gedruckt
+- Der erste trägt „▶ kommt als nächstes“, der letzte „⏹ kommt zuletzt“; bei mehreren Einträgen steht ein kurzer Hinweis zur Reihenfolge darüber
+- Nur Anzeige, am Ablauf und am Druckstart (Bestätigung „Platte leer“) ändert sich nichts. Mit ▲/▼ änderst du die Reihenfolge, die Nummern ziehen mit
+
 ## 0.9.3-beta.5
 **Behoben: Große Druckplatten am Centauri Carbon (z. B. 248 × 249 mm) ließen sich nicht slicen**
 - Die gesperrte Fläche der Platte (beim Centauri vorne rechts) wird jetzt gegen die echte Grundfläche des Teils geprüft, nicht mehr gegen das Rechteck um das Teil. Ein Teil mit abgeschnittener Ecke oder Lücken darf nah heran, solange es die Fläche nicht berührt. Echte Berührung bleibt ein Fehler, Server und Vorab-Check rechnen gleich
