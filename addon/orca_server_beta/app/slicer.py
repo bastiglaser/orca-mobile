@@ -85,20 +85,89 @@ def bed_points(v, least: int = 3) -> list[tuple[float, float]]:
     return pts if len(pts) >= least else []
 
 
-def in_area(poly: list, mn, mx, tol: float = 0.3) -> bool:
-    """Ragt das Rechteck mn…mx in die Sperrfläche? Die Fläche darf ein Rahmen sein (Anycubic Kobra 3: gesperrt ist nur der
-    Rand) oder aus mehreren Streifen bestehen (Kobra 3 Max, Qidi X-Plus 4). Ihr Umriss-Rechteck wäre dann die ganze Platte."""
-    a, b = np.array(mn[:2], float) + tol, np.array(mx[:2], float) - tol
-    if (b <= a).any():
-        a = b = (a + b) / 2
-    n = 60
-    gx, gy = (np.concatenate([np.linspace(a[i], b[i], n), np.arange(a[i], b[i], 1.0)]) for i in (0, 1))
-    x, y = (m.ravel() for m in np.meshgrid(gx, gy))
-    inside = np.zeros(len(x), bool)
-    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
-        if y1 != y2:
-            inside ^= ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
-    return bool(inside.any())
+def area_rects(poly: list) -> list[tuple[float, float, float, float]]:
+    """Sperrfläche in Rechtecke (x0, y0, x1, y1) zerlegen – gleiche Rechnung wie areaRects() in plate.js.
+    Die Fläche darf ein Rahmen sein (Anycubic Kobra 3: gesperrt ist nur der Rand) oder aus mehreren Streifen bestehen
+    (Kobra 3 Max, Qidi X-Plus 4); das Rechteck um alles herum wäre dann die ganze Platte."""
+    if len(poly) < 3:
+        return []
+    ys = sorted({p[1] for p in poly})
+    rects: list[list[float]] = []
+    for y0, y1 in zip(ys, ys[1:]):
+        y, xs = (y0 + y1) / 2, []
+        for k, p in enumerate(poly):
+            q = poly[(k + 1) % len(poly)]
+            if (p[1] > y) != (q[1] > y):
+                xs.append(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]))
+        xs.sort()
+        for k in range(0, len(xs) - 1, 2):
+            if xs[k + 1] - xs[k] > 0.05:
+                last = next((r for r in rects if abs(r[0] - xs[k]) < 1e-6 and abs(r[2] - xs[k + 1]) < 1e-6 and abs(r[3] - y0) < 1e-6), None)
+                if last:
+                    last[3] = y1   # gleiche Spalte, direkt darüber: zu einem Rechteck verschmelzen
+                else:
+                    rects.append([xs[k], y0, xs[k + 1], y1])
+    return [tuple(r) for r in rects]
+
+
+def convex_hull(pts) -> list[tuple[float, float]]:
+    """Konvexe Hülle (Monotone Chain), gegen den Uhrzeigersinn."""
+    pts = sorted(set(map(tuple, pts)))
+    if len(pts) < 3:
+        return pts
+    def half(seq):
+        h: list = []
+        for p in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+                h.pop()
+            h.append(p)
+        return h[:-1]
+    return half(pts) + half(pts[::-1])
+
+
+def xy_hull(v, res: float = 0.05) -> list[tuple[float, float]]:
+    """Konvexe Hülle der Grundfläche (XY) eines Netzes. Vorab je 0,05-mm-Spalte nur der unterste und oberste Punkt
+    (die Hülle liegt dann höchstens 0,05 mm innen), damit auch Millionen Eckpunkte schnell gehen."""
+    xy = np.asarray(v, float)[:, :2]
+    xy = xy[np.isfinite(xy).all(axis=1)]
+    if len(xy) == 0:
+        return []
+    col = ((xy[:, 0] - xy[:, 0].min()) / res).astype(np.int64)
+    order = np.lexsort((xy[:, 1], col))
+    xy, col = xy[order], col[order]
+    first = np.r_[0, np.flatnonzero(np.diff(col)) + 1]
+    last = np.r_[first[1:] - 1, len(col) - 1]
+    return convex_hull(xy[np.r_[first, last]].tolist())
+
+
+def hull_depth(hull: list, rect: tuple, floor: float = -1e9) -> float:
+    """Eindringtiefe einer konvexen Hülle in ein Rechteck (Trennachsen-Satz). Positiv = überlappt so tief, negativ = Abstand
+    (mindestens). Rechnet nur bis „floor“: ist schon klar, dass es kleiner ist, kommt früh ein Wert ≤ floor zurück.
+    Gleiche Rechnung wie exclDepth() in plate.js."""
+    rx0, ry0, rx1, ry1 = rect
+    xs, ys = [p[0] for p in hull], [p[1] for p in hull]
+    d = min(min(max(xs), rx1) - max(min(xs), rx0), min(max(ys), ry1) - max(min(ys), ry0))
+    if d <= floor or len(hull) < 3:
+        return d
+    corners = ((rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1))
+    for (ax, ay), (bx, by) in zip(hull, hull[1:] + hull[:1]):
+        n = math.hypot(bx - ax, by - ay)
+        if n < 1e-9:
+            continue
+        nx, ny = (by - ay) / n, (ax - bx) / n          # nach außen (Hülle gegen den Uhrzeigersinn)
+        h1 = nx * ax + ny * ay                         # Hülle liegt auf der Innenseite dieser Kante
+        r0 = min(nx * x + ny * y for x, y in corners)
+        d = min(d, h1 - r0)
+        if d <= floor:
+            return d
+    return d
+
+
+def in_area(poly: list, mn, mx, tol: float = 0.3, hull: list | None = None) -> bool:
+    """Ragt die Grundfläche (konvexe Hülle; ohne Angabe das Rechteck mn…mx) in die Sperrfläche? Mehr als „tol“ mm tief = ja."""
+    if hull is None:
+        hull = [(mn[0], mn[1]), (mx[0], mn[1]), (mx[0], mx[1]), (mn[0], mx[1])]
+    return any(hull_depth(hull, r, tol) > tol for r in area_rects(poly))
 
 
 def bed_check(parts: list, machine: dict, zones: list | None = None):
@@ -126,9 +195,9 @@ def bed_check(parts: list, machine: dict, zones: list | None = None):
             raise ValueError(f"„{m.name}“ ist {size[2]:.0f} mm hoch, der Drucker schafft {zmax:.0f} mm. Bitte verkleinern oder hinlegen.")
         if mn[0] < x0 - 0.5 or mx[0] > x1 + 0.5 or mn[1] < y0 - 0.5 or mx[1] > y1 + 0.5:
             raise ValueError(f"„{m.name}“ ragt über den Rand der Druckplatte. Bitte verschieben oder „Anordnen“ tippen.")
-        if ex and in_area(ex, mn, mx):
+        if ex and in_area(ex, mn, mx) and in_area(ex, mn, mx, hull=xy_hull(v)):   # Rechteck nur als schnelle Vorprüfung, entscheidet die echte Grundfläche
             raise ValueError(f"„{m.name}“ liegt im gesperrten Bereich der Platte (in der Ansicht rot markiert). "
-                             "Bitte verschieben oder „Anordnen“ tippen.")
+                             "Bitte verschieben oder um 90° drehen (nicht „Anordnen“, wenn das Teil fast so groß wie die Platte ist).")
         for k, z in enumerate(zones or [], 1):
             g = KEEPOUT_MARGIN
             if mn[0] < z["x1"] + g and mx[0] > z["x0"] - g and mn[1] < z["y1"] + g and mx[1] > z["y0"] - g:

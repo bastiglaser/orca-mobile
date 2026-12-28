@@ -61,11 +61,17 @@ export async function runChecks() {
   for (const p of big.slice(0, 1)) out.push(p.big
     ? { id: 'big', level: 'bad', title: `„${p.name}“ ist zu groß für den Drucker`, why: `Das Teil misst ${p.size.join(' × ')} mm, die Platte ${hooks.bed().join(' × ')} mm. Vielleicht hilft eine andere Lage, sonst verkleinern oder schneiden.`,
       fixText: 'Passend verkleinern', short: 'Verkleinern', fix: () => `„${p.name}“ hat jetzt ${hooks.shrink(p.uid)} % der Größe` }
-    : { id: 'big', level: 'bad', title: `„${p.name}“ passt nur genau in die Mitte`, why: 'Das Teil ist fast so groß wie die Platte.', fixText: 'In die Mitte legen', short: 'Mittig legen', done: 'Teil liegt in der Mitte', fix: () => { hooks.shrink(p.uid); } });
+    : { id: 'big', level: 'bad', title: `„${p.name}“ passt nur genau in die Mitte`, why: 'Das Teil ist fast so groß wie die Platte. Die Größe bleibt, es wird nur verschoben.', fixText: 'In die Mitte legen', short: 'Mittig legen', done: 'Teil liegt in der Mitte', fix: () => { hooks.center(p.uid); } });
   const off = parts.filter(p => !p.inside && !big.includes(p)), zone = parts.filter(p => p.inside && p.inZone);
   if (off.length) out.push({ id: 'outside', level: 'bad', title: `${names(off)} ${off.length > 1 ? 'liegen' : 'liegt'} nicht ganz auf der Platte`,
     why: 'Solche Teile werden nicht mitgedruckt.', fixText: 'Anordnen', short: 'Anordnen', done: 'Teile neu angeordnet', fix: hooks.arrange });
   if (zone.length) out.push({ id: 'zone', level: 'bad', title: `${names(zone)} ${zone.length > 1 ? 'liegen' : 'liegt'} in der Sperrzone`, why: 'Dort liegt noch ein fertiges Teil.' });
+  // Das Teil berührt die gesperrte Fläche der Platte (gerechnet mit seiner echten Grundfläche): verschieben oder um 90° drehen
+  const blocked = parts.filter(p => p.inside && p.excl > 0.3);
+  if (blocked.length) out.push({ id: 'excl', level: 'bad', title: `${names(blocked)} ${blocked.length > 1 ? 'berühren' : 'berührt'} die gesperrte Fläche der Platte`,
+    why: 'Die Fläche ist in der Ansicht rot. Dort darf nichts liegen, der Drucker fährt dort nicht hin.',
+    ...(blocked.every(p => hooks.canPlace(p.uid, 0)) ? { fixText: 'Verschieben oder drehen', short: 'Verschieben', done: 'Teil von der gesperrten Fläche weggelegt',
+      fix: () => { blocked.forEach(p => hooks.place(p.uid, 0)); } } : { why: 'Die Fläche ist in der Ansicht rot. So groß passt das Teil in keiner Lage daneben: bitte verkleinern, schneiden oder anders hinlegen.' }) });
   const hit = hooks.collisions();
   if (hit.length) out.push({ id: 'collide', level: 'bad', title: hit.length > 1 ? 'Mehrere Teile stehen ineinander' : `„${hit[0][0]}“ und „${hit[0][1]}“ stehen ineinander`,
     why: 'So lässt sich die Platte nicht sauber drucken.', fixText: 'Anordnen', short: 'Anordnen', done: 'Teile neu angeordnet', fix: hooks.arrange });
@@ -124,8 +130,22 @@ export async function runChecks() {
 
   // --- Rand ragt über die Platte
   const wide = p => (/^(outer_only|outer_and_inner)$/.test(val(p, 'brim_type')) ? num(val(p, 'brim_width')) || 0 : 0);
-  const over = use.filter(p => wide(p) > p.edge + 0.01);
-  if (over.length) out.push({ id: 'edge', level: 'warn', title: `Der Rand von ${names(over)} ragt über die Platte`, why: 'Das Teil liegt zu nah an der Kante.', fixText: 'Anordnen', short: 'Anordnen', done: 'Teile neu angeordnet', fix: hooks.arrange });
+  const over = use.filter(p => wide(p) > p.edge + 0.01 || (wide(p) > 0 && p.excl > -wide(p) && p.excl <= 0.3));
+  if (over.length) {
+    // Hilft Verschieben/Anordnen? Sonst bleibt nur, den Rand wegzulassen (großes Teil, schmale Platte)
+    const roomy = over.filter(p => hooks.canPlace(p.uid, wide(p))), tight = over.filter(p => !roomy.includes(p));
+    const noBrim = { fixText: 'Rand ausschalten', short: 'Rand aus', done: 'Rand ist aus', fix: () => over.forEach(p => hooks.setPart(p.uid, 'brim_type', 'no_brim')) };
+    const title = `Der Rand von ${names(over)} ragt über die ${over.some(p => p.excl > -wide(p)) ? 'gesperrte Fläche oder die Platte' : 'Platte'}`;
+    out.push({ id: 'edge', level: 'warn', title,
+      why: tight.length ? 'Das Teil ist so groß, dass der Rand nirgends Platz hat. Ohne Rand passt es.' : 'Das Teil liegt zu nah an der Kante oder an der gesperrten Fläche.',
+      ...(tight.length ? noBrim : { fixText: 'Anordnen', short: 'Anordnen', done: 'Teile verschoben', fix: () => { over.forEach(p => hooks.place(p.uid, wide(p))); }, alt: noBrim }) });
+  }
+
+  // --- Teil nicht auf 100 %: nur ein Hinweis (wer es so will, blendet ihn aus)
+  const scaled = use.filter(p => Math.abs(p.scale - 100) > 0.05);
+  if (scaled.length) out.push({ id: 'scale', level: 'info', optional: true, title: scaled.length > 1 ? `${scaled.length} Teile haben nicht 100 % Größe` : `Größe ${String(Math.round(scaled[0].scale * 10) / 10).replace('.', ',')} %`,
+    why: scaled.length > 1 ? 'Die Teile sind verkleinert oder vergrößert.' : `„${scaled[0].name}“ ist verkleinert oder vergrößert (zum Beispiel von „Passend verkleinern“).`,
+    fixText: 'Auf 100 %', short: 'Auf 100 %', done: 'Größe ist 100 %', fix: () => scaled.forEach(p => hooks.resetScale(p.uid)) });
 
   // --- Stützen: wo beginnt etwas in der Luft, und hält es trotzdem? (ohne Messung: große flache Unterseiten)
   const air = use.map(p => {
