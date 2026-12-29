@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.9
+**Neu: Warnung bei möglicher doppelter Extrusion (Arachne-Fehler)**
+- Bekannter Fehler im Wandgenerator Arachne (Orca, Bambu Studio, PrusaSlicer, Cura): einzelne Schichten können Material doppelt auf dieselbe Stelle drucken, meist bei Gittern mit dünnen Stegen
+- Nach dem Slicen sucht der Server in jeder Schicht nach fast deckungsgleichen, parallelen Druckbahnen (< 0,1 mm Abstand, ab 30 mm). Bei Treffern erscheint ein Hinweis mit Schichtnummern und Abhilfe (Wandgenerator „Klassisch“, Teil drehen/verschieben)
+- Nur eine Warnung: Slice, Vorschau und Druckstart ändern sich nicht. Der eigentliche Fix steckt erst in einem kommenden OrcaSlicer (laut Bericht 2.5.5)
+
 ## 0.9.3-beta.7
 **Diagnose: Pause direkt nach dem Nivellieren (Centauri Carbon)**
 - Die Pause-Zeile am Gerät nennt jetzt auch, nach welchem Schritt der Drucker pausiert hat (z. B. „davor: Nivellieren fertig“) und die Fehlernummer, falls er eine meldet. Das gleiche steht im Add-on-Protokoll

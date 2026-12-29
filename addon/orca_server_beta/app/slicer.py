@@ -384,6 +384,9 @@ def keepout_error(res: dict) -> str | None:
     return "Sperrzone wird nicht eingehalten – nicht gedruckt:\n" + "\n".join(parts)
 
 
+DOUBLE_NOTE = ("Möglicherweise doppelte Extrusion in {n} Schicht(en) (Schicht {layers}, bis {mm} mm): Bekannter Fehler im Wandgenerator "
+               "Arachne (Orca, Bambu Studio, PrusaSlicer). Die Füllung kann dort Material doppelt auf dieselbe Stelle legen. "
+               "Schichtvorschau prüfen; Abhilfe: Wandgenerator „Klassisch“ oder Teil leicht drehen/verschieben und neu slicen.")
 KEEPOUT_NOTE = ("Sperrzone aktiv: Orca leitet Leerfahrten außen herum, die Auto-Nivellierung wird für diesen Druck "
                 "ausgeschaltet. Bewegungen, die der Drucker selbst macht (Referenzfahrt, Düsenreinigung, Filamentwechsel), "
                 "stehen nicht im G-Code – beim ersten Druck zuschauen.")
@@ -1314,6 +1317,10 @@ class Slicer:
         info["bed_type"] = str(req.get("bed_type") or "")
         info["quick"] = req.get("quick") or ""
         info["used"] = clean_used(req.get("used"))
+        dbl = info.get("double_extrusion") or []
+        if dbl:
+            ls = ", ".join(str(d["layer"] + 1) for d in dbl[:6]) + (" …" if len(dbl) > 6 else "")
+            job.warnings.append(DOUBLE_NOTE.format(n=len(dbl), layers=ls, mm=max(d["mm"] for d in dbl)))
         info["warnings"] = job.warnings[:20]
         info["pipe_events"] = job.pipe_events
         info["calib"] = req.get("calib")

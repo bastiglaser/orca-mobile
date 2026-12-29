@@ -28,6 +28,60 @@ _run = re.compile(rb"(?:G1 X" + _NUM + rb" Y" + _NUM + rb" E" + _NUM + rb"\n){6,
 _run_words = bytes.maketrans(b"GXYE\n", b"     ")
 
 
+# Doppelte Extrusion (Arachne-Fehler in Orca/Bambu/Prusa/Cura, Meldung 12/2026): zwei fast deckungsgleiche Druckbahnen
+# derselben Schicht. Wir suchen parallele Bahnen < ~0,1 mm Abstand (echte Nachbarlinien liegen ≥ 0,3 mm auseinander).
+_DBL_TYPES = [TYPE_IDX[t.lower()] for t in ("Outer wall", "Inner wall", "Overhang wall", "Sparse infill", "Internal solid infill",
+                                            "Top surface", "Bottom surface", "Bridge", "Internal Bridge", "Gap infill")]
+DBL_MIN_MM = 30.0   # ab so viel doppelt belegter Bahnlänge in einer Schicht melden
+
+
+def double_extrusion(segs, typ, layer_start: list[int], cell: float = 0.2, step: float = 0.1) -> list[dict]:
+    """Liefert [{layer, z?, mm}] für Schichten mit mehr als DBL_MIN_MM doppelt gedruckter Bahn. Nur zur Warnung."""
+    n = len(typ)
+    if n < 10 or not layer_start:
+        return []
+    a = np.frombuffer(segs, dtype=np.float32).reshape(-1, 5)
+    t = np.frombuffer(typ, dtype=np.uint8)
+    out = []
+    bounds = list(layer_start) + [n]
+    for li in range(len(layer_start)):
+        lo, hi = bounds[li], bounds[li + 1]
+        if hi - lo < 10:
+            continue
+        sel = np.nonzero(np.isin(t[lo:hi], _DBL_TYPES))[0]
+        if len(sel) < 10:
+            continue
+        seg = a[lo:hi][sel].astype(np.float64)
+        dx, dy = seg[:, 2] - seg[:, 0], seg[:, 3] - seg[:, 1]
+        ln = np.hypot(dx, dy)
+        ok = ln >= 0.3
+        if ok.sum() < 10:
+            continue
+        seg, dx, dy, ln, sid = seg[ok], dx[ok], dy[ok], ln[ok], sel[ok]
+        cnt = np.maximum(1, np.ceil(ln / step).astype(np.int64))
+        rep = np.repeat(np.arange(len(ln)), cnt)
+        first = np.cumsum(cnt) - cnt
+        f = (np.arange(len(rep)) - first[rep] + 0.5) / cnt[rep]
+        px, py = seg[rep, 0] + dx[rep] * f, seg[rep, 1] + dy[rep] * f
+        key = (np.floor(px / cell).astype(np.int64) + 1_000_000) * 4_000_000 + (np.floor(py / cell).astype(np.int64) + 1_000_000)
+        order = np.argsort(key, kind="stable")
+        k2, r2 = key[order], rep[order]
+        ux, uy = dx / ln, dy / ln
+        flag = np.zeros(len(k2), dtype=bool)
+        for off in (1, 2, 3):   # nicht nur direkte Nachbarn vergleichen (mehrere Punkte je Zelle)
+            if len(k2) <= off:
+                break
+            ra, rb = r2[off:], r2[:-off]
+            hit = (k2[off:] == k2[:-off]) & (np.abs(sid[ra] - sid[rb]) > 6) & \
+                  (np.abs(ux[ra] * uy[rb] - uy[ra] * ux[rb]) < 0.1)
+            flag[off:] |= hit
+            flag[:-off] |= hit
+        mm = float(flag.sum()) * step / 2   # beide Bahnen sind markiert → halbieren = Länge der doppelten Strecke
+        if mm >= DBL_MIN_MM:
+            out.append({"layer": li, "mm": round(mm)})
+    return out
+
+
 def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -> dict:
     x = y = z = e = 0.0
     abs_xyz, abs_e = True, False
@@ -237,13 +291,17 @@ def parse(path: Path, out_bin: Path, with_travel: bool = False, progress=None) -
         ea = np.frombuffer(ext, dtype=np.float32).reshape(-1, 5)
         for k in range(5):
             fh.write(np.ascontiguousarray(ea[:, k]).tobytes())
+    try:
+        dbl = double_extrusion(segs, typ, layer_start)
+    except Exception:  # nur Hinweis – nie den Slice daran scheitern lassen
+        dbl = []
     del segs, ext
     used = sorted(set(typ))
     if "estimated printing time (normal mode)" not in stats and stats.get("total estimated time"):
         stats["estimated printing time (normal mode)"] = stats["total estimated time"]  # Bambu-Kopf
     return {"segments": n_seg, "layers": len(layer_start), "types": TYPES, "used_types": used,
             "used_tools": sorted(set(tools)),
-            "max_z": max(layer_z) if layer_z else 0, "stats": stats}
+            "max_z": max(layer_z) if layer_z else 0, "stats": stats, "double_extrusion": dbl[:50]}
 
 
 def compact(bin_path: Path, out: Path) -> None:
