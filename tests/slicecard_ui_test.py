@@ -311,7 +311,7 @@ try:
             const save = g.attributes.position; g.attributes.position = new A(a, 3); o._pi = null; const t = performance.now(); window.__om.plate.partInfo(); const d = performance.now() - t;
             g.attributes.position = save; o._pi = null; return d; }""")
         check(ms < 400, f"Prüfung großes Modell {ms:.0f} ms (danach zwischengespeichert)")
-        # Farbabfall sparen: Spülen in Füllung/Teil, ≥3 Wände, 1 mm oben/unten – höhere Wandzahl der Vorlage bleibt
+        # Farbabfall sparen: Spülen in die Füllung, ≥3 Wände, 1 mm oben/unten – höhere Wandzahl der Vorlage bleibt
         w = pg.evaluate("""async () => { const { S } = window.__om; const q = await import('./quick.js'); const r = {};
             S.state.quick = { mode: 'speed', waste: true }; r.speed = q.quickOverrides();
             S.state.quick = { mode: 'strong', waste: true }; r.strong = q.quickOverrides();

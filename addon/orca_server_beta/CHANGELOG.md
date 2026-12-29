@@ -2,7 +2,8 @@
 
 ## 0.9.3-beta.8
 **Neu: Schalter „Farbabfall sparen“ (Mehrfarbdruck) in der Schnellwahl**
-- Das Spülmaterial beim Farbwechsel landet in Füllung und Teil statt im Abfall. Damit es nicht durchscheint, setzt der Schalter mindestens 3 Wände (hat die Vorlage mehr, z. B. „Stabil“ 5, bleibt das) und 1 mm Mindestdicke oben und unten (gilt für jede Schichthöhe)
+- Das Spülmaterial beim Farbwechsel landet in der Füllung statt im Abfall. Damit es nicht durchscheint, setzt der Schalter mindestens 3 Wände (hat die Vorlage mehr, z. B. „Stabil“ 5, bleibt das) und 1 mm Mindestdicke oben und unten (gilt für jede Schichthöhe)
+- Bewusst nicht „ins Teil spülen“: Das druckt die Wände in Spülfarbe und mischt die Farben im sichtbaren Modell. Wirkt laut Orca nur mit eingeschaltetem Reinigungsturm
 - Gilt für jede Schnellwahl und für „Profil“, Standardwerte der Vorlagen bleiben unverändert. Bei einfarbigen Drucken ohne Wirkung. Dünne oder kleine Teile haben wenig Füllung: dort bleibt trotzdem Abfall
 - Am Centauri Carbon mit Canvas noch ungetestet: Ob der Drucker so spült, zeigt erst ein echter Mehrfarbdruck
 

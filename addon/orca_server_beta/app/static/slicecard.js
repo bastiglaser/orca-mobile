@@ -11,7 +11,7 @@ let last = null;           // Stand der Karte: wird beim Slicen mitgeschickt und
 
 export const optName = k => { const m = S.meta?.options?.[k]; return (m && (m.label_de || m.full_label_de || m.label)) || k; };
 // Einfache Wörter für die häufigsten Werte, überall gleich (Karte, Empfehlung, Vorschau, Meldungen). Der Name aus „Einstellungen“ steht klein daneben.
-const PLAIN = { wall_loops: 'Wände', flush_into_infill: 'Spülen in die Füllung', flush_into_objects: 'Spülen ins Teil', top_shell_thickness: 'Mindestdicke oben (mm)', bottom_shell_thickness: 'Mindestdicke unten (mm)', sparse_infill_density: 'Füllung innen', top_shell_layers: 'Deckschichten oben', bottom_shell_layers: 'Bodenschichten unten',
+const PLAIN = { wall_loops: 'Wände', flush_into_infill: 'Spülen in die Füllung', top_shell_thickness: 'Mindestdicke oben (mm)', bottom_shell_thickness: 'Mindestdicke unten (mm)', sparse_infill_density: 'Füllung innen', top_shell_layers: 'Deckschichten oben', bottom_shell_layers: 'Bodenschichten unten',
   sparse_infill_pattern: 'Füllmuster', brim_type: 'Rand (Brim)', brim_width: 'Randbreite',
   nozzle_temperature: 'Düsentemperatur', nozzle_temperature_initial_layer: 'Düse, erste Schicht', textured_plate_temp: 'Betttemperatur', hot_plate_temp: 'Betttemperatur', cool_plate_temp: 'Betttemperatur', eng_plate_temp: 'Betttemperatur',
   outer_wall_speed: 'Tempo der Außenwand', filament_max_volumetric_speed: 'Materialfluss höchstens', support_top_z_distance: 'Abstand zur Stütze', elefant_foot_compensation: 'Unterste Schicht schmaler',

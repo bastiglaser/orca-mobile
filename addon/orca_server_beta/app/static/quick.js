@@ -90,11 +90,11 @@ export function seamOverrides() {
   return S.state.hide_seam === false || own?.seam ? {} : { ...SEAM };
 }
 
-// „Farbabfall sparen“ (Mehrfarbdruck): Spülmaterial landet in Füllung und Teil statt im Abfall. Damit es nicht durchscheint:
+// „Farbabfall sparen“ (Mehrfarbdruck): Spülmaterial landet in der Füllung statt im Abfall. Damit es nicht durchscheint:
 // mindestens 3 Wände und 1 mm dicke Ober-/Unterseite (Mindestdicke in mm, gilt für jede Schichthöhe). Höhere Wandzahl der Vorlage bleibt.
 export function wasteOverrides(mode) {
   const walls = parseInt(quickValues(mode).wall_loops, 10);
-  return { flush_into_infill: '1', flush_into_objects: '1', wall_loops: String(walls > 3 ? walls : 3), top_shell_thickness: '1', bottom_shell_thickness: '1' };
+  return { flush_into_infill: '1', wall_loops: String(walls > 3 ? walls : 3), top_shell_thickness: '1', bottom_shell_thickness: '1' };
 }
 
 export function quickState() { return { mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, waste: false, ...(S.state.quick || {}) }; }

@@ -562,7 +562,7 @@ function renderQuick() {
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
-  if (q.waste) parts.push('Farbabfall sparen: Spülen in Füllung/Teil, mind. 3 Wände, 1 mm oben und unten (nur bei Mehrfarbdruck wirksam)');
+  if (q.waste) parts.push('Farbabfall sparen: Spülen in die Füllung, mind. 3 Wände, 1 mm oben und unten (nur bei Mehrfarbdruck wirksam)');
   quickNote(parts);
   $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
   renderSliceCard();
