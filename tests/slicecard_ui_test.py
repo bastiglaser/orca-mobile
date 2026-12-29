@@ -311,6 +311,14 @@ try:
             const save = g.attributes.position; g.attributes.position = new A(a, 3); o._pi = null; const t = performance.now(); window.__om.plate.partInfo(); const d = performance.now() - t;
             g.attributes.position = save; o._pi = null; return d; }""")
         check(ms < 400, f"Prüfung großes Modell {ms:.0f} ms (danach zwischengespeichert)")
+        # Farbabfall sparen: Spülen in Füllung/Teil, ≥3 Wände, 1 mm oben/unten – höhere Wandzahl der Vorlage bleibt
+        w = pg.evaluate("""async () => { const { S } = window.__om; const q = await import('./quick.js'); const r = {};
+            S.state.quick = { mode: 'speed', waste: true }; r.speed = q.quickOverrides();
+            S.state.quick = { mode: 'strong', waste: true }; r.strong = q.quickOverrides();
+            S.state.quick = { mode: 'speed', waste: false }; r.off = q.quickOverrides(); S.state.quick = {}; return r; }""")
+        check(w["speed"].get("flush_into_infill") == "1" and w["speed"].get("wall_loops") == "3" and w["speed"].get("top_shell_thickness") == "1", "Farbabfall sparen: Speed → 3 Wände, spülen in Füllung, 1 mm", str(w["speed"]))
+        check(w["strong"].get("wall_loops") == "5", "Farbabfall sparen: Stabil behält 5 Wände")
+        check("flush_into_infill" not in w["off"] and w["off"].get("wall_loops") == "2", "Farbabfall sparen aus: Vorlage unverändert")
         check(not errors, "keine JS-Fehler", str(errors))
         b.close()
 finally:

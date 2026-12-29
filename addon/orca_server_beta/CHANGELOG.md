@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.8
+**Neu: Schalter „Farbabfall sparen“ (Mehrfarbdruck) in der Schnellwahl**
+- Das Spülmaterial beim Farbwechsel landet in Füllung und Teil statt im Abfall. Damit es nicht durchscheint, setzt der Schalter mindestens 3 Wände (hat die Vorlage mehr, z. B. „Stabil“ 5, bleibt das) und 1 mm Mindestdicke oben und unten (gilt für jede Schichthöhe)
+- Gilt für jede Schnellwahl und für „Profil“, Standardwerte der Vorlagen bleiben unverändert. Bei einfarbigen Drucken ohne Wirkung. Dünne oder kleine Teile haben wenig Füllung: dort bleibt trotzdem Abfall
+- Am Centauri Carbon mit Canvas noch ungetestet: Ob der Drucker so spült, zeigt erst ein echter Mehrfarbdruck
+
 ## 0.9.3-beta.7
 **Diagnose: Pause direkt nach dem Nivellieren (Centauri Carbon)**
 - Die Pause-Zeile am Gerät nennt jetzt auch, nach welchem Schritt der Drucker pausiert hat (z. B. „davor: Nivellieren fertig“) und die Fehlernummer, falls er eine meldet. Das gleiche steht im Add-on-Protokoll
