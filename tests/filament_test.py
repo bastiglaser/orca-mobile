@@ -89,7 +89,7 @@ class _C:
     def __init__(self, d): self.d = d
     async def get(self, url): return _R(self.d)
 _p = printers.Moonraker.__new__(printers.Moonraker)
-_p.url = "http://x"; _p.objects = None
+_p.objects = None; printers.Moonraker.url = property(lambda s: "http://x")
 assert asyncio.run(_p._objects(_C(None))) == [] and _p.objects is None
 assert asyncio.run(_p._objects(_C({"result": {"objects": []}}))) == [] and _p.objects is None
 assert asyncio.run(_p._objects(_C({"result": {"objects": ["extruder", "print_task_config"]}}))) == ["extruder", "print_task_config"]
