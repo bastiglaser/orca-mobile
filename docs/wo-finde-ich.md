@@ -68,6 +68,7 @@ Alle Funktionen von A bis Z mit dem Weg in der App. Der Pfeil → heißt „dann
 | **Platte prüfen & nächsten Druck starten** | Aufträge → ▶ Platte prüfen & nächsten Druck starten | Auftrag wartet |
 | **Position, Drehen, Skalieren** | Objektfenster → X / Y / Skalierung / Drehen | Teil gewählt |
 | **Profile vom PC übernehmen** | Einstellungen → ⇅ PC/Cloud → 📦 Datei übernehmen | immer |
+| **Mehrere eigene Profile löschen** oder einem Drucker zuordnen | Einstellungen → ⇅ PC/Cloud → 🗂 Eigene Profile aufräumen | immer |
 | **Profile zum PC exportieren** | Einstellungen → ⇅ PC/Cloud → 📦 → „alle eigenen Profile als ZIP“ | immer |
 | **Projekt speichern / öffnen** | Vorbereiten → ＋ → 📁 Projekte & Export | immer |
 | **Prozessprofil** | Vorbereiten → ▾ Drucker, Profil und Druckplatte · Einstellungen → Prozess | immer (grau bei aktiver Schnellwahl) |

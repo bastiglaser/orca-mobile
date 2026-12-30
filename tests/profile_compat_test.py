@@ -131,3 +131,26 @@ with tempfile.TemporaryDirectory() as tmp:
 
     assert ok, "Profilfilterung falsch"
     print("OK – Profilfilterung wie in OrcaSlicer")
+
+# Issue 165: unsichtbare Profile erkennen, zuordnen und mehrere auf einmal löschen
+with tempfile.TemporaryDirectory() as tmp:
+    store = build(Path(tmp))
+    F = "filament"
+    import_profiles(store, [
+        (F, {"name": "eSUN PLA", "inherits": "Test PLA @A", "from": "User", "filament_vendor": ["eSUN"]}, "a.json"),
+        (F, {"name": "eSUN PLA rot", "inherits": "eSUN PLA", "from": "User"}, "b.json"),
+        (F, {"name": "PLA für alle", "inherits": "fdm_filament_common", "from": "User"}, "c.json")], ["Test"])
+    hid = lambda ms: {p["name"] for p in store.own(ms) if p["hidden"]}  # noqa: E731
+    assert hid([B]) == {"eSUN PLA", "eSUN PLA rot"} and hid([A, B]) == set() and hid([]) == set(), hid([B])
+    assert next(p for p in store.own([B]) if p["name"] == "eSUN PLA")["vendor"] == "eSUN"
+    store.assign(F, "eSUN PLA rot", B)
+    assert hid([B]) == {"eSUN PLA"} and "eSUN PLA rot" in names(store, F, B)
+    store.save_user(F, "PLA web A", "fdm_filament_common", {"x": 1}, A)   # bisheriger Drucker bleibt beim Zuordnen erhalten
+    store.assign(F, "PLA web A", B)
+    assert "PLA web A" in names(store, F, A) and "PLA web A" in names(store, F, B)
+    # Kind ist eingestellt → Kind und Elternprofil bleiben; Systemprofil lässt sich nicht löschen
+    r = store.delete_own([(F, "eSUN PLA"), (F, "eSUN PLA rot"), (F, "PLA für alle"), (F, "Test PLA @A")], {(F, "eSUN PLA rot")})
+    assert [x["name"] for x in r["deleted"]] == ["PLA für alle"] and len(r["kept"]) == 3, r
+    r = store.delete_own([(F, "eSUN PLA"), (F, "eSUN PLA rot")], set())
+    assert len(r["deleted"]) == 2 and not r["kept"] and names(store, F, None) == {"PLA web A"}, r
+    print("OK – eigene Profile: unsichtbar, zuordnen, mehrere löschen")

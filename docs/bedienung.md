@@ -322,6 +322,8 @@ Alle Orca-Einstellungen. Ausführlich: [Einstellungen & Profile](einstellungen.m
 
 ### ⇅ PC/Cloud: eigene Profile übernehmen (auch als Text für KI)
 - **📦 Datei übernehmen**: `.orca_printer`, `.orca_filament`, ZIP, JSON oder ein Orca-Projekt (3MF). In OrcaSlicer am PC: *Datei › Exportieren › Preset-Bundle exportieren*. Danach **Jetzt auswählen** stellt alles ein.
+- **Hinweis nach dem Import**: Profile ohne passenden Drucker erscheinen in keiner Liste. Die App nennt sie, **Drucker zuordnen** macht sie bei einem deiner Drucker sichtbar.
+- **🗂 Eigene Profile aufräumen**: nach Name oder Hersteller suchen, einzeln oder „Alle Treffer“ anhaken, dann löschen oder einem Drucker zuordnen. Eingestellte Profile und solche, auf denen ein anderes aufbaut, bleiben erhalten.
 - **Zurück zum PC**: „alle eigenen Profile als ZIP“, in Orca über *Datei › Importieren › Konfigurationen importieren*.
 - **☁️ Orca Cloud (Beta, inoffiziell)**: mit E-Mail und Passwort anmelden, oder mit Google/Apple/GitHub: Der Browser zeigt danach „localhost – nicht erreichbar“, das ist richtig. Adresse kopieren und einfügen → **Anmeldung abschließen**. Dann **☁ → Handy** (holen) oder **Handy → ☁** (hochladen). In der Cloud wird nie etwas gelöscht oder ein neuerer Stand überschrieben.
 - **📝 Als Text (für KI)**: Einstellungen und Teile als Text, um sie mit Claude, Gemini oder ChatGPT zu besprechen. Ohne Zugangsdaten.
