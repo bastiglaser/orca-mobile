@@ -526,9 +526,12 @@ class Moonraker(_HttpPrinter):
         if self.objects is None:
             r = await c.get(f"{self.url}/printer/objects/list")  # Verbindungsfehler: beim nächsten Mal neu
             try:
-                self.objects = list(r.json()["result"]["objects"])
-            except Exception:  # noqa: BLE001 – Antwort ohne Liste: nur der Standard-Kopf
-                self.objects = []
+                objs = list(r.json()["result"]["objects"])
+            except Exception:  # noqa: BLE001 – Antwort ohne Liste (Klipper fährt noch hoch): nur der Standard-Kopf
+                objs = []
+            if not objs:   # leere/fehlerhafte Liste NICHT merken, sonst fehlen Köpfe bis zum Neustart (Issue 164)
+                return []
+            self.objects = objs
         return self.objects
 
     def _extruders(self) -> list[str]:
