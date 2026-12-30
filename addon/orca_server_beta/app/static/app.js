@@ -241,7 +241,7 @@ function bindUi() {
   $('#flush-factor').addEventListener('change', e => saveState({ flush_factor: parseFloat(e.target.value) }));
   initBack();
   plate.setAutoLayer(() => quickState().mode === 'quality');
-  initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, seam: seamOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
+  initSliceCard({ slots, setSlot, flow: flowShare, fine: () => plate.objects.filter(o => o.plate === plate.plates.active && o.inside && plate.autoLayer(o)?.auto).map(o => o.name), cooldown: () => cooldownFor(slots()), setPart: (uid, k, v) => plate.setObjectSetting(plate.objects.find(o => String(o.uid) === uid)?.uid, k, v), quickValues: quickOverrides, seam: seamOverrides, quickOff: () => setQuick({ mode: 'profile', supports: 'profile', brim: 'profile', ironing: false, waste: false }), quickLabel, base: quickBase, objects: () => plate.plateForSlicing() });
   initChecks({ setSlot, flow: flowShare, parts: () => plate.partInfo(), collisions: () => plate.collisions(), orient: plate.orientParts, measure: plate.measure, canLay: plate.canLay, meshCheck: plate.meshCheck, repairPart: plate.repairPart, repaired: plate.repaired, setExtruder: plate.setExtruder, lying: plate.lyingHeight, freeLay: plate.freeLay, base: quickBase, overrides: procOverrides, slots, setQuick, setPart: plate.setObjectSetting,
     shrink: plate.shrinkToFit, center: plate.centerPart, place: plate.placeAway, canPlace: plate.canPlace, resetScale: plate.resetScale, bed: plate.bedSize,
     arrange: () => {
@@ -530,6 +530,7 @@ function quickLabel() {
   if (q.supports !== 'profile') parts.push('Stützen: ' + ($('#quick-supports')?.querySelector(`option[value="${q.supports}"]`)?.text || q.supports));
   if (q.brim !== 'profile') parts.push('Rand: ' + ($('#quick-brim')?.querySelector(`option[value="${q.brim}"]`)?.text || q.brim));
   if (q.ironing) parts.push('Glätten');
+  if (q.waste) parts.push('Farbabfall sparen');
   return parts.join(' · ');
 }
 
@@ -539,6 +540,7 @@ function renderQuick() {
   $('#quick-supports').value = q.supports;
   $('#quick-brim').value = q.brim;
   $('#quick-ironing').checked = !!q.ironing;
+  $('#quick-waste').checked = !!q.waste;
   $('#quick-seam').checked = S.state.hide_seam !== false;
   const sp = $('#sel-process');
   sp.disabled = q.mode !== 'profile';
@@ -560,6 +562,7 @@ function renderQuick() {
   if (q.supports !== 'profile') parts.push(`Stützen: ${$('#quick-supports').selectedOptions[0].text}`);
   if (q.brim !== 'profile') parts.push(`Rand: ${$('#quick-brim').selectedOptions[0].text}`);
   if (q.ironing) parts.push('Glätten der obersten Fläche');
+  if (q.waste) parts.push('Farbabfall sparen: Spülen in die Füllung, mind. 3 Wände, 1 mm oben und unten (nur bei Mehrfarbdruck wirksam)');
   quickNote(parts);
   $('#quick-edit').classList.toggle('hidden', q.mode === 'profile' || !QUICK[q.mode]);
   renderSliceCard();
@@ -595,6 +598,7 @@ function bindQuick() {
   $('#quick-supports').addEventListener('change', e => setQuick({ supports: e.target.value }));
   $('#quick-brim').addEventListener('change', e => setQuick({ brim: e.target.value }));
   $('#quick-ironing').addEventListener('change', e => setQuick({ ironing: e.target.checked }));
+  $('#quick-waste').addEventListener('change', e => setQuick({ waste: e.target.checked }));
   $('#quick-seam').addEventListener('change', async e => { await saveState({ hide_seam: e.target.checked }); emit('edits-changed'); });
 }
 

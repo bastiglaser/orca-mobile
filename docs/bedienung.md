@@ -141,6 +141,8 @@ Beim **Elegoo Centauri Carbon** sind alle drei Vorlagen zusätzlich gebremst (Au
 
 Darunter: **Stützen** (wie Profil / Aus / Baum überall / Baum nur auf Platte), **Rand (Brim)** (wie Profil / Aus / Automatisch / Außen 5 mm / Mausohren) und **Glätten**. Darunter steht, was gerade gilt.
 
+**Farbabfall sparen** (ab Beta 0.9.3-beta.8, nur Mehrfarbdruck): Spülmaterial geht in die Füllung statt in den Abfall; dafür mindestens 3 Wände und 1 mm oben/unten, damit nichts durchscheint. Bei kleinen oder dünnen Teilen bleibt trotzdem Abfall, am Canvas-Drucker noch ungetestet.
+
 **Naht verstecken** (ab Beta 0.9.3, von Haus aus an): Die Naht liegt hinten in einer Linie und läuft an Rundungen schräg aus, statt einen Wulst zu bilden. Eigene Naht-Einstellungen und eigene Profile mit eingestellter Naht gehen vor.
 
 > **Wichtig:** Ist nicht „Profil“ gewählt, bestimmt die Schnellwahl das Prozessprofil. Das Feld „Prozess“ ist dann grau. Einzelne Werte, die du in *Einstellungen → Prozess* änderst, gelten trotzdem, denn die letzte Änderung gewinnt. Was gerade gilt, zeigt immer die Karte [Das gilt für diesen Slice](#das-gilt-für-diesen-slice).
