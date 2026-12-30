@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.9.3-beta.10
+**Fix: „Vom Drucker“ lieferte nach Drucker-Neustart nur eine Spule (Issue 164)**
+- Antwortet Klipper beim Hochfahren noch ohne Objektliste, wurde die leere Liste bis zum Add-on-Neustart gemerkt. Jetzt wird eine leere Liste nicht gespeichert und beim nächsten Mal neu abgefragt
+- Leere Köpfe (nach „Vom Drucker“) tragen jetzt die Marke „⚠ leer“; vor dem Senden warnt der Prüfdialog, wenn ein Teil dort drucken würde. Marke verschwindet, sobald du Filament oder Farbe änderst
+
 ## 0.9.3-beta.9
 **Neu: Warnung bei möglicher doppelter Extrusion (Arachne-Fehler)**
 - Bekannter Fehler im Wandgenerator Arachne (Orca, Bambu Studio, PrusaSlicer, Cura): einzelne Schichten können Material doppelt auf dieselbe Stelle drucken, meist bei Gittern mit dünnen Stegen

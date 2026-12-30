@@ -393,6 +393,7 @@ function renderSlots() {
     const el = document.createElement('div');
     el.className = 'slot';
     el.innerHTML = `<span class="num">${i + 1}</span><input type="color" value="${esc(x.color || DEFAULT_COLORS[i % 4])}"><select></select>` +
+      (x.empty ? '<span title="Dieser Kopf ist am Drucker leer">⚠ leer</span>' : '') +
       (i > 0 ? '<button class="ghost danger">✕</button>' : '');
     const sel = el.querySelector('select');
     const usr = S.presets.filament.filter(p => !p.system), sys = S.presets.filament.filter(p => p.system);
@@ -401,12 +402,12 @@ function renderSlots() {
     sel.value = x.name;
     sel.addEventListener('change', async () => {
       if (i === 0) return selectPreset('filament', sel.value);
-      const s2 = slots(); s2[i].name = sel.value; delete s2[i].set;
+      const s2 = slots(); s2[i].name = sel.value; delete s2[i].set; delete s2[i].empty;
       if (i && sel.value !== S.state.filament && left['filament' + sel.value]) s2[i].set = { ...left['filament' + sel.value] };   // eigene Werte zu diesem Filament gelten auch hier
       await saveState({ slots: s2 }); renderSlots();
     });
     el.querySelector('input').addEventListener('change', async e => {
-      const s2 = slots(); s2[i].color = e.target.value; await saveState({ slots: s2 }); renderSlots();
+      const s2 = slots(); s2[i].color = e.target.value; delete s2[i].empty; await saveState({ slots: s2 }); renderSlots();
     });
     const rm = el.querySelector('button');
     if (rm) rm.addEventListener('click', async () => { const s2 = slots(); s2.splice(i, 1); await saveState({ slots: s2 }); renderSlots(); });
@@ -435,10 +436,10 @@ async function slotsFromPrinter() {
   for (let i = 0; i < n; i++) {
     const g = got.find(x => x.index === i);
     const keep = old[i] || { name: old[0].name, color: DEFAULT_COLORS[i % 4] };
-    if (!g) { sl.push({ ...keep, color: '#808080' }); empty.push(i + 1); continue; }
+    if (!g) { sl.push({ ...keep, color: '#808080', empty: true }); empty.push(i + 1); continue; }
     const name = matchPreset(g, names);
     if (!name) miss.push(`${i + 1}: ${[g.vendor, g.type, g.sub].filter(Boolean).join(' ')}`);
-    sl.push({ name: name || keep.name, color: g.color || keep.color });
+    sl.push({ name: name || keep.name, color: g.color || keep.color });   // ohne empty-Marke
   }
   if (sl[0].name !== S.state.filament) { S.edits.filament = {}; await saveState({ filament: sl[0].name }); }
   await saveState({ slots: sl });

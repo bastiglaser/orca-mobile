@@ -78,3 +78,20 @@ assert got == ["Generic PLA @U1 0.4 nozzle",  # 3D-Fuel PLA+ → Generic des Gru
                "Polymaker PETG @System", "Snapmaker PLA Silk @U1", "Generic PLA-CF @U1 0.4 nozzle", "eSUN PLA+ @System",
                "Generic PLA @U1 0.4 nozzle", "Bambu PA @System", None], got
 print("OK – Filamente vom Drucker")
+
+# Issue 164: leere/fehlerhafte Objektliste (Klipper fährt noch hoch) darf nicht dauerhaft gemerkt werden
+class _R:
+    def __init__(self, d): self.d = d
+    def json(self):
+        if self.d is None: raise ValueError("kein JSON")
+        return self.d
+class _C:
+    def __init__(self, d): self.d = d
+    async def get(self, url): return _R(self.d)
+_p = printers.Moonraker.__new__(printers.Moonraker)
+_p.objects = None; printers.Moonraker.url = property(lambda s: "http://x")
+assert asyncio.run(_p._objects(_C(None))) == [] and _p.objects is None
+assert asyncio.run(_p._objects(_C({"result": {"objects": []}}))) == [] and _p.objects is None
+assert asyncio.run(_p._objects(_C({"result": {"objects": ["extruder", "print_task_config"]}}))) == ["extruder", "print_task_config"]
+assert _p.objects == ["extruder", "print_task_config"]
+print("Objektliste nicht leer gemerkt: ok")
