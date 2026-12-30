@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.9
+**Neu: Warnung bei möglicher doppelter Extrusion (Arachne-Fehler)**
+- Bekannter Fehler im Wandgenerator Arachne (Orca, Bambu Studio, PrusaSlicer, Cura): einzelne Schichten können Material doppelt auf dieselbe Stelle drucken, meist bei Gittern mit dünnen Stegen
+- Nach dem Slicen sucht der Server in jeder Schicht nach fast deckungsgleichen, parallelen Druckbahnen (< 0,1 mm Abstand, ab 30 mm). Bei Treffern erscheint ein Hinweis mit Schichtnummern und Abhilfe (Wandgenerator „Klassisch“, Teil drehen/verschieben)
+- Nur eine Warnung: Slice, Vorschau und Druckstart ändern sich nicht. Der eigentliche Fix steckt erst in einem kommenden OrcaSlicer (laut Bericht 2.5.5)
+
 ## 0.9.3-beta.8
 **Neu: Schalter „Farbabfall sparen“ (Mehrfarbdruck) in der Schnellwahl**
 - Das Spülmaterial beim Farbwechsel landet in der Füllung statt im Abfall. Damit es nicht durchscheint, setzt der Schalter mindestens 3 Wände (hat die Vorlage mehr, z. B. „Stabil“ 5, bleibt das) und 1 mm Mindestdicke oben und unten (gilt für jede Schichthöhe)
