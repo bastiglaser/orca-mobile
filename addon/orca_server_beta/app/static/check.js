@@ -546,7 +546,8 @@ export async function printHints(jobId) {
   let r = {};
   if (fl.length && S.printerFilaments) try { r = await api('printer/filaments'); } catch (_) { /* dann nur die eigenen Spulen */ }
   const got = r.slots || [];
-  (S.state.slots || []).forEach((x, i) => { if (x.empty && fl.length > 1 && (grams[i] > 0)) out.push(`Kopf ${i + 1} ist am Drucker leer, wird aber im Druck gebraucht.`); });
+  // Meldet der Drucker seine Köpfe gerade selbst, gilt das (unten) – sonst die Marke vom letzten „Vom Drucker“
+  if (!got.some(x => x.type)) (S.state.slots || []).forEach((x, i) => { if (x.empty && fl.length > 1 && (grams[i] > 0)) out.push(`Kopf ${i + 1} ist am Drucker leer, wird aber im Druck gebraucht.`); });
   out.push(...spoolHints(grams, got.filter(x => x.remaining_g != null).map(x => x.index)));
   if (!got.some(x => x.type)) return out;
   const unit = /canvas|ams/i.test(r.source || '') ? 'Fach' : 'Kopf';

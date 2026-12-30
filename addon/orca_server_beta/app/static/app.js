@@ -217,6 +217,7 @@ function bindUi() {
     await selectPreset(type, name);
     if (!stay) settings.openSettings(type);
   });
+  on('profiles-changed', () => loadPresets(false));
   on('spool-color', async ({ slot, color }) => {
     const sl = slots();
     if (!sl[slot] || sl[slot].color === color) return;

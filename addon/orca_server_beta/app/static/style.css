@@ -470,3 +470,12 @@ body:has(#view-device.active) #toast { bottom: calc(var(--nav-h) + 8px); }  /* �
 .obj-sub { padding-left: 10px; border-left: 2px solid var(--line); }
 .wide-btn { display: block; width: calc(100% - 16px); margin: 8px auto; }
 .quick .note:empty { display: none; }
+/* Eigene Profile aufräumen (⇅ PC/Cloud) */
+#own-list { max-height: 45vh; overflow-y: auto; margin: 4px 0 8px; }
+#own-list label, #own-all-row { flex-direction: row; justify-content: flex-start; }
+#own-list label { display: flex; align-items: center; color: var(--text); gap: 10px; padding: 8px 0; min-height: 44px; border-bottom: 1px solid var(--line); }
+#own-list label span { min-width: 0; overflow-wrap: anywhere; }
+#own-list small { display: block; color: var(--muted); }
+#own-list .warn { color: var(--warn); }
+#own-list input, #own-all { flex: none; width: 20px; height: 20px; min-height: 0; }
+#oprof-result button { margin: 8px 8px 0 0; }

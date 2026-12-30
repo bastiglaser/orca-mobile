@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.9.3-beta.11
+**Neu: Eigene Profile aufräumen (Issue 165)**
+- *Einstellungen → ⇅ PC/Cloud → 🗂 Eigene Profile aufräumen*: nach Name oder Hersteller suchen, einzelne Profile oder alle Treffer anhaken und auf einmal löschen (mit Rückfrage)
+- Behalten und mit Grund genannt wird, was gerade eingestellt ist oder worauf ein anderes eigenes Profil aufbaut
+- Nach dem Import (Datei oder Orca Cloud) steht jetzt da, welche Profile bei keinem deiner Drucker erscheinen. **Drucker zuordnen** macht sie sichtbar, auch später über „Eigene Profile aufräumen“
+- Prüfdialog vor dem Druck: Ein leerer Kopf wird nicht mehr doppelt gemeldet
+
 ## 0.9.3-beta.10
 **Fix: „Vom Drucker“ lieferte nach Drucker-Neustart nur eine Spule (Issue 164)**
 - Antwortet Klipper beim Hochfahren noch ohne Objektliste, wurde die leere Liste bis zum Add-on-Neustart gemerkt. Jetzt wird eine leere Liste nicht gespeichert und beim nächsten Mal neu abgefragt

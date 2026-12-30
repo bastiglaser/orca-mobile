@@ -535,6 +535,67 @@ def delete_preset(t: str, name: str):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- Eigene Profile verwalten (Issue 165)
+def _set_up_machines(st: dict) -> list[str]:
+    """Druckerprofile aller eingerichteten Drucker, das gerade gewählte zuerst."""
+    pr = printers_of(st)
+    ids = {p["id"] for p in pr}
+    sel = [v.get("machine") for k, v in (st.get("printer_sel") or {}).items() if k in ids and isinstance(v, dict)]
+    known = {p["name"] for p in store.list("machine")}
+    return [m for m in dict.fromkeys([st.get("machine"), *sel, *(p.get("machine") for p in pr)]) if m in known]
+
+
+def _used_profiles(st: dict) -> set[tuple[str, str]]:
+    """Profile, die gerade oder bei einem anderen Drucker eingestellt sind."""
+    res = {("machine", m) for m in _set_up_machines(st)}
+    for s in [st, *(v for v in (st.get("printer_sel") or {}).values() if isinstance(v, dict))]:
+        res |= {(t, s[t]) for t in TYPES if s.get(t)}
+        res |= {("filament", x["name"]) for x in s.get("slots") or [] if isinstance(x, dict) and x.get("name")}
+    return res
+
+
+def _with_hidden(res: dict) -> dict:
+    """Import-Ergebnis ergänzen: Welche übernommenen Profile sieht man bei keinem eingerichteten Drucker?"""
+    machines = _set_up_machines(load_state())
+    # mit übernommene Drucker zählen mit: ihre Profile erscheinen, sobald man den Drucker wählt
+    new = [x["name"] for x in res["imported"] if x["type"] == "machine"]
+    imp = {(x["type"], x["name"]) for x in res["imported"]}
+    hidden = [{"type": p["type"], "name": p["name"]} for p in store.own([*machines, *new]) if p["hidden"] and (p["type"], p["name"]) in imp]
+    return {**res, "hidden": hidden, "machines": machines}
+
+
+def _own_items(body: dict) -> list[tuple[str, str]]:
+    items = body.get("items")
+    if not isinstance(items, list) or not items or not all(
+            isinstance(x, dict) and x.get("type") in TYPES and isinstance(x.get("name"), str) and x["name"] for x in items):
+        raise HTTPException(400, "Keine Profile ausgewählt")
+    return [(x["type"], x["name"]) for x in items]
+
+
+@app.get("/api/profiles/own")
+def profiles_own():
+    machines = _set_up_machines(load_state())
+    return {"profiles": store.own(machines), "machines": machines}
+
+
+@app.post("/api/profiles/own/delete")
+def profiles_own_delete(body: dict = Body(...)):
+    return store.delete_own(_own_items(body), _used_profiles(load_state()))
+
+
+@app.post("/api/profiles/own/assign")
+def profiles_own_assign(body: dict = Body(...)):
+    items, machine = _own_items(body), body.get("machine")
+    if machine not in {p["name"] for p in store.list("machine")}:
+        raise HTTPException(400, "Unbekannter Drucker")
+    try:
+        for t, name in items:
+            store.assign(t, name, machine)
+    except KeyError as ex:
+        raise HTTPException(400, str(ex.args[0])) from ex
+    return {"ok": True, "count": len(items)}
+
+
 # ---------------------------------------------------------------- Modelle
 # ---------------------------------------------------------------- Orca Cloud (Beta, inoffiziell)
 _cloud = None
@@ -606,7 +667,7 @@ async def cloud_pull():
         p = store._user_path(x["type"], x["name"])
         if p.exists():
             cloud().mark_synced(x["type"], x["name"], p.stat().st_mtime)
-    return {**res, "cloud_count": len(items)}
+    return {**_with_hidden(res), "cloud_count": len(items)}
 
 
 @app.post("/api/cloud/push")
@@ -650,7 +711,7 @@ async def profiles_import(file: UploadFile = File(...)):
             st = load_state()
             st["vendors"] = list(dict.fromkeys([*(st.get("vendors") or []), *res["vendors_added"]]))
             save_state(st)
-    return res
+    return _with_hidden(res)
 
 
 @app.get("/api/profiles/export")

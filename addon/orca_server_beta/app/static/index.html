@@ -606,6 +606,12 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
     <input type="file" id="oprof-input" hidden>
     <div class="small muted">Zurück zum PC: <button class="linkish" data-act="oprof-export">alle eigenen Profile als ZIP</button> – in OrcaSlicer über <b>Datei › Importieren › Konfigurationen importieren</b>.</div>
   </details>
+  <details class="tip" id="own-box"><summary><span class="tip-ic">🗂</span><span><b>Eigene Profile aufräumen</b><small>Mehrere auf einmal löschen oder einem Drucker zuordnen</small></span></summary>
+    <input id="own-q" type="search" placeholder="Suchen: Name oder Hersteller, z. B. eSUN">
+    <label class="row" id="own-all-row"><input type="checkbox" id="own-all"><span id="own-count"></span></label>
+    <div id="own-list"></div>
+    <div class="row"><button class="danger" data-act="oprof-own-del" disabled>Löschen</button><button data-act="oprof-own-assign" disabled>Drucker zuordnen</button></div>
+  </details>
   <details class="tip" id="stx-box"><summary><span class="tip-ic">📝</span><span><b>Als Text (für KI)</b><small>Einstellungen mit Claude, Gemini oder ChatGPT besprechen</small></span></summary>
     <div class="small">Exportiert Drucker, Prozess, Filamente, deine Änderungen, die Schnellwahl und die Teile auf der Platte (Maße, Auflage, Überhänge, Einstellungen je Teil). Ohne Zugangsdaten.</div>
     <select id="stx-src"><option value="">Aktuelle Platte (so würde jetzt gesliced)</option></select>

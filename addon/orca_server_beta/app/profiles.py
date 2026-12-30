@@ -199,25 +199,27 @@ class ProfileStore:
             except (OSError, ValueError) as ex:   # eine beschädigte Datei darf nicht die ganze Liste verhindern
                 log.warning("Eigenes Profil %s ist beschädigt und wird übersprungen: %s", f.name, ex)
                 continue
-            if t != "machine" and machine:
-                base_machine = d.get("_machine")
-                cp = d.get("compatible_printers")
-                if not cp and not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität vom Elternprofil
-                    cp = self._inherited_cp(t, d)
-                if cp:
-                    # Wie OrcaSlicer: nur der gewählte Drucker oder sein direktes Elternprofil zählt
-                    # (nicht gemeinsame Grundprofile wie fdm_machine_common)
-                    if not any(m in cp for m in chain[:2]):
-                        continue
-                elif base_machine and base_machine not in chain:
-                    # Nur in eine Richtung: gewählter Drucker ist _machine oder erbt davon
-                    continue
+            if t != "machine" and machine and not self._own_visible(t, d, chain):
+                continue
             row = {"name": d.get("name", f.stem), "system": False, "inherits": d.get("inherits", "")}
             # Eigene Naht im Profil: Die App lässt sie dann in Ruhe. Schrägnaht ohne Länge wirkt nicht und zählt deshalb nicht.
             if t == "process" and any(k.startswith("seam_") for k in d) and ("seam_slope_min_length" in d or d.get("seam_slope_type", "none") == "none"):
                 row["seam"] = True
             res.append(row)
         return res
+
+    def _own_visible(self, t: str, d: dict, chain: list[str]) -> bool:
+        """Zeigt die App dieses eigene Profil bei dem Drucker (chain = Druckerprofil + Eltern)?"""
+        base_machine = d.get("_machine")
+        cp = d.get("compatible_printers")
+        if not cp and not base_machine:  # z. B. aus OrcaSlicer übernommen: Kompatibilität vom Elternprofil
+            cp = self._inherited_cp(t, d)
+        if cp:
+            # Wie OrcaSlicer: nur der gewählte Drucker oder sein direktes Elternprofil zählt
+            # (nicht gemeinsame Grundprofile wie fdm_machine_common)
+            return any(m in cp for m in chain[:2])
+        # Nur in eine Richtung: gewählter Drucker ist _machine oder erbt davon
+        return not base_machine or base_machine in chain
 
     def _inherited(self, t: str, d: dict, key: str):
         seen = set()
@@ -280,6 +282,58 @@ class ProfileStore:
         if not p.exists():
             raise KeyError("Nur eigene Profile können gelöscht werden.")
         p.unlink()
+
+    def own(self, machines: list[str]) -> list[dict]:
+        """Alle eigenen Profile mit Hersteller und „hidden“: bei keinem der genannten Drucker sichtbar (Issue 165)."""
+        res = []
+        chains = [self.machine_chain(m) for m in machines]
+        for t in TYPES:
+            for f in sorted((self.user_dir / t).glob("*.json")):
+                try:
+                    d = json.loads(f.read_text(encoding="utf-8"))
+                    if not isinstance(d, dict):
+                        raise ValueError("kein Profil")
+                except (OSError, ValueError):   # beschädigt: steht schon im Protokoll (list)
+                    continue
+                v = d.get("filament_vendor") or (self._inherited(t, d, "filament_vendor") if t == "filament" else "") or ""
+                res.append({"type": t, "name": d.get("name", f.stem), "inherits": d.get("inherits", ""),
+                            "vendor": str((v[0] if v else "") if isinstance(v, list) else v),
+                            "hidden": t != "machine" and bool(chains) and not any(self._own_visible(t, d, c) for c in chains)})
+        return res
+
+    def delete_own(self, wanted: list[tuple[str, str]], used: set[tuple[str, str]]) -> dict:
+        """Mehrere eigene Profile löschen. Behalten wird, was gerade eingestellt ist oder worauf ein bleibendes Profil aufbaut."""
+        todo, kept = dict.fromkeys(wanted), []
+        own = {(p["type"], p["name"]): p["inherits"] for p in self.own([])}
+
+        def keep(key, reason):
+            del todo[key]
+            kept.append({"type": key[0], "name": key[1], "reason": reason})
+        for key in list(todo):
+            if key not in own:
+                keep(key, "kein eigenes Profil")
+            elif key in used:
+                keep(key, "ist gerade eingestellt")
+        while True:   # bleibt ein Kind, muss auch sein Elternprofil bleiben (und dessen Elternprofil …)
+            need = {(t, inh): n for (t, n), inh in own.items() if (t, n) not in todo and (t, inh) in todo}
+            if not need:
+                break
+            for key, child in need.items():
+                keep(key, f"„{child}“ baut darauf auf")
+        for t, n in todo:
+            self.delete_user(t, n)
+        return {"deleted": [{"type": t, "name": n} for t, n in todo], "kept": kept}
+
+    def assign(self, t: str, name: str, machine: str):
+        """Eigenes Profil zusätzlich bei diesem Drucker anzeigen (Reiter „Abhängigkeiten“ in OrcaSlicer)."""
+        p = self._user_path(t, name)
+        if t == "machine" or not p.exists():
+            raise KeyError(f"„{name}“ ist kein eigenes Filament- oder Prozessprofil.")
+        d = json.loads(p.read_text(encoding="utf-8"))
+        cp = d.get("compatible_printers")
+        cp = list(cp) if isinstance(cp, list) else [d["_machine"]] if d.get("_machine") else []
+        d["compatible_printers"] = list(dict.fromkeys([*cp, machine]))
+        safefile.write_json(p, d, indent=2)
 
     def detail(self, t: str, name: str) -> dict:
         data, system = self.raw(t, name)
