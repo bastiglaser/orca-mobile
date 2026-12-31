@@ -295,6 +295,10 @@ if (/OrcaMobileApp/.test(navigator.userAgent)) document.documentElement.classLis
         <div id="st-fil" class="list"></div></details>
       <details class="fold" id="fold-notes"><summary><b>Meldung &amp; Kamera-Prüfung</b></summary>
         <label class="check"><input type="checkbox" id="opt-first-layer"> Nach der ersten Schicht melden (mit Kamerabild)</label>
+        <label class="check"><input type="checkbox" id="opt-done-photo"> Foto mitschicken, wenn der Druck fertig ist</label>
+        <label>Meldungen an<select id="opt-notify"></select></label>
+        <div class="note" id="notify-note"></div>
+        <button data-act="q-notify-test">📱 Test-Meldung mit Foto senden</button>
         <div class="note">Speichere einmal ein Bild der <b>leeren</b> Platte. Danach zeigt dir die App vor jedem Start, ob das aktuelle Bild ähnlich aussieht – nur als Hinweis, die Entscheidung triffst du.</div>
         <button data-act="q-reference">📷 Aktuelles Bild als „leere Platte“ speichern</button></details>
       <details class="fold" id="fold-space"><summary><b>Speicher</b> <span class="small muted" id="sto-total"></span></summary>

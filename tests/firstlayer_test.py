@@ -81,6 +81,29 @@ async def main():
     assert q.state()["again"] is None and not q.stats()["history"][0]["again"]
     print("6) Nochmal drucken nur, solange der Slice noch da ist: OK")
 
+    async def ended(ok=True):
+        sent.clear()
+        await q._finished(ok, {"filename": "Halter.gcode"}, "cc")
+        await asyncio.gather(*q._bg)
+        return sent[-1]
+
+    await asyncio.gather(*q._bg)                           # Meldung aus 6) abwarten
+    light = []
+
+    async def set_light(on):
+        light.append(on)
+
+    dev.light_on, dev.set_light, q.light_wait = lambda: False, set_light, 0
+    (T / "options.json").write_text("{}")
+    q.notify_to = lambda: "notify.mobile_app_pixel"          # Auswahl in der App geht vor
+    title, _, img = await ended()
+    assert title == "3D-Druck fertig" and img.startswith("/media/local/orca_mobile/druckende-cc-") and light == [True, False]
+    q.snap = broken
+    assert (await ended(False))[2] == "" and light == [True, False, True, False]   # Licht auch ohne Bild wieder aus
+    q.snap, q.done_photo_on = snap, lambda: False
+    assert (await ended())[2] == "" and len(light) == 4
+    print("7) Foto bei Druckende: Licht kurz an, abschaltbar, ohne Kamera nur Text: OK")
+
 
 import time as _t  # noqa: E402
 now = _t.time()

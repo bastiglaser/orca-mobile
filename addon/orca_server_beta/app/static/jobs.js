@@ -70,6 +70,21 @@ function closeCheck(ok) {
   checkResolve = null;
 }
 
+// ---------------------------------------------------------------- Meldungen aufs Handy
+const phoneName = s => s.replace('notify.mobile_app_', '').replaceAll('_', ' ');
+
+async function loadPhones() {
+  const d = await api('notify').catch(() => null);
+  if (!d) return;
+  const chosen = S.state.notify_service || '', sel = $('#opt-notify');
+  const list = [...new Set([...d.phones, ...(chosen ? [chosen] : [])])];
+  sel.replaceChildren(new Option('wie in den Add-on-Einstellungen', ''), ...list.map(s => new Option(phoneName(s), s)));
+  sel.value = chosen;
+  $('#notify-note').textContent = d.current.startsWith('notify.mobile_app_') ? `Fotos gehen an „${phoneName(d.current)}“ (Home-Assistant-App).`
+    : d.phones.length ? 'Für ein Foto aufs Handy bitte hier dein Handy auswählen.'
+      : 'Kein Handy gefunden: Installiere die Home-Assistant-App auf dem Handy, melde dich an und starte Home Assistant neu.';
+}
+
 // ---------------------------------------------------------------- Warteschlange
 let qTimer = null;
 
@@ -79,6 +94,9 @@ export function initJobs() {
   refreshQueue();
   on('spools', () => { if (checkResolve) showHints(); });   // Rest im Prüffenster berichtigt: Hinweis neu rechnen
   $('#opt-first-layer').addEventListener('change', e => saveState({ first_layer: e.target.checked }));
+  $('#opt-done-photo').addEventListener('change', e => saveState({ done_photo: e.target.checked }));
+  $('#fold-notes').addEventListener('toggle', e => { if (e.target.open) loadPhones(); });
+  $('#opt-notify').addEventListener('change', async e => { await saveState({ notify_service: e.target.value }); loadPhones(); });
   on('printer-status', st => {   // „läuft ein anderer Druck“ gilt nur, solange er läuft
     const el = $('#send-status');
     if (el.dataset.busy && [0, 8, 9].includes(st?.state_code)) { el.textContent = ''; delete el.dataset.busy; }
@@ -454,6 +472,11 @@ export async function jobsAction(act) {
   else if (act === 'sl-clear') clearSlices();
   else if (act === 'st-clear') clearHistory();
   else if (act === 'sto-clean-all') cleanStorage(true);
+  else if (act === 'q-notify-test') {
+    toast('Foto wird aufgenommen …');
+    const r = await api('notify/test', { method: 'POST' }).catch(e => toast(e.message, true));
+    if (r) toast(r.photo ? 'Test-Meldung mit Foto gesendet' : 'Gesendet, aber ohne Foto (kein Kamerabild)', !r.photo);
+  }
   else if (act === 'q-reference') {
     try { await api('printer/reference', { method: 'POST', json: {} }); toast('Bild der leeren Platte gespeichert'); } catch (e) { toast(e.message, true); }
   }

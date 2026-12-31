@@ -33,7 +33,7 @@ import logging
 from . import calib, camstream, gcode, meshes, orca_cloud, profile_io, safefile, sdcp, settings_text
 from .printers import CLASSES as PRINTER_CLASSES, TYPES as PRINTER_TYPES, PrinterHub, slug
 from .printers import BUSY_CODES, DRY_BED, DRY_HOURS, PREHEAT, SOAK_MINUTES, Z_MIN, check_control, check_move, check_temps, parse_coord
-from .energy import Energy, humidity_entities, humidity_history, humidity_overview
+from .energy import HA, Energy, humidity_entities, humidity_history, humidity_overview
 from .printqueue import PROBLEMS, PrintQueue
 from .spools import Spools
 from .profiles import TYPES, ProfileStore
@@ -114,6 +114,8 @@ DEFAULT_STATE = {"machine": "Elegoo Centauri Carbon 0.4 nozzle", "process": "", 
                  "printers": [], "active_printer": None, "printer_sel": {}, "plate_names": {}, "keepout": {},
                  "cooldown": 0,  # Bett nach dem Druck langsam abkühlen (Minuten), nur bei ABS/ASA/PC/PA
                  "first_layer": True,  # nach der ersten Schicht Meldung mit Kamerabild
+                 "done_photo": True,  # Fertig-Meldung aufs Handy mit Kamerabild
+                 "notify_service": "",  # Handy für Meldungen (notify.mobile_app_…); leer = Add-on-Option
                  "check_auto": False,  # Vorschläge des Vorab-Checks vor dem Slicen selbst übernehmen
                  "check_off": [],  # im Vorab-Check ausgeblendete Hinweise
                  "quick_custom": {},  # eigene Werte der Schnellvorlagen: {Druckerprofil: {Vorlage: {Schlüssel: Wert}}}
@@ -132,6 +134,7 @@ STATE_SHAPE = {
     "vendors": lambda v: all(isinstance(x, str) for x in v),
     "connection": lambda v: v is None or isinstance(v, dict) and all(isinstance(x, (str, int, float, type(None))) for x in v.values()),
     "active_printer": lambda v: v is None or isinstance(v, str),
+    "notify_service": lambda v: re.fullmatch(r"(notify\.[a-z0-9_]+)?", v or "") is not None,  # landet in der HA-Adresse
     "printers": lambda v: _dicts(v) and all(isinstance(p.get(k), (str, type(None)))
                                             for p in v for k in ("id", "name", "type", "host", "vendor", "machine")),
     "plate": lambda v: _dicts(v) and all(isinstance(o.get("id"), (str, type(None))) for o in v),
@@ -2465,6 +2468,31 @@ async def _snap_for(pid: str) -> bytes:
 
 queue.snap = _snap_for
 queue.first_layer_on = lambda: load_state().get("first_layer", True)
+queue.done_photo_on = lambda: load_state().get("done_photo", True)
+queue.notify_to = lambda: load_state().get("notify_service") or ""
+
+
+@app.get("/api/notify")
+async def notify_targets():
+    """Handys mit der Home-Assistant-App (notify.mobile_app_…) und der gerade benutzte Dienst."""
+    try:
+        domains = await HA().get("/services")
+        phones = sorted(f"notify.{n}" for d in domains if d.get("domain") == "notify"
+                        for n in d.get("services", {}) if n.startswith("mobile_app_"))
+    except Exception:  # noqa: BLE001 – ohne HA gibt es keine Auswahl
+        phones = []
+    return {"phones": phones, "current": queue._service()}
+
+
+@app.post("/api/notify/test")
+async def notify_test():
+    """Probe-Meldung mit dem aktuellen Kamerabild an das gewählte Handy."""
+    if not queue._service().startswith("notify.mobile_app_"):
+        raise HTTPException(400, "Bitte zuerst ein Handy auswählen.")
+    img = await queue.photo(queue.pid())
+    if not await queue.notify("Orca Mobile: Test", "So kommt die Meldung, wenn ein Druck fertig ist.", img):
+        raise HTTPException(502, "Home Assistant hat die Meldung nicht angenommen.")
+    return {"photo": bool(img)}
 
 
 @app.get("/api/printer/camera/error")
