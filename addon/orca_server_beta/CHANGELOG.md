@@ -1,9 +1,10 @@
 # Änderungen
 
 ## 0.9.3-beta.13
-**Verbessert: Automatisches „Weiter“ bei grundloser Pause nach dem Start (Centauri Carbon)**
-- Auswertung der Protokolle: Der CC pausiert beim Start nicht nur nach „Druck startet“, sondern auch direkt nach der Referenzfahrt (beim Aufheizen auf 140 °C für das Nivellieren). Das automatische „Weiter“ greift jetzt auch dort
-- Zeitfenster nach dem Start von 10 auf 15 Minuten verlängert (Nivellieren dauert). Hat man selbst in der App ⏸ gedrückt, wird eine Minute lang nie automatisch fortgesetzt
+**Ursachensuche: Pause beim Druckstart am Centauri Carbon**
+- Das Protokoll nennt jeden Zustandswechsel des Druckers mit Zieltemperaturen und Kopfposition („Druckerzustand: … → …“)
+- Schickt ein anderes Programm (Home-Assistant-Integration, Elegoo-App, Slicer am PC) Start, Pause, Stopp oder Weiter und der Drucker meldet das auch uns, steht „Fremder Befehl am Drucker“ im Protokoll
+- Automatisches „Weiter“: Wird jetzt nur noch als gesendet angezeigt, wenn der Drucker es angenommen hat. Nach einem bekannten Pause-Befehl (⏸ in der App oder anderes Programm) greift es eine Minute lang nicht
 
 ## 0.9.3-beta.12
 **Behoben (Umgehung): Centauri Carbon pausiert nach dem Nivellieren von selbst**

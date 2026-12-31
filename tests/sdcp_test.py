@@ -191,9 +191,20 @@ async def auto_resume_test():
     await state(6, 5)
     await asyncio.sleep(8)
     assert (await state(6, 5))["state"] == "Pausiert"
+    for prev, foreign in ((1, False), (18, True)):   # nach Referenzfahrt (echter PAUSE-Befehl) bzw. fremder Pause-Befehl: nie
+        httpx.get(f"{mock}/start?file=Fremd{prev}.gcode")
+        await state(prev, 0)
+        q._started_at, q._pause_cmd_at = time.time(), 0.0
+        if foreign:
+            q._handle('{"Data": {"Cmd": 129, "Data": {"Ack": 0}, "RequestID": "fremd"}}')
+            assert q._pause_cmd_at > 0
+        await state(6, 0)
+        await asyncio.sleep(8)
+        s = await state(6, 0)
+        assert s["state"] == "Pausiert" and not s["pause"]["auto_resumed"], (prev, s["pause"])
     httpx.get(f"{mock}/status?code=0&layer=5")
     q.set_ip(None)
-    print("13) Pause direkt nach Start: einmal automatisch Weiter, sonst nie: OK")
+    print("13) Pause direkt nach Start: einmal automatisch Weiter, nie bei echtem oder fremdem PAUSE-Befehl: OK")
 
 
 async def pause_reason_test():
