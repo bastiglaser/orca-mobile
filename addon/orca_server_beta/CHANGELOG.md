@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.9.3-beta.8
+**Diagnose: Pause beim Druckstart am Centauri Carbon**
+- Nach dem Slicen prüft das Add-on den G-Code auf Pause-Befehle (M600, M601, M25, PAUSE). Gibt es welche, steht eine Warnung bei den Hinweisen; das Ergebnis steht auch im Protokoll („G-Code-Prüfung …“). So ist klar, ob die Pause aus der Datei kommt oder von der Drucker-Firmware
+
 ## 0.9.3-beta.11
 **Neu: Eigene Profile aufräumen (Issue 165)**
 - *Einstellungen → ⇅ PC/Cloud → 🗂 Eigene Profile aufräumen*: nach Name oder Hersteller suchen, einzelne Profile oder alle Treffer anhaken und auf einmal löschen (mit Rückfrage)

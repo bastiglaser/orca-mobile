@@ -387,6 +387,18 @@ def keepout_error(res: dict) -> str | None:
 DOUBLE_NOTE = ("Möglicherweise doppelte Extrusion in {n} Schicht(en) (Schicht {layers}, bis {mm} mm): Bekannter Fehler im Wandgenerator "
                "Arachne (Orca, Bambu Studio, PrusaSlicer). Die Füllung kann dort Material doppelt auf dieselbe Stelle legen. "
                "Schichtvorschau prüfen; Abhilfe: Wandgenerator „Klassisch“ oder Teil leicht drehen/verschieben und neu slicen.")
+PAUSE_RE = re.compile(rb"^[ \t]*(M600|M601|M25|PAUSE)\b", re.I | re.M)
+
+
+def pause_commands(gpath) -> list[str]:
+    """Pause-Befehle im G-Code (Filamentwechsel M600/M601, M25, PAUSE) – ohne sie hält der Drucker nie von selbst an, außer die Firmware tut es."""
+    try:
+        data = Path(gpath).read_bytes()
+    except OSError:
+        return []
+    return sorted({m.group(1).decode().upper() for m in PAUSE_RE.finditer(data)})
+
+
 KEEPOUT_NOTE = ("Sperrzone aktiv: Orca leitet Leerfahrten außen herum, die Auto-Nivellierung wird für diesen Druck "
                 "ausgeschaltet. Bewegungen, die der Drucker selbst macht (Referenzfahrt, Düsenreinigung, Filamentwechsel), "
                 "stehen nicht im G-Code – beim ersten Druck zuschauen.")
@@ -1317,6 +1329,10 @@ class Slicer:
         info["bed_type"] = str(req.get("bed_type") or "")
         info["quick"] = req.get("quick") or ""
         info["used"] = clean_used(req.get("used"))
+        pc = await asyncio.to_thread(pause_commands, gpath)
+        log.info("G-Code-Prüfung %s: Pause-Befehle im G-Code: %s", job.name, ", ".join(pc) or "keine")
+        if pc:
+            job.warnings.append(f"Im G-Code stehen Pause-Befehle ({', '.join(pc)}): Der Drucker hält dort an und wartet auf „Weiter“.")
         dbl = info.get("double_extrusion") or []
         if dbl:
             ls = ", ".join(str(d["layer"] + 1) for d in dbl[:6]) + (" …" if len(dbl) > 6 else "")
