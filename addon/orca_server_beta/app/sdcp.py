@@ -58,6 +58,7 @@ ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer
                 23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
                 26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
                 33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
+START_STEPS = {10, 11, 15, 16, 17, 18, 19, 20, 21, 22}  # Schritte vor dem eigentlichen Drucken
 UPLOAD_BLOCK = {5, 6, 7}  # Wird pausiert, Pausiert, Wird gestoppt
 TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
 TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
@@ -122,6 +123,8 @@ class Printer:
         self._last_state: int | None = None
         self._pause_task: asyncio.Task | None = None
         self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
+        self._started_at = 0.0       # letzter Druckstart durch dieses Add-on
+        self._auto_resumed: set[str] = set()  # Aufträge, bei denen schon einmal automatisch „Weiter“ gesendet wurde
 
     # ------------------------------------------------------------ Verbindung
     def set_ip(self, ip: str | None):
@@ -263,7 +266,7 @@ class Printer:
         self._pause = {"task": tid, "count": (self._pause or {}).get("count", 0) + 1, "at": time.time(),
                        "layer": pi.get("CurrentLayer"), "reason": "",
                        # Diagnose: nach welchem Schritt (z. B. 19 = Nivellieren fertig) und mit welcher Fehlernummer pausiert wurde
-                       "after": PRINT_STATUS.get(prev, f"Status {prev}") if prev is not None else "", "errno": pi.get("ErrorNumber"),
+                       "after": PRINT_STATUS.get(prev, f"Status {prev}") if prev is not None else "", "errno": pi.get("ErrorNumber"), "prev_code": prev,
                        "current": list((self.status or {}).get("CurrentStatus") or [])}
         if self._pause_task:
             self._pause_task.cancel()
@@ -279,8 +282,33 @@ class Printer:
                 log.debug("Pausengrund nicht lesbar: %s", ex)
             if pause["reason"]:
                 break
+        log.info("Pause-Rohdaten (Status): %s", json.dumps(self.status, ensure_ascii=False)[:1500])  # für die spätere Ursachenanalyse
+        await self._auto_resume(pause)
         log.info("Druck pausiert (Schicht %s, %s. Pause, davor: %s, Fehlernummer %s, Maschinenstatus %s): %s", pause["layer"], pause["count"],
                  pause.get("after"), pause.get("errno"), pause.get("current"), pause["reason"] or "kein Grund gemeldet")
+
+    async def _auto_resume(self, pause: dict):
+        """Der CC pausiert nach dem Nivellieren manchmal von selbst, ohne Grund und ohne Meldung (Basti 28.–31.12.).
+        Dann EINMAL „Weiter“ senden – nur beim Start eines von diesem Add-on gestarteten Auftrags, in Schicht 0, ohne
+        Grund und ohne Fehlernummer, in den ersten 10 Minuten. Jede andere Pause (Filament, Fehler, Hand) bleibt unberührt."""
+        tid = pause.get("task") or ""
+        if (pause.get("reason") or pause.get("errno") or not tid or tid in self._auto_resumed or time.time() - self._started_at > 600
+                or pause.get("layer") not in (0, None) or pause.get("prev_code") not in START_STEPS or pause is not self._pause):
+            return
+        for _ in range(10):  # „Wird pausiert“ (5) erst abwarten, bis „Pausiert“ (6) da ist
+            st = ((self.status or {}).get("PrintInfo") or {}).get("Status")
+            if st == 6:
+                break
+            if st != 5:
+                return
+            await asyncio.sleep(0.5)
+        self._auto_resumed.add(tid)
+        log.warning("Pause direkt nach dem Start ohne Grund (davor: %s): sende einmalig Weiter", pause.get("after"))
+        try:
+            await self.command(CMD_RESUME, retry=False)
+            pause["auto_resumed"] = True
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Automatisches Weiter fehlgeschlagen: %s", ex)
 
     async def _send_raw(self, cmd: int, data: dict, wait: bool = False, timeout: float = 15):
         if not self._ws:
@@ -342,6 +370,8 @@ class Printer:
             if code != 2:  # nur „Datei nicht gefunden“ (Datei noch in Prüfung) kurz abwarten und erneut
                 break
             await asyncio.sleep(2 + attempt)
+        if code == 0:
+            self._started_at = time.time()
         if code != 0:
             raise RuntimeError(f"Drucker hat Start abgelehnt: {START_ACK.get(code, code)}")
 
@@ -677,7 +707,7 @@ class Printer:
                 "firmware": self.attributes.get("FirmwareVersion"),
                 "state": PRINT_STATUS.get(st, f"Status {st}" if st is not None else "–"),
                 "state_code": st, "current_status": s.get("CurrentStatus"), "hint": hint,
-                "pause": {k: self._pause[k] for k in ("count", "at", "layer", "reason", "after", "errno")} if self._pause else None,
+                "pause": {k: self._pause.get(k) for k in ("count", "at", "layer", "reason", "after", "errno", "auto_resumed")} if self._pause else None,
                 "machine_busy": machine == 1,
                 "filename": pi.get("Filename"), "progress": pi.get("Progress"),
                 "layer": pi.get("CurrentLayer"), "layers": pi.get("TotalLayer"),

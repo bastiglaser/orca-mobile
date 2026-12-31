@@ -605,7 +605,7 @@ function pauseText(s) {
   const p = s.pause;
   if (!p) return '';
   const extra = [p.after ? `davor: ${p.after}` : '', p.errno ? `Fehler-Nr. ${p.errno}` : ''].filter(Boolean).join(', ');
-  const why = p.reason || `Drucker nennt keinen Grund${extra ? ` (${extra})` : ''}`;
+  const why = (p.reason || `Drucker nennt keinen Grund${extra ? ` (${extra})` : ''}`) + (p.auto_resumed ? ' – „Weiter“ automatisch gesendet' : '');
   if ([5, 6].includes(s.state_code)) return `⏸ Grund: ${why}${p.count > 1 ? ` (${p.count}. Pause)` : ''}`;
   const at = new Date(p.at * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   return `⏸ ${p.count}× pausiert, zuletzt ${at} Uhr${p.layer != null ? ` bei Schicht ${p.layer}` : ''}: ${why}`;

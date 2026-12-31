@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.9.3-beta.12
+**Behoben (Umgehung): Centauri Carbon pausiert nach dem Nivellieren von selbst**
+- Pausiert der Elegoo CC direkt nach dem Start (Schicht 0, innerhalb von 10 Minuten nach dem Start aus Orca Mobile) ohne Grund und ohne Fehlernummer, sendet das Add-on **einmal** „Weiter“. In der Pause-Zeile steht dann „Weiter automatisch gesendet“
+- Nur beim Elegoo CC. Jede andere Pause (Filament, Fehler, mitten im Druck, von Hand) bleibt unberührt, und pro Druck gibt es höchstens einen automatischen Versuch. Pausiert er nicht, passiert nichts
+**Diagnose**
+- Bei jeder Pause steht der komplette Drucker-Status im Protokoll („Pause-Rohdaten“), zur Ursachenanalyse
+- Nach dem Slicen prüft das Add-on den G-Code auf Pause-Befehle (M600, M601, M25, PAUSE). Gibt es welche, steht eine Warnung bei den Hinweisen; das Ergebnis steht auch im Protokoll („G-Code-Prüfung …“). So ist klar, ob die Pause aus der Datei kommt oder von der Drucker-Firmware
+
 ## 0.9.3-beta.11
 **Neu: Eigene Profile aufräumen (Issue 165)**
 - *Einstellungen → ⇅ PC/Cloud → 🗂 Eigene Profile aufräumen*: nach Name oder Hersteller suchen, einzelne Profile oder alle Treffer anhaken und auf einmal löschen (mit Rückfrage)
@@ -18,7 +26,7 @@
 - Nach dem Slicen sucht der Server in jeder Schicht nach fast deckungsgleichen, parallelen Druckbahnen (< 0,1 mm Abstand, ab 30 mm). Bei Treffern erscheint ein Hinweis mit Schichtnummern und Abhilfe (Wandgenerator „Klassisch“, Teil drehen/verschieben)
 - Nur eine Warnung: Slice, Vorschau und Druckstart ändern sich nicht. Der eigentliche Fix steckt erst in einem kommenden OrcaSlicer (laut Bericht 2.5.5)
 
-## 0.9.3-beta.8
+## 0.9.3-beta.12
 **Neu: Schalter „Farbabfall sparen“ (Mehrfarbdruck) in der Schnellwahl**
 - Das Spülmaterial beim Farbwechsel landet in der Füllung statt im Abfall. Damit es nicht durchscheint, setzt der Schalter mindestens 3 Wände (hat die Vorlage mehr, z. B. „Stabil“ 5, bleibt das) und 1 mm Mindestdicke oben und unten (gilt für jede Schichthöhe)
 - Bewusst nicht „ins Teil spülen“: Das druckt die Wände in Spülfarbe und mischt die Farben im sichtbaren Modell. Wirkt laut Orca nur mit eingeschaltetem Reinigungsturm
