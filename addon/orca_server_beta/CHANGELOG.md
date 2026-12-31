@@ -5,6 +5,7 @@
 - Pausiert der Elegoo CC direkt nach dem Start (Schicht 0, innerhalb von 10 Minuten nach dem Start aus Orca Mobile) ohne Grund und ohne Fehlernummer, sendet das Add-on **einmal** „Weiter“. In der Pause-Zeile steht dann „Weiter automatisch gesendet“
 - Nur beim Elegoo CC. Jede andere Pause (Filament, Fehler, mitten im Druck, von Hand) bleibt unberührt, und pro Druck gibt es höchstens einen automatischen Versuch. Pausiert er nicht, passiert nichts
 **Diagnose**
+- Bei jeder Pause steht der komplette Drucker-Status im Protokoll („Pause-Rohdaten“), zur Ursachenanalyse
 - Nach dem Slicen prüft das Add-on den G-Code auf Pause-Befehle (M600, M601, M25, PAUSE). Gibt es welche, steht eine Warnung bei den Hinweisen; das Ergebnis steht auch im Protokoll („G-Code-Prüfung …“). So ist klar, ob die Pause aus der Datei kommt oder von der Drucker-Firmware
 
 ## 0.9.3-beta.11

@@ -282,6 +282,7 @@ class Printer:
                 log.debug("Pausengrund nicht lesbar: %s", ex)
             if pause["reason"]:
                 break
+        log.info("Pause-Rohdaten (Status): %s", json.dumps(self.status, ensure_ascii=False)[:1500])  # für die spätere Ursachenanalyse
         await self._auto_resume(pause)
         log.info("Druck pausiert (Schicht %s, %s. Pause, davor: %s, Fehlernummer %s, Maschinenstatus %s): %s", pause["layer"], pause["count"],
                  pause.get("after"), pause.get("errno"), pause.get("current"), pause["reason"] or "kein Grund gemeldet")
