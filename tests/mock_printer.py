@@ -20,7 +20,7 @@ MB = "mock000000000000000000000000mb"
 
 def status_msg():
     return {"Status": {"CurrentStatus": [1 if STATE["status"] == 13 else 0],
-                       "PrintInfo": {"Status": STATE["status"], "CurrentLayer": 5, "TotalLayer": 20,
+                       "PrintInfo": {"Status": STATE["status"], "CurrentLayer": STATE.get("layer", 5), "TotalLayer": 20,
                                      "Filename": STATE["file"], "Progress": 25, "CurrentTicks": 100, "TotalTicks": 400,
                                      "PrintSpeedPct": 100, "TaskId": STATE.get("task", ""), "ErrorNumber": 0},
                        "ZOffset": 0.02, "CurrenCoord": ",".join(f"{v:g}" for v in STATE["pos"]), "TempTargetBox": 0,
@@ -168,6 +168,8 @@ async def display_start(request):
 async def status(request):
     """Zustand von Hand setzen: /mock/status?code=6[&reason=6] (reason = ErrorStatusReason im laufenden Auftrag)."""
     STATE["status"] = int(request.query["code"])
+    if "layer" in request.query:
+        STATE["layer"] = int(request.query["layer"])
     if "reason" in request.query:
         next(t for t in HISTORY if t["TaskId"] == STATE["task"])["ErrorStatusReason"] = int(request.query["reason"])
     return web.json_response({"status": STATE["status"]})

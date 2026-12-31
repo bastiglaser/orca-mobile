@@ -160,7 +160,40 @@ async def main():
     e.close()
     stuck_test()
     await paused_upload_test()
+    await auto_resume_test()
     await pause_reason_test()
+
+
+async def auto_resume_test():
+    mock = "http://127.0.0.1:3030/mock"
+    q = sdcp.Printer()
+    q.set_ip("127.0.0.1")
+    assert await q.wait_connected(10)
+
+    async def state(code, layer=None):
+        httpx.get(f"{mock}/status?code={code}&reason=0" + (f"&layer={layer}" if layer is not None else ""))
+        await q.command(sdcp.CMD_STATUS, {})
+        await asyncio.sleep(0.2)
+        return q.summary()
+
+    httpx.get(f"{mock}/start?file=Auto.gcode")
+    await state(18, 0)
+    q._started_at = time.time()
+    s = await state(6, 0)               # Pause in Schicht 0 direkt nach „Druck startet“, ohne Grund → einmal Weiter
+    await asyncio.sleep(8)
+    s = await state(13)
+    assert s["state"] == "Druckt" and s["pause"]["auto_resumed"], s["pause"]
+    await state(6, 0)                    # zweite Pause desselben Auftrags: nicht noch einmal
+    await asyncio.sleep(8)
+    assert (await state(6, 0))["state"] == "Pausiert"
+    httpx.get(f"{mock}/start?file=Hand.gcode")   # Pause mitten im Druck (Schicht 5): nie automatisch
+    await state(13, 5)
+    await state(6, 5)
+    await asyncio.sleep(8)
+    assert (await state(6, 5))["state"] == "Pausiert"
+    httpx.get(f"{mock}/status?code=0&layer=5")
+    q.set_ip(None)
+    print("13) Pause direkt nach Start: einmal automatisch Weiter, sonst nie: OK")
 
 
 async def pause_reason_test():
