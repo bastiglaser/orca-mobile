@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.9.3-beta.13
+**Verbessert: Automatisches „Weiter“ bei grundloser Pause nach dem Start (Centauri Carbon)**
+- Auswertung der Protokolle: Der CC pausiert beim Start nicht nur nach „Druck startet“, sondern auch direkt nach der Referenzfahrt (beim Aufheizen auf 140 °C für das Nivellieren). Das automatische „Weiter“ greift jetzt auch dort
+- Zeitfenster nach dem Start von 10 auf 15 Minuten verlängert (Nivellieren dauert). Hat man selbst in der App ⏸ gedrückt, wird eine Minute lang nie automatisch fortgesetzt
+
 ## 0.9.3-beta.12
 **Behoben (Umgehung): Centauri Carbon pausiert nach dem Nivellieren von selbst**
 - Pausiert der Elegoo CC direkt nach dem Start (Schicht 0, innerhalb von 10 Minuten nach dem Start aus Orca Mobile) ohne Grund und ohne Fehlernummer, sendet das Add-on **einmal** „Weiter“. In der Pause-Zeile steht dann „Weiter automatisch gesendet“

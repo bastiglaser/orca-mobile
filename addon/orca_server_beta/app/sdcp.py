@@ -58,7 +58,7 @@ ERROR_REASON = {0: "", 1: "Übertemperatur (Düse oder Bett)", 3: "Filament leer
                 23: "Referenzfahrt Y fehlgeschlagen", 24: "Fehler in der G-Code-Datei", 25: "Kamera-Verbindungsfehler",
                 26: "Netzwerkfehler", 27: "Server-Verbindung fehlgeschlagen", 28: "App-Verbindung während des Drucks getrennt",
                 33: "Temperaturfühler Düse ausgefallen", 34: "Temperaturfühler Bett ausgefallen"}
-START_STEPS = {10, 11, 15, 16, 17, 18, 19, 20, 21, 22}  # Schritte vor dem eigentlichen Drucken
+START_STEPS = {1, 2, 10, 11, 15, 16, 17, 18, 19, 20, 21, 22}  # Schritte vor dem eigentlichen Drucken
 UPLOAD_BLOCK = {5, 6, 7}  # Wird pausiert, Pausiert, Wird gestoppt
 TASK_STATUS = {0: "Sonstiges", 1: "Fertig", 2: "Fehler", 3: "Gestoppt"}
 TIMELAPSE_STATUS = {0: "", 1: "vorhanden", 2: "gelöscht", 3: "wird erstellt", 4: "fehlgeschlagen"}
@@ -123,6 +123,7 @@ class Printer:
         self._last_state: int | None = None
         self._pause_task: asyncio.Task | None = None
         self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
+        self._pause_cmd_at = 0.0     # letzter Pause-Befehl aus der App (der zählt nie als „von selbst“)
         self._started_at = 0.0       # letzter Druckstart durch dieses Add-on
         self._auto_resumed: set[str] = set()  # Aufträge, bei denen schon einmal automatisch „Weiter“ gesendet wurde
 
@@ -290,9 +291,9 @@ class Printer:
     async def _auto_resume(self, pause: dict):
         """Der CC pausiert nach dem Nivellieren manchmal von selbst, ohne Grund und ohne Meldung (Basti 28.–31.12.).
         Dann EINMAL „Weiter“ senden – nur beim Start eines von diesem Add-on gestarteten Auftrags, in Schicht 0, ohne
-        Grund und ohne Fehlernummer, in den ersten 10 Minuten. Jede andere Pause (Filament, Fehler, Hand) bleibt unberührt."""
+        Grund und ohne Fehlernummer, in den ersten 15 Minuten, nicht kurz nach dem Pause-Knopf der App. Jede andere Pause (Filament, Fehler, Hand) bleibt unberührt."""
         tid = pause.get("task") or ""
-        if (pause.get("reason") or pause.get("errno") or not tid or tid in self._auto_resumed or time.time() - self._started_at > 600
+        if (pause.get("reason") or pause.get("errno") or not tid or tid in self._auto_resumed or time.time() - self._started_at > 900 or time.time() - self._pause_cmd_at < 60
                 or pause.get("layer") not in (0, None) or pause.get("prev_code") not in START_STEPS or pause is not self._pause):
             return
         for _ in range(10):  # „Wird pausiert“ (5) erst abwarten, bis „Pausiert“ (6) da ist
@@ -333,6 +334,8 @@ class Printer:
     async def command(self, cmd: int, data: dict | None = None, wait=True, retry=True, timeout: float = 10):
         """Befehl senden. Antwortet der Drucker nicht, wird die Verbindung neu aufgebaut und der Befehl einmal
         wiederholt (nur bei Befehlen, die man gefahrlos doppelt senden darf – nie beim Druckstart)."""
+        if cmd == CMD_PAUSE:
+            self._pause_cmd_at = time.time()
         if not self._ws and self.ip:
             await self.wait_connected(8)
         try:
