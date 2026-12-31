@@ -65,6 +65,7 @@ async function boot() {
   $('#opt-leveling').checked = !!S.state.leveling;
   $('#opt-timelapse').checked = !!S.state.timelapse;
   $('#opt-first-layer').checked = S.state.first_layer !== false;
+  $('#opt-done-photo').checked = S.state.done_photo !== false;
   preview.refreshJobs().catch(() => {});
   handleSharedFiles();
   initCad();

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.14
+**Neu: Foto aufs Handy, wenn der Druck fertig ist**
+- Die Meldung „3D-Druck fertig“ (auch „abgebrochen“) bringt jetzt ein Kamerabild mit. Ist das Licht des Druckers aus, geht es für das Foto kurz an
+- Einstellen unter *Aufträge → Meldung & Kamera-Prüfung*: Handy auswählen, Foto an/aus, **Test-Meldung mit Foto senden**
+- Nötig ist die Home-Assistant-App auf dem Handy (darüber kommt die Meldung an)
+
 ## 0.9.3-beta.12
 **Behoben (Umgehung): Centauri Carbon pausiert nach dem Nivellieren von selbst**
 - Pausiert der Elegoo CC direkt nach dem Start (Schicht 0, innerhalb von 10 Minuten nach dem Start aus Orca Mobile) ohne Grund und ohne Fehlernummer, sendet das Add-on **einmal** „Weiter“. In der Pause-Zeile steht dann „Weiter automatisch gesendet“

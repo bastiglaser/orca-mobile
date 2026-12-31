@@ -96,6 +96,9 @@ class PrintQueue:
         self.media = Path(os.environ.get("MEDIA_DIR", "/media"))
         self.snap = self.snapshot           # main.py setzt hier die Fassung, die das Live-Bild mitnutzt
         self.first_layer_on = lambda: True
+        self.done_photo_on = lambda: True
+        self.notify_to = lambda: ""        # in der App gewähltes Handy; leer = Add-on-Option notify_service
+        self.light_wait = 2.0              # Sekunden, bis das Kamerabild nach dem Einschalten des Lichts hell ist
         self.spools = None                  # main.py setzt hier die Spulenverwaltung
         self._done: dict[str, float] = {}   # Drucker → gedruckter Anteil (0–1), solange er druckt
         self._on: dict[str, dict] = {}      # Drucker → {at, spools} beim Beginn des laufenden Drucks
@@ -345,14 +348,43 @@ class PrintQueue:
         await self.notify("Erste Schicht fertig", f"{self.label(pid)}: {s.get('filename') or 'Druck'} – haftet alles? "
                           "Wenn nicht, in Orca Mobile unter „Gerät“ stoppen.", img)
 
-    def _share_image(self, pid: str, jpg: bytes) -> str:
+    async def photo(self, pid: str) -> str:
+        """Kamerabild für die Handy-Meldung, leer ohne Kamera oder wenn der Dienst kein Bild zeigen kann.
+        Ist das Licht des Druckers aus, geht es kurz an und danach wieder aus."""
+        if not self._service().startswith("notify.mobile_app_"):  # nur dort kann HA das Bild anzeigen
+            return ""
+        dev, lit = None, False
+        try:
+            dev = self.printer.get(pid)
+            if hasattr(dev, "light_on") and dev.light_on() is False:
+                lit = True
+                await asyncio.wait_for(dev.set_light(True), 12)
+                await asyncio.sleep(self.light_wait)
+        except Exception as ex:  # noqa: BLE001 – dann eben ohne Licht
+            log.info("Licht für das Foto nicht eingeschaltet: %r", ex)
+        try:
+            return self._share_image(pid, await asyncio.wait_for(self.snap(pid), 20), "druckende")
+        except Exception as ex:  # noqa: BLE001 – ohne Kamera kommt die Meldung ohne Bild
+            log.info("Kein Foto für die Meldung: %r", ex)
+            return ""
+        finally:
+            if lit:
+                try:
+                    await asyncio.wait_for(dev.set_light(False), 12)
+                except Exception:  # noqa: BLE001
+                    pass
+
+    async def _notify_end(self, pid: str, title: str, message: str):
+        await self.notify(title, message, await self.photo(pid))
+
+    def _share_image(self, pid: str, jpg: bytes, kind: str = "erste-schicht") -> str:
         """Bild für die Handy-Meldung ablegen. HA liefert /media nur an angemeldete Geräte aus. Alte eigene Bilder fallen weg."""
         folder = self.media / "orca_mobile"
         folder.mkdir(parents=True, exist_ok=True)
         key = "".join(ch if ch.isalnum() else "-" for ch in pid)
-        for old in folder.glob(f"erste-schicht-{key}-*.jpg"):
+        for old in folder.glob(f"{kind}-{key}-*.jpg"):
             old.unlink(missing_ok=True)
-        name = f"erste-schicht-{key}-{int(time.time())}.jpg"
+        name = f"{kind}-{key}-{int(time.time())}.jpg"
         (folder / name).write_bytes(jpg)
         return f"/media/local/orca_mobile/{name}"
 
@@ -539,7 +571,14 @@ class PrintQueue:
                + (f" (Grund: {why})" if why else "") + ". Bitte Platte abräumen.")
         if waiting:
             msg += f" Noch {waiting} Auftrag/Aufträge in der Warteschlange."
-        await self.notify("3D-Druck fertig" if ok else "3D-Druck abgebrochen", msg)
+        title = "3D-Druck fertig" if ok else "3D-Druck abgebrochen"
+        if not self.done_photo_on():
+            await self.notify(title, msg)
+            return
+        # nebenher: Licht und Kamera dauern, die Überwachung der anderen Drucker soll nicht warten
+        t = asyncio.create_task(self._notify_end(pid, title, msg))
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
 
     async def _from_display(self, ok: bool, filename: str, pid: str, part: float, on: dict, waits=(5, 15, 40)):
         """Druck wurde am Drucker gestartet: Verbrauch aus der Datei auf dem Drucker lesen und von der Spule abziehen."""
@@ -581,12 +620,12 @@ class PrintQueue:
             return {}
 
     def _service(self) -> str:
-        return (self._options().get("notify_service") or "persistent_notification.create").strip()
+        return (self.notify_to() or self._options().get("notify_service") or "persistent_notification.create").strip()
 
     async def notify(self, title: str, message: str, image: str = ""):
         token = os.environ.get("SUPERVISOR_TOKEN")
         if not token:
-            return
+            return False
         service = self._service()
         domain, _, name = service.partition(".")
         data = {"title": title, "message": message}
@@ -596,10 +635,11 @@ class PrintQueue:
             data["data"] = {"image": image}
         try:
             async with httpx.AsyncClient(timeout=10) as c:
-                await c.post(f"http://supervisor/core/api/services/{domain}/{name}", json=data,
-                             headers={"Authorization": f"Bearer {token}"})
+                r = await c.post(f"http://supervisor/core/api/services/{domain}/{name}", json=data,
+                                 headers={"Authorization": f"Bearer {token}"})
+            return r.status_code < 400
         except Exception:  # noqa: BLE001
-            pass
+            return False
 
     # ------------------------------------------------------------ Kamera-Bild + Vergleich mit leerer Platte
     async def snapshot(self, pid: str | None = None) -> bytes:
