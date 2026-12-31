@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import hashlib
 import json
 import logging
@@ -123,6 +124,8 @@ class Printer:
         self._last_state: int | None = None
         self._pause_task: asyncio.Task | None = None
         self._stuck_since = 0.0      # seit wann „Bereit/Gestoppt“, aber Maschine noch „Druckt“
+        self._pause_cmd_at = 0.0     # letzter bekannter Pause-Befehl (App oder anderes Programm, nie „von selbst“)
+        self._sent: deque[str] = deque(maxlen=200)  # eigene Befehle, um fremde zu erkennen
         self._started_at = 0.0       # letzter Druckstart durch dieses Add-on
         self._auto_resumed: set[str] = set()  # Aufträge, bei denen schon einmal automatisch „Weiter“ gesendet wurde
 
@@ -247,7 +250,14 @@ class Printer:
             self._track_pause()
         if "Attributes" in d:
             self.attributes = fit(d["Attributes"], ATTR_SHAPE)
-        fut = self._pending.pop(str(data.get("RequestID")), None)
+        rid = str(data.get("RequestID"))
+        if data.get("Cmd") in (CMD_START, CMD_PAUSE, CMD_STOP, CMD_RESUME) and rid not in self._sent:
+            # Antwort auf einen Befehl, den nicht wir geschickt haben (HA-Integration, Elegoo-App, Slicer am PC …)
+            log.warning("Fremder Befehl am Drucker: %s von einem anderen Programm (Antwort %s)",
+                        {CMD_START: "Start", CMD_PAUSE: "Pause", CMD_STOP: "Stopp", CMD_RESUME: "Weiter"}[data["Cmd"]], data.get("Data"))
+            if data["Cmd"] == CMD_PAUSE:
+                self._pause_cmd_at = time.time()
+        fut = self._pending.pop(rid, None)
         if fut and not fut.done():
             fut.set_result(fit(data.get("Data"), {}))
 
@@ -261,6 +271,10 @@ class Printer:
         if self._pause and tid and self._pause["task"] and tid != self._pause["task"]:
             self._pause = None  # neuer Auftrag
         prev, self._last_state = self._last_state, st
+        if st != prev:
+            s = self.status
+            log.info("Druckerzustand: %s → %s (Schicht %s, Ziel Düse/Bett %s/%s °C, Kopf %s)", PRINT_STATUS.get(prev, prev), PRINT_STATUS.get(st, st),
+                     pi.get("CurrentLayer"), s.get("TempTargetNozzle"), s.get("TempTargetHotbed"), s.get("CurrenCoord"))
         if st not in (5, 6) or prev in (5, 6):
             return
         self._pause = {"task": tid, "count": (self._pause or {}).get("count", 0) + 1, "at": time.time(),
@@ -290,9 +304,12 @@ class Printer:
     async def _auto_resume(self, pause: dict):
         """Der CC pausiert nach dem Nivellieren manchmal von selbst, ohne Grund und ohne Meldung (Basti 28.–31.12.).
         Dann EINMAL „Weiter“ senden – nur beim Start eines von diesem Add-on gestarteten Auftrags, in Schicht 0, ohne
-        Grund und ohne Fehlernummer, in den ersten 10 Minuten. Jede andere Pause (Filament, Fehler, Hand) bleibt unberührt."""
+        Grund und ohne Fehlernummer, in den ersten 10 Minuten, nicht
+        kurz nach dem Pause-Knopf der App oder dem Pause-Befehl eines anderen Programms. Jede andere Pause bleibt unberührt.
+        Nach der Referenzfahrt (1) läuft die Datei schon und der Kopf ist geparkt: echter PAUSE-Befehl, nicht übergehen."""
         tid = pause.get("task") or ""
         if (pause.get("reason") or pause.get("errno") or not tid or tid in self._auto_resumed or time.time() - self._started_at > 600
+                or time.time() - self._pause_cmd_at < 60
                 or pause.get("layer") not in (0, None) or pause.get("prev_code") not in START_STEPS or pause is not self._pause):
             return
         for _ in range(10):  # „Wird pausiert“ (5) erst abwarten, bis „Pausiert“ (6) da ist
@@ -305,8 +322,9 @@ class Printer:
         self._auto_resumed.add(tid)
         log.warning("Pause direkt nach dem Start ohne Grund (davor: %s): sende einmalig Weiter", pause.get("after"))
         try:
-            await self.command(CMD_RESUME, retry=False)
-            pause["auto_resumed"] = True
+            ack = (await self.command(CMD_RESUME, retry=False) or {}).get("Ack")
+            pause["auto_resumed"] = ack == 0
+            log.info("Automatisches Weiter: Antwort des Druckers %s (0 = angenommen)", ack)
         except Exception as ex:  # noqa: BLE001
             log.warning("Automatisches Weiter fehlgeschlagen: %s", ex)
 
@@ -314,6 +332,7 @@ class Printer:
         if not self._ws:
             raise RuntimeError("Drucker nicht verbunden")
         rid = uuid.uuid4().hex
+        self._sent.append(rid)
         msg = {"Id": "", "Data": {"Cmd": cmd, "Data": data, "RequestID": rid, "MainboardID": self.mainboard,
                                   "TimeStamp": int(time.time() * 1000), "From": 1},
                "Topic": f"sdcp/request/{self.mainboard}"}
@@ -333,6 +352,8 @@ class Printer:
     async def command(self, cmd: int, data: dict | None = None, wait=True, retry=True, timeout: float = 10):
         """Befehl senden. Antwortet der Drucker nicht, wird die Verbindung neu aufgebaut und der Befehl einmal
         wiederholt (nur bei Befehlen, die man gefahrlos doppelt senden darf – nie beim Druckstart)."""
+        if cmd == CMD_PAUSE:
+            self._pause_cmd_at = time.time()
         if not self._ws and self.ip:
             await self.wait_connected(8)
         try:

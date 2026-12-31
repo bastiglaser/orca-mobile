@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.13
+**Ursachensuche: Pause beim Druckstart am Centauri Carbon**
+- Das Protokoll nennt jeden Zustandswechsel des Druckers mit Zieltemperaturen und Kopfposition („Druckerzustand: … → …“)
+- Schickt ein anderes Programm (Home-Assistant-Integration, Elegoo-App, Slicer am PC) Start, Pause, Stopp oder Weiter und der Drucker meldet das auch uns, steht „Fremder Befehl am Drucker“ im Protokoll
+- Automatisches „Weiter“: Wird jetzt nur noch als gesendet angezeigt, wenn der Drucker es angenommen hat. Nach einem bekannten Pause-Befehl (⏸ in der App oder anderes Programm) greift es eine Minute lang nicht
+
 ## 0.9.3-beta.12
 **Behoben (Umgehung): Centauri Carbon pausiert nach dem Nivellieren von selbst**
 - Pausiert der Elegoo CC direkt nach dem Start (Schicht 0, innerhalb von 10 Minuten nach dem Start aus Orca Mobile) ohne Grund und ohne Fehlernummer, sendet das Add-on **einmal** „Weiter“. In der Pause-Zeile steht dann „Weiter automatisch gesendet“
