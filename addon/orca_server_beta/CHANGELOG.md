@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.9.3-beta.15
+**Behoben: Bambu Lab – Start-, End- und Wechsel-G-Code fehlten** (Issue 171)
+- Orca legt diesen G-Code in Vorlagen ab, die nicht mitgelesen wurden. Es kam nur ein kurzer allgemeiner Ersatz in den Druck (ohne Leveling und AMS-Ablauf)
+- Betrifft alle Bambu-Drucker und einige Filamentprofile (Bambu, Prusa). Elegoo und Klipper waren nicht betroffen
+- **Bambu-Dateien, die vorher gesliced wurden, bitte neu slicen.** Den ersten Druck beaufsichtigen
+
 ## 0.9.3-beta.14
 **Neu: Foto aufs Handy, wenn der Druck fertig ist**
 - Die Meldung „3D-Druck fertig“ (auch „abgebrochen“) bringt jetzt ein Kamerabild mit. Ist das Licht des Druckers aus, geht es für das Foto kurz an

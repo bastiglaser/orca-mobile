@@ -19,7 +19,7 @@ LIBRARY = "OrcaFilamentLibrary"  # allgemeine Filamente (Generic …), immer gel
 DEFAULT_VENDORS = ["Elegoo"]
 META_KEYS = {"inherits", "instantiation", "setting_id", "from", "type", "name", "is_custom_defined",
              "compatible_printers", "compatible_printers_condition", "compatible_prints",
-             "compatible_prints_condition", "version", "filament_id", "base_id", "renamed_from"}
+             "compatible_prints_condition", "version", "filament_id", "base_id", "renamed_from", "include"}
 
 
 def condition(text: str, cfg: dict) -> bool:
@@ -72,6 +72,7 @@ class ProfileStore:
             [v for v in DEFAULT_VENDORS if (self.system_dir / f"{v}.json").exists()]
         self._index: dict[str, dict[str, Path]] = {t: {} for t in TYPES}
         self._cache: dict[Path, dict] = {}
+        self._vendor_index: dict[tuple[str, str, str], Path] = {}   # (Hersteller, Typ, Name) für „include“
         self._load_index()
 
     def available_vendors(self) -> list[dict]:
@@ -134,6 +135,7 @@ class ProfileStore:
             for t, key in (("machine", "machine_list"), ("process", "process_list"), ("filament", "filament_list")):
                 for e in v.get(key, []):
                     self._index[t].setdefault(e["name"], self.system_dir / vendor / e["sub_path"])
+                    self._vendor_index[(vendor, t, e["name"])] = self.system_dir / vendor / e["sub_path"]
 
     def _read(self, path: Path) -> dict:
         if path not in self._cache:
@@ -154,18 +156,36 @@ class ProfileStore:
             raise KeyError(f"Profil nicht gefunden: {t}/{name}")
         return self._read(p), True
 
+    def _includes(self, t: str, data: dict) -> list[dict]:
+        """Vorlagen aus „include“ (bei Bambu u. a. Start-/End-/Wechsel-G-Code), aus demselben Hersteller."""
+        names = data.get("include") or []
+        if not names:
+            return []
+        names = [names] if isinstance(names, str) else names
+        own = self._index[t].get(data.get("name", ""))
+        vendor = own.relative_to(self.system_dir).parts[0] if own else ""
+        out = []
+        for name in names:
+            path = self._vendor_index.get((vendor, t, name)) or self._index[t].get(name)
+            if path is None:
+                raise KeyError(f"Profilvorlage nicht gefunden: {t}/{name}")
+            out.append(self._read(path))
+        return out
+
     def resolve(self, t: str, name: str) -> dict:
         chain, seen, cur = [], set(), name
         while cur:
             if cur in seen:
                 break
             seen.add(cur)
-            data, _ = self.raw(t, cur)
-            chain.append(data)
+            data, system = self.raw(t, cur)
+            chain.append((data, self._includes(t, data) if system else []))
             cur = data.get("inherits", "")
         out: dict = {}
-        for data in reversed(chain):
-            out.update({k: v for k, v in data.items() if k not in META_KEYS})
+        # Reihenfolge wie in Orca: Elternprofil, dann Vorlagen, dann eigene Werte
+        for data, includes in reversed(chain):
+            for part in (*includes, data):
+                out.update({k: v for k, v in part.items() if k not in META_KEYS})
         return out
 
     # ------------------------------------------------------------ Listen
